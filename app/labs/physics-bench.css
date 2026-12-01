@@ -1,0 +1,49 @@
+.physics-bench { min-width: 0; }
+.physics-bench-field {
+  position: relative; isolation: isolate; overflow: hidden; width: 100%; aspect-ratio: 2;
+  border-radius: 13px; box-shadow: inset 0 0 0 1px #c9d5df;
+  background: radial-gradient(circle, #9fb3c080 .8px, transparent 1px) 0 0 / 14px 14px, linear-gradient(150deg, #f6f9fb, #e4eef0);
+  container-type: inline-size;
+}
+.physics-bench-zone, .physics-bench-body { position: absolute; translate: -50% -50%; }
+.physics-bench-zone {
+  display: grid; align-items: end; justify-items: center; padding: 2px;
+  border: 1.5px dashed #7c9897; border-radius: 10px; background: #d6ebe99e;
+  color: #264d51; font-size: clamp(.6rem, 3cqw, .86rem); font-weight: 750; line-height: 1.15; text-align: center;
+}
+.physics-bench-zone[data-over] { background: #c0e7cc; border-color: #28784e; }
+.physics-bench-body {
+  transform: rotate(var(--body-angle, 0rad)); display: grid; place-content: center; justify-items: center; gap: 1px; padding: 2px 3px;
+  background: var(--body-color, #fffdf4); border: 1.5px solid #647887; border-radius: 8px; box-shadow: 0 2px 3px #28364933;
+  color: #1c3044; font-size: clamp(.6rem, 3cqw, .88rem); font-weight: 780; line-height: 1.1; word-break: keep-all; overflow-wrap: anywhere;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.physics-bench-body[data-held] { z-index: 2; cursor: grabbing; outline: 2px solid #5846b7; outline-offset: 1px; box-shadow: 0 4px 8px #29314b45; }
+.physics-bench-body:disabled { cursor: default; }
+.physics-bench-body[data-shape="circle"] { border-radius: 50%; }
+.physics-bench-body img { pointer-events: none; max-width: 95%; height: clamp(12px, 5cqw, 32px); object-fit: contain; }
+.physics-bench-body[data-visual-object] { display: block; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.physics-bench-body[data-visual-object][data-held] { box-shadow: 0 4px 8px #29314b29; }
+.physics-bench-object { display: block; width: 100%; height: 100%; pointer-events: none; }
+.physics-bench-hint { margin: 5px 1px 10px; color: #4d6071; font-size: .8rem; }
+.placement-surface { position: relative; }
+.placement-surface .order-card, .placement-surface .match-tray button { touch-action: none; cursor: grab; }
+.placement-surface [data-card-over] { outline: 2px dashed #61519f; background: #eae4ff; }
+.placement-surface .match-tray button[aria-pressed="true"] { outline: 2px solid #9980e0; background: #eee9ff; }
+.moving-picture-card { pointer-events: none; position: absolute; z-index: 3; translate: -50% -50%; padding: 6px 9px; border: 1px solid #8f7db1; border-radius: 9px; background: #fffcf2; box-shadow: 0 4px 10px #33304c30; color: #30334a; font-size: .83rem; }
+.apparatus-reading, .comparison-log { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 9px; background: #eef4f4; }
+.apparatus-reading { margin: 6px 0; }
+.comparison-log { list-style: none; font-size: .83rem; }
+.comparison-log strong { color: #284d54; }
+.spring-experiment { position: relative; }
+.spring-experiment[data-loads~="0"] [data-body-id="0"]:not([data-held]),
+.spring-experiment[data-loads~="1"] [data-body-id="1"]:not([data-held]) { transform: translateY(var(--spring-motion)); }
+.experiment-coil { position: absolute; z-index: 1; top: 0; left: 27.5%; width: 13px; height: calc(23% + var(--extension)); transform: translateX(-50%); pointer-events: none; background: repeating-linear-gradient(-23deg, transparent 0 4px, #54616d 5px 7px, transparent 8px 10px); border-top: 4px solid #4e526b; }
+.clip-experiment [data-zone-id="bar"] { background: linear-gradient(to right, #365795 0 50%, #ae4765 50% 100%); color: white; align-items: center; border: 0; }
+.water-transfer-figures { display: flex; align-items: end; height: 116px; padding: 7px; background: #eff5f6; }
+.water-transfer-figures > div { display: grid; flex: 1; justify-items: center; align-content: end; font-size: .8rem; }
+.transfer-glass { position: relative; display: flex; align-items: end; height: 75px; border: 2px solid #7b9eac; border-top: 0; border-radius: 0 0 5px 5px; background: #ffffff66; }
+.transfer-stone { position: absolute; bottom: 0; left: 50%; width: 21px; height: 20%; transform: translateX(-50%); background: #857e70; border-radius: 3px; }
+.transfer-glass i { width: 100%; background: #74c9e0; transition: height .22s; }
+.experiment-select { display: grid; gap: 5px; margin-bottom: 14px; font-size: .88rem; font-weight: 750; }
+.experiment-select select { min-width: 0; width: 100%; padding: 10px; border: 1px solid #c9cddb; border-radius: 9px; color: var(--ink); background: #fff; }

@@ -1,0 +1,28 @@
+.gas-pilot-room { width: min(100%, 830px); margin: 0 auto; }
+.gas-pilot-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
+.gas-pilot-heading h1 { color: #202847; font-size: clamp(1.65rem, 4vw, 2.77rem); font-weight: 900; }
+.gas-pilot-heading .chapter-label { color: #5947a1; }
+.gas-pilot-heading .button { flex: none; }
+.gas-pilot-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+.gas-pilot-tabs a { overflow: hidden; display: grid; grid-template-rows: minmax(36px, 1fr) auto; min-height: 57px; border: 1px solid #dadeed; border-radius: 11px; background: white; color: #38466b; }
+.gas-pilot-tabs a[aria-current] { background: #f0ebff; border: 2px solid #6048ba; color: #49369d; }
+.gas-pilot-tabs img { width: 100%; height: clamp(36px, 8vw, 70px); object-fit: cover; background: #293852; }
+.gas-pilot-tab-label { display: flex; justify-content: space-between; align-items: center; gap: 3px; min-height: 28px; padding: 3px 5px; font-size: .83rem; font-weight: 850; white-space: nowrap; }
+.gas-pilot-tab-label small { color: #645588; font-size: .68rem; }
+.gas-pilot-workspace { min-width: 0; }
+.gas-pilot-workbench { margin-bottom: 12px; }
+.gas-pilot-workbench .picture-workbench-heading { min-height: 76px; }
+.gas-pilot-links { display: flex; flex-wrap: wrap; align-items: center; gap: 11px 18px; }
+
+@media (max-width: 550px) {
+  .gas-pilot-heading { align-items: start; gap: 8px; margin-bottom: 11px; }
+  .gas-pilot-heading .button { min-height: 36px; padding: 6px; font-size: .69rem; }
+  .gas-pilot-heading .button svg { display: none; }
+  .gas-pilot-tabs { gap: 4px; }
+  .gas-pilot-tabs a { border-radius: 8px; grid-template-rows: auto auto; }
+  .gas-pilot-tab-label { flex-direction: column; gap: 0; min-height: 27px; padding: 0 1px 1px; font-size: .72rem; letter-spacing: -.047em; }
+  .gas-pilot-tab-label small { font-size: .59rem; }
+  .gas-pilot-workbench { padding: 9px; }
+  .gas-pilot-workbench .picture-workbench-heading { min-height: 0; padding: 7px 10px; margin-bottom: 7px; }
+  .gas-pilot-workbench .picture-workbench-heading h3 { font-size: .88rem; }
+}

@@ -1,0 +1,395 @@
+.g4-lab {
+  --scene-dark: #143b45;
+}
+
+.g4-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  min-height: 224px;
+  overflow: hidden;
+  border: 1px solid #c8dce4;
+  border-radius: 14px;
+  color: var(--scene-dark);
+}
+
+.g4-scene-tag {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  padding: 4px 9px;
+  border: 1px solid #d5e7ef;
+  border-radius: 7px;
+  background: #f6fafbe8;
+  font-size: .8rem;
+  font-weight: 750;
+}
+
+.g4-freeze {
+  min-height: 181px;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  gap: 13px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 19px, #72adce22 19px 20px),
+    repeating-linear-gradient(90deg, transparent 0 19px, #72adce22 19px 20px),
+    linear-gradient(135deg, #effaff, #d6eefa);
+  padding-block: 24px 9px;
+}
+
+.g4-beaker {
+  position: relative;
+  width: min(132px, 39%);
+  height: 105px;
+  margin-inline-end: 28px;
+  border: 2px solid #426f8a;
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  background: #fff8;
+  box-shadow: 0 8px 13px #30617c20;
+}
+
+.g4-beaker::before {
+  position: absolute;
+  z-index: 2;
+  block-size: 3px;
+  inset: 0 -7px auto;
+  border-radius: 4px;
+  background: #426f8a;
+  content: "";
+}
+
+.g4-beaker-content {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--liquid-level);
+  overflow: hidden;
+  border-radius: 2px 2px 12px 12px;
+  background: linear-gradient(#81d4edcf, #29a5d2de 88%);
+  box-shadow: inset 0 3px #edfaffb8;
+  transition: height .55s ease, background-color .35s;
+}
+
+.g4-beaker-content::after {
+  position: absolute;
+  inset: 10px auto 10px 13px;
+  width: 7px;
+  border-radius: 10px;
+  background: #fffb;
+  content: "";
+}
+
+.g4-freeze.ice .g4-beaker-content {
+  background: linear-gradient(150deg, #e5fcff, #65c8e9);
+}
+
+.g4-ice-veins {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(146deg, transparent 47%, #fff9 48% 50%, transparent 51%) -20px 14px / 68px 45px,
+    conic-gradient(from 10deg at 47% 32%, #fff7, transparent 38deg, #4ca7df69 41deg 60deg, #fff6 62deg, transparent 134deg, #fff6 140deg, transparent 173deg, #b2e6f67a 177deg 281deg, #fff7);
+  transition: opacity .45s;
+}
+
+.g4-freeze.ice .g4-ice-veins { opacity: 1; }
+
+.g4-beaker-scale {
+  position: absolute;
+  inset: 0 -31px 0 auto;
+  width: 38px;
+  color: #274c64;
+  font: 700 .69rem/1 system-ui, sans-serif;
+}
+
+.g4-beaker-scale span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transform: translateY(50%);
+}
+
+.g4-beaker-scale span::before {
+  display: block;
+  width: 11px;
+  height: 1px;
+  background: #426f8a;
+  content: "";
+}
+
+.g4-beaker-scale.ruler-on span::before {
+  width: 17px;
+  height: 2px;
+  background: #5663ad;
+}
+
+.g4-readout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.g4-readout div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: #f9fdff;
+}
+
+.g4-readout dt { font-size: .74rem; }
+.g4-readout dd { margin: 0; font-weight: 800; font-size: .94rem; }
+
+.g4-lab .g4-record .button { min-height: 44px; }
+
+.g4-temperature-station .physics-bench-field {
+  background: linear-gradient(120deg, #ddeefbe0, #f7f3e5ec), var(--lab-art, none) center 60% / cover, #edf4fc;
+}
+
+.g4-temperature-station .physics-bench-zone[data-zone-id="ice"] {
+  color: #194a70;
+  border-color: #5f9dc6;
+  background: repeating-linear-gradient(135deg, #c5e4fc 0 11px, #d8effe 12px 16px);
+}
+
+.g4-temperature-station .physics-bench-zone[data-zone-id="water"] {
+  color: #723814;
+  border-color: #bd8959;
+  background: repeating-linear-gradient(135deg, #f7dfca 0 11px, #fff0d6 12px 16px);
+}
+
+.g4-temperature-station .physics-bench-zone[data-over],
+.g4-slide-station .physics-bench-zone[data-over] { outline: 2px solid #4d6da6; outline-offset: 1px; }
+
+.g4-temperature-station .physics-bench-body {
+  border-radius: 3px 3px 13px 13px;
+  background: linear-gradient(0deg, #a7ddec 53%, #f9ffff 55%);
+  box-shadow: inset 3px 0 0 #f1ffff, 0 2px 3px #28364933;
+}
+
+.g4-observation {
+  min-height: 1.6em;
+  margin: 10px 0 0;
+  color: #354657;
+  font-size: .92rem;
+  line-height: 1.55;
+}
+
+.g4-trial-list {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  color: #2b4352;
+  list-style: none;
+}
+
+.g4-trial-list li {
+  display: grid;
+  grid-template-columns: minmax(58px, 1fr) minmax(52px, auto) minmax(38px, auto);
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #eef5f8;
+  font-size: .84rem;
+}
+
+.g4-trial-list.g4-slide-record li { grid-template-columns: auto 1fr; }
+
+.g4-river {
+  position: relative;
+  isolation: isolate;
+}
+
+.g4-river-drawing {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 auto;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 2;
+  border-radius: 13px;
+  background: linear-gradient(0deg, #dcece7a8, #edf7f4a8), var(--lab-art, none) center 52% / cover, #d8edea;
+}
+
+.g4-river .physics-bench-field { background: transparent; }
+.g4-river .physics-bench-zone { background: #fff8dc94; border-color: #6a7352; }
+.g4-river .physics-bench-zone[data-over] { background: #f2ffe4ca; }
+.g4-river .physics-bench-zone[data-zone-id="basin"] { background: #e0f4fc9c; border-color: #45657a; }
+.g4-river .physics-bench-body {
+  background: linear-gradient(#f7fdff 40%, #9edfed 41%);
+  border-radius: 7px 12px 11px 11px;
+}
+
+.g4-river-land,
+.g4-river-water,
+.g4-river-basin,
+.g4-river-cut,
+.g4-river-delta {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.g4-river-land {
+  clip-path: polygon(0 35%, 6.5% 24%, 62.75% 64%, 64% 84%, 100% 84%, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(177deg, transparent 0 19px, #6f4f2b41 20px 22px), linear-gradient(#90a054 24%, #b28758 48%, #835b3b 100%);
+}
+
+.g4-river-basin {
+  z-index: 1;
+  clip-path: polygon(62% 68%, 100% 68%, 100% 86%, 64% 86%);
+  background: linear-gradient(#a6dce0 65%, #6abac7 68% 83%, #4e9dad);
+}
+
+.g4-river-ripple {
+  position: absolute;
+  z-index: 2;
+  left: 73%;
+  top: 68%;
+  width: 19%;
+  height: 11%;
+  border: 2px solid #e7fdff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #bdf4fb81;
+  animation: g4-water-ripple .75s ease-out both;
+}
+
+@keyframes g4-water-ripple {
+  from { scale: .35; opacity: .75; }
+  to { scale: 1.05; opacity: .45; }
+}
+.g4-river-water {
+  z-index: 2;
+  clip-path: polygon(6.5% 22%, 17% 28%, 30% 37%, 62.8% 63%, 65% 72%, 68% 74%, 63% 75%, 60% 66%, 28% 41%, 16% 31%, 6.5% 26%);
+  transform: scaleX(0);
+  transform-origin: left 33%;
+  background: repeating-linear-gradient(142deg, #2888a3 0 10px, #83d0dd 11px 14px, #44adbe 15px 23px);
+  transition: transform .72s ease-out;
+}
+
+.g4-river-cut {
+  z-index: 3;
+  clip-path: polygon(27% 43%, 31% 45%, 30% 49%, 35% 50%, 39% 57%, 36% 57%, 31% 54%, 28% 51%);
+  background: #765234;
+  opacity: 0;
+  transition: opacity .4s .2s;
+}
+
+.g4-river-delta {
+  z-index: 2;
+  clip-path: polygon(67% 84%, 72% 80%, 78% 80%, 83% 84%, 83% 86%, 70% 86%);
+  transform: scaleY(.4);
+  transform-origin: bottom;
+  background: repeating-radial-gradient(ellipse at center, #f9d18c 0 2px, #ae7751 3px 4px, #d6aa71 5px 8px);
+  opacity: 0;
+  transition: opacity .6s, transform .6s;
+}
+
+.g4-river:not(.river-step-0) .g4-river-water { transform: scaleX(1); }
+.g4-river:not(.river-step-0) .g4-river-cut { opacity: 1; }
+.g4-river.river-step-3 .g4-river-delta { opacity: 1; transform: scaleY(1); }
+
+.g4-sediment {
+  position: absolute;
+  z-index: 4;
+  translate: -50% -50%;
+  width: var(--grain-size);
+  height: var(--grain-size);
+  border: 1px solid #362519;
+  border-radius: 45%;
+  background: #ffcf83;
+}
+
+.g4-river.larger-sediment .g4-sediment { scale: 1.45; }
+
+.g4-microscope {
+  min-height: 170px;
+  place-items: center;
+  background:
+    linear-gradient(122deg, #243f48cc, #1c5761c9),
+    repeating-linear-gradient(90deg, #487a7f 0 1px, #6f9c9f 1px 14px);
+}
+
+.g4-lens {
+  width: min(139px, 61%);
+  aspect-ratio: 1;
+  position: relative;
+  overflow: hidden;
+  border: 6px solid #a7d7d4;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 68% 43%, #f2f8c2 0 2px, transparent 3px),
+    radial-gradient(circle at 30% 61%, #b5d78d 0 3px, transparent 4px),
+    radial-gradient(circle, #f6fbc8, #d5eba4 50%, #70917d);
+  box-shadow: 0 0 0 5px #143d49, inset 0 0 12px #456b62b3;
+}
+
+.g4-sample {
+  position: absolute;
+  inset: 8%;
+  transform: scale(.75);
+  filter: blur(4px);
+  opacity: .75;
+  transition: transform .22s, filter .22s, opacity .22s;
+}
+
+.g4-lens[data-focus="1"] .g4-sample { filter: blur(2px); }
+.g4-lens[data-focus="3"] .g4-sample { filter: blur(2.8px); transform: scale(1.08); }
+.g4-lens.focused .g4-sample { filter: none; transform: scale(1); opacity: 1; }
+.g4-lens.focused.with-scope .g4-sample { transform: scale(1.16); }
+
+.g4-slide-station .physics-bench-field {
+  background: linear-gradient(150deg, #d5ece1df, #e6eff2e1), var(--lab-art, none) center / cover, #dcebe6;
+}
+
+.g4-slide-station .physics-bench-zone {
+  border: 3px solid #698a94;
+  border-radius: 22px;
+  color: #224963;
+  background: #f1fbfff0;
+  box-shadow: 0 4px 0 #698a9468;
+}
+
+.g4-slide-station .physics-bench-body {
+  border: 2px solid #61958b;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 3px #fff8, 0 2px 3px #345f5360;
+}
+
+.g4-focus-slider input { min-height: 44px; }
+
+.g4-organism { position: absolute; display: block; object-fit: contain; mix-blend-mode: multiply; }
+
+.g4-sample.algae .g4-organism {
+  inset: calc(15% + var(--organism) * 16%) 0 auto;
+  width: 100%;
+  height: 19%;
+  transform: rotate(calc(-33deg + var(--organism) * 17deg));
+}
+
+.g4-sample.swimmers .g4-organism {
+  left: calc(8% + var(--organism) * 19%);
+  top: calc(16% + var(--organism) * 13%);
+  width: 31%;
+  height: 22%;
+  transform: rotate(calc(-26deg + var(--organism) * 20deg));
+  animation: g4-swim 3s ease-in-out infinite alternate;
+  animation-delay: calc(var(--organism) * -.44s);
+}
+
+@keyframes g4-swim {
+  from { translate: -4px 6px; }
+  to { translate: 8px -4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g4-lab *, .g4-lab *::before, .g4-lab *::after { animation: none; transition: none; }
+}

@@ -1,0 +1,333 @@
+.gas-pilot {
+  --pilot-ink: #20444d;
+  --pilot-accent: #057186;
+  --pilot-tint: #e6f4f5;
+}
+
+.pressure-pilot {
+  --pilot-accent: #77510f;
+  --pilot-tint: #f8efde;
+}
+
+.pilot-condition,
+.pilot-stage-tools > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pilot-ink);
+  font-size: .88rem;
+  line-height: 1.45;
+}
+
+.pilot-condition {
+  margin: 8px 0 13px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--pilot-tint);
+}
+
+.pilot-condition svg,
+.pilot-stage-tools > span svg { flex: 0 0 auto; }
+
+.pilot-stage-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pilot-stage-tools > span { font-weight: 750; }
+.pilot-stage-tools .segmented button { min-height: 39px; }
+
+.lab-vessel.pilot-vessel {
+  height: clamp(260px, 65vw, 335px);
+  border-color: #c3dbe0;
+  background: radial-gradient(ellipse at center, #fcffff 14%, #e5f4f4 95%);
+}
+
+.lab-vessel.pilot-vessel.pilot-pressure {
+  border-color: #e0d4bc;
+  background: radial-gradient(ellipse at center, #fffdf7 14%, #f2e8d5 95%);
+}
+
+.lab-vessel.pilot-vessel.pilot-warm {
+  border-color: #e0d4bc;
+  background: radial-gradient(ellipse at center, #fffdfa 14%, #faebdb 95%);
+}
+
+.lab-vessel.pilot-vessel.pilot-cold {
+  border-color: #b6d7e9;
+  background: radial-gradient(ellipse at center, #f7fdff 14%, #dfeff8 95%);
+}
+
+.pilot-vessel .gas-scene { position: absolute; inset: 0; }
+.pilot-vessel .pilot-pressure-scene, .pilot-vessel .pilot-temperature-scene { touch-action: none; }
+.pilot-vessel .gas-scene[data-dragging] { cursor: grabbing; }
+.gas-weight-guide { display: none; pointer-events: none; }
+.gas-scene[data-dragging="weight"] .gas-weight-guide {
+  position: absolute; z-index: 1; display: block; top: var(--weight-target-y); left: var(--weight-target-x);
+  width: 46px; height: 22px; transform: translate(-50%, -50%); border: 2px dashed #925f17; border-radius: 50%; background: #f6da905e;
+}
+.gas-scene[data-weight-target="inside"] .gas-weight-guide { border-color: #226b55; background: #89ccb36b; }
+.pilot-bath-targets { position: absolute; bottom: 6px; left: 4px; right: 4px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; pointer-events: none; }
+.pilot-bath-targets span { align-self: end; border: 1px dashed #8ea6a7; border-radius: 7px; padding: 4px 1px; background: #f8faf8d9; color: #35595e; text-align: center; font-size: .79rem; white-space: nowrap; }
+.pilot-bath-targets span[data-bath="cold"] { border-color: #6d9cba; background: #e9f3fbeb; }
+.pilot-bath-targets span[data-bath="warm"] { border-color: #bc9369; background: #fff1deeb; }
+.pilot-vessel:has(.gas-scene[data-bath-target="cold"]) .pilot-bath-targets [data-bath="cold"],
+.pilot-vessel:has(.gas-scene[data-bath-target="room"]) .pilot-bath-targets [data-bath="room"],
+.pilot-vessel:has(.gas-scene[data-bath-target="warm"]) .pilot-bath-targets [data-bath="warm"] { border: 2px solid #1c745d; background: #daeee4; }
+
+.pilot-vessel .orbit-buttons { top: 7px; bottom: auto; }
+.pilot-vessel .orbit-buttons .icon-button { min-width: 42px; min-height: 42px; }
+
+.pilot-section {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pilot-cylinder-outline {
+  display: block;
+  position: relative;
+  width: clamp(77px, 23%, 113px);
+  height: 57%;
+  margin-top: 12%;
+  border: 3px solid #557780;
+  border-block-start: 0;
+  border-radius: 3px 3px 9px 9px;
+  background: #fafeff99;
+  box-shadow: 0 10px 0 -2px #1b4857;
+}
+
+.pilot-pressure .pilot-cylinder-outline { margin-right: 18%; }
+.pilot-pressure.pilot-direct-section .pilot-cylinder-outline {
+  position: absolute;
+  left: 35.5%;
+  top: 30%;
+  height: 60%;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.pilot-bath-table { position: absolute; inset: 0; }
+.pilot-bath-table .physics-bench,
+.pilot-bath-table .physics-bench-field { position: absolute; inset: 0; height: 100%; background: transparent; box-shadow: none; }
+.pilot-bath-table .physics-bench-hint { position: absolute; right: 7px; bottom: 1px; left: 7px; margin: 0; text-align: center; }
+.pilot-bath-table .pilot-cylinder-outline { width: 85%; height: 75%; margin: 22% auto 0; pointer-events: none; }
+.pilot-bath-table .physics-bench-zone {
+  isolation: isolate;
+  padding-bottom: 4px;
+  font-size: clamp(.65rem, 3cqw, .84rem);
+}
+.pilot-bath-table .physics-bench-zone::before {
+  position: absolute;
+  z-index: -1;
+  inset: auto 5% 15% 5%;
+  height: 31%;
+  border: 2px solid #6e8485;
+  border-radius: 6px 6px 17px 17px;
+  background: #d3dadd;
+  content: "";
+}
+.pilot-bath-table .physics-bench-zone[data-zone-id="cold"] { border-color: #7caabd; background: #ddf1f7cb; }
+.pilot-bath-table .physics-bench-zone[data-zone-id="cold"]::before {
+  background: repeating-linear-gradient(0deg, #84bdd4 0 8px, #bde2ec 9px 11px);
+}
+.pilot-bath-table .physics-bench-zone[data-zone-id="warm"] { border-color: #b98353; background: #f8ecd9cf; }
+.pilot-bath-table .physics-bench-zone[data-zone-id="warm"]::before {
+  background: repeating-linear-gradient(0deg, #e4ae76 0 8px, #f3d4ac 9px 11px);
+}
+.pilot-bath-table .physics-bench-zone[data-over] { outline: 2px solid #28784e; outline-offset: 1px; }
+
+.pilot-gas-column,
+.pilot-piston-shaft,
+.pilot-piston-face,
+.pilot-weight-stack {
+  position: absolute;
+  transition: bottom .46s ease, height .46s ease;
+}
+
+.pilot-gas-column {
+  inset: auto 2px 2px;
+  height: calc(var(--fill) - 3px);
+  border-radius: 3px 3px 5px 5px;
+  background: repeating-linear-gradient(135deg, #6956c087 0 2px, transparent 2px 9px), linear-gradient(#c1b0f0, #8a76d9);
+}
+
+.pilot-piston-face {
+  inset: auto 0 calc(var(--fill) - 4px);
+  height: 8px;
+  border-radius: 4px;
+  background: #ac5a13;
+}
+
+.pilot-piston-shaft {
+  z-index: 1;
+  bottom: calc(var(--fill) + 1px);
+  left: 46%;
+  width: 8%;
+  height: 23%;
+  background: #355a65;
+}
+
+.pilot-weight-stack {
+  z-index: 2;
+  right: 25%;
+  bottom: calc(var(--fill) + 23%);
+  left: 25%;
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 4px;
+  border-bottom: 4px solid #5d706d;
+}
+
+.pilot-weight-stack i, .pilot-tray-picture i {
+  display: block;
+  min-width: 12px;
+  height: 7px;
+  border: 1px solid #633f12;
+  border-radius: 4px 4px 2px 2px;
+  background: #d9993a;
+}
+
+.pilot-cylinder-scale {
+  position: absolute;
+  z-index: 3;
+  inset: 0 -8px 0 auto;
+  width: 11px;
+  background: repeating-linear-gradient(0deg, #345962 0 1px, transparent 1px 12px);
+}
+
+.pilot-bath-picture {
+  position: absolute;
+  z-index: 1;
+  bottom: 11%;
+  width: min(56%, 196px);
+  height: 27%;
+  border: 3px solid #52838b;
+  border-radius: 6px 6px 21px 21px;
+  background: repeating-linear-gradient(0deg, transparent 0 15px, #ffffff40 15px 17px), #66c3db85;
+}
+
+.pilot-section.warm .pilot-bath-picture {
+  border-color: #a0774f;
+  background-color: #f3b26b88;
+}
+
+.pilot-tray-picture {
+  position: absolute;
+  right: 7%;
+  bottom: 10%;
+  display: flex;
+  gap: 4px;
+  width: 25%;
+  justify-content: space-evenly;
+  border-block-end: 6px solid #335b64;
+}
+
+.pilot-tray-picture i { flex: 0 1 23%; }
+
+.pilot-instruments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.pilot-instruments > div {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--pilot-accent) 24%, #fff);
+  border-radius: 8px;
+  background: var(--pilot-tint);
+}
+
+.pilot-instruments small {
+  color: var(--pilot-ink);
+  font-size: .77rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.pilot-instruments strong {
+  color: var(--pilot-accent);
+  font-size: 1.16rem;
+  white-space: nowrap;
+}
+
+.pilot-instruments strong span { font-size: .73rem; }
+
+.pilot-baths { margin-top: 10px; }
+.pilot-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.gas-pilot .pilot-buttons .button, .gas-pilot .lab-actions .button { min-height: 44px; }
+.pilot-baths .pilot-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.pilot-baths .bath-choice {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 4px;
+  font-size: .81rem;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.pilot-baths .bath-choice small { font-weight: 630; opacity: .9; }
+.pilot-baths .bath-choice[aria-pressed="true"] { border-color: #376c73; background: #e0f1f1; color: #20444d; }
+.pilot-baths .bath-choice.cold[aria-pressed="true"] { border-color: #23779a; background: #dceffc; color: #154861; }
+.pilot-baths .bath-choice.warm[aria-pressed="true"] { border-color: #93501d; background: #fbe9d6; color: #71431d; }
+
+.pilot-feedback {
+  margin: 9px 0 0;
+  color: var(--pilot-ink);
+  font-size: .91rem;
+  line-height: 1.5;
+}
+
+.pilot-drag-hint {
+  margin: 10px 0;
+  color: var(--pilot-ink);
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+.pilot-results { display: grid; gap: 13px; margin-top: 14px; }
+.pilot-results .trial-table { margin: 0; }
+.pilot-results .trial-table tbody th { font-weight: 700; }
+
+.pilot-chart {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 11px 12px 9px;
+  border: 1px solid #d5e3e4;
+  border-radius: 10px;
+  background: #fbfdfd;
+}
+
+.pilot-chart figcaption { color: var(--pilot-ink); font-size: .88rem; font-weight: 750; }
+.pilot-chart canvas { display: block; width: 100%; height: 132px; }
+.pilot-axis-title { color: #486168; font-size: .74rem; line-height: 1.2; }
+.pilot-axis-title.horizontal { justify-self: center; }
+
+@media (max-width: 390px) {
+  .pilot-instruments { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pilot-instruments strong { font-size: 1.04rem; }
+  .pilot-instruments strong span { font-size: .68rem; }
+  .pilot-instruments small { font-size: .72rem; }
+  .pilot-baths .bath-choice { font-size: .77rem; }
+  .pilot-chart { padding-inline: 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pilot-gas-column, .pilot-piston-shaft, .pilot-piston-face, .pilot-weight-stack { transition: none; }
+}

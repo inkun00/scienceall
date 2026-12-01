@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mixWaterAndIce } from '../app/physics/water-ice-mixture.js';
+
+const trial = { waterMass: 100, iceMass: 35, waterTemperature: 15 };
+
+test('water at 0 °C does not melt the ice in the insulated model', () => {
+  const result = mixWaterAndIce({ ...trial, waterTemperature: 0 });
+  assert.equal(result.temperature, 0);
+  assert.equal(result.meltedMass, 0);
+  assert.equal(result.remainingIce, trial.iceMass);
+});
+
+test('the mixture remains at 0 °C while ice and liquid coexist', () => {
+  const result = mixWaterAndIce(trial);
+  assert.equal(result.temperature, 0);
+  assert.ok(Math.abs(result.meltedMass - 18.81859) < .001);
+  assert.ok(result.remainingIce > 0);
+  assert.equal(result.liquidMass + result.remainingIce, result.totalMass);
+});
+
+test('after all ice melts, only the heat left over warms the resulting water', () => {
+  const result = mixWaterAndIce({ ...trial, waterTemperature: 50 });
+  assert.equal(result.remainingIce, 0);
+  assert.equal(result.liquidMass, 135);
+  assert.equal(result.totalMass, 135);
+  assert.ok(Math.abs(result.temperature - 16.3718) < .001);
+});
+
+test('each individual ingredient retains its initial state, and an empty vessel has no temperature', () => {
+  const water = mixWaterAndIce({ ...trial, iceMass: 0 });
+  const ice = mixWaterAndIce({ ...trial, waterMass: 0 });
+  const empty = mixWaterAndIce({ ...trial, waterMass: 0, iceMass: 0 });
+  assert.ok(Math.abs(water.temperature - trial.waterTemperature) < 1e-10);
+  assert.equal(ice.remainingIce, trial.iceMass);
+  assert.equal(ice.temperature, 0);
+  assert.equal(empty.totalMass, 0);
+  assert.equal(empty.temperature, null);
+});

@@ -1,0 +1,21 @@
+// Each link offers a shorter observation from an earlier unit when a current quest needs it.
+export const connections = {
+  'g3-1-animals/invention': ['g3-1-animals', 'habitats', '환경에 어울리는 동물의 특징부터 찾아봐요.'],
+  'g3-1-plants/design': ['g3-1-plants', 'desert', '환경에 따라 달라지는 식물의 생김새를 먼저 살펴봐요.'],
+  'g3-1-life-cycles/plant-cycles': ['g3-1-life-cycles', 'growth', '식물이 자라는 동안 필요한 조건을 떠올려 봐요.'],
+  'g3-2-sound/volume': ['g3-2-sound', 'vibrate', '소리가 날 때 어떤 물체가 떨리는지 다시 찾아봐요.'],
+  'g3-2-sound/pitch': ['g3-2-sound', 'vibrate', '소리의 바탕이 되는 물체의 떨림을 찾아봐요.'],
+  'g4-1-magnets/metal-sort': ['g3-1-force', 'move', '물체를 밀거나 당겼을 때 나타난 움직임을 떠올려 봐요.'],
+  'g4-1-magnets/compass-bench': ['g4-1-magnets', 'pole-inspection', '자석의 어느 부분에 철이 잘 붙는지 먼저 비교해요.'],
+  'g4-1-water-states/water-forms': ['g3-2-matter', 'solid-liquid', '고체와 액체의 모양, 부피를 다시 비교해요.'],
+  'g4-1-water-states/collector-design': ['g4-1-water-states', 'condensation-trail', '어떤 조건에서 물방울이 생기는지 순서대로 살펴봐요.'],
+  'g4-1-small-living-things/pond-slide': ['g3-1-animals', 'classify', '생김새로 구별할 때 어떤 특징을 관찰하는지 다시 찾아요.'],
+  'g4-2-ecosystems/pond-components': ['g3-1-plants', 'pond', '연못에 사는 식물과 그 주변 환경을 먼저 떠올려요.'],
+  'g4-2-ecosystems/pond-food-web': ['g4-2-ecosystems', 'pond-roles', '먹이그물을 잇기 전에 각 생물이 양분을 얻는 방법을 짚어 봐요.'],
+  'g4-2-gases/weigh-air': ['g3-1-force', 'spring', '무게를 비교할 때 저울에서 어떤 값을 보는지 연습해요.'],
+  'g4-2-gases/temperature': ['g3-2-matter', 'air', '눈에 보이지 않는 공기가 공간을 차지하는지 먼저 살펴봐요.'],
+  'g4-2-gases/pressure': ['g3-2-matter', 'air', '공기가 차지하는 공간을 먼저 관찰해요.'],
+  'g4-2-gases/air-powered-device': ['g4-2-gases', 'pressure', '공기를 누르는 조건을 바꿔 부피를 다시 비교해요.'],
+  'g4-2-climate-change/rising-sea': ['g3-2-earth-sea', 'coast', '해안 지형의 높낮이와 모양을 구별해 봐요.'],
+  'g4-2-climate-change/climate-impacts': ['g4-2-ecosystems', 'pond-components', '빛과 물처럼 생물에게 영향을 주는 요소를 찾아봐요.'],
+};

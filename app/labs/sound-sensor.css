@@ -1,0 +1,105 @@
+.sound-sensor {
+  margin-top: 12px;
+  padding: 12px 13px;
+  min-width: 0;
+  border: 1px solid #c8ddd7;
+  border-radius: 13px;
+  background: #f6fbf8;
+  color: #214b44;
+}
+
+.sound-sensor-head {
+  display: grid;
+  grid-template-columns: auto minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sound-sensor-head h4 { margin: 0; color: #1f4c43; font-size: .98rem; line-height: 1.3; }
+.sound-sensor-head p { margin-top: 1px; color: #48645d; font-size: .85rem; line-height: 1.37; }
+.sound-sensor-head .button.small {
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 9px;
+  font-size: .86rem;
+  line-height: 1.22;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.sound-sensor-icon {
+  display: grid;
+  place-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #dfefe8;
+  color: #2b6256;
+}
+
+.sound-sensor[data-status='listening'] .sound-sensor-icon { color: #fff; background: #277562; }
+.sound-sensor-local, .sound-sensor-tip, .sound-sensor-status, .sound-sensor-quiet-model {
+  margin-top: 9px;
+  color: #465f58;
+  font-size: .85rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.sound-sensor-quiet-model { color: #464779; }
+
+.sound-sensor-status {
+  padding: 7px 9px;
+  border: 1px solid #d0e4db;
+  border-radius: 8px;
+  background: #edf6f0;
+}
+
+.sound-sensor[data-status='denied'] .sound-sensor-status,
+.sound-sensor[data-status='unavailable'] .sound-sensor-status {
+  color: #654122;
+  border-color: #ecdcca;
+  background: #fff7eb;
+}
+
+.sound-sensor-reading {
+  display: grid;
+  grid-template-columns: minmax(84px, auto) 1fr;
+  gap: 10px;
+  align-items: end;
+  margin-top: 11px;
+}
+.sound-sensor-reading div { display: grid; }
+.sound-sensor-reading span { color: #46645c; font-size: .85rem; line-height: 1.4; font-weight: 720; }
+.sound-sensor-reading p { padding-bottom: 4px; font-size: .85rem; line-height: 1.4; word-break: keep-all; }
+.sound-sensor-reading output { color: #1b594e; font-size: 1.55rem; font-weight: 830; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.sound-sensor-reading output small { font-size: .85rem; }
+
+.sound-sensor-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 7px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 8px 6px;
+  border: 1px solid #d7e3e8;
+  border-radius: 9px;
+  background: #fff;
+}
+.sound-sensor-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  padding: 6px 0 5px;
+  color: #48626a;
+  font-size: .77rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sound-sensor-plot canvas { display: block; width: 100%; height: 78px; }
+.sound-sensor-timeline { grid-column: 2; color: #48626a; font-size: .77rem; text-align: right; }
+
+@media (max-width: 365px) {
+  .sound-sensor-head { grid-template-columns: auto 1fr; }
+  .sound-sensor-head > button { grid-column: 1 / -1; }
+}
