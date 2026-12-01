@@ -1,110 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
+import { AirScaleLab } from './AirScaleLab.jsx';
 import { loadMatter } from '../physics/matter.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import {
-  balloonHeight, balloonReading, balloonTimestep, carbonationReading, createBalloonMotion, freshBottle, gasNames, maxPumpStrokes, tankLiters, tankReading,
+  balloonHeight, balloonReading, balloonTimestep, carbonationReading, createBalloonMotion, freshBottle, gasNames,
 } from '../physics/gasWorkbench2d.js';
 import './gas-workbench-2d.css';
 
-const emptyScale = { onScale: false, zeroed: false, hose: false, valve: false, strokes: 0, pump: 0, armed: true, before: null, after: null };
 const grams = (mass) => `${mass.toFixed(1)} g`;
 const kilopascals = (pressure) => `${pressure.toFixed(1)} kPa`;
-const tankSeats = [{ id: 'scale', label: '저울', x: 100, y: 84, w: 108, h: 88 }, { id: 'pump', label: '펌프 받침대', x: 228, y: 106, w: 99, h: 87 }];
 
 function Gauge({ label, children }) {
   return <div className="gas-station-reading"><span>{label}</span><strong>{children}</strong></div>;
-}
-
-function AirScale({ value = {}, change, toolIds = [] }) {
-  const state = { ...emptyScale, ...value.airTank };
-  const { onScale, zeroed, hose, valve, strokes, pump, armed, before, after } = state;
-  const [revision, setRevision] = useState(0);
-  const [moving, setMoving] = useState(false);
-  const [placementNote, setPlacementNote] = useState('');
-  const reading = tankReading(strokes);
-  const canMove = !hose && !valve;
-  const canPump = hose && valve && strokes < maxPumpStrokes;
-  const canRecord = onScale && !moving && zeroed && canMove && (!before || strokes > (after?.strokes ?? 0));
-  const position = tankSeats[onScale ? 0 : 1];
-
-  function update(patch) {
-    const airTank = { ...state, ...patch };
-    change({ ...value, airTank, ready: Boolean(airTank.before && airTank.after) });
-  }
-
-  function moveHandle(next) {
-    if (!canPump) return;
-    const completesStroke = next === 100 && armed;
-    update({ pump: next, armed: next === 0 || armed && next < 100, strokes: strokes + Number(completesStroke) });
-  }
-
-  function record() {
-    if (!canRecord) return;
-    update({ [before ? 'after' : 'before']: { ...reading, strokes } });
-  }
-
-  function place(destination) {
-    setMoving(false);
-    setRevision((number) => number + 1);
-    setPlacementNote(destination ? '' : '통을 저울이나 펌프 받침대 안에 내려놓아요.');
-    if (destination) update({ onScale: destination === 'scale' });
-  }
-
-  let instruction = '빈 저울의 0부터 맞추세요.';
-  if (zeroed && !before) instruction = onScale ? '공기를 더 넣기 전의 무게를 기록하세요.' : '통을 저울 위로 끌어 놓으세요.';
-  if (before && !after) {
-    if (onScale) instruction = strokes > 0 ? '같은 통의 무게를 한 번 더 기록하세요.' : '통을 저울에서 내려요.';
-    else if (hose) instruction = valve ? '펌프 손잡이를 움직여 보세요. 다 넣었으면 밸브를 닫아요.' : strokes ? '밸브를 닫았어요. 호스를 빼고 통을 저울에 올리세요.' : '호스가 연결됐어요. 통의 밸브를 열어 펌프로 공기를 넣어요.';
-    else instruction = strokes ? '같은 통을 다시 저울 위에 올리세요.' : '호스를 연결하고 밸브를 여세요.';
-  }
-  if (after) instruction = `같은 통에 공기를 더 넣은 뒤 저울 값이 ${grams(after.mass - before.mass)} 늘었어요.`;
-
-  return <div className="gas-station">
-    <div className="gas-stage gas-scale-stage" style={{ '--pump-position': `${pump * .18}px` }}>
-      <div className="gas-scene-scale" aria-hidden="true"><i /></div>
-      <div className="gas-scene-bench" aria-hidden="true" />
-      {hose && <div className="gas-scene-hose" data-valve={valve} aria-hidden="true" />}
-      <div className="gas-scene-pump" aria-hidden="true"><span /><i /></div>
-      <PhysicsBench label="밀폐 통을 옮겨 무게를 재는 실험대" items={[{ id: 'tank', label: `${tankLiters} L 밀폐 통`,
-        x: position.x, y: position.y, w: 61, h: 79, mass: reading.mass / 100, locked: !canMove || !zeroed }]}
-        zones={tankSeats} resetKey={`${revision}/${onScale}`} onGrab={() => { setMoving(true); setPlacementNote(''); }}
-        onCancel={() => setMoving(false)} onDrop={(_, destination) => place(destination)} />
-      <div className="gas-stage-mark scale-display" aria-hidden="true">{!zeroed ? '− −' : grams(onScale && !moving ? reading.mass : 0)}</div>
-      <div className="gas-stage-mark tank-display" aria-hidden="true">{valve ? '밸브 열림' : '밸브 닫힘'}</div>
-    </div>
-    <div className="gas-station-meters">
-      <Gauge label="전자저울">{zeroed ? grams(onScale && !moving ? reading.mass : 0) : '영점 전'}</Gauge>
-      <Gauge label="통 안의 공기 압력">{kilopascals(reading.pressure)}</Gauge>
-      <Gauge label="펌프 횟수">{strokes}회</Gauge>
-    </div>
-    <div className="gas-station-actions">
-      <button type="button" className="button light small" disabled={onScale || zeroed} onClick={() => update({ zeroed: true })}>저울 0 맞추기</button>
-      <button type="button" className="button light small" disabled={!zeroed || !canMove || moving} onClick={() => place(onScale ? 'pump' : 'scale')}>{onScale ? '통 내리기' : '통 올리기'}</button>
-      <button type="button" className="button light small" disabled={!before || onScale || valve || moving} aria-pressed={hose} onClick={() => update({ hose: !hose, pump: 0, armed: true })}>{hose ? '호스 빼기' : '호스 연결'}</button>
-      <button type="button" className="button light small" disabled={!hose} aria-pressed={valve} onClick={() => update({ valve: !valve, pump: 0, armed: true })}>{valve ? '밸브 닫기' : '밸브 열기'}</button>
-    </div>
-    {hose && <div className="gas-station-controls">
-      <label className="gas-station-slider"><span>펌프 손잡이 <strong>{pump}%</strong></span>
-        <input type="range" min="0" max="100" step="10" value={pump} disabled={!canPump} onChange={(event) => moveHandle(Number(event.target.value))} />
-      </label>
-      <button type="button" className="button light small" disabled={!canPump} onClick={() => update({ strokes: strokes + 1, pump: 0, armed: true })}>펌프 한 번 밀기</button>
-      <p className="quiet-text">손잡이를 끝까지 밀고 처음 위치까지 당겨요. 한 번씩 네 번 밀어 보세요.</p>
-    </div>}
-    <div className="lab-actions">
-      <button type="button" className="button primary small" disabled={!canRecord} onClick={record}><Icon name="notebook" size={17} /> {before ? '넣은 뒤 무게 기록' : '넣기 전 무게 기록'}</button>
-      <button type="button" className="button ghost small" onClick={() => {
-        setMoving(false); setPlacementNote(''); setRevision((number) => number + 1);
-        change({ ...value, airTank: emptyScale, ready: false });
-      }}><Icon name="reset" size={16} /> 다시 실험</button>
-    </div>
-    <p className="gas-station-note" role="status">{placementNote || instruction}</p>
-    {after && toolIds.includes('balance') && <p className="instrument-reading"><Icon name="scale" size={17} /> 비교 저울 {grams(after.mass - before.mass)} 차이</p>}
-    {(before || after) && <dl className="gas-observation-log">
-      {before && <div><dt>공기를 넣기 전</dt><dd>{grams(before.mass)}</dd></div>}
-      {after && <div><dt>공기를 넣은 뒤</dt><dd>{grams(after.mass)}</dd></div>}
-    </dl>}
-  </div>;
 }
 
 function useElapsed(startedAt, limit) {
@@ -377,6 +285,6 @@ function GasUses({ value = {}, change }) {
 }
 
 export const gasWorkbenchLabs = {
-  'g4-2-gases/weigh-air': { title: '공기의 무게 실험대', prompt: '같은 밀폐 통을 공기를 더 넣기 전과 후에 재어요.', mode: '2D', Component: AirScale },
+  'g4-2-gases/weigh-air': { title: '공기의 무게 실험대', prompt: '같은 밀폐 통을 공기를 더 넣기 전과 후에 재어요.', mode: '3D', Component: AirScaleLab },
   'g4-2-gases/gas-uses': { title: '기체의 쓰임 전시장', prompt: '풍선과 탄산수, 산소 표본을 직접 움직여 세 기체의 성질을 찾아요.', mode: '2D', Component: GasUses },
 };

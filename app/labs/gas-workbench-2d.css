@@ -3,15 +3,9 @@
 .gas-station-tabs { margin-bottom: 10px; }
 .gas-station-tabs button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
 .gas-stage { isolation: isolate; position: relative; overflow: hidden; height: clamp(208px, 48vw, 285px); border-radius: 13px; background-color: #dae8ef; }
-.gas-scale-stage { background: linear-gradient(180deg, #e7f0f72b, #26395150), url('/art/gas-pilot/scale.webp') center / cover; }
 .gas-uses-stage::before { content: ''; position: absolute; z-index: -1; inset: -3px; background: url('/art/gas-pilot/uses.webp') center / cover; opacity: .66; filter: blur(1.25px); }
 .gas-stage-mark { position: absolute; z-index: 5; padding: 5px 9px; border: 1px solid #d9e8f2; border-radius: 7px; background: #f9fcff; color: #254269; font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.gas-stage-mark.scale-display { bottom: 9%; left: 25%; transform: translateX(-50%); color: #eafcff; border-color: #48718a; background: #23384b; }
-.gas-stage-mark.tank-display { right: 6%; bottom: 9%; }
 
-.gas-scene-scale { position: absolute; z-index: 1; bottom: 13%; left: 9%; width: 32%; height: 23%; border: 2px solid #334e65; background: linear-gradient(164deg, #7f9eb7 0 16%, #506c85 17% 100%); border-radius: 7px 7px 9px 9px; box-shadow: 0 9px 15px #1c35413b; }
-.gas-scene-scale i { position: absolute; left: -5%; top: -9%; width: 110%; height: 23%; border: 2px solid #62819a; background: #bacdda; border-radius: 4px; }
-.gas-scene-bench { position: absolute; z-index: 0; bottom: 13%; right: 7%; width: 48%; height: 11%; border-block: 2px solid #677a8d; border-radius: 5px; background: #9eb2c2; box-shadow: 0 9px 15px #1c35413b; }
 .gas-stage .physics-bench { position: absolute; z-index: 4; inset: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; }
 .gas-stage .physics-bench-field { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; border: 0; border-radius: inherit; background: transparent; }
 .gas-stage .physics-bench-zone { border-color: #e2f4fc9e; border-radius: 8px; background: #ddeeff18; color: transparent; }
@@ -19,15 +13,6 @@
 .gas-stage .physics-bench-hint { position: absolute; clip-path: inset(50%); }
 .gas-stage .physics-bench-body[data-body-id] { box-shadow: 0 6px 10px #19324a38; font-size: 0; }
 .gas-stage .physics-bench-body[data-body-id]:disabled { opacity: 1; }
-.gas-stage .physics-bench-body[data-body-id="tank"] { background: linear-gradient(93deg, #698a9f, #b3d2db 26% 35%, #8db5c8 50%, #53788d); border: 2px solid #3f687f; border-radius: 47% 47% 15% 15% / 14% 14% 12% 12%; }
-.gas-stage .physics-bench-body[data-body-id="tank"]::before { content: ''; position: absolute; width: 35%; height: 12%; left: 32%; top: -12%; border: 2px solid #3f687f; border-radius: 4px 4px 1px 1px; background: #6c8da3; }
-.gas-stage .physics-bench-body[data-body-id="tank"]::after { content: '2 L'; display: grid; place-content: center; position: absolute; inset: 41% 12% auto; padding: 4px 0; border: 1px solid #577b8a; border-radius: 4px; background: #f2f9ea; color: #334357; font: 800 .91rem/1 system-ui; }
-.gas-scene-pump { position: absolute; z-index: 2; bottom: 24%; left: 80%; width: clamp(14px, 4%, 25px); height: 39%; border: 2px solid #3a526a; border-radius: 5px 5px 2px 2px; background: linear-gradient(90deg, #3d5972, #8dabc0 49%, #4e697e); }
-.gas-scene-pump::before { content: ''; position: absolute; bottom: -1px; left: -40%; width: 180%; height: 10%; background: #486c86; border: 2px solid #324e66; border-radius: 4px; }
-.gas-scene-pump span { position: absolute; bottom: 92%; height: 41%; left: calc(50% - 2px); width: 4px; background: #476980; transform: translateY(var(--pump-position)); }
-.gas-scene-pump i { position: absolute; bottom: 131%; left: -58%; width: 216%; height: 6px; border: 1px solid #3e5678; border-radius: 5px; background: #799eb8; transform: translateY(var(--pump-position)); }
-.gas-scene-hose { position: absolute; z-index: 3; left: 59%; right: 17%; bottom: 39%; height: 35%; border: solid #405b78; border-width: 4px 4px 0 0; border-radius: 0 75% 0 0; }
-.gas-scene-hose[data-valve="true"] { border-color: #26846c; }
 
 .gas-station-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(80px, 100%), 1fr)); gap: 7px; margin: 9px 0; }
 .gas-station-reading { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 7px 8px; background: #eef4f9; border: 1px solid #dce8f2; border-radius: 9px; color: #374c68; }
