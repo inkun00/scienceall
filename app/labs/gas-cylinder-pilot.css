@@ -71,13 +71,6 @@
   width: 46px; height: 22px; transform: translate(-50%, -50%); border: 2px dashed #925f17; border-radius: 50%; background: #f6da905e;
 }
 .gas-scene[data-weight-target="inside"] .gas-weight-guide { border-color: #226b55; background: #89ccb36b; }
-.pilot-bath-targets { position: absolute; bottom: 6px; left: 4px; right: 4px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; pointer-events: none; }
-.pilot-bath-targets span { align-self: end; border: 1px dashed #8ea6a7; border-radius: 7px; padding: 4px 1px; background: #f8faf8d9; color: #35595e; text-align: center; font-size: .79rem; white-space: nowrap; }
-.pilot-bath-targets span[data-bath="cold"] { border-color: #6d9cba; background: #e9f3fbeb; }
-.pilot-bath-targets span[data-bath="warm"] { border-color: #bc9369; background: #fff1deeb; }
-.pilot-vessel:has(.gas-scene[data-bath-target="cold"]) .pilot-bath-targets [data-bath="cold"],
-.pilot-vessel:has(.gas-scene[data-bath-target="room"]) .pilot-bath-targets [data-bath="room"],
-.pilot-vessel:has(.gas-scene[data-bath-target="warm"]) .pilot-bath-targets [data-bath="warm"] { border: 2px solid #1c745d; background: #daeee4; }
 
 .pilot-vessel .orbit-buttons { top: 7px; bottom: auto; }
 .pilot-vessel .orbit-buttons .icon-button { min-width: 42px; min-height: 42px; }
@@ -265,26 +258,7 @@
 
 .pilot-instruments strong span { font-size: .73rem; }
 
-.pilot-baths { margin-top: 10px; }
-.pilot-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.gas-pilot .pilot-buttons .button, .gas-pilot .lab-actions .button { min-height: 44px; }
-.pilot-baths .pilot-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-.pilot-baths .bath-choice {
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  width: 100%;
-  padding: 7px 4px;
-  font-size: .81rem;
-  line-height: 1.35;
-  word-break: keep-all;
-}
-
-.pilot-baths .bath-choice small { font-weight: 630; opacity: .9; }
-.pilot-baths .bath-choice[aria-pressed="true"] { border-color: #376c73; background: #e0f1f1; color: #20444d; }
-.pilot-baths .bath-choice.cold[aria-pressed="true"] { border-color: #23779a; background: #dceffc; color: #154861; }
-.pilot-baths .bath-choice.warm[aria-pressed="true"] { border-color: #93501d; background: #fbe9d6; color: #71431d; }
+.gas-pilot .lab-actions .button { min-height: 44px; }
 
 .pilot-feedback {
   margin: 9px 0 0;
@@ -324,7 +298,6 @@
   .pilot-instruments strong { font-size: 1.04rem; }
   .pilot-instruments strong span { font-size: .68rem; }
   .pilot-instruments small { font-size: .72rem; }
-  .pilot-baths .bath-choice { font-size: .77rem; }
   .pilot-chart { padding-inline: 7px; }
 }
 

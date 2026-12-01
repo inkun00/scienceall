@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { chamberFloor, createPiston, initializePhysics, pistonSetting, pistonTimestep as timestep } from './physics/piston3d.js';
 import { createPressureWeights, limitWeightPosition, onPressureBench, parkingPosition, pressureBench, pressureWeightIds, reconcileWeightStack, restoreWeightPosition } from './physics/pressure-weights.js';
+import { addThermalBench, thermalSeats } from './labs/thermal-bench.js';
 
-const bathZones = ['cold', 'room', 'warm'];
 const weightCaps = ['#f6aa38', '#52c9c1', '#b394ed'];
 
 function addPressureBench(scene) {
@@ -39,16 +39,16 @@ function disposeRig(rig) {
 
 export default function GasScene({
   volume, weights, temp, angle = 0, onError, onStable,
-  variant = 'classic', bath = 'room', loadedWeightIds, looseWeightPositions, onWeightDrop, onLooseWeightPlace, onBathDrop, onManipulationHint,
+  variant = 'classic', bath = 'room', loadedWeightIds, looseWeightPositions, onWeightDrop, onLooseWeightPlace, onBathDrop, onCylinderHold, onManipulationHint,
 }) {
   const host = useRef(null);
   const world = useRef(null);
   const drag = useRef(null);
   const inputs = useRef({ volume, weights, temp, angle, bath, loadedWeightIds, looseWeightPositions });
-  const interactions = useRef({ onError, onStable, onWeightDrop, onLooseWeightPlace, onBathDrop, onManipulationHint });
+  const interactions = useRef({ onError, onStable, onWeightDrop, onLooseWeightPlace, onBathDrop, onCylinderHold, onManipulationHint });
   useEffect(() => {
-    interactions.current = { onError, onStable, onWeightDrop, onLooseWeightPlace, onBathDrop, onManipulationHint };
-  }, [onError, onStable, onWeightDrop, onLooseWeightPlace, onBathDrop, onManipulationHint]);
+    interactions.current = { onError, onStable, onWeightDrop, onLooseWeightPlace, onBathDrop, onCylinderHold, onManipulationHint };
+  }, [onError, onStable, onWeightDrop, onLooseWeightPlace, onBathDrop, onCylinderHold, onManipulationHint]);
 
   useEffect(() => {
     let renderer;
@@ -62,14 +62,16 @@ export default function GasScene({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
     surface.append(renderer.domElement);
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 30);
+    const isPressure = variant === 'pressure';
+    const isBath = variant === 'temperature';
+    const camera = isBath
+      ? new THREE.OrthographicCamera(-4.6, 4.6, 2.4, -2.4, .1, 30)
+      : new THREE.PerspectiveCamera(33, 1, 0.1, 30);
     scene.add(new THREE.HemisphereLight(0xf5fbff, 0x546480, 2.8));
     const key = new THREE.DirectionalLight(0xfff1d8, 2.5);
     key.position.set(-3.5, 5, 3);
     scene.add(key);
 
-    const isPressure = variant === 'pressure';
-    const isBath = variant === 'temperature';
     const state = { heading: isPressure ? 0.24 : 0.44, explicitAngle: inputs.current.angle, elevation: isPressure ? 0.29 : 0.21 };
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const raycaster = new THREE.Raycaster();
@@ -85,8 +87,8 @@ export default function GasScene({
     let chamber;
     let loads;
     let glass;
-    let bathModel;
-    let bathWater;
+    let thermalBench;
+    let settlingCylinder;
     let grabbed;
     let carried;
     let simulation;
@@ -108,9 +110,15 @@ export default function GasScene({
 
     function draw() {
       const heading = state.heading + state.explicitAngle;
-      const radius = isPressure ? 6.7 : 5.8;
-      camera.position.set(radius * Math.sin(heading), radius * Math.sin(state.elevation), radius * Math.cos(heading));
-      camera.lookAt(isPressure ? 0.37 : 0, isPressure ? 0.07 : 0.14, 0);
+      if (isBath) {
+        const azimuth = THREE.MathUtils.clamp(heading - .44, -.24, .24);
+        camera.position.set(8 * Math.sin(azimuth), 3.5 + state.elevation, 8 * Math.cos(azimuth));
+        camera.lookAt(0, .05, 0);
+      } else {
+        const radius = isPressure ? 6.7 : 5.8;
+        camera.position.set(radius * Math.sin(heading), radius * Math.sin(state.elevation), radius * Math.cos(heading));
+        camera.lookAt(isPressure ? 0.37 : 0, isPressure ? 0.07 : 0.14, 0);
+      }
       renderer.render(scene, camera);
     }
 
@@ -130,10 +138,17 @@ export default function GasScene({
       }
     }
 
-    function selectBath(nextBath) {
-      if (!isBath || !bathModel) return;
-      bathModel.visible = !carried && (nextBath === 'warm' || nextBath === 'cold');
-      if (bathModel.visible) bathWater.material.color.set(nextBath === 'warm' ? '#e49c54' : '#58c9ef');
+    function seatCylinder(bathId, ease = false) {
+      const seat = thermalSeats[bathId] ?? thermalSeats.room;
+      if (!isBath || !rig || carried) return;
+      if (!ease || reduceMotion.matches) {
+        settlingCylinder = undefined;
+        rig.position.set(seat.x, seat.y, 0);
+        return;
+      }
+      settlingCylinder = {
+        start: rig.position.clone(), dest: new THREE.Vector3(seat.x, seat.y, 0), at: performance.now(),
+      };
     }
 
     function aimAt(x, y) {
@@ -312,24 +327,28 @@ export default function GasScene({
       schedule();
     }
 
-    function bathDestination(x, y) {
+    function nearbySeat(x, y) {
       const rect = surface.getBoundingClientRect();
-      const horizontal = (x - rect.left) / rect.width;
-      const vertical = (y - rect.top) / rect.height;
-      return vertical >= .77 && vertical <= 1 && horizontal >= 0 && horizontal < 1
-        ? bathZones[Math.floor(horizontal * 3)] : null;
+      if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
+      return Object.keys(thermalSeats).find(id => Math.abs(rig.position.x - thermalSeats[id].x) < .87) ?? null;
     }
 
     function startCylinder(x, y) {
       if (!isBath || !rig || !glass || !interactions.current.onBathDrop) return false;
       aimAt(x, y);
-      if (!raycaster.intersectObjects([glass, chamber, piston], true).length) return false;
-      plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), rig.position);
+      const partHit = raycaster.intersectObjects([glass, chamber, piston], true).length;
+      const center = screenPoint(rig.position);
+      const rect = surface.getBoundingClientRect();
+      const touchDistance = Math.hypot(x - rect.left - center.x, y - rect.top - center.y);
+      if (!partHit && touchDistance > 22) return false;
+      plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), rig.position);
       if (!raycaster.ray.intersectPlane(plane, intersection)) return false;
       carried = { offset: rig.position.clone().sub(intersection) };
+      settlingCylinder = undefined;
       surface.dataset.dragging = 'cylinder';
-      selectBath(inputs.current.bath);
       interactions.current.onManipulationHint?.('');
+      interactions.current.onCylinderHold?.(true);
+      moveCylinder(x, y);
       schedule();
       return true;
     }
@@ -337,23 +356,27 @@ export default function GasScene({
     function moveCylinder(x, y) {
       if (!carried) return;
       aimAt(x, y);
-      if (raycaster.ray.intersectPlane(plane, intersection)) rig.position.copy(intersection).add(carried.offset);
-      surface.dataset.bathTarget = bathDestination(x, y) ?? '';
+      if (raycaster.ray.intersectPlane(plane, intersection)) {
+        rig.position.copy(intersection).add(carried.offset);
+        rig.position.x = THREE.MathUtils.clamp(rig.position.x, -3.8, 3.8);
+        // Keep the carried base above the bath rims as it crosses the bench.
+        rig.position.y = THREE.MathUtils.clamp(rig.position.y + .58, .66, 1.65);
+      }
+      thermalBench?.highlight(nearbySeat(x, y));
       schedule();
     }
 
     function finishCylinder(x, y, cancelled) {
       if (!carried) return;
+      if (!cancelled) moveCylinder(x, y);
+      const destination = cancelled ? null : nearbySeat(x, y);
       carried = undefined;
-      rig.position.set(0, 0, 0);
       delete surface.dataset.dragging;
-      delete surface.dataset.bathTarget;
-      selectBath(inputs.current.bath);
-      if (!cancelled) {
-        const destination = bathDestination(x, y);
-        if (destination) interactions.current.onBathDrop?.(destination);
-        else interactions.current.onManipulationHint?.('아래의 찬물, 실내, 따뜻한 물 중 한 곳에 실린더를 내려놓아요.');
-      }
+      thermalBench?.highlight(null);
+      seatCylinder(destination ?? inputs.current.bath, true);
+      if (destination) interactions.current.onBathDrop?.(destination);
+      else if (!cancelled) interactions.current.onManipulationHint?.('실린더의 바닥을 욕조 입구나 실내 받침대 위에 맞춰 놓아 보세요.');
+      interactions.current.onCylinderHold?.(false);
       schedule();
     }
 
@@ -373,9 +396,14 @@ export default function GasScene({
         }
       }
       if (weightsWereMoving && !weightMotion.moving()) recordSettledLayout();
+      if (settlingCylinder) {
+        const time = Math.min((now - settlingCylinder.at) / 300, 1);
+        rig.position.lerpVectors(settlingCylinder.start, settlingCylinder.dest, time ** 2);
+        if (time === 1) settlingCylinder = undefined;
+      }
       paint();
       draw();
-      if (active || weightMotion?.moving()) schedule();
+      if (active || settlingCylinder || weightMotion?.moving()) schedule();
       else { lag = 0; previousTime = 0; }
     }
 
@@ -385,7 +413,6 @@ export default function GasScene({
 
     function update(next) {
       state.explicitAngle = next.angle;
-      selectBath(next.bath);
       if (simulation) {
         if (weightMotion) applyStack(next);
         const condition = pistonSetting(next);
@@ -406,7 +433,14 @@ export default function GasScene({
       const width = Math.max(surface.clientWidth, 1);
       const height = Math.max(surface.clientHeight, 1);
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
+      const aspect = width / height;
+      if (isBath) {
+        const visibleWidth = Math.max(9, 4.4 * aspect);
+        camera.left = -visibleWidth / 2;
+        camera.right = visibleWidth / 2;
+        camera.top = visibleWidth / aspect / 2;
+        camera.bottom = -camera.top;
+      } else camera.aspect = aspect;
       camera.updateProjectionMatrix();
       schedule();
     }
@@ -426,15 +460,17 @@ export default function GasScene({
       piston = rig.getObjectByName('Piston');
       loads = [1, 2, 3].map((index) => rig.getObjectByName(`Weight${index}`));
       glass = rig.getObjectByName('GlassShell');
-      bathModel = rig.getObjectByName('ThermalBath');
-      bathWater = rig.getObjectByName('BathWater');
+      const bathModel = rig.getObjectByName('ThermalBath');
+      const bathWater = rig.getObjectByName('BathWater');
       const weightTray = rig.getObjectByName('PressureTray');
       if (!chamber || !piston || !glass || loads.some((load) => !load)) throw new Error('Incomplete gas rig');
       if ((isBath && (!bathModel || !bathWater)) || (isPressure && !weightTray)) throw new Error('Missing experiment accessories');
       if (bathModel) bathModel.visible = false;
-      if (bathWater) bathWater.material.depthWrite = false;
+      if (isBath) {
+        thermalBench = addThermalBench(scene, bathModel);
+        seatCylinder(inputs.current.bath);
+      }
       if (weightTray) weightTray.visible = isPressure;
-      selectBath(inputs.current.bath);
       chamber.material.depthWrite = false;
       glass.material.depthWrite = false;
       glass.renderOrder = 4;
@@ -467,6 +503,8 @@ export default function GasScene({
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       simulation?.free();
       weightMotion?.free();
+      thermalBench?.textures.forEach(texture => texture.dispose());
+      disposeRig(thermalBench?.root);
       disposeRig(rig);
       disposeRig(bench?.plate);
       disposeRig(bench?.landing);
@@ -490,7 +528,9 @@ export default function GasScene({
   }
 
   return <div className={`gas-scene ${variant === 'pressure' ? 'pilot-pressure-scene' : variant === 'temperature' ? 'pilot-temperature-scene' : ''}`} role="img"
-    aria-label={variant === 'pressure' ? '회전하는 공기 실린더와 옮길 수 있는 추 세 개' : '회전할 수 있는 3D 공기 실린더'} ref={host}
+    aria-label={variant === 'pressure' ? '회전하는 공기 실린더와 옮길 수 있는 추 세 개'
+      : variant === 'temperature' ? '찬물 욕조, 실내 받침대, 따뜻한 물 욕조와 옮길 수 있는 3D 실린더'
+        : '회전할 수 있는 3D 공기 실린더'} ref={host}
     onPointerDown={(event) => {
       if (event.button !== 0 || drag.current) return;
       event.currentTarget.setPointerCapture(event.pointerId);

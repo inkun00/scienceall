@@ -1,0 +1,79 @@
+.vibration-bench {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: 185px;
+  aspect-ratio: 2 / 1;
+  border-radius: 15px;
+  container-type: size;
+  background: repeating-linear-gradient(3deg, #76503515 0 1px, transparent 1px 11px), #ebd9b7;
+}
+.workbench.is-maximized .vibration-bench {
+  width: min(100%, 140dvh);
+  margin-inline: auto;
+}
+.vibration-instrument {
+  position: absolute;
+  top: 34%;
+  left: 55.5%;
+  width: min(42%, 290px);
+  height: 49%;
+  translate: -50% -50%;
+}
+.vibration-drum {
+  position: absolute;
+  inset: 20% 0 0;
+  border-radius: 32% 34% 18% 19%;
+  border: 2px solid #843f2b;
+  background: repeating-linear-gradient(72deg, transparent 0 10px, #ecd7b3 11px 14px, transparent 15px 21px), #b65d45;
+  box-shadow: 3px 7px 10px #533e323b;
+}
+.vibration-drum span {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 55%;
+  border: 4px double #a97d56;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 38% 23%, #fff4d9, #e5c489 89%);
+}
+.vibration-drum i { position: absolute; top: 22%; left: 31%; width: 5px; height: 6px; background: #fffdf1; border: 1px solid #9d6d35; rotate: 17deg; }
+.vibration-drum i:nth-of-type(2) { top: 34%; left: 62%; rotate: -18deg; }
+.vibration-drum i:nth-of-type(3) { top: 37%; left: 47%; rotate: 23deg; }
+.vibration-bell {
+  position: absolute;
+  inset: 6% 10% 0;
+  border-radius: 42% 42% 18% 18%;
+  background: linear-gradient(90deg, #a8661d, #e3b459 25%, #ffe196 47%, #c78029 83%, #985d21);
+  box-shadow: inset 0 -8px #987136, 3px 7px 10px #533e323b;
+}
+.vibration-bell::before { content: ''; position: absolute; inset: -14% 38% auto; height: 25%; border: 3px solid #ae773a; border-radius: 50%; }
+.vibration-bell span { position: absolute; inset: auto -9% 0; height: 26%; border: 2px solid #9c6b26; border-radius: 42%; background: linear-gradient(#d6a446, #f7cd71 35%, #856328 81%); }
+.vibration-bell::after { content: ''; position: absolute; top: 100%; left: 48%; width: 9%; aspect-ratio: 1; border-radius: 50%; background: #806042; }
+.vibration-bench[data-instrument="string"] .vibration-instrument { top: 51%; left: 57%; width: 70%; }
+.vibration-guitar { position: absolute; inset: 0 54% 0 0; border: 2px solid #ae6935; border-radius: 44% 53% 50% 46%; background: radial-gradient(circle closest-side at 57% 50%, #4f3024 0 40%, #a06a44 41% 49%, #eeb76f 51% 85%); transform: rotate(-7deg); box-shadow: 3px 6px 9px #533e323b; }
+.vibration-guitar::after { content: ''; position: absolute; left: 75%; width: 165%; top: 44%; height: 13%; border-right: 8px solid #ae6935; border-radius: 0 5px 5px 0; background: repeating-linear-gradient(90deg, #7a4d35 0 9px, #d7b995 9px 11px); }
+.vibration-string {
+  position: absolute;
+  left: 34%;
+  top: 51%;
+  width: 45%;
+  height: 48px;
+  translate: 0 calc(-50% + var(--deflection));
+  background: transparent;
+}
+.vibration-string span { position: absolute; inset: 50% 0 auto; height: 2px; background: #fff4da; border: solid 1px #746149; transform: skewY(-1deg); pointer-events: none; }
+.vibration-bench :is(.physics-bench, .physics-bench-field) { position: absolute; inset: 0; height: 100%; box-shadow: none; background: transparent; }
+.vibration-bench .physics-bench-hint { position: absolute; clip-path: inset(50%); }
+.vibration-bench .physics-bench-zone { border: 0; background: transparent; color: transparent; }
+.vibration-bench .physics-bench-zone[data-over] { outline: 2px solid #4b7c67; outline-offset: 2px; }
+.vibration-mallet { display: block; position: relative; width: 90%; height: 24%; top: 38%; rotate: -16deg; border-radius: 8px; background: linear-gradient(#e7b582, #966644); box-shadow: 1px 3px 4px #47362055; }
+.vibration-mallet::after { content: ''; position: absolute; top: 50%; right: 1%; width: 26%; aspect-ratio: 1; translate: 0 -50%; border-radius: 49%; background: radial-gradient(circle at 36% 31%, #6787a8, #435b76 52%, #293c55); }
+.vibration-instrument[data-ringing='true'] .vibration-drum span { animation: drum-sound .31s ease-in-out; }
+.vibration-instrument[data-ringing='true'] .vibration-drum i { animation: paper-bounce .5s ease-out; }
+.vibration-instrument[data-ringing='true'] .vibration-bell { animation: bell-sound .31s ease-in-out 2; }
+.vibration-string span[data-ringing='true'] { animation: string-sound .25s ease-in-out 2; }
+@keyframes drum-sound { 16%, 65% { scale: 1 .87; } 36%, 82% { scale: 1 1.12; } }
+@keyframes paper-bounce { 24% { translate: 5px -16px; rotate: 60deg; } }
+@keyframes bell-sound { 18%, 67% { rotate: -3deg; } 41%, 86% { rotate: 3deg; } }
+@keyframes string-sound { 20% { transform: skewY(-4deg); } 55% { transform: skewY(4deg); } 80% { transform: skewY(-3deg); } }

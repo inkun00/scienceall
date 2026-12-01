@@ -1,0 +1,38 @@
+.instrument-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(44px, 8vw, 68px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid #354753;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #7c8b95, #344752 71%);
+  box-shadow: 0 4px 4px #263f5147, inset 0 0 0 4px #273c49;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.instrument-dial:active { cursor: grabbing; }
+.instrument-dial:focus-visible { outline: 3px solid #e6ab43; outline-offset: 2px; }
+.instrument-dial i {
+  display: block;
+  width: 64%;
+  height: 64%;
+  border: 2px solid #aebdc3;
+  border-radius: 50%;
+  background: linear-gradient(#dbe3e5, #8e9a9e);
+  pointer-events: none;
+  transform: rotate(var(--dial-angle));
+}
+
+.instrument-dial i::after {
+  display: block;
+  width: 3px;
+  height: 35%;
+  margin: 1px auto;
+  border-radius: 2px;
+  background: #183a49;
+  content: '';
+}

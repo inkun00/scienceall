@@ -1,0 +1,9 @@
+.thermal-plate {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: .45rem .9rem;
+  padding: .55rem .7rem; margin: .55rem auto; border: 1px solid #526e7a; border-radius: .7rem;
+  color: #f5fbff; background: linear-gradient(110deg, #2e4958, #203644);
+  width: fit-content; max-width: 100%; font-size: .82rem; font-weight: 650;
+}
+.thermal-plate-controls { display: flex; align-items: center; gap: .4rem; }
+.thermal-plate .instrument-dial { width: 44px; }
+.thermal-plate output { padding: .2rem .45rem; background: #e7f2e9; color: #183b3d; border-radius: .25rem; }

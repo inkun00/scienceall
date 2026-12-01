@@ -80,7 +80,7 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     }
     toggle.current.focus({ preventScroll: true });
     function escape(event) {
-      if (event.key === 'Escape') { event.preventDefault(); restore(); }
+      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); restore(); }
     }
     document.addEventListener('keydown', escape);
     return () => {

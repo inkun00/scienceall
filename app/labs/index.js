@@ -5,6 +5,7 @@ import { secondGrade4Labs } from './Grade4Second.jsx';
 import { gasWorkbenchLabs } from './GasWorkbench2D.jsx';
 import { gasCylinderLabs } from './GasCylinderPilot.jsx';
 import { gasLiftLabs } from './GasLiftPilot.jsx';
+import { benchLessons } from './BenchLessons.jsx';
 
 const pilotArtwork = { 'weigh-air': 'scale', 'gas-uses': 'uses' };
 const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gasCylinderLabs, ...gasLiftLabs }).map(([key, lab]) => {
@@ -12,7 +13,7 @@ const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gas
   return [key, { ...lab, version: 'gas-pilot', art: `/art/gas-pilot/${pilotArtwork[id] ?? `thumb-${id}`}.webp` }];
 }));
 
-const labs = { ...firstGrade3Labs, ...secondGrade3Labs, ...firstGrade4Labs, ...secondGrade4Labs, ...gasPilot };
+const labs = { ...firstGrade3Labs, ...secondGrade3Labs, ...firstGrade4Labs, ...secondGrade4Labs, ...benchLessons, ...gasPilot };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
 export const hasExperiment = (unit, quest) => Boolean(labFor(unit, quest)) || ['magnet', 'sound', 'compare', 'gas'].includes(quest?.activity?.kind);
@@ -21,6 +22,6 @@ export function activityKeyFor(profile, unit, quest) {
   const lab = labFor(unit, quest);
   if (lab?.version === 'gas-pilot') return `lab/${unit.id}/${quest.id}`;
   const key = `${profile}/${unit.id}/${quest.id}`;
-  if (quest.activity?.kind === 'sound') return key;
+  if (quest.activity?.kind === 'sound' || benchLessons[`${unit.id}/${quest.id}`]) return key;
   return lab ? `${key}/${lab.version ?? 'visual'}` : key;
 }

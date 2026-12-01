@@ -1,30 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { mixWaterAndIce } from '../physics/water-ice-mixture.js';
+import { dropZone } from '../physics/workbench.js';
+import { InstrumentDial } from './InstrumentDial.jsx';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import './water-ice-mix.css';
 
-const starter = { waterMass: 100, iceMass: 35, waterTemperature: 15 };
-const bowl = { id: 'bowl', label: '섞는 용기', x: 200, y: 124, w: 124, h: 119 };
+const startingTemperature = 15;
+const pourZone = { id: 'pour', label: '그릇 위', x: 200, y: 66, w: 105, h: 60 };
+const drainZone = { id: 'drain', label: '배수대', x: 328, y: 153, w: 110, h: 74 };
+const mixZones = [pourZone, drainZone];
 const grams = (mass) => mass > 0 && mass < .05 ? '0.1 g 미만' : `${Number(mass.toFixed(1))} g`;
 const degrees = (celsius) => `${Number(celsius.toFixed(1))} °C`;
-const substances = {
-  water: { name: '물', label: '물 붓기', x: 62 },
-  ice: { name: '얼음', label: '얼음 넣기', x: 338 },
-};
+const ingredients = [
+  { id: 'water', label: '물 주전자', x: 70, y: 73, w: 76, h: 63 },
+  { id: 'ice', label: '얼음 통', x: 330, y: 61, w: 74, h: 63 },
+];
 
 function MixtureBowl({ result }) {
   const fill = 96 * Math.min(1, result.liquidMass / 400);
   const remaining = result.remainingIce;
   const cubes = remaining === 0 ? 0 : Math.min(4, Math.ceil(remaining / 35));
-  return <div className="mix-drawing" aria-hidden="true">
-    <div className="mix-glass" data-filled={result.totalMass > 0}
+  return <div className="mix-glass" data-filled={result.totalMass > 0}
       style={{ '--mix-fill': `${fill}%`, '--mix-ice': `${Math.min(25, 6 + Math.sqrt(remaining) * 1.7)}px` }}>
       <div className="mix-liquid" />
       <div className="mix-ice-pieces">
         {Array.from({ length: cubes }, (_, index) => <i key={index} style={{ '--mix-piece': index }} />)}
       </div>
-    </div>
   </div>;
 }
 
@@ -42,11 +44,16 @@ function explainMix(result) {
 }
 
 export function WaterIceMixLab({ value = {}, change }) {
-  const before = { ...starter, ...value.before };
+  const temperature = value.before?.waterTemperature ?? startingTemperature;
   const placed = value.placed ?? {};
   const trials = value.trials ?? [];
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
+  const [pouring, setPouring] = useState(null);
+  const gesture = useRef(null);
+  const latest = useRef({ value, change });
+  latest.current = { value, change };
+  useEffect(() => () => clearInterval(gesture.current?.timer), []);
   const input = {
     waterMass: placed.water?.mass ?? 0,
     waterTemperature: placed.water?.temperature ?? 0,
@@ -56,52 +63,87 @@ export function WaterIceMixLab({ value = {}, change }) {
   const mixed = Boolean(placed.water && placed.ice);
   const duplicate = trials.some((trial) => Object.keys(input).every((key) => trial[key] === input[key]));
 
-  function add(kind) {
-    if (placed[kind]) return;
-    setNotice('');
-    const amount = kind === 'water' ? { mass: before.waterMass, temperature: before.waterTemperature } : { mass: before.iceMass };
-    change({ ...value, placed: { ...placed, [kind]: amount } });
+  function save(next) {
+    latest.current.value = next;
+    latest.current.change(next);
   }
 
-  function update(key, next) {
-    change({ ...value, before: { ...before, [key]: next } });
+  function add(kind, portion) {
+    const current = latest.current.value;
+    const ingredients = current.placed ?? {};
+    const previous = ingredients[kind];
+    const previousMass = previous?.mass ?? 0;
+    const addition = Math.min(portion, (kind === 'water' ? 250 : 150) - previousMass);
+    if (addition <= 0) {
+      setNotice('그릇을 배수대에 옮겨 비운 뒤 다시 시작할 수 있어요.');
+      return;
+    }
+    const mass = previousMass + addition;
+    const item = { mass };
+    if (kind === 'water') {
+      const tap = current.before?.waterTemperature ?? startingTemperature;
+      item.temperature = ((previous?.temperature ?? 0) * previousMass + tap * addition) / mass;
+    }
+    setNotice('');
+    save({ ...current, placed: { ...ingredients, [kind]: item } });
+    if (gesture.current) gesture.current.poured = true;
+  }
+
+  function move(kind, point) {
+    const held = gesture.current;
+    if (!held || kind === 'bowl') return;
+    if (dropZone([pourZone], point) !== pourZone.id) {
+      clearInterval(held.timer);
+      held.timer = null;
+      setPouring(null);
+    } else if (!held.timer) {
+      setPouring(kind);
+      held.timer = setInterval(() => add(kind, kind === 'water' ? 10 : 5), 310);
+    }
+  }
+
+  function end(kind, zone) {
+    const held = gesture.current;
+    clearInterval(held?.timer);
+    gesture.current = null;
+    if (kind === 'bowl' && zone === 'drain') {
+      setNotice('그릇을 비웠어요. 새 재료를 넣어 보세요.');
+      save({ ...latest.current.value, placed: {} });
+    } else if (kind !== 'bowl' && zone === 'pour' && !held?.poured) {
+      add(kind, kind === 'water' ? 20 : 5);
+    }
+    setPouring(null);
+    setRevision((n) => n + 1);
   }
 
   return <div className="water-ice-mix">
     <p className="mix-model"><Icon name="lab" size={17} /> 단열 모형이에요. 얼음은 0°C에서 시작하고 그릇 밖으로 열이 드나들지 않아요.</p>
-    <fieldset className="field mix-conditions">
-      <legend>넣을 재료 준비하기</legend>
-      <label className="lab-slider"><span>물의 양 <strong>{grams(before.waterMass)}</strong></span>
-        <input type="range" min="20" max="250" step="1" value={before.waterMass} disabled={Boolean(placed.water)}
-          onChange={(event) => update('waterMass', Number(event.target.value))} /></label>
-      <label className="lab-slider"><span>물의 온도 <strong>{degrees(before.waterTemperature)}</strong></span>
-        <input type="range" min="0" max="60" step="1" value={before.waterTemperature} disabled={Boolean(placed.water)}
-          onChange={(event) => update('waterTemperature', Number(event.target.value))} /></label>
-      <label className="lab-slider"><span>얼음의 양 <strong>{grams(before.iceMass)}</strong></span>
-        <input type="range" min="5" max="150" step="1" value={before.iceMass} disabled={Boolean(placed.ice)}
-          onChange={(event) => update('iceMass', Number(event.target.value))} /></label>
-    </fieldset>
-    <div className="mix-stage">
-      <MixtureBowl result={result} />
-      <PhysicsBench label="물 주전자와 얼음 통을 놓는 실험대" zones={[bowl]}
-        hint="주전자나 얼음 통을 잡아 가운데 섞는 용기에 놓으세요."
-        resetKey={`${revision}/${Boolean(placed.water)}/${Boolean(placed.ice)}`}
-        items={Object.entries(substances).filter(([kind]) => !placed[kind]).map(([kind, item]) => ({
-          id: kind, label: kind === 'water' ? '물 주전자' : '얼음 통', x: item.x, y: 91, w: 76, h: 69,
-          content: <MixVessel kind={kind} />,
-        }))}
-        onDrop={(kind, zone) => {
-          if (zone === 'bowl') add(kind);
-          else {
-            setNotice('재료가 용기 밖에 있어요. 가운데 용기 안에 놓아 보세요.');
-            setRevision((n) => n + 1);
-          }
+    <div className="mix-stage" data-pouring={pouring ?? undefined}>
+      <div className="mix-stream" aria-hidden="true"><i /></div>
+      <PhysicsBench label="주전자, 얼음 통, 단열 그릇과 배수대가 있는 실험대" zones={mixZones}
+        resetKey={revision}
+        items={[
+          ...ingredients.map((item) => ({ ...item, content: <MixVessel kind={item.id} /> })),
+          { id: 'bowl', label: '단열 그릇', x: 200, y: 149, w: 116, h: 65, content: <MixtureBowl result={result} /> },
+        ]}
+        onGrab={() => { gesture.current = { poured: false, timer: null }; }}
+        onMove={move} onDrop={end}
+        onCancel={() => {
+          clearInterval(gesture.current?.timer);
+          gesture.current = null;
+          setPouring(null);
         }} />
+      <div className="mix-thermostat">
+        <span aria-hidden="true">{degrees(temperature)}</span>
+        <InstrumentDial label="주전자 물 온도 조절 손잡이" valueText={degrees(temperature)}
+          min={0} max={60} step={1} value={temperature}
+          onChange={(waterTemperature) => {
+            const current = latest.current.value;
+            save({ ...current, before: { ...current.before, waterTemperature } });
+          }} />
+      </div>
     </div>
-    <div className="lab-actions mix-add">
-      {Object.entries(substances).map(([kind, item]) => <button key={kind} type="button" className="button light small"
-        disabled={Boolean(placed[kind])} onClick={() => add(kind)}>{placed[kind] ? `${item.name} 넣음` : item.label}</button>)}
-    </div>
+    <p className="mix-instructions">주전자나 얼음 통을 가운데 그릇 위에 가져가요. 기울여 들고 있는 동안 더 들어가요. 왼쪽 손잡이를 돌려 물의 온도를 바꾸고, 그릇을 오른쪽 배수대에 옮겨 비울 수 있어요.</p>
     <dl className="mix-readings" aria-label="모형의 혼합 결과">
       <div><dt>전체 양</dt><dd>{grams(result.totalMass)}</dd></div>
       <div><dt>물</dt><dd>{grams(result.liquidMass)}</dd></div>
@@ -117,10 +159,6 @@ export function WaterIceMixLab({ value = {}, change }) {
       <button type="button" className="button primary small" disabled={!mixed || duplicate} onClick={() => change({ ...value, trials: [...trials, input] })}>
         <Icon name="notebook" size={17} /> {duplicate ? '기록했어요' : '혼합 결과 기록'}
       </button>
-      <button type="button" className="button light small" disabled={!result.totalMass} onClick={() => {
-        setNotice('');
-        change({ ...value, placed: {} });
-      }}><Icon name="reset" size={17} /> 비우고 새 조건 준비</button>
     </div>
     {trials.length > 0 && <div className="mix-history">
       <h4>기록한 혼합 조건 비교</h4>

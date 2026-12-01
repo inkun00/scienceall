@@ -4,6 +4,8 @@ import { Icon } from './icons.jsx';
 import { Workbench } from './labs/Workbench.jsx';
 import { GasWeightTable, clearChangedWeight, mountedGasWeights, moveGasWeight } from './labs/GasWeightTable.jsx';
 import { GasParticleViewer } from './labs/GasParticleViewer.jsx';
+import { InstrumentDial } from './labs/InstrumentDial.jsx';
+import './labs/gas-heater.css';
 
 const GasScene = lazy(() => import('./GasScene.jsx'));
 
@@ -17,6 +19,16 @@ function Cylinder({ volume, weights, ruler }) {
       </div>
     </div>
     <div className={`cylinder-ticks ${ruler ? 'with-ruler' : ''}`}><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+  </div>;
+}
+
+function ThermalPlate({ temp, change }) {
+  return <div className="thermal-plate">
+    <span>온도 조절판</span>
+    <div className="thermal-plate-controls"><span>차갑게</span>
+      <InstrumentDial label="온도 조절판 손잡이" value={temp} valueText={`${temp} °C`} min={0} max={60} onChange={change} />
+      <span>따뜻하게</span></div>
+    <output>{temp} °C</output>
   </div>;
 }
 
@@ -99,19 +111,17 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
       <div className="volume-chip" aria-live="polite"><span>부피</span>{settling ? <strong>변화 중</strong> : <strong>{reading.volume}<small> mL</small></strong>}</div>
       {view === '3d' && !sceneError && <div className="orbit-buttons"><button type="button" className="icon-button" aria-label="왼쪽으로 돌리기" onClick={() => setAngle((n) => n - 0.4)}><Icon name="left" size={18} /></button><button type="button" className="icon-button" aria-label="오른쪽으로 돌리기" onClick={() => setAngle((n) => n + 0.4)}><Icon name="right" size={18} /></button></div>}
     </div>
+    {allowTemp && <ThermalPlate temp={temp} change={(next) => apply({ temp: next })} />}
     {allowWeight && <p className="quiet-text">추를 잡아 피스톤에 올려 보세요. 실험대의 빈자리에 내려놓았다가 다시 집을 수 있어요.</p>}
     {sceneError && <p className="quiet-text">이 브라우저에서 2D 관찰대로 이어가요.</p>}
     <div className="lab-controls">
       <div className="control-row">
         <div><Icon name="thermometer" size={18} /><span>온도</span><strong>{temp} °C</strong></div>
-        {allowTemp && <div className="stepper"><button type="button" aria-label="온도 낮추기" disabled={temp <= 0} onClick={() => apply({ temp: Math.max(0, temp - 10) })}><Icon name="minus" size={18} /></button><button type="button" aria-label="온도 높이기" disabled={temp >= 60} onClick={() => apply({ temp: Math.min(60, temp + 10) })}><Icon name="plus" size={18} /></button></div>}
       </div>
       <div className="control-row">
         <div><Icon name="scale" size={18} /><span>추</span><strong>{weights}개</strong></div>
-        {allowWeight && <div className="stepper"><button type="button" aria-label="추 빼기" disabled={weights === 0} onClick={() => moveWeight(-1)}><Icon name="minus" size={18} /></button><button type="button" aria-label="추 올리기" disabled={weights === 3} onClick={() => moveWeight(1)}><Icon name="plus" size={18} /></button></div>}
       </div>
     </div>
-    {allowTemp && <label className="lab-slider"><span>공기 온도 조절 · {temp} °C</span><input aria-label="공기 온도 조절" type="range" min="0" max="60" value={temp} onChange={(e) => apply({ temp: Number(e.target.value) })} /></label>}
     <GasParticleViewer temperatureC={temp} volume={reading.volume} mode={free ? 'free' : mode} />
     {toolIds.includes('pressure') && <p className="instrument-reading"><Icon name="gauge" size={17} /> 압력계 {reading.pressure} kPa</p>}
     {toolIds.includes('thermometer') && <p className="instrument-reading"><Icon name="thermometer" size={17} /> 온도계 {reading.temp} °C</p>}

@@ -78,7 +78,7 @@ function BathTable({ reading, bath, onBathDrop }) {
   </div>;
 }
 
-function PilotStage({ variant, reading, bath = 'room', value, commit, onWeightDrop, onWeightPlace, onLooseWeightPlace, onBathDrop, onStable }) {
+function PilotStage({ variant, reading, bath = 'room', value, commit, onWeightDrop, onWeightPlace, onLooseWeightPlace, onBathDrop, onCylinderHold, onStable }) {
   const [error, setError] = useState(false);
   const [angle, rotate] = useState(0);
   const [gestureHint, setGestureHint] = useState('');
@@ -97,7 +97,10 @@ function PilotStage({ variant, reading, bath = 'room', value, commit, onWeightDr
     <div className="pilot-stage-tools">
       <span><Icon name={variant === 'pressure' ? 'scale' : 'thermometer'} size={18} />{buttonTitle}</span>
       <div className="segmented" role="group" aria-label="실험대 보기">
-        <button type="button" aria-pressed={!isThree} onClick={() => commit({ pilotView: '2d' })}>단면</button>
+        <button type="button" aria-pressed={!isThree} onClick={() => {
+          onCylinderHold?.(false);
+          commit({ pilotView: '2d' });
+        }}>단면</button>
         <button type="button" aria-pressed={isThree} disabled={error} onClick={() => {
           onStable?.(false);
           commit({ pilotView: '3d' });
@@ -107,25 +110,22 @@ function PilotStage({ variant, reading, bath = 'room', value, commit, onWeightDr
     <div className={`lab-vessel pilot-vessel pilot-${variant} pilot-${bath}${isThree ? '' : ' pilot-direct-section'}`}>
       {isThree ? <Suspense fallback={crossSection}>
         <GasScene variant={variant} bath={bath} volume={reading.volume} weights={reading.weights}
-          temp={reading.temp} angle={angle} onError={setError} onStable={onStable} onWeightDrop={onWeightDrop}
+          temp={reading.temp} angle={angle} onError={(failed) => { setError(failed); onCylinderHold?.(false); }} onStable={onStable} onWeightDrop={onWeightDrop}
           loadedWeightIds={mountedGasWeights(reading.weights, value.weightIds)}
           looseWeightPositions={value.looseWeightPositions} onLooseWeightPlace={onLooseWeightPlace}
-          onBathDrop={onBathDrop} onManipulationHint={setGestureHint} />
+          onBathDrop={onBathDrop} onCylinderHold={onCylinderHold} onManipulationHint={setGestureHint} />
       </Suspense> : variant === 'pressure' ? <>
         <CrossSection reading={reading} bath={bath} variant={variant} showWeights={false} />
         <GasWeightTable reading={reading} weightIds={value.weightIds} positions={value.weightPositions}
           onWeightDrop={onWeightDrop} onWeightPlace={onWeightPlace} />
       </> : <BathTable reading={reading} bath={bath} onBathDrop={onBathDrop} />}
-      {isThree && onBathDrop && <div className="pilot-bath-targets" aria-hidden="true">
-        {['cold', 'room', 'warm'].map((id) => <span key={id} data-bath={id}>{id === 'room' ? '실내' : id === 'cold' ? '찬물' : '따뜻한 물'}</span>)}
-      </div>}
       {isThree && <div className="orbit-buttons" role="group" aria-label="실험대 회전">
         <button type="button" className="icon-button" aria-label="왼쪽으로 돌리기" onClick={() => rotate((previous) => previous - 0.35)}><Icon name="left" size={18} /></button>
         <button type="button" className="icon-button" aria-label="오른쪽으로 돌리기" onClick={() => rotate((previous) => previous + 0.35)}><Icon name="right" size={18} /></button>
       </div>}
     </div>
-    {isThree && onBathDrop && !gestureHint && <p className="pilot-drag-hint">3D 화면의 실린더를 잡아 아래에 표시된 곳으로 옮길 수도 있어요.</p>}
-    {isThree && gestureHint && <p className="pilot-drag-hint" role="status">{gestureHint}</p>}
+    {isThree && (onBathDrop || gestureHint) && <p className="pilot-drag-hint" role="status">{gestureHint ||
+      '실린더의 몸통을 잡아 물 욕조나 실내 받침대 위로 옮기고 손을 떼세요.'}</p>}
     {error && <p className="quiet-text" role="status">실험을 단면으로 이어가요.</p>}
     <GasParticleViewer temperatureC={reading.temp} volume={reading.volume} mode={variant} />
   </>;
@@ -222,15 +222,17 @@ function Observations({ observations, variant }) {
 function TemperaturePilot({ value = {}, change }) {
   const [, commit] = usePilotState(value, change);
   const [stableTemp, setStableTemp] = useState(null);
+  const [held, setHeld] = useState(false);
   const [display, setDisplay] = useState(() => ({ airTemp: value.airTemp ?? 20, exposure: value.exposure ?? 0 }));
   const latestDisplay = useRef(display);
   const bath = value.bath ?? 'room';
+  const surroundings = held ? 'room' : bath;
   const { airTemp: temp, exposure } = display;
   const settled = stableTemp === temp;
   const observations = value.thermalObservations ?? [];
   const baseline = observations.find((record) => record.bath === 'room');
   const result = gasReading({ temp, weights: 0 });
-  const adjusting = temp !== baths[bath].temp;
+  const adjusting = temp !== baths[surroundings].temp;
   const reportMotion = useCallback((stable, input) => setStableTemp(stable ? input?.temp ?? null : null), []);
 
   useEffect(() => {
@@ -242,20 +244,20 @@ function TemperaturePilot({ value = {}, change }) {
       const dt = (now - previous) / 1000;
       previous = now;
       const state = latestDisplay.current;
-      const airTemp = heatExchange(state.airTemp, bath, dt);
-      const next = { airTemp, exposure: state.exposure + dt };
+      const airTemp = heatExchange(state.airTemp, surroundings, dt);
+      const next = { airTemp, exposure: state.exposure + (held ? 0 : dt) };
       latestDisplay.current = next;
       setDisplay(next);
-      if (now - saved >= 1000 || airTemp === baths[bath].temp) {
+      if (now - saved >= 1000 || airTemp === baths[surroundings].temp) {
         commit(next);
         saved = now;
       }
     }, 210);
     return () => window.clearInterval(timer);
-  }, [adjusting, bath, commit]);
+  }, [adjusting, surroundings, held, commit]);
 
   const alreadyRecorded = observations.some((item) => item.bath === bath);
-  const canRecord = !alreadyRecorded && !adjusting && settled;
+  const canRecord = !held && !alreadyRecorded && !adjusting && settled;
 
   function placeCylinder(nextBath) {
     if (bath === nextBath) return;
@@ -274,28 +276,19 @@ function TemperaturePilot({ value = {}, change }) {
   return <div className="gas-pilot thermal-pilot">
     <p className="pilot-condition"><Icon name="lock" size={16} /> 같은 양의 밀폐된 공기 · 바깥 압력 100 kPa</p>
     <PilotStage variant="temperature" reading={result} bath={bath} value={value} commit={commit}
-      onStable={reportMotion} onBathDrop={placeCylinder} />
+      onStable={reportMotion} onBathDrop={placeCylinder} onCylinderHold={setHeld} />
     <div className="pilot-instruments" role="group" aria-label="현재 실험값">
       <div><small>공기 온도</small><strong>{temp.toFixed(1)} <span>°C</span></strong></div>
       <div><small>공기가 차지하는 부피</small><strong>{settled ? result.volume : '변하는 중'} {settled && <span>mL</span>}</strong></div>
-      {bath !== 'room' && <div><small>욕조에 놓은 시간</small><strong>{Math.floor(exposure)} <span>초</span></strong></div>}
+      {!held && bath !== 'room' && <div><small>욕조에 놓은 시간</small><strong>{Math.floor(exposure)} <span>초</span></strong></div>}
     </div>
-    <fieldset className="field pilot-baths">
-      <legend>실린더 놓을 곳</legend>
-      <div className="pilot-buttons">
-        {Object.entries(baths).map(([id, target]) => <button type="button" key={id} className={`button light bath-choice ${id}`}
-          aria-pressed={bath === id}
-          onClick={() => placeCylinder(id)}>
-          <span>{target.name}</span><small>{target.temp} °C</small>
-        </button>)}
-      </div>
-    </fieldset>
     <div className="lab-actions">
       <button type="button" className="button primary" disabled={!canRecord} onClick={record}>
         <Icon name="notebook" size={18} /> {bath === 'room' ? '실내 기준값 기록' : '공기 온도와 부피 기록'}
       </button>
     </div>
-    <p className="pilot-feedback" role="status">{value.ready ? '세 곳에서 얻은 점을 이었어요. 공기의 온도와 부피가 어떻게 달라졌나요?'
+    <p className="pilot-feedback" role="status">{held ? '실린더를 놓은 뒤 공기 온도를 살펴봐요.'
+      : value.ready ? '세 곳에서 얻은 점을 이었어요. 공기의 온도와 부피가 어떻게 달라졌나요?'
       : !baseline && bath === 'room' ? '실내에 놓인 실린더의 온도와 부피도 기록해요.'
         : alreadyRecorded ? '아직 기록하지 않은 욕조에 실린더를 놓아 보세요.'
           : canRecord ? '공기 온도와 피스톤이 안정됐어요. 이제 값을 기록해요.'
@@ -344,11 +337,7 @@ function PressurePilot({ value = {}, change }) {
       <div><small>바깥 압력</small><strong>{result.pressure} <span>kPa</span></strong></div>
       <div><small>공기가 차지하는 부피</small><strong>{settled ? result.volume : '측정 중'} {settled && <span>mL</span>}</strong></div>
     </div>
-    <p className="pilot-drag-hint">번호가 붙은 추를 피스톤에 올려 보세요. 실험대의 빈자리에 내려놓은 추도 다시 집을 수 있어요.</p>
-    <div className="pilot-buttons" role="group" aria-label="추 옮기기">
-      <button type="button" className="button light" disabled={weights === 0} onClick={() => moveWeight(-1)}><Icon name="minus" size={18} /> 추 한 개 내리기</button>
-      <button type="button" className="button light" disabled={weights === 3} onClick={() => moveWeight(1)}><Icon name="plus" size={18} /> 추 한 개 올리기</button>
-    </div>
+    <p className="pilot-drag-hint">추를 잡아 피스톤 위에 올려 보세요. 실험대에 내려놓은 추도 다시 집을 수 있어요.</p>
     <div className="lab-actions">
       <button type="button" className="button primary" disabled={!settled || existing} onClick={record}><Icon name="notebook" size={18} /> 압력과 부피 기록</button>
     </div>

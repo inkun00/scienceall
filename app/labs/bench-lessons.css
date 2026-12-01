@@ -1,0 +1,84 @@
+.push-pull-stage {
+  position: relative; min-height: clamp(210px, 36vw, 355px); isolation: isolate; overflow: hidden;
+  border: 1px solid #a6b3b8; border-radius: 12px;
+  background: linear-gradient(#cfdbdb 0 65%, #8f8273 65% 66%, #b6a38d 66%);
+}
+.force-door-frame {
+  position: absolute; inset: 8% auto 10% 15%; width: 28%;
+  border: .32rem solid #53646b; background: #233d45;
+  perspective: 380px;
+}
+.force-door, .force-drawer { position: absolute; border: 0; cursor: grab; touch-action: none; }
+.force-door:active, .force-drawer:active { cursor: grabbing; }
+.force-door {
+  inset: 0; transform: rotateY(calc(70deg * var(--door-open))); transform-origin: left;
+  background: repeating-linear-gradient(90deg, transparent 0 12%, #92724c33 12.5% 13%), #a8865d;
+  box-shadow: inset 0 0 0 6px #5f46294d;
+}
+.force-door i, .force-drawer i {
+  position: absolute; height: 18px; width: 22px; border-radius: 5px;
+  background: linear-gradient(#d3e3e7, #627985); box-shadow: 1px 2px 3px #17292f5c;
+}
+.force-door i { right: 12%; top: 48%; width: 13%; }
+.force-cabinet {
+  position: absolute; inset: 40% 14% 12% auto; width: 34%; border-radius: 5px;
+  background: linear-gradient(#4b6775 0 12%, #355464 12% 100%); box-shadow: inset 0 -15px #243e4a;
+}
+.force-drawer {
+  inset: 17% 5% auto; height: 43%; border-radius: 4px; background: #7fa1ad;
+  transform: translateY(calc(83% * var(--drawer-open)));
+  box-shadow: 0 calc(-16px * var(--drawer-open)) #2e414c, 0 3px 4px #24384480;
+}
+.force-drawer i { left: calc(50% - 11px); top: 33%; width: 24%; height: 10px; }
+.pan-balance .physics-bench-field::before {
+  content: ''; position: absolute; inset: 28% 24% auto; height: 5%; border-radius: 6px;
+  background: linear-gradient(#6e8c9c, #2d5363); transform: rotate(var(--beam-angle));
+  transition: transform .18s; pointer-events: none;
+}
+.pan-balance .physics-bench-field::after {
+  content: ''; position: absolute; left: 44%; top: 33%; width: 12%; height: 43%;
+  background: linear-gradient(#5d8797, #244d60);
+  clip-path: polygon(47% 0, 53% 0, 83% 86%, 100% 86%, 100% 100%, 0 100%, 0 86%, 17% 86%);
+  pointer-events: none;
+}
+.pan-balance .physics-bench-zone {
+  justify-items: center; border: 0; color: #1d4052;
+  background: linear-gradient(transparent 69%, #78929e 70% 81%, #b4d8df 82% 100%);
+}
+.balance-weight {
+  display: grid; place-items: center; height: 100%; border: 1px solid #406476; border-radius: 3px;
+  background: linear-gradient(145deg, #92adbb, #3f6172); color: white;
+}
+.magnetic-materials { position: relative; }
+.magnetic-materials .physics-bench-zone { background: #f5ebe273; }
+.material-objects { position: absolute; inset: 0 0 auto; aspect-ratio: 2; pointer-events: none; }
+.material-objects i { position: absolute; width: 9%; height: 12%; translate: -50% -65%; }
+.iron-ring {
+  border: .35em solid #445a65; border-radius: 50%; box-shadow: inset 1px 1px #95a8ae;
+  transition: left .15s ease, top .15s ease;
+}
+.aluminum-plate { border-radius: 3px; border: 1px solid #98a3ad; background: linear-gradient(145deg, #dce3e8, #9caeb9); }
+.paper-card { background: #f4d689; border: 1px solid #bb973b; transform: rotate(-9deg); }
+.material-magnet { display: flex; justify-content: stretch; height: 100%; border-radius: 5px; overflow: hidden; color: white; }
+.material-magnet b { display: grid; flex: 1; place-items: center; background: linear-gradient(#bd5167, #8b2640); }
+.material-magnet b + b { background: linear-gradient(#4e76a8, #2b4775); }
+.lever-stage { position: relative; container-type: inline-size; }
+.lever-box {
+  position: absolute; pointer-events: none; left: 75%; top: 25cqw;
+  width: 20%; height: 11cqw; border: 2px solid #795438; border-radius: 3px;
+  background: linear-gradient(#cfa77c, #a77850);
+}
+.lever-box i {
+  position: absolute; left: -6%; bottom: 100%; width: 112%; height: 22%; background: #905d35;
+  border-radius: 3px; transform-origin: 100% 100%; transform: rotate(calc(25deg * var(--press)));
+}
+.lever-support {
+  display: block; height: 100%; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: linear-gradient(135deg, #c49365, #62452e);
+}
+.lever-beam { display: block; height: 100%; border-radius: 4px; background: linear-gradient(#d9ac76, #8b5d32); }
+.mounted-lever {
+  position: absolute; left: 30%; top: 24cqw; width: 47%; height: 3.3cqw; border: 0;
+  transform-origin: 67% 50%; transform: rotate(calc(-18deg * var(--press)));
+  touch-action: none; cursor: grab;
+}

@@ -3,6 +3,8 @@ import { Icon } from '../icons.jsx';
 import { rulerFrequency } from '../physics/phenomena.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import { SoundSensor, useSoundSensor } from './SoundSensor.jsx';
+import { limit, useApparatusGrip } from './grade3Apparatus.js';
+import { VibrationBench } from './VibrationBench.jsx';
 import './grade3-second.css';
 
 function Observation({ children, checked }) {
@@ -11,50 +13,85 @@ function Observation({ children, checked }) {
   </li>;
 }
 
-function AirInCup({ value = {}, change, toolIds = [] }) {
-  const position = value.cupPosition ?? 'above';
-  const seen = value.cupObservations ?? [];
-  const upright = position === 'upright';
-  const tilted = position === 'tilted';
-  const benchCupPositions = { above: { x: 200, y: 49 }, upright: { x: 103, y: 145 }, tilted: { x: 297, y: 144, angle: -.42 } };
+const restCup = { x: 50, y: 22, angle: 0 };
+const sparePaper = { x: 86, y: 20 };
+const submergedCup = ({ x, y }) => x >= 24 && x <= 76 && y >= 55;
 
-  function observe(next) {
-    if (!next) {
-      change({ ...value, cupNote: '물을 만나는 위치에 컵을 놓으면 종이가 어떻게 되는지 확인할 수 있어요.' });
+function AirInCup({ value = {}, change, toolIds = [] }) {
+  const stage = useRef(null);
+  const [preview, setPreview] = useState(null);
+  const [paperPreview, setPaperPreview] = useState(null);
+  const dipped = useRef(null);
+  const seen = value.cupObservations ?? [];
+  const legacy = value.cupPosition;
+  const cup = value.cupPose ?? (legacy === 'upright' || legacy === 'tilted'
+    ? { x: 50, y: 63, angle: legacy === 'tilted' ? -32 : 0 } : restCup);
+  const wet = Boolean(value.cupWet ?? (legacy === 'tilted'));
+  const pose = preview?.pose ?? cup;
+  const showingWet = preview?.wet ?? wet;
+  const submerged = submergedCup(pose);
+  const paper = paperPreview ?? sparePaper;
+
+  const grip = useApparatusGrip(stage, (part) => {
+    dipped.current = { wet, upright: false, previous: cup };
+    return part === 'paper' ? sparePaper : cup;
+  }, (part, from, dx, dy) => {
+    if (part === 'paper') {
+      const next = { x: limit(from.x + dx, 7, 93), y: limit(from.y + dy, 7, 92) };
+      setPaperPreview(next);
+      return next;
+    }
+    const next = part === 'rim'
+      ? { ...from, angle: limit(from.angle + dx * 3.3 - dy * .5, -62, 62) }
+      : { ...from, x: limit(from.x + dx, 15, 85), y: limit(from.y + dy, 16, 71) };
+    const condition = dipped.current;
+    if (next.y >= 39 && (next.x < 24 || next.x > 76)) {
+      if (condition.previous.y >= 39) next.x = limit(next.x, 24, 76);
+      else next.y = 38;
+    }
+    condition.previous = next;
+    if (submergedCup(next)) {
+      if (Math.abs(next.angle) > 23) condition.wet = true;
+      if (Math.abs(next.angle) < 10 && !condition.wet) condition.upright = true;
+    }
+    setPreview({ pose: next, wet: condition.wet });
+    return next;
+  }, (part, next) => {
+    setPreview(null);
+    if (part === 'paper') {
+      setPaperPreview(null);
+      if (cup.y < 38 && Math.abs(next.x - cup.x) < 14 && Math.abs(next.y - cup.y) < 17) {
+        change({ ...value, cupWet: false, cupNote: '컵 안에 새 종이를 끼웠어요.' });
+      }
       return;
     }
-    if (tilted && next === 'upright') {
-      change({ ...value, cupNote: '이미 젖은 종이는 마르지 않아요. 새 종이로 바꾼 뒤 다시 세워 넣어 보세요.' });
-      return;
-    }
-    const cupObservations = next === 'above' ? seen : [...new Set([...seen, next])];
-    change({ ...value, cupPosition: next, cupNote: '', cupObservations, ready: cupObservations.length === 2 });
-  }
+    const condition = dipped.current;
+    const observations = new Set(seen);
+    if (condition.upright) observations.add('upright');
+    if (condition.wet && !wet) observations.add('tilted');
+    change({ ...value, cupPose: next, cupWet: condition.wet, cupNote: '',
+      cupPosition: submergedCup(next) ? (Math.abs(next.angle) > 23 ? 'tilted' : 'upright') : 'above',
+      cupObservations: [...observations], ready: observations.has('upright') && observations.has('tilted') });
+  }, () => { setPreview(null); setPaperPreview(null); });
 
   return <div className="grade3-observation">
-    <PhysicsBench label="거꾸로 든 컵과 물통" hint="종이가 든 컵을 잡고 물속에 곧게 내리거나 비스듬히 넣어 보세요."
-      resetKey={position}
-      items={[{ id: 'cup', label: '컵', w: 65, h: 48, color: '#b7deed', ...benchCupPositions[position] }]}
-      zones={[
-        { id: 'upright', label: '곧게 담그기', x: 103, y: 146, w: 174, h: 71 },
-        { id: 'tilted', label: '비스듬히 담그기', x: 297, y: 146, w: 174, h: 71 },
-      ]}
-      onDrop={(_, zone) => observe(zone)} />
-    <div className="air-test" data-position={position} data-large={toolIds.includes('magnifier')} aria-hidden="true">
-      <div className="air-test-tank"><div className="air-test-water" /></div>
-      <div className="air-test-cup"><div className="air-test-cup-inside"><span /></div><div className="air-test-paper" /></div>
-      {tilted && <div className="air-test-bubbles"><i /><i /><i /><i /></div>}
-      <span className="observation-label air-test-label">{tilted ? '젖은 종이' : '마른 종이'}</span>
+    <div ref={stage} className="air-test" data-submerged={submerged} data-wet={showingWet} data-large={toolIds.includes('magnifier')}>
+      <div className="air-test-tank" aria-hidden="true"><div className="air-test-water" /></div>
+      <div className="air-test-cup" style={{ '--cup-x': `${pose.x}%`, '--cup-y': `${pose.y}%`, '--cup-angle': `${pose.angle}deg` }}>
+        <button type="button" aria-label="컵 몸통, 화살표로 움직이고 Enter로 놓기" className="air-test-glass apparatus-grip" {...grip('body')}>
+          <span className="air-test-paper" aria-hidden="true" />
+        </button>
+        <button type="button" aria-label="컵 가장자리, 좌우 화살표로 기울이고 Enter로 놓기" className="air-test-rim apparatus-grip" {...grip('rim')} />
+      </div>
+      {submerged && showingWet && <div className="air-test-bubbles" aria-hidden="true" style={{ left: `${pose.x + 6}%` }}><i /><i /><i /><i /></div>}
+      {wet && <button type="button" aria-label="새 종이, 물 밖의 컵으로 옮기기" className="air-test-spare apparatus-grip"
+        style={{ left: `${paper.x}%`, top: `${paper.y}%` }} {...grip('paper')} />}
+      <span className="observation-label air-test-label">{showingWet ? '젖은 종이' : '마른 종이'}</span>
     </div>
-    <div className="lab-actions">
-      <button type="button" className="button primary small" disabled={position !== 'above'} onClick={() => observe('upright')}>
-        <Icon name="droplet" size={17} /> 컵을 세워 넣기
-      </button>
-      <button type="button" className="button light small" disabled={!upright} onClick={() => observe('tilted')}>컵을 기울이기</button>
-      <button type="button" className="button ghost small" disabled={position === 'above'} onClick={() => observe('above')}>새 종이로 다시</button>
-    </div>
-    <p className="observation-result" role="status">{value.cupNote || (tilted ? '공기 방울이 나왔어요. 물이 컵 안으로 들어가 종이가 젖었어요.'
-      : upright ? '물에 잠겼지만 컵 속 종이는 아직 말라 있어요.' : '컵 안쪽에 마른 종이가 있어요. 입구가 아래를 향하게 컵을 넣어 봐요.')}</p>
+    <p className="observation-result" role="status">{value.cupNote || (showingWet
+      ? submerged ? '공기 방울이 나오고, 물이 컵 안으로 들어가 종이가 젖었어요.' : '다시 관찰하려면 컵을 물 위로 들어 올리고, 옆의 새 종이를 컵으로 옮기세요.'
+      : submerged ? '물에 잠겼지만 컵 속 종이는 아직 말라 있어요. 입구 가장자리를 잡아 옆으로 기울여 보세요.'
+        : '컵 몸통을 잡아 곧게 물속에 내려 보세요.')}</p>
     <ul className="observation-checks" aria-label="컵 관찰 기록">
       <Observation checked={seen.includes('upright')}>곧게 넣었을 때</Observation>
       <Observation checked={seen.includes('tilted')}>물속에서 기울였을 때</Observation>
@@ -69,6 +106,7 @@ const surfaceAt = (level) => 81 - 9 * level;
 const exposedAt = (level) => shoreMarks.filter((mark) => mark < surfaceAt(level)).length;
 
 function TidePool({ value = {}, change, toolIds = [] }) {
+  const stage = useRef(null);
   const [preview, setPreview] = useState(null);
   const level = value.tideLevel ?? 3;
   const direction = value.tideDirection ?? null;
@@ -76,7 +114,11 @@ function TidePool({ value = {}, change, toolIds = [] }) {
   const shown = preview ?? level;
   const surface = surfaceAt(shown);
   const dryMarks = exposedAt(shown);
-  const levelFromY = (y) => Math.max(1, Math.min(5, Math.round((81 - y / 2) / 9)));
+  const grip = useApparatusGrip(stage, () => level, (_part, from, _dx, dy) => {
+    const reached = limit(from - dy / 9, 1, 5);
+    setPreview(reached);
+    return reached;
+  }, (_part, next) => { setPreview(null); move(Math.round(next)); }, () => setPreview(null));
 
   function move(next) {
     if (next === level || next < 1 || next > 5) return;
@@ -91,28 +133,19 @@ function TidePool({ value = {}, change, toolIds = [] }) {
   }
 
   return <div className="grade3-observation">
-    <PhysicsBench label="바닷물 높이 눈금" hint="파란 표시를 잡고 위아래로 옮겨요. 옮기는 동안 바닷물과 갯벌을 함께 보세요."
-      resetKey={level}
-      items={[{ id: 'tide', label: '수면', x: 91, y: surfaceAt(level) * 2, w: 54, h: 38, color: '#9cdaed' }]}
-      zones={[5, 4, 3, 2, 1].map((item) => ({ id: String(item), label: `${item} 눈금`, x: 260, y: surfaceAt(item) * 2, w: 196, h: 16 }))}
-      onMove={(_, { y }) => setPreview(levelFromY(y))}
-      onCancel={() => setPreview(null)}
-      onDrop={(_id, _zone, { y }) => { setPreview(null); move(levelFromY(y)); }} />
-    <div className="tide-test" data-ruler={toolIds.includes('ruler')} style={{ '--tide-y': `${surface}%`, '--tide-x': `${shoreX(surface)}%` }} aria-hidden="true">
+    <div ref={stage} className="tide-test" data-ruler={toolIds.includes('ruler')} data-drag={preview !== null}
+      style={{ '--tide-y': `${surface}%`, '--tide-x': `${shoreX(surface)}%` }}>
       <div className="tide-test-ground" />
       <div className="tide-test-water" />
       <div className="tide-test-gauge" />
       <div className="tide-test-surface" />
+      <button type="button" className="tide-test-float apparatus-grip" aria-label={`수면의 부표, 현재 ${level} 눈금. 화살표로 높이 조절하고 Enter로 놓기`}
+        {...grip('float')} />
       {shoreMarks.map((mark) => <span key={mark} className="tide-test-shell" data-dry={mark < surface} style={{ top: `${mark}%`, left: `${shoreX(mark) + 2}%` }} />)}
       <span className="observation-label tide-test-label">드러난 갯벌 {dryMarks}칸</span>
     </div>
-    <div className="observation-slider">
-      <div className="stepper"><button type="button" aria-label="물높이 낮추기" disabled={level === 1} onClick={() => move(level - 1)}>−</button></div>
-      <label><span>바닷물 높이 <strong>{level} 눈금</strong></span><input type="range" min="1" max="5" step="1" value={level} aria-valuetext={`${level} 눈금`} onChange={(event) => move(Number(event.target.value))} /></label>
-      <div className="stepper"><button type="button" aria-label="물높이 높이기" disabled={level === 5} onClick={() => move(level + 1)}>+</button></div>
-    </div>
     <p className="observation-result" role="status">{direction === 'rise' ? `밀물처럼 물이 들어오며 높아져요. 지금은 갯벌 ${dryMarks}칸이 드러나요.`
-      : direction === 'fall' ? `썰물처럼 물이 빠지며 낮아져요. 지금은 갯벌 ${dryMarks}칸이 드러나요.` : '같은 해안이에요. 물을 올리거나 내려 갯벌이 얼마나 보이는지 살펴봐요.'}</p>
+      : direction === 'fall' ? `썰물처럼 물이 빠지며 낮아져요. 지금은 갯벌 ${dryMarks}칸이 드러나요.` : '수면에 떠 있는 부표를 잡아 물을 올리거나 내리고, 갯벌이 얼마나 보이는지 살펴봐요.'}</p>
     <button type="button" className="button primary small" onClick={record} disabled={!direction || preview !== null}><Icon name="notebook" size={17} /> 지금 물높이 기록</button>
     <ul className="observation-checks" aria-label="밀물과 썰물 관찰 기록">
       {Object.entries(tideDirections).map(([id, label]) => <Observation key={id} checked={Boolean(readings[id])}>
@@ -126,27 +159,26 @@ const preventionScenes = {
   contact: {
     title: '간식 먹기 전',
     objects: [['block', '공용 블록'], ['hand', '손'], ['apple', '간식']],
-    barrier: '비누로 손 씻기',
     open: '모형의 표시가 블록에서 손으로, 손에서 간식으로 이어졌어요.',
     protected: '모형에서 손을 씻으니 손의 표시가 줄어 간식으로 이어지지 않았어요.',
   },
   cough: {
     title: '기침이 나올 때',
     objects: [['face', '기침'], ['drops', '침방울'], ['seat', '가까운 자리']],
-    barrier: '옷소매로 입과 코 가리기',
     open: '모형의 침방울 표시가 가까운 자리 쪽으로 튀었어요.',
     protected: '모형의 침방울 표시가 옷소매에 가려져 가까운 자리까지 직접 튀지 않았어요.',
   },
 };
 
 function PreventionRoutes({ value = {}, change }) {
+  const [revision, setRevision] = useState(0);
   const selected = value.preventionScene ?? 'contact';
   const scene = preventionScenes[selected];
   const protectedPath = Boolean(value.preventionBarrier);
   const history = value.preventionHistory ?? {};
   const matchingRun = value.preventionRun?.scene === selected && value.preventionRun?.protectedPath === protectedPath;
 
-  function run(applied = protectedPath) {
+  function run(applied) {
     const preventionHistory = {
       ...history,
       [selected]: { ...history[selected], [applied ? 'protected' : 'open']: true },
@@ -160,34 +192,32 @@ function PreventionRoutes({ value = {}, change }) {
       {Object.entries(preventionScenes).map(([id, entry]) => <button type="button" key={id} aria-pressed={id === selected}
         onClick={() => change({ ...value, preventionScene: id, preventionBarrier: false })}>{entry.title}</button>)}
     </div>
-    <PhysicsBench label="예방 도구 놓기" hint={selected === 'contact'
-      ? '비누를 손이 있는 쪽에 놓거나 옆으로 치워 표시가 가는 길을 비교해요.'
-      : '옷소매를 입과 코 앞에 놓거나 옆으로 치워 표시가 가는 길을 비교해요.'}
-      resetKey={`${selected}:${protectedPath}`}
-      items={[{ id: 'barrier', label: selected === 'contact' ? '비누' : '옷소매',
-        x: protectedPath ? 289 : 91, y: 98, w: 63, h: 48,
-        color: selected === 'contact' ? '#9cddd4' : '#e8b09c', shape: selected === 'contact' ? 'circle' : undefined }]}
-      zones={[
-        { id: 'bench', label: '도구를 둔 자리', x: 91, y: 99, w: 130, h: 94 },
-        { id: 'guard', label: selected === 'contact' ? '손 씻는 곳' : '입과 코를 가리는 곳', x: 289, y: 100, w: 158, h: 94 },
-      ]}
-      onDrop={(_, zone) => run(zone === 'guard')} />
-    <div className="route-test" data-scene={selected} data-barrier={protectedPath} data-run={matchingRun} aria-hidden="true">
-      <div className="route-test-track">
+    <div className="route-test" data-scene={selected} data-barrier={protectedPath} data-run={matchingRun}>
+      <div className="route-test-track" aria-hidden="true">
         {matchingRun && <i className="route-test-dot" key={value.preventionRun.count} />}
       </div>
-      {scene.objects.map(([id, label]) => <div className="route-test-node" key={id}>
+      {scene.objects.map(([id, label], index) => <div className="route-test-node" key={id}
+        style={{ left: `${(index + .5) * 100 / 3}%` }}>
         <span className={`route-test-object ${id}`}><i /></span><span>{label}</span>
       </div>)}
-      {protectedPath && <span className="route-test-shield">✓</span>}
-    </div>
-    <div className="lab-actions">
-      <button className="button light small" type="button" aria-pressed={protectedPath}
-        onClick={() => change({ ...value, preventionBarrier: !protectedPath })}>{scene.barrier}</button>
-      <button className="button primary small" type="button" onClick={() => run()}>표시의 움직임 보기</button>
+      <PhysicsBench label="장면 속 예방 도구 놓기" hint="도구를 사용할 자리에 두거나 받침대로 옮겨 표시가 가는 길을 비교해요."
+        resetKey={`${selected}:${revision}`}
+        zones={[
+          { id: 'bench', label: '받침대', x: 325, y: 153, w: 100, h: 64 },
+          { id: 'guard', label: selected === 'contact' ? '손 위' : '입과 코 앞',
+            x: selected === 'contact' ? 200 : 93, y: 51, w: 79, h: 85 },
+        ]}
+        items={[{ id: 'barrier', label: selected === 'contact' ? '비누' : '옷소매',
+          x: protectedPath ? (selected === 'contact' ? 200 : 93) : 325, y: protectedPath ? 60 : 148, w: 59, h: 54,
+          content: <span className={`route-test-prop ${selected === 'contact' ? 'soap' : 'sleeve'}`} /> }]}
+        onDrop={(_, zone, point) => {
+          setRevision((number) => number + 1);
+          if (zone && Math.hypot(point.x - point.startX, point.y - point.startY) > 7) run(zone === 'guard');
+        }} />
     </div>
     <p className="observation-result" role="status">{matchingRun ? protectedPath ? scene.protected : scene.open
-      : protectedPath ? '예방 행동을 적용했어요. 모형의 표시가 어디까지 움직이는지 살펴봐요.' : '주황색 점은 모형 속 표시예요. 예방 행동을 적용하기 전과 후를 비교해요.'}</p>
+      : selected === 'contact' ? '비누를 손 위에서 놓거나 받침대로 옮겨, 표시가 어디까지 이어지는지 비교해요.'
+        : '옷소매를 입과 코 앞에서 놓거나 받침대로 옮겨, 침방울 표시가 어디까지 가는지 비교해요.'}</p>
     <ul className="observation-checks" aria-label="장면별 비교 기록">
       {Object.entries(preventionScenes).map(([id, entry]) => <Observation key={id} checked={Boolean(history[id]?.open && history[id]?.protected)}>
         {entry.title}{history[id]?.open || history[id]?.protected ? ` · ${Number(Boolean(history[id]?.open)) + Number(Boolean(history[id]?.protected))}/2` : ''}
@@ -198,12 +228,10 @@ function PreventionRoutes({ value = {}, change }) {
 
 const rulers = {
   pitch: {
-    labels: ['5 cm', '8 cm', '12 cm'],
     outcomes: ['빠른 떨림 · 높은 소리', '중간 빠르기 · 중간 높이', '느린 떨림 · 낮은 소리'],
     values: [5, 8, 12],
   },
   volume: {
-    labels: ['약하게', '보통', '세게'],
     outcomes: ['작은 떨림 · 작은 소리', '중간 떨림 · 중간 크기', '큰 떨림 · 큰 소리'],
     values: [3, 8, 16],
   },
@@ -276,7 +304,8 @@ export function RulerBench({ value = {}, change, toolIds = [], activity, mode = 
     setGrip(null);
     setRevision((number) => number + 1);
     if (isPitch) {
-      pluck(lengthAt(x), 8);
+      if (Math.abs(y - startY) >= 6) pluck(length, 8);
+      else change({ ...value, rulerLength: lengthAt(x), motionNote: '이제 자 끝을 위아래로 튕겨 소리를 들어 보세요.', current: null });
       return;
     }
     const stretch = tenth(Math.abs(pullAt(y, startY)));
@@ -298,23 +327,17 @@ export function RulerBench({ value = {}, change, toolIds = [], activity, mode = 
       <div key={value.plucks ?? 0} className="g32-ruler-arm" aria-hidden="true" data-vibrate={!grip && Boolean(value.current)} />
       <span className="g32-ruler-scale" aria-hidden="true">{isPitch ? `${visibleLength} cm` : `${grip ? tenth(Math.abs(visiblePull)) : pull} mm`}</span>
       <PhysicsBench label={isPitch ? '책상 끝에 걸친 자의 길이 바꾸기' : '책상 끝에 걸친 자 튕기기'}
-        hint={isPitch ? '그림의 자 끝을 왼쪽이나 오른쪽으로 밀어 나온 길이를 바꿔요.' : '그림의 자 끝을 위나 아래로 당겼다가 놓아요.'}
+        hint={isPitch ? '자 끝을 좌우로 밀어 길이를 바꾼 뒤, 위나 아래로 당겼다가 놓아요.' : '그림의 자 끝을 위나 아래로 당겼다가 놓아요.'}
         resetKey={`${mode}:${length}:${revision}`}
         items={[{ id: 'ruler', label: '그림 속 자 끝', x: tipAt(length), y: rulerRest, w: 42, h: 46, mass: .25 }]}
-        onGrab={() => setGrip({ length, pull: 0 })} onMove={(_, point) => setGrip(isPitch
-          ? { length: lengthAt(point.x), pull: 0 } : { length: 8, pull: pullAt(point.y, point.startY) })}
+        onGrab={() => setGrip({ length, pull: 0 })} onMove={(_, point) => setGrip(isPitch && Math.abs(point.y - point.startY) < 6
+          ? { length: lengthAt(point.x), pull: 0 } : { length, pull: pullAt(point.y, point.startY) })}
         onCancel={() => setGrip(null)} onDrop={release} />
     </div>
-    <fieldset className="field">
-      <legend>{isPitch ? '자의 나온 길이' : '튕기는 세기'}</legend>
-      <div className="segments-row">{data.labels.map((label, id) => <button type="button" key={label}
-        aria-pressed={(isPitch ? length : pull) === data.values[id]} onClick={() => change({ ...value, level: id,
-          [isPitch ? 'rulerLength' : 'rulerPull']: data.values[id], current: null, motionNote: '' })}>{label}</button>)}</div>
-    </fieldset>
-    <button className="button light small" type="button" onClick={() => pluck()}><Icon name="audio" size={17} /> 자를 튕겨 보기</button>
     <p className="observation-result" role="status">{value.motionNote || (value.current
       ? `살펴본 조건 ${history.length}개 · ${value.current}`
-      : '조건 두 가지에서 자를 튕겨 어떻게 떨리는지 비교해요.')}</p>
+      : isPitch ? '자 끝을 좌우로 밀어 길이를 바꾸고, 위아래로 당겼다가 놓아 소리 높이를 비교해요.'
+        : '자 끝을 위아래로 다른 거리만큼 당겼다가 놓아, 떨림과 소리를 비교해요.')}</p>
     {(sensor.status === 'asking' || sensor.status === 'listening') && <p className="sound-sensor-quiet-model">마이크를 켠 동안 가상 자는 소리 없이 떨려요.</p>}
     <SoundSensor mode={isPitch ? 'pitch' : 'volume'} sensor={sensor} />
   </div>;
@@ -326,6 +349,7 @@ const VolumeLab = (props) => <RulerBench {...props} mode="volume" />;
 export const secondGrade3Labs = {
   'g3-2-matter/air': { title: '물속에 들어간 컵', prompt: '컵을 곧게 넣을 때와 기울일 때 종이의 모습을 비교해요.', Component: AirInCup },
   'g3-2-earth-sea/tides': { title: '해안 관측대', prompt: '바닷물 높이를 바꾸고, 물에 잠기는 갯벌을 관찰해요.', Component: TidePool },
+  'g3-2-sound/vibrate': { title: '악기의 떨림 관찰대', prompt: '북을 치고, 기타 줄을 튕기고, 종을 쳐서 무엇이 떨리는지 살펴봐요.', Component: VibrationBench },
   'g3-2-sound/pitch': { title: '자의 길이와 소리 높이', prompt: '자를 옮겨 떨리는 길이를 바꾸고, 같은 힘으로 튕긴 소리를 비교해요.', Component: PitchLab },
   'g3-2-sound/volume': { title: '자의 떨림과 소리 크기', prompt: '같은 자 끝을 다른 거리만큼 당겨 놓고, 떨림과 소리를 비교해요.', Component: VolumeLab },
   'g3-2-health/routes': { title: '축제의 예방 안내소', prompt: '두 장면에서 예방 행동 전후에 모형의 표시가 얼마나 멀리 가는지 비교해요.', Component: PreventionRoutes },

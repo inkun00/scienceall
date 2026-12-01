@@ -1,4 +1,4 @@
-.moon-observatory, .air-machine {
+.moon-observatory {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -28,6 +28,10 @@
 .phase-1 { box-shadow: inset -3px 0 #fff3b1; }.phase-2 { box-shadow: inset -6px 0 #fff3b1; }.phase-4 { background: #fff3b1; }.phase-6 { box-shadow: inset 6px 0 #fff3b1; }.phase-7 { box-shadow: inset 3px 0 #fff3b1; }
 
 .moon-orbit, .pond-map, .shore-model { position: relative; isolation: isolate; margin: 10px 0 12px; }
+.workbench.is-maximized > :is(.moon-orbit, .pond-map, .shore-model) {
+  max-width: 155dvh;
+  margin-inline: auto;
+}
 .moon-orbit-drawing, .pond-lines, .shore-drawing, .pond-map::before {
   position: absolute;
   inset: 0 0 auto;
@@ -37,7 +41,7 @@
   border-radius: 13px;
   pointer-events: none;
 }
-.moon-orbit .physics-bench-field, .pond-map .physics-bench-field, .shore-model .physics-bench-field { background: transparent; }
+.moon-orbit .physics-bench-field, .shore-model .physics-bench-field { background: transparent; }
 
 .moon-orbit-drawing { background: linear-gradient(130deg, #1b2b55eb, #111b3edb), var(--lab-art, none) center / cover, #152854; }
 .moon-path { position: absolute; inset: 16% 18.75%; border: 1px solid #acbce8a0; border-radius: 50%; }
@@ -46,43 +50,55 @@
 .moon-orbit .physics-bench-body[data-body-id="earth"] { background: radial-gradient(circle at 32% 28%, #d9fcff, #48aacc 50%, #3475a5); color: #0d3152; }
 .moon-orbit .physics-bench-body[data-body-id="moon"] { background: radial-gradient(circle at 32% 28%, #fff7da, #e6c36f 66%, #b68e4d); color: #322715; }
 
+.pond-map { aspect-ratio: 2; }
 .pond-map::before { content: ''; background: linear-gradient(#143d2e62, #162e3d55), var(--lab-art, none) 50% 50% / cover, #638e7c; }
 .pond-lines { height: auto; }
-.pond-map .physics-bench-zone { border-width: 1px; border-color: #fff5aaaf; background: #d8efd421; }
-.pond-map .physics-bench-zone > span { opacity: 0; }
-.pond-map .physics-bench-zone[data-over] { background: #caf399b0; }
-.pond-map .physics-bench-body { padding: 1px 2px; border-color: #8daf8f; color: #20503b; background: #f2faec; }
-.pond-map[data-origin="grass"] [data-body-id="grass"],
-.pond-map[data-origin="grasshopper"] [data-body-id="grasshopper"],
-.pond-map[data-origin="frog"] [data-body-id="frog"] { outline: 2px solid #fff09a; outline-offset: 2px; }
-.pond-map [data-body-id][data-held] { outline: 3px solid #fff09a; }
+.pond-actor {
+  position: absolute;
+  translate: -50% -50%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  width: 16%;
+  height: 28%;
+  padding: 3px 2px;
+  border: 2px solid #8daf8f;
+  border-radius: 9px;
+  background: #f2faec;
+  color: #20503b;
+  font-size: clamp(.65rem, 1.7vw, .9rem);
+  font-weight: 750;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.pond-actor img { width: 90%; height: 100%; object-fit: contain; pointer-events: none; }
+.pond-actor[aria-pressed="true"], .pond-actor:focus-visible { outline: 3px solid #fff09a; outline-offset: 2px; }
 
 .shore-drawing { z-index: 0; background: linear-gradient(#b7e0f482, #c4e4ef42), var(--lab-art, none) 50% 48% / cover, #c9ebf8; }
-.shore-land { position: absolute; bottom: 0; left: 0; right: 0; height: 82%; background: linear-gradient(110deg, #c4945c, #90b066 57%, #6b9b57); clip-path: polygon(0 100%, 30% 80%, 52% 80%, 74% 28%, 100% 28%, 100% 100%); }
+.shore-land { position: absolute; inset: 0; background: linear-gradient(110deg, #c4945c, #90b066 57%, #6b9b57); clip-path: polygon(0 100%, 30% 76.3%, 52% 76.3%, 74% 36.7%, 100% 36.7%, 100% 100%); }
 .shore-water { position: absolute; z-index: 1; left: 0; bottom: 0; right: 0; background: linear-gradient(#5dbbdeac, #216ca3ce); border-top: 2px solid #e9faff; }
-.shore-building { position: absolute; z-index: 1; right: 17%; bottom: 59.4%; width: 31px; height: 24px; background: #ffe1a6; border: 2px solid #897552; border-radius: 3px; }
+.shore-building { position: absolute; z-index: 1; right: 17%; bottom: 63.3%; width: 31px; height: 24px; background: #ffe1a6; border: 2px solid #897552; border-radius: 3px; }
 .shore-building::before { content: ''; position: absolute; height: 13px; inset: -12px -4px auto; background: #975543; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .shore-marker, .shore-reading { position: absolute; z-index: 2; padding: 3px 6px; font-size: .77rem; border-radius: 6px; font-weight: 800; background: #fffffff0; color: #294258; }
 .shore-marker i { display: inline-block; width: 6px; height: 6px; background: #d59932; border-radius: 50%; margin-right: 3px; }
-.shore-marker.low { left: 36%; bottom: 17.1%; }.shore-marker.high { right: 5%; bottom: 59.4%; }
+.shore-marker.low { left: 36%; bottom: 23.7%; }.shore-marker.high { right: 5%; bottom: 63.3%; }
 .shore-marker.submerged { background: #d6eeff; color: #215787; border: 1px dashed #5085a8; }
 .shore-marker.submerged i { background: #2387b5; }
 .shore-reading { top: 6px; right: 6px; }
-.shore-model .physics-bench-zone { align-items: center; justify-items: start; translate: -50% -50%; border-color: #2b627f; padding-left: 3px; background: #e3f7fd7d; }
-.shore-model .physics-bench-zone > span { transform: translateX(-100%); padding: 3px 2px; border-radius: 4px; background: #fbfdffc9; white-space: nowrap; }
-.shore-model .physics-bench-body { color: #124c6b; background: linear-gradient(#ecfbff 48%, #a7daeb 49%); border-color: #3686a5; border-radius: 18px 18px 8px 8px; }
+.shore-tide-staff { position: absolute; z-index: 2; inset: 0 auto 0 8%; width: 2px; background: linear-gradient(transparent 18%, #264e60 18% 92%, transparent 92%); }
+.shore-tide-staff span { position: absolute; translate: -50% -50%; min-width: max-content; padding: 1px 3px; border-radius: 3px; background: #f4fcff; color: #244658; font-size: clamp(.6rem, 1.6vw, .8rem); font-weight: 750; }
+.shore-buoy {
+  position: absolute;
+  inset: 38% 22% 31%;
+  border: 2px solid #764e25;
+  border-radius: 11px;
+  background: linear-gradient(#ffcc8a, #e88838);
+  box-shadow: 0 3px 3px #2b688e66;
+}
+.shore-buoy i { position: absolute; inset: -68% 29% 68%; border: 2px solid #764e25; border-radius: 4px 4px 0 0; background: #f6bc65; }
 .shore-log { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; color: #3c607c; font-size: .78rem; }
 .shore-log span { border-radius: 6px; padding: 2px 5px; background: #eaf4fd; }
 
-.air-machine { --pipe: #8999c5; background: linear-gradient(#e1e9ffab, #eef1feea), var(--lab-art, none) 50% 55% / cover, #edf1ff; }
-.air-machine.sealed { --pipe: #7b63c7; }
-.air-column { position: absolute; z-index: 2; top: 13%; bottom: 20%; width: 16%; border: 4px solid #52649b; border-block: 0; border-radius: 8px; background: #f9fcffba; }
-.air-column.input { left: 20%; }.air-column.output { left: 65%; }
-.air-pin { position: absolute; width: 100%; height: 10px; background: #cbb640; border: 2px solid #8c782f; border-radius: 3px; transition: bottom .15s ease; }
-.input .air-pin { bottom: calc(75% - var(--input)); }.output .air-pin { bottom: calc(13% + var(--output)); }
-.air-pin::before { content: ''; position: absolute; left: calc(50% - 2px); width: 4px; height: 23px; top: -23px; background: #4b5b8f; }
-.air-pin i { position: absolute; left: 8%; bottom: 26px; width: 84%; height: 13px; border-radius: 2px; background: #ca8c52; border: 1px solid #875d3a; }
-.air-pin i.heavy { height: 21px; }
-.air-pipe { position: absolute; bottom: 15%; left: 28%; right: 27%; height: 17%; border: 8px solid var(--pipe); border-top: 0; border-radius: 0 0 13px 13px; }
-.air-machine:not(.sealed) .air-pipe::after { content: ''; position: absolute; background: #edf0ff; left: 44%; bottom: -10px; width: 16%; height: 13px; border-left: 2px dashed #697cac; border-right: 2px dashed #697cac; }
-.air-machine-label { position: absolute; inset: auto 17% 3% 17%; display: flex; justify-content: space-between; color: #435384; font-weight: 800; font-size: .76rem; }

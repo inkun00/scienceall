@@ -70,7 +70,6 @@ function SpringScale({ activity, value, change }) {
         zones={[{ id: 'hook', label: '저울 고리', x: 110, y: 116, w: 145, h: 135 }, { id: 'tray', label: '꾸러미 받침', x: 304, y: 150, w: 170, h: 75 }]}
         onDrop={(id, zone) => { const i = Number(id); place(zone === 'hook' ? [...new Set([...loads, i])] : loads.filter((item) => item !== i)); }} />
     </div>
-    <div className="segments-row">{activity.labels.map((label, i) => <button key={label} type="button" onClick={() => place([i])}>{label}만 달기</button>)}<button type="button" onClick={() => place([])}>모두 내리기</button></div>
   </>;
 }
 
@@ -78,34 +77,54 @@ function WaterTransfer({ activity, value, change }) {
   const total = activity.values[0];
   const narrow = value.narrow ?? 0;
   const stone = value.stone ?? null;
-  const [portion, setPortion] = useState(total);
+  const [tilted, setTilted] = useState(null);
   const amounts = [total - narrow, narrow];
-  function pour(i) {
-    const amount = Math.min(amounts[i], portion);
+  const cups = [{ id: 'wide', label: '넓은 그릇', x: 90, w: 104, h: 74 },
+    { id: 'narrow', label: '좁은 그릇', x: 310, w: 66, h: 96 }];
+  function tilt(i, { x, y }) {
+    const inset = 1 - Math.abs(x - cups[1 - i].x) / 62;
+    const lift = Math.max(0, Math.min(1, (104 - y) / 38));
+    return Math.min(1, Math.max(0, inset * 1.6)) * lift;
+  }
+  function pour(i, fraction) {
+    const amount = Math.ceil(amounts[i] * fraction);
     if (!amount) return;
     const next = narrow + (i === 0 ? amount : -amount);
     // Vertical sides: water-column height is volume divided by cross-sectional area.
     const initial = narrow === 0 ? recordSample(value, 0, {}) : value;
     change(recordSample(initial, next === total ? 1 : next === 0 ? 0 : null, { narrow: next }));
   }
-  return <>
-    <div className="water-transfer-figures">{['넓은 그릇', '좁은 그릇'].map((label, i) => {
-      const inside = stone === (i === 0 ? 'wide' : 'narrow');
+  return <div className="transfer-bench">
+    <PhysicsBench label="돌과 물을 옮기는 실험대"
+      hint="그릇을 들어 다른 그릇의 입구 위에 옮겨 놓으세요. 입구 위에서 그릇을 더 기울일수록 물이 많이 옮겨져요."
+      resetKey={`${narrow}/${stone}`}
+      items={[...cups.map(({ id, label, x, w, h }, i) => {
+      const inside = stone === id;
       const base = i === 0 ? 20 : 10;
       // The solid occupies 5 cm² of the base up to a height of 2 cm.
       const level = inside && amounts[i] < 2 * (base - 5) ? amounts[i] / (base - 5) : (amounts[i] + (inside ? 10 : 0)) / base;
-      return <div key={label}><div className="transfer-glass" style={{ width: i ? '40%' : '78%' }}>
-        <i style={{ height: `${level * 10}%` }} />{inside && <b className="transfer-stone" aria-label="돌 조각" />}</div>
-        <span>{label} · 물 <strong>{amounts[i]} mL</strong></span></div>;
-    })}</div>
-    <PhysicsBench label="돌과 물을 옮겨 담는 실험대" hint="돌이나 물이 담긴 그릇을 잡아, 옮겨 담을 그릇 위에 놓아요." resetKey={`${narrow}/${stone}`}
-      items={[{ id: 'wide', label: '넓은 그릇', x: 94, y: 140, w: 85, h: 39 }, { id: 'narrow', label: '좁은 그릇', x: 304, y: 140, w: 63, h: 52 },
-        { id: 'stone', label: '돌', x: stone === 'wide' ? 94 : stone === 'narrow' ? 304 : 200, y: stone ? 45 : 93, w: 37, h: 32, color: '#c9c3af' }]}
-      zones={[{ id: 'wide', label: '넓은 그릇에 담기', x: 94, y: 54, w: 144, h: 74 }, { id: 'narrow', label: '좁은 그릇에 담기', x: 304, y: 54, w: 144, h: 74 }]}
-      onDrop={(id, zone) => { if (id === 'stone') change({ ...value, stone: zone }); else if (zone && zone !== id) pour(id === 'wide' ? 0 : 1); }} />
-    <label className="lab-slider"><span>한 번에 따를 양 · {portion} mL</span><input type="range" min="1" max={total} value={portion} onChange={(e) => setPortion(Number(e.target.value))} /></label>
-    <div className="segments-row"><button type="button" disabled={!amounts[0]} onClick={() => pour(0)}>좁은 그릇에 따르기</button><button type="button" disabled={!narrow} onClick={() => pour(1)}>넓은 그릇에 따르기</button></div>
-  </>;
+      const angle = tilted?.id === id ? (i === 0 ? 1 : -1) * 92 * tilted.fraction : 0;
+      return { id, label: `${label}, 물 ${amounts[i]} 밀리리터`, x, y: 186 - h / 2, w, h,
+        content: <span className="transfer-glass" style={{ '--glass-tilt': `${angle}deg` }}>
+          <i style={{ height: `${level * 10}%` }} /><strong>{amounts[i]} mL</strong>
+        </span> };
+      }), { id: 'stone', label: '돌', x: cups.find((cup) => cup.id === stone)?.x ?? 200, y: stone ? 178 : 153, w: 28, h: 19,
+        content: <i className="transfer-stone" /> }]}
+      zones={cups.map(({ id, label, x }) => ({ id, label: `${label} 입구`, x, y: 62, w: 128, h: 84 }))}
+      onMove={(id, point) => {
+        const i = cups.findIndex((cup) => cup.id === id);
+        if (i !== -1) setTilted({ id, fraction: tilt(i, point) });
+      }}
+      onCancel={() => setTilted(null)}
+      onDrop={(id, zone, point) => {
+        setTilted(null);
+        if (id === 'stone') change({ ...value, stone: zone });
+        else if (zone && zone !== id) {
+          const i = id === 'wide' ? 0 : 1;
+          pour(i, tilt(i, point));
+        }
+      }} />
+  </div>;
 }
 
 function ClipProbe({ activity, value, change }) {
@@ -118,10 +137,10 @@ function ClipProbe({ activity, value, change }) {
   return <>
     <div className="apparatus-reading"><span>막대자석에 붙은 클립 · 실험 모형</span><strong>{position == null ? '—' : clipCount(position)}개</strong></div>
     <div className="clip-experiment"><PhysicsBench label="클립을 막대자석에 대어 보기" resetKey={position} hint="같은 클립 묶음을 자석의 양 끝과 가운데에 대어 보세요."
-      items={[{ id: 'clips', label: '철 클립', x: position ?? 200, y: position === null ? 45 : 126, w: 55, h: 36 }]}
+      items={[{ id: 'clips', label: '철 클립', x: position ?? 200, y: position === null ? 45 : 126, w: 55, h: 36,
+        content: <span className="attached-clips">{Array.from({ length: position === null ? activity.values[0] : clipCount(position) }, (_, n) => <i key={n} />)}</span> }]}
       zones={[{ id: 'bar', label: 'S　　　　　　　　　N', x: 200, y: 130, w: 300, h: 63 }]}
       onDrop={(_, zone, point) => { if (zone) probe(point.x); }} /></div>
-    <div className="segments-row">{activity.labels.map((label, i) => <button type="button" key={label} onClick={() => probe(i ? 200 : 63)}>{label}에 대기</button>)}</div>
   </>;
 }
 
