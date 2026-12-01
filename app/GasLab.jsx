@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { gasReading, hasGasComparison, startingGas } from './gas.js';
 import { Icon } from './icons.jsx';
+import { Workbench } from './labs/Workbench.jsx';
 import { GasWeightTable, clearChangedWeight, mountedGasWeights, moveGasWeight } from './labs/GasWeightTable.jsx';
 import { GasParticleViewer } from './labs/GasParticleViewer.jsx';
 
@@ -81,13 +82,12 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
     setNote('처음 조건으로 돌아왔어요.');
   }
 
-  return <section className="workbench gas-workbench" aria-label="공기 실린더 실험대">
-    <div className="workbench-heading">
+  return <Workbench className="gas-workbench" label="공기 실린더 실험대" headingClassName="workbench-heading" heading={<>
       <div><span className="workbench-label"><Icon name="lab" size={16} /> 관찰대</span><h3>공기 실린더</h3></div>
       <div className="segmented" aria-label="실험 화면">
         {['2d', '3d'].map((item) => <button key={item} type="button" aria-pressed={view === item} disabled={item === '3d' && sceneError} onClick={() => apply({ view: item })}>{item.toUpperCase()}</button>)}
       </div>
-    </div>
+    </>}>
     <p className="condition"><Icon name="lock" size={15} /> {free ? '공기는 새지 않아요. 두 조건을 자유롭게 바꿔요.' : mode === 'temperature' ? '밀폐된 공기 · 바깥 압력 고정' : '밀폐된 공기 · 온도 고정'}</p>
     <div className={`lab-vessel${showTable ? ' lab-vessel-table' : ''}`}>
       {view === '3d' && !sceneError ? <Suspense fallback={<Cylinder {...reading} ruler={toolIds.includes('ruler')} />}><GasScene key={sceneRevision} volume={reading.volume} temp={temp} weights={weights} angle={angle}
@@ -119,5 +119,5 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
     {note && <p className="feedback inline" role="status">{note}</p>}
     {trials.length > 0 && <table className="trial-table"><caption className="visually-hidden">기록한 실험값</caption><thead><tr><th>관찰</th><th>온도</th><th>추</th><th>부피</th></tr></thead><tbody>{trials.map((trial, i) => <tr key={`${trial.temp}/${trial.weights}`}><td>{i + 1}</td><td>{trial.temp} °C</td><td>{trial.weights}개</td><td>{trial.volume} mL</td></tr>)}</tbody></table>}
     {!free && !ready && !note && <p className="quiet-text">{practice ? '두 관찰에서 무엇이 달라졌는지 확인해요.' : '값을 바꾸기 전과 바꾼 뒤를 각각 기록해요.'}</p>}
-  </section>;
+  </Workbench>;
 }

@@ -2,7 +2,7 @@ import React from 'react';
 import {
   AudioLines, ArrowLeft, BookOpen, Box, Check, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardList, CloudSun, Compass, Download, Droplet, FlaskConical, Gauge, HeartPulse,
-  Leaf, Magnet, Microscope, MoonStar, Mountain, NotebookPen, PawPrint, Plus, Minus, RotateCcw,
+  Leaf, Magnet, Maximize2, Microscope, Minimize2, MoonStar, Mountain, NotebookPen, PawPrint, Plus, Minus, RotateCcw,
   Ruler, Scale, Search, Settings, Sparkles, Sprout, Thermometer, Waves, X, LockKeyhole, Backpack,
 } from 'lucide-react';
 
@@ -13,7 +13,7 @@ const icons = {
   magnet: Magnet, lab: Microscope, moon: MoonStar, mountain: Mountain, notebook: NotebookPen,
   paw: PawPrint, plus: Plus, minus: Minus, reset: RotateCcw, ruler: Ruler, scale: Scale, search: Search,
   settings: Settings, spark: Sparkles, sprout: Sprout, thermometer: Thermometer, waves: Waves,
-  close: X, lock: LockKeyhole, backpack: Backpack,
+  close: X, lock: LockKeyhole, backpack: Backpack, maximize: Maximize2, minimize: Minimize2,
 };
 
 export function Icon({ name, size = 20, ...props }) {

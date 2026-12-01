@@ -6,6 +6,7 @@ import { useCardPlacement } from './labs/useCardPlacement.js';
 import { PhysicsBench } from './labs/PhysicsBench.jsx';
 import { EquipmentComparison } from './labs/EquipmentComparison.jsx';
 import { RulerBench } from './labs/Grade3Second.jsx';
+import { Workbench } from './labs/Workbench.jsx';
 
 const specimenHints = [
   ['메뚜기', 'grasshopper'], ['개구리', 'frog'], ['참새', 'sparrow'], ['산양', 'goral'], ['사막여우', 'fennec'],
@@ -130,12 +131,13 @@ export function Activity({ activity, unitId, lab, value = {}, change, toolIds })
     '--lab-art-mountain': "url('/art/habitats/mountain.webp')",
     '--lab-art-ice': "url('/art/habitats/ice.webp')",
   });
-  return <section className={`workbench picture-workbench${lab?.version === 'gas-pilot' ? ' gas-pilot-workbench' : ''}`} style={art}>
-    <div className="picture-workbench-heading">
+  return <Workbench className={`picture-workbench${lab?.version === 'gas-pilot' ? ' gas-pilot-workbench' : ''}`} style={art}
+    expandable={Boolean(visual)} label={lab?.title ?? '관찰대'} headingClassName="picture-workbench-heading"
+    heading={<div className="workbench-heading-content">
       <span className="workbench-label"><Icon name={visual ? 'lab' : 'box'} size={16} /> {lab?.title ?? (visual ? '관찰대' : '카드 퍼즐')}</span>
       <h3>{lab?.prompt ?? activity.prompt ?? '자석의 두 극을 각각 마주 대 보세요.'}</h3>
-    </div>
+    </div>}>
     <Control {...{ activity, value, change, toolIds }} />
     {!lab && value.checked && <p className={`feedback inline ${value.ready ? 'good' : ''}`} role="status">{value.ready ? '관찰을 마쳤어요. 알아낸 것을 기록해요.' : '한 가지씩 다시 살펴봐요. 어떤 항목에서 순서나 연결이 달라졌나요?'}</p>}
-  </section>;
+  </Workbench>;
 }

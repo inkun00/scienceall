@@ -1,0 +1,33 @@
+.workbench.is-maximized:has(> .air-scale-lab) {
+  display: flex;
+  flex-direction: column;
+}
+
+.workbench.is-maximized > .air-scale-lab {
+  flex: 1 0 0px;
+  min-height: 0;
+}
+
+/* Leave a strip below the touch canvas for instructions and page scrolling. */
+.workbench.is-maximized .air-scale-surface {
+  height: calc(100% - 3.5rem);
+  min-height: 10rem;
+}
+
+.workbench.is-maximized .air-scale-surface canvas {
+  height: 100%;
+  width: 100%;
+  aspect-ratio: auto;
+}
+
+.workbench.is-maximized :is(.lab-vessel, .pilot-lift-stage, .gas-stage) {
+  height: clamp(15rem, 65vh, 52rem);
+  height: clamp(15rem, 65dvh, 52rem);
+}
+
+/* A standalone 2D bench maps pointer coordinates into a 2:1 world. */
+.workbench.is-maximized > .physics-bench {
+  width: min(100%, 155vh);
+  width: min(100%, 155dvh);
+  margin-inline: auto;
+}
