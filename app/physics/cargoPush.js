@@ -6,6 +6,13 @@ export const STATIC_FRICTION = 0.45;
 export const KINETIC_FRICTION = 0.32;
 export const HAND_SPRING_K = 46; // N/m virtual hand-grip stiffness
 export const MAX_HAND_FORCE = 68; // N upper bound for a student push/pull
+// Grade 3 curriculum measures force with relative scale marks ("힘 눈금 · 칸"),
+// not middle-school Newtons (N). 1 mark = 5 N internally.
+export const NEWTONS_PER_MARK = 5;
+
+export function forceToMarks(newtons) {
+  return Math.max(0, newtons / NEWTONS_PER_MARK);
+}
 
 export const CRATES = {
   empty: {
@@ -223,3 +230,4 @@ export function readCargoPush(state) {
       : null,
   };
 }
+
