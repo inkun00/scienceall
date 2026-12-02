@@ -1,0 +1,1892 @@
+// Shared Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 2 (`g3-1-animals`, 동물의 생활).
+// Follows threejs-physics rules: fixed 1/60 s Rapier step, CCD, primitive/compound colliders,
+// 6-DOF dynamic rigid bodies, Blender 3D hand contact, left-orbit/right-pan/wheel-zoom camera, clean teardown.
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { initializePhysics } from '../physics/piston3d.js';
+import {
+  CLASSIFY_SPECIMENS,
+  HABITAT_SPECS,
+  LAND_ANIMALS,
+  WATER_AIR_ANIMALS,
+  evaluateLandSample,
+  evaluateSwimGloveTrial,
+  evaluateWaterAirSample,
+  inspectAnimalWithLens,
+} from '../physics/animalUnit3d.js';
+import { createLabCameraRig } from './labCamera3d.js';
+import { applyHandCursor } from './handCursor3d.js';
+
+const loader = new GLTFLoader();
+const STEP = 1 / 60;
+const PI = Math.PI;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function woodTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#cf9e69';
+  g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 3) {
+    const shade = Math.sin(y * 0.08) * 10 + Math.sin(y * 0.25) * 5;
+    g.fillStyle = `rgb(${205 + shade},${156 + shade * 0.7},${102 + shade * 0.5})`;
+    g.fillRect(0, y, 512, 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
+function tileTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#a3b3a3';
+  g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = '#738577';
+  g.lineWidth = 3;
+  for (let row = 0; row < 4; row++) {
+    const y = row * 64;
+    const off = (row % 2) * 64;
+    for (let x = -64; x < 576; x += 128) {
+      g.fillStyle = ((row + Math.floor(x / 128)) % 2 === 0) ? '#b5c4b4' : '#a7b8a8';
+      g.fillRect(x + off + 2, y + 2, 124, 60);
+      g.strokeRect(x + off, y, 128, 64);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3.2, 1.5);
+  return tex;
+}
+
+function syncMeshToBody(mesh, body) {
+  const p = body.translation();
+  const q = body.rotation();
+  mesh.position.set(p.x, p.y, p.z);
+  mesh.quaternion.set(q.x, q.y, q.z, q.w);
+}
+
+function pullBodyToward(body, target, gain = 18, maxSpeed = 6.0) {
+  const p = body.translation();
+  let vx = (target.x - p.x) * gain;
+  let vy = (target.y - p.y) * gain;
+  let vz = (target.z - p.z) * gain;
+  const spd = Math.hypot(vx, vy, vz);
+  if (spd > maxSpeed) {
+    const s = maxSpeed / spd;
+    vx *= s; vy *= s; vz *= s;
+  }
+  body.setLinvel({ x: vx, y: vy, z: vz }, true);
+}
+
+function dampBodyUpright(body, targetYaw = 0) {
+  const q = body.rotation();
+  const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w), 'YXZ');
+  const dyaw = Math.atan2(Math.sin(targetYaw - euler.y), Math.cos(targetYaw - euler.y));
+  body.setAngvel({ x: -euler.x * 10, y: dyaw * 8, z: -euler.z * 10 }, true);
+}
+
+function addTableBounds(world, halfW = 3.2, halfD = 1.6) {
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 0.12, halfD + 1.0).setTranslation(0, -0.12, 0).setFriction(0.68).setRestitution(0.10));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 2.5, halfD + 1.0).setTranslation(-halfW, 2.2, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 2.5, halfD + 1.0).setTranslation(halfW, 2.2, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 2.5, 0.12).setTranslation(0, 2.2, -halfD));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 2.5, 0.12).setTranslation(0, 2.2, halfD));
+}
+
+async function createObservationRoom(canvas, envelope, camOptions = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#778b7e');
+
+  const camera = new THREE.PerspectiveCamera(camOptions.fov ?? 34, 16 / 9, 0.1, 60);
+  const cameraRig = createLabCameraRig(camera, envelope, {
+    direction: camOptions.direction ?? new THREE.Vector3(0.4, 3.8, 7.6),
+    margin: camOptions.margin ?? 1.12,
+    minDistance: camOptions.minDistance ?? 2.8,
+    maxDistance: camOptions.maxDistance ?? 15.5,
+  });
+
+  scene.add(new THREE.HemisphereLight('#f8fbf2', '#6b7e73', 1.25));
+  const key = new THREE.DirectionalLight('#fff8eb', 1.65);
+  key.position.set(4.5, 7.2, 5.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 1;
+  key.shadow.camera.far = 22;
+  key.shadow.camera.left = -5.5;
+  key.shadow.camera.right = 5.5;
+  key.shadow.camera.top = 4.5;
+  key.shadow.camera.bottom = -4.5;
+  key.shadow.bias = -0.0005;
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight('#d8eef5', 0.58);
+  fill.position.set(-4.2, 3.2, 3.8);
+  scene.add(fill);
+
+  const woodTex = woodTexture();
+  const tileTex = tileTexture();
+  const bench = new THREE.Mesh(
+    new THREE.BoxGeometry(10.5, 0.24, 5.0),
+    new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72, metalness: 0.04 }),
+  );
+  bench.position.set(0, -0.12, 0);
+  bench.receiveShadow = true;
+  scene.add(bench);
+
+  const wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(13.0, 5.5),
+    new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.85, metalness: 0.02 }),
+  );
+  wall.position.set(0, 2.2, -1.95);
+  wall.receiveShadow = true;
+  scene.add(wall);
+
+  // Load shared Blender 3D Hand rig (`g3-force-hand.glb`)
+  const handGltf = await loader.loadAsync('/models/g3-force-hand.glb');
+  const handRoot = handGltf.scene;
+  handRoot.visible = false;
+  handRoot.scale.setScalar(1.0);
+  handRoot.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.renderOrder = 3;
+    }
+  });
+  scene.add(handRoot);
+  const handPoses = {
+    push: handRoot.getObjectByName('HandPush'),
+    pull: handRoot.getObjectByName('HandPull'),
+    grab: handRoot.getObjectByName('HandGrab'),
+  };
+
+  function showHand(spec) {
+    if (!spec) {
+      handRoot.visible = false;
+      return;
+    }
+    handRoot.visible = true;
+    const pose = spec.pose || 'grab';
+    for (const [k, node] of Object.entries(handPoses)) {
+      if (node) node.visible = k === pose;
+    }
+    handRoot.position.set(spec.x, spec.y, spec.z);
+    handRoot.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+  }
+
+  const owned = [bench, wall, handRoot];
+  const ownedTex = [woodTex, tileTex];
+
+  function createWallBoard(x, y, z, width = 2.6, height = 0.72) {
+    const boardCanvas = document.createElement('canvas');
+    boardCanvas.width = 768;
+    boardCanvas.height = 224;
+    const ctx = boardCanvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(boardCanvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    ownedTex.push(tex);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.12, height + 0.12, 0.08),
+      new THREE.MeshStandardMaterial({ color: '#3b524a', roughness: 0.55, metalness: 0.25 }),
+    );
+    frame.position.set(x, y, z);
+    frame.castShadow = true;
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, height),
+      new THREE.MeshBasicMaterial({ map: tex }),
+    );
+    face.position.set(0, 0, 0.045);
+    frame.add(face);
+    scene.add(frame);
+    owned.push(frame);
+    let lastKey = '';
+    return function paint(keyStr, drawFn) {
+      if (keyStr === lastKey) return;
+      lastKey = keyStr;
+      drawFn(ctx, boardCanvas.width, boardCanvas.height);
+      tex.needsUpdate = true;
+    };
+  }
+
+  function preparePart(obj, partName, targets, partMap) {
+    if (!obj) return;
+    obj.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow = true;
+      child.receiveShadow = true;
+      if (child.material?.transparent || (child.material?.opacity ?? 1) < 0.95) {
+        child.castShadow = false;
+        child.material.depthWrite = false;
+      }
+      if (partName) {
+        child.userData.part = partName;
+        targets.push(child);
+        if (!partMap[partName]) partMap[partName] = [];
+        if (child.material && child.material.emissive) {
+          child.material = child.material.clone();
+          partMap[partName].push(child.material);
+        }
+      }
+    });
+  }
+
+  function setHighlights(partMap, activePart) {
+    for (const [name, mats] of Object.entries(partMap)) {
+      const on = name === activePart;
+      for (const mat of mats) {
+        mat.emissive.set(on ? '#285244' : '#000000');
+        mat.emissiveIntensity = on ? 0.42 : 0;
+      }
+    }
+  }
+
+  function resize() {
+    const w = Math.max(320, canvas.clientWidth || 640);
+    const h = Math.max(220, canvas.clientHeight || 360);
+    renderer.setSize(w, h, false);
+    cameraRig.resize(w, h);
+  }
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+
+  function dispose(extraRoots = []) {
+    ro.disconnect();
+    for (const obj of [...owned, ...extraRoots]) {
+      obj?.traverse?.((n) => {
+        if (n.geometry) n.geometry.dispose();
+        if (n.material) {
+          const ms = Array.isArray(n.material) ? n.material : [n.material];
+          ms.forEach((m) => m.dispose());
+        }
+      });
+    }
+    ownedTex.forEach((t) => t.dispose());
+    renderer.dispose();
+  }
+
+  return { renderer, scene, camera, cameraRig, createWallBoard, preparePart, setHighlights, showHand, dispose };
+}
+
+function bindPointerController(canvas, cameraRig, targets, handlers) {
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let mode = null;
+  let activeId = null;
+  let lastX = 0;
+  let lastY = 0;
+  let hoveredPart = null;
+
+  function updateCursor(kind) {
+    applyHandCursor(canvas, kind);
+    handlers.onHandMode?.(kind);
+  }
+
+  function pickAt(e) {
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, cameraRig.camera);
+    const hits = raycaster.intersectObjects(targets, false);
+    if (!hits.length) return null;
+    return { part: hits[0].object.userData.part, point: hits[0].point.clone(), hit: hits[0] };
+  }
+
+  function onDown(e) {
+    if (activeId !== null) return;
+    if (e.button === 2) {
+      e.preventDefault();
+      activeId = e.pointerId;
+      mode = 'pan';
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+      updateCursor('pan');
+      return;
+    }
+    if (e.button !== 0) return;
+    const picked = pickAt(e);
+    activeId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+
+    if (picked) {
+      const res = handlers.onItemDown?.(picked, raycaster, e);
+      mode = res?.mode ?? 'item';
+      updateCursor(res?.cursor ?? 'grab');
+    } else {
+      mode = 'orbit';
+      updateCursor('orbit');
+    }
+  }
+
+  function onMove(e) {
+    if (activeId === null) {
+      const picked = pickAt(e);
+      hoveredPart = picked?.part ?? null;
+      updateCursor(hoveredPart ? 'hover' : 'idle');
+      return;
+    }
+    if (e.pointerId !== activeId) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+
+    if (mode === 'orbit') {
+      cameraRig.orbitBy(dx, dy);
+      return;
+    }
+    if (mode === 'pan') {
+      cameraRig.panBy(dx, dy);
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, cameraRig.camera);
+    const cursor = handlers.onItemMove?.(mode, raycaster, { dx, dy, event: e });
+    if (cursor) updateCursor(cursor);
+  }
+
+  function onUp(e) {
+    if (e.pointerId !== activeId) return;
+    if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (mode && mode !== 'orbit' && mode !== 'pan') {
+      handlers.onItemUp?.(mode);
+    }
+    activeId = null;
+    mode = null;
+    updateCursor('idle');
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    cameraRig.zoomBy(e.deltaY);
+  }
+  function onContext(e) { e.preventDefault(); }
+  function onDblClick() {
+    cameraRig.reset();
+    handlers.onCameraReset?.();
+  }
+
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('contextmenu', onContext);
+  canvas.addEventListener('dblclick', onDblClick);
+
+  return {
+    getActivePart: () => hoveredPart,
+    dispose() {
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('contextmenu', onContext);
+      canvas.removeEventListener('dblclick', onDblClick);
+      applyHandCursor(canvas, 'idle');
+    },
+  };
+}
+
+// ===========================================================================
+// LAB 1: g3-1-animals/classify — 관찰실 카드 나누기 (동물 관찰실 분류대)
+// - Full 6-DOF Rapier 3D specimens (Dragonfly, Snail, Frog) + 3D Magnifier!
+// - Hover 3D Magnifier over any specimen -> live anatomical inspection board!
+// - Drop specimens into the two wooden sorting trays (real Rapier rim walls!)
+// ===========================================================================
+export async function mountClassify3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.05, -0.1, -1.2), new THREE.Vector3(2.05, 1.8, 1.25));
+  const room = await createObservationRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 4.3, 6.2), fov: 34 });
+  const gltf = await loader.loadAsync('/models/g3-animals-classify.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const wingTray = root.getObjectByName('WingTray');
+  const nowingTray = root.getObjectByName('NoWingTray');
+  const dfNode = root.getObjectByName('DragonflyModel');
+  const snailNode = root.getObjectByName('SnailModel');
+  const frogNode = root.getObjectByName('FrogModel');
+  const magNode = root.getObjectByName('MagnifierTool');
+
+  wingTray.position.set(-1.02, 0, -0.42);
+  nowingTray.position.set(1.02, 0, -0.42);
+
+  // Add clear tray front plaques directly on the trays
+  function addTrayLabel(tray, text, bg) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 512, 96);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 6;
+    g.strokeRect(4, 4, 504, 88);
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 42px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 256, 50);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.22), new THREE.MeshBasicMaterial({ map: tex }));
+    plaque.position.set(0, 0.135, 0.51);
+    plaque.rotation.x = -0.35;
+    tray.add(plaque);
+  }
+  addTrayLabel(wingTray, '날개가 있어요', '#1d6b76');
+  addTrayLabel(nowingTray, '날개가 없어요', '#8c5d33');
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(wingTray, null, targets, partMap);
+  room.preparePart(nowingTray, null, targets, partMap);
+  room.preparePart(dfNode, 'dragonfly', targets, partMap);
+  room.preparePart(snailNode, 'snail', targets, partMap);
+  room.preparePart(frogNode, 'frog', targets, partMap);
+  room.preparePart(magNode, 'magnifier', targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 1.50, -1.84, 3.10, 0.78);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.35, 1.35);
+
+  // Static compound Rapier colliders for both wooden trays (base + 4 rim walls!)
+  for (const tx of [-1.02, 1.02]) {
+    const tb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(tx, 0, -0.42));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.025, 0.525).setTranslation(0, 0.025, 0).setFriction(0.72), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.055, 0.03).setTranslation(0, 0.075, -0.495), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.045, 0.03).setTranslation(0, 0.065, 0.495), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 0.055, 0.47).setTranslation(-0.72, 0.075, 0), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 0.055, 0.47).setTranslation(0.72, 0.075, 0), tb);
+  }
+
+  const itemSpecs = [
+    { id: 'dragonfly', node: dfNode, hx: 0.24, hy: 0.09, hz: 0.22, start: { x: -0.95, y: 0.12, z: 0.62 }, mass: 0.6 },
+    { id: 'snail', node: snailNode, hx: 0.20, hy: 0.13, hz: 0.13, start: { x: 0.0, y: 0.16, z: 0.62 }, mass: 0.9 },
+    { id: 'frog', node: frogNode, hx: 0.18, hy: 0.12, hz: 0.16, start: { x: 0.95, y: 0.15, z: 0.62 }, mass: 1.0 },
+    { id: 'magnifier', node: magNode, hx: 0.19, hy: 0.035, hz: 0.28, start: { x: 0.0, y: 0.06, z: 0.14 }, mass: 0.8 },
+  ];
+
+  const bodies = {};
+  for (const s of itemSpecs) {
+    const b = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(s.start.x, s.start.y, s.start.z)
+        .setLinearDamping(0.55)
+        .setAngularDamping(1.1)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz).setMass(s.mass).setFriction(0.65).setRestitution(0.12),
+      b,
+    );
+    bodies[s.id] = { body: b, spec: s };
+  }
+
+  let held = null; // { id, target }
+  let inspected = new Set(Object.keys(initialValue.inspected ?? {}));
+  let sorted = { ...(initialValue.sorted ?? {}) };
+  let activeInspectId = null;
+  let lastWrongMsg = '';
+  let magScale = initialValue.setting ?? 3;
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.42);
+
+  function publish(note = '') {
+    const allCorrect = ['dragonfly', 'snail', 'frog'].every((id) => sorted[id] === CLASSIFY_SPECIMENS[id].tray);
+    onChange?.({
+      ...initialValue,
+      setting: magScale,
+      inspected: Object.fromEntries([...inspected].map((k) => [k, true])),
+      sorted: { ...sorted },
+      ready: Boolean(initialValue.ready || allCorrect),
+      note,
+    });
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      const id = picked.part;
+      const entry = bodies[id];
+      if (!entry) return;
+      entry.body.setGravityScale(0, true);
+      const liftY = id === 'magnifier' ? 0.44 : 0.48;
+      dragPlane.constant = -liftY;
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
+      held = { id, target: new THREE.Vector3(clamp(hit.x, -1.9, 1.9), liftY, clamp(hit.z, -1.0, 1.0)) };
+      if (id === 'magnifier') {
+        onHint?.('돋보기를 동물 위로 가져가 날개와 다리를 자세히 살펴보세요!');
+      } else {
+        onHint?.(`${CLASSIFY_SPECIMENS[id].label}을 들어 알맞은 분류 상자에 놓아 보세요.`);
+      }
+      return { cursor: 'grab' };
+    },
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
+      if (hit) {
+        held.target.set(clamp(hit.x, -1.9, 1.9), -dragPlane.constant, clamp(hit.z, -1.05, 1.05));
+      }
+      return 'grab';
+    },
+    onItemUp() {
+      if (!held) return;
+      bodies[held.id].body.setGravityScale(1, true);
+      held = null;
+    },
+  });
+
+  function checkTrayPlacements() {
+    let changed = false;
+    for (const id of ['dragonfly', 'snail', 'frog']) {
+      if (held?.id === id) continue;
+      const b = bodies[id].body;
+      const p = b.translation();
+      const v = b.linvel();
+      if (Math.hypot(v.x, v.y, v.z) > 0.65 || p.y > 0.36) continue;
+      const inWing = p.x > -1.72 && p.x < -0.32 && p.z > -0.90 && p.z < 0.06;
+      const inNoWing = p.x > 0.32 && p.x < 1.72 && p.z > -0.90 && p.z < 0.06;
+      const nextTray = inWing ? 'wings' : inNoWing ? 'no-wings' : null;
+      if (nextTray !== (sorted[id] ?? null)) {
+        if (nextTray) {
+          sorted[id] = nextTray;
+          if (nextTray === CLASSIFY_SPECIMENS[id].tray) {
+            lastWrongMsg = '';
+            onHint?.(`${CLASSIFY_SPECIMENS[id].label}을 알맞은 상자에 분류했어요! (${CLASSIFY_SPECIMENS[id].clue})`);
+          } else {
+            lastWrongMsg = `${CLASSIFY_SPECIMENS[id].label}: 돋보기로 날개가 있는지 다시 확인해 보세요!`;
+            onHint?.(lastWrongMsg);
+          }
+        } else {
+          delete sorted[id];
+        }
+        changed = true;
+      }
+    }
+    if (changed) publish(lastWrongMsg);
+  }
+
+  let frameId = 0;
+  let last = performance.now();
+  let acc = 0;
+  let disposed = false;
+
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    acc += dt;
+
+    while (acc >= STEP) {
+      if (held) {
+        const b = bodies[held.id].body;
+        pullBodyToward(b, held.target, 18, 6.0);
+        dampBodyUpright(b, 0);
+      }
+      world.step();
+      acc -= STEP;
+    }
+
+    for (const s of itemSpecs) syncMeshToBody(s.node, bodies[s.id].body);
+
+    // Check if 3D Magnifier lens is hovering over any animal!
+    const mp = bodies.magnifier.body.translation();
+    const lensX = mp.x;
+    const lensZ = mp.z - 0.12;
+    let found = null;
+    for (const id of ['dragonfly', 'snail', 'frog']) {
+      const sp = bodies[id].body.translation();
+      if (Math.hypot(lensX - sp.x, lensZ - sp.z) < 0.42 && mp.y > 0.16) {
+        found = id;
+        break;
+      }
+    }
+    if (found && found !== activeInspectId) {
+      activeInspectId = found;
+      if (!inspected.has(found)) {
+        inspected.add(found);
+        publish();
+      }
+      onHint?.(`돋보기 관찰 · ${CLASSIFY_SPECIMENS[found].label}: ${CLASSIFY_SPECIMENS[found].clue}`);
+    } else if (!found) {
+      activeInspectId = null;
+    }
+
+    checkTrayPlacements();
+
+    if (held) {
+      const p = bodies[held.id].body.translation();
+      const hy = bodies[held.id].spec.hy;
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + hy + 0.08, z: p.z + (held.id === 'magnifier' ? 0.22 : 0) });
+    } else {
+      room.showHand(null);
+    }
+
+    const correctCount = ['dragonfly', 'snail', 'frog'].filter((id) => sorted[id] === CLASSIFY_SPECIMENS[id].tray).length;
+    const info = activeInspectId ? inspectAnimalWithLens(activeInspectId, magScale) : null;
+    paintBoard(`${activeInspectId}|${magScale}|${correctCount}|${lastWrongMsg}`, (c, w, h) => {
+      c.fillStyle = '#dfead5';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#3b594e';
+      c.lineWidth = 6;
+      c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3a32';
+      c.font = 'bold 30px sans-serif';
+      c.textAlign = 'left';
+      if (info) {
+        c.fillText(`🔍 ${info.label} 확대 (${info.magnification}배 · 시야 ${info.fieldMm} mm)`, 24, 54);
+        c.fillStyle = '#205b63';
+        c.font = 'bold 28px sans-serif';
+        c.fillText(`날개 ${info.wings}장 · 다리 ${info.legs}개`, 24, 114);
+        c.fillStyle = '#3d544c';
+        c.font = '24px sans-serif';
+        c.fillText(info.clue, 24, 174);
+      } else {
+        c.fillText(`동물 분류 관찰대  (알맞게 분류: ${correctCount} / 3)`, 24, 58);
+        c.fillStyle = lastWrongMsg ? '#a63e22' : '#35534a';
+        c.font = 'bold 25px sans-serif';
+        c.fillText(lastWrongMsg || '돋보기를 동물 위에 대고 날개 유무로 상자에 넣어 보세요!', 24, 134);
+      }
+    });
+
+    room.setHighlights(partMap, activeInspectId || pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    setMagnification(scale) { magScale = clamp(scale, 2, 5); },
+    resetApparatus() {
+      held = null;
+      sorted = {};
+      lastWrongMsg = '';
+      for (const s of itemSpecs) {
+        const b = bodies[s.id].body;
+        b.setGravityScale(1, true);
+        b.setTranslation(s.start, true);
+        b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      publish();
+      onHint?.('동물 표본과 돋보기를 처음 자리로 놓았어요.');
+    },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      pointer.dispose();
+      world.free();
+      room.dispose([root]);
+    },
+  };
+}
+
+// ===========================================================================
+// LAB 2: g3-1-animals/land — 흙길에서 끊긴 발자국 (숲길과 땅속 단면 관찰대)
+// - Cutaway soil terrarium + Mole (digging with real Rapier flying dirt clods!),
+//   Rabbit (real Rapier 3D ballistic jump over the wooden stump!),
+//   Earthworm (10-segment peristaltic wave!) + draggable 6-DOF Motion Tracker!
+// ===========================================================================
+export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.35, -0.1, -1.1), new THREE.Vector3(2.35, 1.85, 1.25));
+  const room = await createObservationRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.7, 7.8), fov: 33 });
+  const gltf = await loader.loadAsync('/models/g3-animals-land.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const terrarium = root.getObjectByName('SoilTerrarium');
+  const moleNode = root.getObjectByName('MoleModel');
+  const rabbitNode = root.getObjectByName('RabbitModel');
+  const wormNode = root.getObjectByName('EarthwormModel');
+  const clodPrefab = root.getObjectByName('DirtClodPrefab');
+  const trackerNode = root.getObjectByName('MotionTrackerTool');
+  clodPrefab.visible = false;
+
+  const molePawL = moleNode.getObjectByName('MolePaw_1');
+  const molePawR = moleNode.getObjectByName('MolePaw_-1');
+  const wormSegs = Array.from({ length: 10 }, (_, k) => wormNode.getObjectByName(`WormSeg_${k}`));
+
+  // Dark carved underground tunnel mesh that grows behind the mole as it digs!
+  const tunnelMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 0.24, 0.26),
+    new THREE.MeshStandardMaterial({ color: '#1b1109', roughness: 0.98 }),
+  );
+  tunnelMesh.position.set(-1.55, 0.34, 0.35);
+  tunnelMesh.scale.x = 0.01;
+  room.scene.add(tunnelMesh);
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(terrarium, null, targets, partMap);
+  room.preparePart(moleNode, 'mole', targets, partMap);
+  room.preparePart(rabbitNode, 'rabbit', targets, partMap);
+  room.preparePart(wormNode, 'earthworm', targets, partMap);
+  room.preparePart(trackerNode, 'tracker', targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 1.56, -1.84, 3.25, 0.72);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.6, 1.45);
+
+  // Static terrarium grass surface collider (top Y = 0.7425) + tree stump hurdle at (0.05, 0.84, -0.08)
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2.08, 0.37, 0.50).setTranslation(0, 0.3725, -0.10).setFriction(0.75));
+  world.createCollider(RAPIER.ColliderDesc.cylinder(0.11, 0.14).setTranslation(0.05, 0.85, -0.08).setFriction(0.6));
+  // Underground tunnel floor collider at Y = 0.18 for flying Rapier dirt clods!
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2.05, 0.04, 0.25).setTranslation(0, 0.14, 0.38).setFriction(0.8));
+
+  // Real dynamic Rapier 3D Rabbit body (jumps with genuine ballistic gravity over the stump!)
+  const rabbitStart = { x: -1.30, y: 0.91, z: -0.08 };
+  const rabbitBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(rabbitStart.x, rabbitStart.y, rabbitStart.z)
+      .enabledRotations(false, false, true)
+      .setLinearDamping(0.25)
+      .setAngularDamping(3.5)
+      .setCcdEnabled(true),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.16, 0.16, 0.12).setMass(1.5).setFriction(0.82).setRestitution(0.12), rabbitBody);
+
+  // Real 6-DOF dynamic Motion Tracker tool
+  const trackerStart = { x: -1.65, y: 0.12, z: 0.96 };
+  const trackerBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(trackerStart.x, trackerStart.y, trackerStart.z)
+      .setLinearDamping(0.55)
+      .setAngularDamping(1.1)
+      .setCcdEnabled(true),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.11, 0.08, 0.08).setMass(0.7).setFriction(0.65).setRestitution(0.12), trackerBody);
+
+  // Pool of 12 real Rapier 3D dirt clods kicked backward by the mole's broad digging forepaws!
+  const clods = [];
+  for (let i = 0; i < 12; i++) {
+    const mesh = clodPrefab.clone();
+    mesh.visible = false;
+    room.scene.add(mesh);
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(-1.8, -5, 0.36).setLinearDamping(0.3).setCcdEnabled(true),
+    );
+    world.createCollider(RAPIER.ColliderDesc.ball(0.036).setMass(0.08).setFriction(0.75).setRestitution(0.18), body);
+    clods.push({ mesh, body, active: false });
+  }
+  let clodCursor = 0;
+
+  let activeAnimal = null; // 'mole' | 'rabbit' | 'earthworm'
+  let trialElapsed = 0;
+  let clodTimer = 0;
+  let observed = { ...(initialValue.records ?? {}) };
+  let heldTracker = null;
+  let rabbitPeakY = rabbitStart.y;
+  const moleStartX = -1.52;
+  const wormStartX = 0.72;
+
+  moleNode.position.set(moleStartX, 0.34, 0.36);
+  wormNode.position.set(wormStartX, 0.77, 0.18);
+
+  function publish() {
+    const ready = ['mole', 'rabbit', 'earthworm'].every((id) => Boolean(observed[id]));
+    onChange?.({
+      ...initialValue,
+      records: { ...observed },
+      ready: Boolean(initialValue.ready || ready),
+    });
+  }
+
+  function startTrial(animalId) {
+    activeAnimal = animalId;
+    trialElapsed = 0;
+    clodTimer = 0;
+    if (animalId === 'mole') {
+      moleNode.position.set(moleStartX, 0.34, 0.36);
+      tunnelMesh.scale.x = 0.01;
+      onHint?.('두더지가 넓은 앞발로 흙을 뒤로 파내며 땅속 굴을 뚫고 있어요!');
+    } else if (animalId === 'rabbit') {
+      rabbitBody.setTranslation(rabbitStart, true);
+      rabbitBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      rabbitBody.setLinvel({ x: 2.05, y: 4.15, z: 0 }, true); // Real Rapier ballistic jump over stump!
+      rabbitBody.setAngvel({ x: 0, y: 0, z: 0.4 }, true);
+      rabbitPeakY = rabbitStart.y;
+      onHint?.('토끼가 튼튼한 뒷다리로 힘껏 뛰어 그루터기를 넘고 있어요!');
+    } else if (animalId === 'earthworm') {
+      wormNode.position.set(wormStartX, 0.77, 0.18);
+      onHint?.('지렁이가 몸의 마디를 차례로 오므렸다 펴며 땅 위를 기어가고 있어요!');
+    }
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      if (picked.part === 'tracker') {
+        trackerBody.setGravityScale(0, true);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.55);
+        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+        heldTracker = { target: new THREE.Vector3(clamp(hit.x, -2.1, 2.1), clamp(hit.y, 0.18, 1.45), 0.55), plane };
+        onHint?.('운동 추적기를 두더지·토끼·지렁이 가까이 대고 놓아 관찰을 시작하세요!');
+        return { cursor: 'grab' };
+      }
+      if (picked.part === 'mole' || picked.part === 'rabbit' || picked.part === 'earthworm') {
+        startTrial(picked.part);
+        return { cursor: 'push' };
+      }
+    },
+    onItemMove(mode, ray) {
+      if (!heldTracker) return 'idle';
+      const hit = ray.ray.intersectPlane(heldTracker.plane, new THREE.Vector3());
+      if (hit) {
+        heldTracker.target.set(clamp(hit.x, -2.1, 2.1), clamp(hit.y, 0.16, 1.50), 0.55);
+      }
+      return 'grab';
+    },
+    onItemUp() {
+      if (!heldTracker) return;
+      const tp = trackerBody.translation();
+      trackerBody.setGravityScale(1, true);
+      heldTracker = null;
+      // Check which animal the tracker was released nearest to!
+      const candidates = [
+        { id: 'mole', pos: moleNode.position },
+        { id: 'rabbit', pos: rabbitNode.position },
+        { id: 'earthworm', pos: wormNode.position },
+      ];
+      candidates.sort((a, b) => Math.hypot(a.pos.x - tp.x, a.pos.y - tp.y) - Math.hypot(b.pos.x - tp.x, b.pos.y - tp.y));
+      if (Math.hypot(candidates[0].pos.x - tp.x, candidates[0].pos.y - tp.y) < 0.95) {
+        startTrial(candidates[0].id);
+      }
+    },
+  });
+
+  let frameId = 0;
+  let last = performance.now();
+  let acc = 0;
+  let disposed = false;
+
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    acc += dt;
+
+    while (acc >= STEP) {
+      if (heldTracker) {
+        pullBodyToward(trackerBody, heldTracker.target, 18, 6.0);
+        dampBodyUpright(trackerBody, 0);
+      }
+      if (activeAnimal) {
+        trialElapsed += STEP;
+        const dur = LAND_ANIMALS[activeAnimal].duration;
+        if (activeAnimal === 'mole') {
+          const p = clamp(trialElapsed / dur, 0, 1);
+          const mx = moleStartX + p * 2.45;
+          moleNode.position.set(mx, 0.34, 0.36);
+          const scoop = Math.sin(trialElapsed * 15) * 0.72;
+          if (molePawL) molePawL.rotation.z = scoop;
+          if (molePawR) molePawR.rotation.z = -scoop;
+          const tunnelLen = Math.max(0.02, mx - moleStartX + 0.18);
+          tunnelMesh.scale.x = tunnelLen;
+          tunnelMesh.position.set(moleStartX - 0.10 + tunnelLen / 2, 0.34, 0.35);
+
+          clodTimer += STEP;
+          if (clodTimer >= 0.16 && p < 0.96) {
+            clodTimer = 0;
+            const c = clods[clodCursor++ % clods.length];
+            c.active = true;
+            c.mesh.visible = true;
+            c.body.setTranslation({ x: mx - 0.16, y: 0.33, z: 0.36 + (Math.random() - 0.5) * 0.08 }, true);
+            c.body.setLinvel({ x: -1.1 - Math.random() * 0.7, y: 1.3 + Math.random() * 0.6, z: (Math.random() - 0.5) * 0.2 }, true);
+          }
+        } else if (activeAnimal === 'rabbit') {
+          const rp = rabbitBody.translation();
+          rabbitPeakY = Math.max(rabbitPeakY, rp.y);
+          // Gently keep rabbit upright on landing
+          if (rp.y < 0.96) dampBodyUpright(rabbitBody, 0);
+        } else if (activeAnimal === 'earthworm') {
+          const p = clamp(trialElapsed / dur, 0, 1);
+          wormNode.position.set(wormStartX + p * 0.95, 0.77, 0.18);
+          for (let k = 0; k < wormSegs.length; k++) {
+            const seg = wormSegs[k];
+            if (!seg) continue;
+            const wave = Math.sin(trialElapsed * 7.2 - k * 0.65);
+            seg.position.x = -0.18 + k * 0.04 + wave * 0.011;
+            seg.scale.set(1 - wave * 0.18, 1 + wave * 0.18, 1 + wave * 0.12);
+          }
+        }
+        if (trialElapsed >= dur) {
+          const sample = evaluateLandSample(activeAnimal, dur);
+          observed[activeAnimal] = sample;
+          publish();
+          onHint?.(`${LAND_ANIMALS[activeAnimal].label} 관찰 기록 완료! (${LAND_ANIMALS[activeAnimal].part})`);
+          activeAnimal = null;
+        }
+      }
+      world.step();
+      acc -= STEP;
+    }
+
+    syncMeshToBody(rabbitNode, rabbitBody);
+    syncMeshToBody(trackerNode, trackerBody);
+    for (const c of clods) {
+      if (c.active) syncMeshToBody(c.mesh, c.body);
+    }
+
+    if (heldTracker) {
+      const tp = trackerBody.translation();
+      room.showHand({ pose: 'grab', x: tp.x, y: tp.y + 0.15, z: tp.z });
+    } else {
+      room.showHand(null);
+    }
+
+    const doneCount = ['mole', 'rabbit', 'earthworm'].filter((id) => Boolean(observed[id])).length;
+    const liveSample = activeAnimal ? evaluateLandSample(activeAnimal, trialElapsed) : null;
+    const rp = rabbitBody.translation();
+    const liveDistCm = activeAnimal === 'rabbit'
+      ? Math.max(0, (rp.x - rabbitStart.x) * 100).toFixed(0)
+      : liveSample ? liveSample.distanceCm.toFixed(1) : '0.0';
+    paintBoard(`${activeAnimal}|${doneCount}|${liveDistCm}`, (c, w, h) => {
+      c.fillStyle = '#dfead5';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#3b594e';
+      c.lineWidth = 6;
+      c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3a32';
+      c.font = 'bold 30px sans-serif';
+      c.textAlign = 'left';
+      if (activeAnimal) {
+        const spec = LAND_ANIMALS[activeAnimal];
+        const peakCm = ((rabbitPeakY - rabbitStart.y) * 100).toFixed(0);
+        c.fillText(`${spec.label} 관찰 중 · ${spec.part}`, 24, 56);
+        c.fillStyle = '#205b63';
+        c.font = 'bold 28px sans-serif';
+        c.fillText(
+          activeAnimal === 'rabbit'
+            ? `이동 ${liveDistCm} cm · 뛰어오른 높이 ${peakCm} cm`
+            : `이동 ${liveDistCm} cm · ${liveSample?.primaryLabel ?? ''}`,
+          24, 134,
+        );
+      } else {
+        c.fillText(`숲길·땅속 동물 관찰 (${doneCount} / 3 기록 완료)`, 24, 56);
+        c.fillStyle = '#38544c';
+        c.font = 'bold 25px sans-serif';
+        c.fillText('추적기를 동물에 대거나 동물을 눌러 움직임을 관찰하세요!', 24, 134);
+      }
+    });
+
+    room.setHighlights(partMap, activeAnimal || pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    triggerAnimal: (id) => startTrial(id),
+    resetApparatus() {
+      activeAnimal = null;
+      moleNode.position.set(moleStartX, 0.34, 0.36);
+      tunnelMesh.scale.x = 0.01;
+      wormNode.position.set(wormStartX, 0.77, 0.18);
+      rabbitBody.setTranslation(rabbitStart, true);
+      rabbitBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      rabbitBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      rabbitBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      trackerBody.setGravityScale(1, true);
+      trackerBody.setTranslation(trackerStart, true);
+      trackerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      for (const c of clods) {
+        c.active = false;
+        c.mesh.visible = false;
+        c.body.setTranslation({ x: -1.8, y: -5, z: 0.36 }, true);
+      }
+      onHint?.('동물들과 운동 추적기를 처음 위치로 되돌렸어요.');
+    },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      pointer.dispose();
+      world.free();
+      room.dispose([root, tunnelMesh, ...clods.map((c) => c.mesh)]);
+    },
+  };
+}
+
+// ===========================================================================
+// LAB 3: g3-1-animals/water-air — 수면 위와 수면 아래 (생태 수조)
+// - Glass aquarium + submerged Fish (tail fin propulsion + bubbles),
+//   buoyant Duck (submerged webbed feet paddling + wake rings),
+//   airborne Butterfly (flapping wings + lift climb) + 6-DOF Flow Sensor Probe!
+// ===========================================================================
+export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.3, -0.1, -1.0), new THREE.Vector3(2.3, 2.25, 1.25));
+  const room = await createObservationRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.8, 8.2), fov: 33 });
+  const gltf = await loader.loadAsync('/models/g3-animals-water-air.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const tankNode = root.getObjectByName('AquariumTank');
+  const fishNode = root.getObjectByName('FishModel');
+  const duckNode = root.getObjectByName('DuckModel');
+  const bfNode = root.getObjectByName('ButterflyModel');
+  const probeNode = root.getObjectByName('FlowSensorTool');
+
+  const fishTail = fishNode.getObjectByName('FishTail');
+  const duckFootL = duckNode.getObjectByName('DuckFoot_1');
+  const duckFootR = duckNode.getObjectByName('DuckFoot_-1');
+  const bfWingL = bfNode.getObjectByName('BF_Wing_1');
+  const bfWingR = bfNode.getObjectByName('BF_Wing_-1');
+
+  // Dynamic underwater bubbles for fish & duck wake feedback
+  const bubbles = [];
+  const bubbleGeo = new THREE.SphereGeometry(0.025, 10, 8);
+  const bubbleMat = new THREE.MeshStandardMaterial({ color: '#e6fbff', roughness: 0.1, transparent: true, opacity: 0.72 });
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Mesh(bubbleGeo, bubbleMat);
+    m.visible = false;
+    room.scene.add(m);
+    bubbles.push({ mesh: m, vx: 0, vy: 0, life: 0 });
+  }
+  let bubbleIdx = 0;
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(tankNode, null, targets, partMap);
+  room.preparePart(fishNode, 'fish', targets, partMap);
+  room.preparePart(duckNode, 'duck', targets, partMap);
+  room.preparePart(bfNode, 'butterfly', targets, partMap);
+  room.preparePart(probeNode, 'probe', targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 1.98, -1.84, 3.25, 0.70);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.55, 1.45);
+  // Tank outer shell collider so dropped probe lands naturally on table or tank rim
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2.14, 0.04, 0.65).setTranslation(0, 0.04, 0));
+
+  const probeStart = { x: -1.78, y: 0.28, z: 0.96 };
+  const probeBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(probeStart.x, probeStart.y, probeStart.z)
+      .setLinearDamping(0.6)
+      .setAngularDamping(1.2)
+      .setCcdEnabled(true),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cylinder(0.22, 0.045).setMass(0.6).setFriction(0.6).setRestitution(0.1), probeBody);
+
+  const starts = {
+    fish: new THREE.Vector3(-1.35, 0.56, 0.0),
+    duck: new THREE.Vector3(-1.30, 1.03, 0.0),
+    butterfly: new THREE.Vector3(-1.35, 1.50, 0.0),
+  };
+  fishNode.position.copy(starts.fish);
+  duckNode.position.copy(starts.duck);
+  bfNode.position.copy(starts.butterfly);
+
+  let activeAnimal = null;
+  let trialElapsed = 0;
+  let observed = { ...(initialValue.records ?? {}) };
+  let heldProbe = null;
+
+  function publish() {
+    const ready = ['fish', 'duck', 'butterfly'].every((id) => Boolean(observed[id]));
+    onChange?.({
+      ...initialValue,
+      records: { ...observed },
+      ready: Boolean(initialValue.ready || ready),
+    });
+  }
+
+  function startTrial(id) {
+    activeAnimal = id;
+    trialElapsed = 0;
+    fishNode.position.copy(starts.fish);
+    duckNode.position.copy(starts.duck);
+    bfNode.position.copy(starts.butterfly);
+    onHint?.(`${WATER_AIR_ANIMALS[id].label} 관찰 시작! ${WATER_AIR_ANIMALS[id].clue}`);
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      if (picked.part === 'probe') {
+        probeBody.setGravityScale(0, true);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.68);
+        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+        heldProbe = { target: new THREE.Vector3(clamp(hit.x, -2.1, 2.1), clamp(hit.y, 0.25, 1.9), 0.68), plane };
+        onHint?.('센서를 물고기·오리·나비 근처에 대고 놓아 보세요!');
+        return { cursor: 'grab' };
+      }
+      if (WATER_AIR_ANIMALS[picked.part]) {
+        startTrial(picked.part);
+        return { cursor: 'push' };
+      }
+    },
+    onItemMove(mode, ray) {
+      if (!heldProbe) return 'idle';
+      const hit = ray.ray.intersectPlane(heldProbe.plane, new THREE.Vector3());
+      if (hit) heldProbe.target.set(clamp(hit.x, -2.1, 2.1), clamp(hit.y, 0.25, 1.95), 0.68);
+      return 'grab';
+    },
+    onItemUp() {
+      if (!heldProbe) return;
+      const pp = probeBody.translation();
+      probeBody.setGravityScale(1, true);
+      heldProbe = null;
+      const list = [
+        { id: 'fish', pos: fishNode.position },
+        { id: 'duck', pos: duckNode.position },
+        { id: 'butterfly', pos: bfNode.position },
+      ].sort((a, b) => Math.hypot(a.pos.x - pp.x, a.pos.y - pp.y) - Math.hypot(b.pos.x - pp.x, b.pos.y - pp.y));
+      if (Math.hypot(list[0].pos.x - pp.x, list[0].pos.y - pp.y) < 1.05) {
+        startTrial(list[0].id);
+      }
+    },
+  });
+
+  let frameId = 0;
+  let last = performance.now();
+  let acc = 0;
+  let animClock = 0;
+  let disposed = false;
+
+  function spawnBubble(x, y, z) {
+    const b = bubbles[bubbleIdx++ % bubbles.length];
+    b.mesh.visible = true;
+    b.mesh.position.set(x, y, z);
+    b.vx = -0.35 - Math.random() * 0.25;
+    b.vy = 0.28 + Math.random() * 0.25;
+    b.life = 1.0;
+  }
+
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    acc += dt;
+    animClock += dt;
+
+    while (acc >= STEP) {
+      if (heldProbe) {
+        pullBodyToward(probeBody, heldProbe.target, 18, 6.0);
+        dampBodyUpright(probeBody, 0);
+      }
+      if (activeAnimal) {
+        trialElapsed += STEP;
+        const dur = 2.4;
+        const sample = evaluateWaterAirSample(activeAnimal, trialElapsed);
+        if (activeAnimal === 'fish') {
+          const fx = starts.fish.x + Math.min(2.65, (sample.distCm / 100) * 2.15);
+          fishNode.position.set(fx, starts.fish.y + Math.sin(trialElapsed * 5) * 0.04, 0);
+          if (Math.random() < 0.35) spawnBubble(fx - 0.24, fishNode.position.y, (Math.random() - 0.5) * 0.08);
+        } else if (activeAnimal === 'duck') {
+          const dx = starts.duck.x + Math.min(2.55, (sample.distCm / 100) * 2.35);
+          duckNode.position.set(dx, starts.duck.y + Math.sin(trialElapsed * 6.5) * 0.025, 0);
+          if (Math.random() < 0.25) spawnBubble(dx - 0.08, 0.88, (Math.random() - 0.5) * 0.12);
+        } else if (activeAnimal === 'butterfly') {
+          const p = clamp(trialElapsed / dur, 0, 1);
+          bfNode.position.set(
+            starts.butterfly.x + p * 2.85,
+            starts.butterfly.y + Math.sin(p * PI) * 0.34 + p * 0.22,
+            Math.sin(trialElapsed * 4) * 0.10,
+          );
+        }
+        if (trialElapsed >= dur) {
+          observed[activeAnimal] = sample;
+          publish();
+          onHint?.(`${WATER_AIR_ANIMALS[activeAnimal].label} 관찰 기록 완료! (${WATER_AIR_ANIMALS[activeAnimal].part})`);
+          activeAnimal = null;
+        }
+      }
+      world.step();
+      acc -= STEP;
+    }
+
+    // Continuous lifelike articulation (faster during active propulsion trial!)
+    const fishRate = activeAnimal === 'fish' ? 18 : 5;
+    if (fishTail) fishTail.rotation.y = Math.sin(animClock * fishRate) * (activeAnimal === 'fish' ? 0.52 : 0.16);
+    const duckRate = activeAnimal === 'duck' ? 14 : 3.2;
+    if (duckFootL) duckFootL.rotation.z = Math.sin(animClock * duckRate) * (activeAnimal === 'duck' ? 0.65 : 0.16);
+    if (duckFootR) duckFootR.rotation.z = -Math.sin(animClock * duckRate) * (activeAnimal === 'duck' ? 0.65 : 0.16);
+    const bfRate = activeAnimal === 'butterfly' ? 22 : 7.5;
+    const flap = Math.sin(animClock * bfRate) * (activeAnimal === 'butterfly' ? 0.72 : 0.35);
+    if (bfWingL) bfWingL.rotation.x = 0.45 + flap;
+    if (bfWingR) bfWingR.rotation.x = -0.45 - flap;
+
+    for (const b of bubbles) {
+      if (b.life <= 0) continue;
+      b.life -= dt * 0.9;
+      b.mesh.position.x += b.vx * dt;
+      b.mesh.position.y = Math.min(1.01, b.mesh.position.y + b.vy * dt);
+      b.mesh.visible = b.life > 0;
+    }
+
+    syncMeshToBody(probeNode, probeBody);
+    if (heldProbe) {
+      const pp = probeBody.translation();
+      room.showHand({ pose: 'grab', x: pp.x, y: pp.y + 0.22, z: pp.z });
+    } else {
+      room.showHand(null);
+    }
+
+    const doneCount = ['fish', 'duck', 'butterfly'].filter((id) => Boolean(observed[id])).length;
+    const live = activeAnimal ? evaluateWaterAirSample(activeAnimal, trialElapsed) : null;
+    paintBoard(`${activeAnimal}|${doneCount}|${live?.speedCmS ?? 0}`, (c, w, h) => {
+      c.fillStyle = '#dfead5';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#3b594e';
+      c.lineWidth = 6;
+      c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3a32';
+      c.font = 'bold 30px sans-serif';
+      c.textAlign = 'left';
+      if (activeAnimal && live) {
+        const spec = WATER_AIR_ANIMALS[activeAnimal];
+        c.fillText(`${spec.label} (${spec.medium}) · ${spec.part}`, 24, 54);
+        c.fillStyle = '#1d6572';
+        c.font = 'bold 28px sans-serif';
+        c.fillText(`밀어내는 힘 ${live.pushMarks}칸 · 빠르기 초속 ${live.speedCmS} cm`, 24, 134);
+      } else {
+        c.fillText(`물과 공중의 동물 관찰 (${doneCount} / 3 기록 완료)`, 24, 54);
+        c.fillStyle = '#38544c';
+        c.font = 'bold 25px sans-serif';
+        c.fillText('유속 센서를 대거나 물고기·오리·나비를 눌러 관찰하세요!', 24, 134);
+      }
+    });
+
+    room.setHighlights(partMap, activeAnimal || pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    triggerAnimal: (id) => startTrial(id),
+    resetApparatus() {
+      activeAnimal = null;
+      fishNode.position.copy(starts.fish);
+      duckNode.position.copy(starts.duck);
+      bfNode.position.copy(starts.butterfly);
+      probeBody.setGravityScale(1, true);
+      probeBody.setTranslation(probeStart, true);
+      probeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      onHint?.('수조 동물들과 센서를 처음 자리로 놓았어요.');
+    },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      pointer.dispose();
+      bubbleGeo.dispose();
+      bubbleMat.dispose();
+      world.free();
+      room.dispose([root, ...bubbles.map((b) => b.mesh)]);
+    },
+  };
+}
+
+// ===========================================================================
+// LAB 4: g3-1-animals/habitats — 서식지에서 온 음성 쪽지 (3대 서식지 디오라마)
+// - Full 6-DOF Rapier 3D Fennec Fox, Mountain Goral, Arctic Fox figurines!
+// - Drop onto Mountain / Polar Ice / Desert 3D terrain bays -> real gravity drop,
+//   bounce, collision, and environmental adaptation feedback!
+// ===========================================================================
+export async function mountHabitats3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.35, -0.1, -1.2), new THREE.Vector3(2.35, 1.85, 1.35));
+  const room = await createObservationRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 4.4, 6.8), fov: 34 });
+  const gltf = await loader.loadAsync('/models/g3-animals-habitats.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const board = root.getObjectByName('DioramaBoard');
+  const fennecNode = root.getObjectByName('FennecModel');
+  const goralNode = root.getObjectByName('GoralModel');
+  const arcticNode = root.getObjectByName('ArcticFoxModel');
+
+  // Crisp biome title signs on back wall of each diorama bay
+  function addBaySign(x, title, bg) {
+    const c = document.createElement('canvas');
+    c.width = 384; c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 384, 96);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 6;
+    g.strokeRect(4, 4, 376, 88);
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 42px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(title, 192, 50);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
+    sign.position.set(x, 0.92, -1.08);
+    room.scene.add(sign);
+    return sign;
+  }
+  const signs = [
+    addBaySign(-1.50, '바위산', '#535c66'),
+    addBaySign(0.0, '극지방', '#35789c'),
+    addBaySign(1.50, '사막', '#b57c30'),
+  ];
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(board, null, targets, partMap);
+  room.preparePart(fennecNode, 'fennec', targets, partMap);
+  room.preparePart(goralNode, 'goral', targets, partMap);
+  room.preparePart(arcticNode, 'arctic', targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 1.62, -1.84, 3.25, 0.72);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.55, 1.45);
+
+  // Static Diorama Board & bay divider colliders (exact match to Blender mesh!)
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2.28, 0.04, 1.13).setTranslation(0, 0.04, 0).setFriction(0.75));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2.22, 0.03, 0.73).setTranslation(0, 0.10, -0.34).setFriction(0.75));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 0.08, 0.74).setTranslation(-0.75, 0.14, -0.34));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 0.08, 0.74).setTranslation(0.75, 0.14, -0.34));
+  // Mountain rock ledge collider so Goral physically stands right on the rocky ledge!
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.29, 0.08, 0.23).setTranslation(-1.46, 0.20, -0.18).setFriction(0.88));
+
+  const animalSpecs = [
+    { id: 'fennec', habitat: 'desert', label: '사막여우', node: fennecNode, hx: 0.20, hy: 0.15, hz: 0.11, start: { x: -1.15, y: 0.24, z: 0.78 } },
+    { id: 'goral', habitat: 'mountain', label: '산양', node: goralNode, hx: 0.20, hy: 0.18, hz: 0.12, start: { x: 0.0, y: 0.27, z: 0.78 } },
+    { id: 'arctic', habitat: 'ice', label: '북극여우', node: arcticNode, hx: 0.21, hy: 0.15, hz: 0.13, start: { x: 1.15, y: 0.24, z: 0.78 } },
+  ];
+
+  const bodies = {};
+  for (const s of animalSpecs) {
+    const b = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(s.start.x, s.start.y, s.start.z)
+        .setLinearDamping(0.55)
+        .setAngularDamping(1.2)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz).setMass(1.0).setFriction(0.72).setRestitution(0.10),
+      b,
+    );
+    bodies[s.id] = { body: b, spec: s };
+  }
+
+  let held = null;
+  let placements = {};
+  let scouted = new Set(initialValue.scouted ?? []);
+  let lastClue = '사막여우·산양·북극여우를 들어 알맞은 서식지에 놓아 보세요!';
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.58);
+
+  function publish(note = lastClue) {
+    const arr = [...scouted];
+    const ready = arr.length === 3;
+    onChange?.({
+      ...initialValue,
+      scouted: arr,
+      scoutNote: note,
+      ready: Boolean(initialValue.ready || ready),
+    });
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      const entry = bodies[picked.part];
+      if (!entry) return;
+      entry.body.setGravityScale(0, true);
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
+      held = { id: picked.part, target: new THREE.Vector3(clamp(hit.x, -2.05, 2.05), 0.58, clamp(hit.z, -0.92, 0.95)) };
+      onHint?.(`${entry.spec.label}을 잡았어요. 바위산·극지방·사막 중 알맞은 곳에 놓아 보세요!`);
+      return { cursor: 'grab' };
+    },
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
+      if (hit) held.target.set(clamp(hit.x, -2.05, 2.05), 0.58, clamp(hit.z, -0.92, 0.95));
+      return 'grab';
+    },
+    onItemUp() {
+      if (!held) return;
+      bodies[held.id].body.setGravityScale(1, true);
+      held = null;
+    },
+  });
+
+  function checkHabitats() {
+    let changed = false;
+    for (const s of animalSpecs) {
+      if (held?.id === s.id) continue;
+      const b = bodies[s.id].body;
+      const p = b.translation();
+      const v = b.linvel();
+      if (Math.hypot(v.x, v.y, v.z) > 0.65 || p.y > 0.55) continue;
+      let bay = null;
+      if (p.z < 0.36 && p.z > -1.08) {
+        if (p.x < -0.76) bay = 'mountain';
+        else if (p.x > 0.76) bay = 'desert';
+        else bay = 'ice';
+      }
+      if (bay !== (placements[s.id] ?? null)) {
+        placements[s.id] = bay;
+        if (bay) {
+          if (bay === s.habitat) {
+            scouted.add(bay);
+            lastClue = HABITAT_SPECS[bay].clue;
+            onHint?.(`정답! ${lastClue}`);
+          } else {
+            lastClue = `${s.label} → ${HABITAT_SPECS[bay].label}: ${HABITAT_SPECS[bay].wrongHint}`;
+            onHint?.(lastClue);
+          }
+          changed = true;
+        }
+      }
+    }
+    if (changed) publish(lastClue);
+  }
+
+  let frameId = 0;
+  let last = performance.now();
+  let acc = 0;
+  let disposed = false;
+
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    acc += dt;
+
+    while (acc >= STEP) {
+      if (held) {
+        const b = bodies[held.id].body;
+        pullBodyToward(b, held.target, 18, 6.0);
+        dampBodyUpright(b, 0);
+      }
+      world.step();
+      acc -= STEP;
+    }
+
+    for (const s of animalSpecs) syncMeshToBody(s.node, bodies[s.id].body);
+    checkHabitats();
+
+    if (held) {
+      const p = bodies[held.id].body.translation();
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + bodies[held.id].spec.hy + 0.08, z: p.z });
+    } else {
+      room.showHand(null);
+    }
+
+    paintBoard(`${scouted.size}|${lastClue}`, (c, w, h) => {
+      c.fillStyle = '#dfead5';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#3b594e';
+      c.lineWidth = 6;
+      c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3a32';
+      c.font = 'bold 30px sans-serif';
+      c.textAlign = 'left';
+      c.fillText(`서식지 관찰 지도  (${scouted.size} / 3 완료)`, 24, 54);
+      c.fillStyle = '#255449';
+      c.font = 'bold 23px sans-serif';
+      c.fillText(lastClue.slice(0, 44), 24, 128);
+      if (lastClue.length > 44) c.fillText(lastClue.slice(44, 88), 24, 166);
+    });
+
+    room.setHighlights(partMap, pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    resetApparatus() {
+      held = null;
+      placements = {};
+      for (const s of animalSpecs) {
+        const b = bodies[s.id].body;
+        b.setGravityScale(1, true);
+        b.setTranslation(s.start, true);
+        b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      onHint?.('동물들을 앞쪽 받침대로 되돌렸어요.');
+    },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      pointer.dispose();
+      world.free();
+      room.dispose([root, ...signs]);
+    },
+  };
+}
+
+// ===========================================================================
+// LAB 5: g3-1-animals/invention — 수영 장갑 새 도면 (생체모방 수영 시험 수조)
+// - Freely draggable 6-DOF BareHandPaddle & WebbedGlovePaddle (mount into sled socket!)
+// - Pull/release the 3D sled handle (with 3D hand contact!) to run a real hydrodynamic
+//   water propulsion test driven by Rapier 3D + water drag & splash wake!
+// ===========================================================================
+export async function mountInvention3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.15, -0.1, -0.95), new THREE.Vector3(2.15, 1.95, 1.35));
+  const room = await createObservationRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.9, 7.6), fov: 34 });
+  const gltf = await loader.loadAsync('/models/g3-animals-invention.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const flumeNode = root.getObjectByName('FlumeTank');
+  const sledNode = root.getObjectByName('TestSled');
+  const bareNode = root.getObjectByName('BareHandPaddle');
+  const webbedNode = root.getObjectByName('WebbedGlovePaddle');
+  const webMembrane = webbedNode.getObjectByName('WebMembrane');
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(flumeNode, null, targets, partMap);
+  room.preparePart(sledNode, 'sled', targets, partMap);
+  room.preparePart(bareNode, 'bare', targets, partMap);
+  room.preparePart(webbedNode, 'webbed', targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 1.66, -1.84, 3.25, 0.72);
+
+  // Water wake droplets behind moving paddle
+  const droplets = [];
+  const dropGeo = new THREE.SphereGeometry(0.024, 8, 6);
+  const dropMat = new THREE.MeshStandardMaterial({ color: '#d8f9ff', transparent: true, opacity: 0.78, roughness: 0.1 });
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(dropGeo, dropMat);
+    m.visible = false;
+    room.scene.add(m);
+    droplets.push({ mesh: m, vx: 0, vy: 0, life: 0 });
+  }
+  let dropCursor = 0;
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.45, 1.45);
+  // Wooden front paddle rack collider
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.68, 0.025, 0.24).setTranslation(-1.15, 0.025, 0.98).setFriction(0.75));
+  // Flume tank base collider
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1.94, 0.04, 0.59).setTranslation(0, 0.04, 0));
+
+  const rackStart = {
+    bare: { x: -1.45, y: 0.26, z: 0.98 },
+    webbed: { x: -0.82, y: 0.26, z: 0.98 },
+  };
+  const rackRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), PI / 2);
+
+  function makePaddleBody(id, node) {
+    const st = rackStart[id];
+    const b = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(st.x, st.y, st.z)
+        .setRotation({ x: rackRot.x, y: rackRot.y, z: rackRot.z, w: rackRot.w })
+        .setLinearDamping(0.65)
+        .setAngularDamping(1.4)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.20, 0.14).setMass(0.55).setFriction(0.72).setRestitution(0.10), b);
+    return { body: b, node, id };
+  }
+
+  const paddles = {
+    bare: makePaddleBody('bare', bareNode),
+    webbed: makePaddleBody('webbed', webbedNode),
+  };
+
+  // Real Rapier 1D-rail sliding Test Sled body (moves smoothly along X in the water flume!)
+  const sledStartX = -1.32;
+  const sledBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(sledStartX, 0, 0)
+      .enabledTranslations(true, false, false)
+      .enabledRotations(false, false, false)
+      .setLinearDamping(0.15)
+      .setCcdEnabled(true),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.28, 0.06, 0.18).setMass(2.0).setFriction(0.05), sledBody);
+  // Tank end-stop bumpers for sled
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.5, 0.5).setTranslation(-1.72, 0.2, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.5, 0.5).setTranslation(1.72, 0.2, 0));
+
+  let mountedId = 'bare'; // Start with bare hand mounted so student can test immediately OR swap by dragging!
+  let gloveArea = initialValue.setting ?? 250;
+  let running = false;
+  let runTime = 0;
+  let records = { ...(initialValue.records ?? {}) };
+  let held = null; // { part, target, plane }
+
+  function updateWebScale() {
+    if (!webMembrane) return;
+    const s = clamp(0.72 + ((gloveArea - 150) / 200) * 0.62, 0.72, 1.38);
+    webMembrane.scale.set(1, 1, s);
+  }
+  updateWebScale();
+
+  function parkPaddleOnRack(id) {
+    const p = paddles[id];
+    const st = rackStart[id];
+    p.body.setGravityScale(1, true);
+    p.body.setTranslation(st, true);
+    p.body.setRotation({ x: rackRot.x, y: rackRot.y, z: rackRot.z, w: rackRot.w }, true);
+    p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  function mountPaddle(id) {
+    if (mountedId && mountedId !== id) parkPaddleOnRack(mountedId);
+    mountedId = id;
+    running = false;
+    runTime = 0;
+    sledBody.setTranslation({ x: sledStartX, y: 0, z: 0 }, true);
+    sledBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    onHint?.(`${id === 'webbed' ? `물갈퀴 장갑 (${gloveArea} cm²)` : '맨손 (100 cm²)'}을 시험 썰매에 끼웠어요. 손잡이를 눌러 물을 저어 보세요!`);
+  }
+  mountPaddle('bare');
+
+  function publish() {
+    const ready = Boolean(records.bare && records.webbed);
+    onChange?.({
+      ...initialValue,
+      setting: gloveArea,
+      records: { ...records },
+      ready: Boolean(initialValue.ready || ready),
+    });
+  }
+
+  function startStroke() {
+    if (!mountedId) {
+      onHint?.('먼저 맨손이나 물갈퀴 장갑을 끌어 수조 위 썰매에 끼워 주세요!');
+      return;
+    }
+    sledBody.setTranslation({ x: sledStartX, y: 0, z: 0 }, true);
+    sledBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    running = true;
+    runTime = 0;
+    onHint?.(`${mountedId === 'webbed' ? '물갈퀴 장갑' : '맨손'}으로 같은 빠르기로 물을 젓고 있어요!`);
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      if (picked.part === 'sled') {
+        startStroke();
+        return { cursor: 'push' };
+      }
+      if (picked.part === 'bare' || picked.part === 'webbed') {
+        if (mountedId === picked.part) mountedId = null;
+        const p = paddles[picked.part];
+        p.body.setGravityScale(0, true);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.68);
+        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+        held = { part: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.9, 1.9), 0.68, clamp(hit.z, -0.5, 1.15)), plane };
+        onHint?.(`${picked.part === 'webbed' ? '물갈퀴 장갑' : '맨손'}을 잡았어요. 수조 위 빨간 썰매에 가까이 놓으면 끼워져요!`);
+        return { cursor: 'grab' };
+      }
+    },
+    onItemMove(mode, ray) {
+      if (!held) return 'idle';
+      const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
+      if (hit) held.target.set(clamp(hit.x, -1.9, 1.9), 0.68, clamp(hit.z, -0.5, 1.15));
+      return 'grab';
+    },
+    onItemUp() {
+      if (!held) return;
+      const id = held.part;
+      const p = paddles[id];
+      const pos = p.body.translation();
+      const sp = sledBody.translation();
+      held = null;
+      if (Math.hypot(pos.x - sp.x, pos.z - sp.z) < 0.72) {
+        mountPaddle(id);
+      } else {
+        p.body.setGravityScale(1, true);
+      }
+    },
+  });
+
+  let frameId = 0;
+  let last = performance.now();
+  let acc = 0;
+  let disposed = false;
+
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    acc += dt;
+
+    while (acc >= STEP) {
+      if (held) {
+        const b = paddles[held.part].body;
+        pullBodyToward(b, held.target, 18, 6.0);
+        dampBodyUpright(b, 0);
+      }
+
+      sledBody.resetForces(true);
+      if (running && mountedId) {
+        runTime += STEP;
+        const trial = evaluateSwimGloveTrial(mountedId, gloveArea, runTime);
+        // Real hydrodynamic propulsion: thrust proportional to paddle area minus quadratic water drag!
+        const vx = sledBody.linvel().x;
+        const thrustForce = trial.thrustN * 0.42;
+        const dragForce = 3.2 * vx * Math.abs(vx);
+        if (runTime < 2.6) {
+          sledBody.addForce({ x: thrustForce - dragForce, y: 0, z: 0 }, true);
+        } else {
+          sledBody.addForce({ x: -dragForce - 1.4 * vx, y: 0, z: 0 }, true);
+        }
+        if (runTime >= 3.2 || sledBody.translation().x > 1.38) {
+          running = false;
+          const distCm = Math.max(12, Math.round((sledBody.translation().x - sledStartX) * 65));
+          records[mountedId] = { areaCm2: trial.areaCm2, pushMarks: trial.pushMarks, distanceCm: distCm };
+          publish();
+          onHint?.(
+            `${mountedId === 'webbed' ? '물갈퀴 장갑' : '맨손'} 시험 완료! 물 미는 힘 ${trial.pushMarks}칸, 이동 거리 ${distCm} cm`,
+          );
+        }
+      }
+
+      // Pin mounted paddle cleanly beneath the moving test sled with paddling sweep!
+      if (mountedId) {
+        const sp = sledBody.translation();
+        const sweep = running ? Math.sin(runTime * 10) * 0.45 : 0;
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), sweep);
+        const pb = paddles[mountedId].body;
+        pb.setGravityScale(0, true);
+        pb.setTranslation({ x: sp.x, y: 0.60, z: 0 }, true);
+        pb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+        pb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        pb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        if (running && Math.random() < 0.42) {
+          const d = droplets[dropCursor++ % droplets.length];
+          d.mesh.visible = true;
+          d.mesh.position.set(sp.x - 0.14, 0.56 + (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.22);
+          d.vx = -0.65 - Math.random() * 0.45;
+          d.vy = 0.25 + Math.random() * 0.3;
+          d.life = 0.85;
+        }
+      }
+
+      world.step();
+      acc -= STEP;
+    }
+
+    sledNode.position.set(sledBody.translation().x, 0, 0);
+    for (const p of Object.values(paddles)) syncMeshToBody(p.node, p.body);
+
+    for (const d of droplets) {
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y = Math.min(0.75, d.mesh.position.y + d.vy * dt);
+      d.mesh.visible = d.life > 0;
+    }
+
+    if (held) {
+      const hp = paddles[held.part].body.translation();
+      room.showHand({ pose: 'grab', x: hp.x, y: hp.y + 0.22, z: hp.z });
+    } else if (running) {
+      const sp = sledBody.translation();
+      room.showHand({ pose: 'push', x: sp.x - 0.08, y: 1.18, z: 0.02, yaw: -PI / 2 });
+    } else {
+      room.showHand(null);
+    }
+
+    const sp = sledBody.translation();
+    const liveDistCm = Math.max(0, Math.round((sp.x - sledStartX) * 65));
+    const activeInfo = mountedId ? evaluateSwimGloveTrial(mountedId, gloveArea, runTime || 1) : null;
+    paintBoard(`${mountedId}|${gloveArea}|${liveDistCm}|${Boolean(records.bare)}|${Boolean(records.webbed)}`, (c, w, h) => {
+      c.fillStyle = '#dfead5';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#3b594e';
+      c.lineWidth = 6;
+      c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3a32';
+      c.font = 'bold 28px sans-serif';
+      c.textAlign = 'left';
+      c.fillText(
+        mountedId
+          ? `장착: ${mountedId === 'webbed' ? '물갈퀴 장갑' : '맨손'} (${activeInfo.areaCm2} cm²)`
+          : '장갑이나 맨손을 끌어 빨간 썰매에 끼워 주세요',
+        24, 52,
+      );
+      c.fillStyle = '#1c6472';
+      c.font = 'bold 28px sans-serif';
+      c.fillText(
+        activeInfo ? `물 미는 힘 ${activeInfo.pushMarks}칸 · 나아간 거리 ${liveDistCm} cm` : '시험 대기 중',
+        24, 134,
+      );
+    });
+
+    room.setHighlights(partMap, pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    setGloveArea(area) {
+      gloveArea = clamp(area, 150, 350);
+      updateWebScale();
+    },
+    selectPaddle(id) { mountPaddle(id); },
+    startStroke,
+    resetApparatus() {
+      running = false;
+      runTime = 0;
+      parkPaddleOnRack('bare');
+      parkPaddleOnRack('webbed');
+      mountPaddle('bare');
+      onHint?.('수영 수조와 장갑을 처음 자리로 되돌렸어요.');
+    },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      pointer.dispose();
+      dropGeo.dispose();
+      dropMat.dispose();
+      world.free();
+      room.dispose([root, ...droplets.map((d) => d.mesh)]);
+    },
+  };
+}

@@ -1,0 +1,325 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { HAND_MODE_LABELS } from './handCursor3d.js';
+import { SceneRetry } from './SceneRetry.jsx';
+import { CLASSIFY_SPECIMENS, HABITAT_SPECS, LAND_ANIMALS, WATER_AIR_ANIMALS } from '../physics/animalUnit3d.js';
+import './air-scale-lab.css';
+
+function Animal3DShell({
+  mountName,
+  ariaLabel,
+  loadingText,
+  value = {},
+  change,
+  defaultHint,
+  guideItems,
+  logItems,
+  toolbar,
+  resetLabel = '처음 자리로',
+}) {
+  const canvas = useRef(null);
+  const latest = useRef({ value, change });
+  latest.current = { value, change };
+  const controlsRef = useRef(null);
+  const [fallback, setFallback] = useState(false);
+  const [phase, setPhase] = useState('loading');
+  const [hint, setHint] = useState('');
+  const [handMode, setHandMode] = useState('idle');
+
+  useEffect(() => {
+    if (fallback) return;
+    const surface = canvas.current;
+    let active = true;
+    let lost = false;
+    let controls;
+    setPhase('loading');
+    setHint('');
+
+    function contextLost(e) {
+      e.preventDefault();
+      lost = true;
+      controls?.dispose();
+      controls = null;
+      setFallback(true);
+    }
+    surface.addEventListener('webglcontextlost', contextLost);
+
+    async function boot() {
+      try {
+        const runtime = await import('./animalUnit3dRuntime.js');
+        if (!active || lost) return;
+        const mounted = await runtime[mountName](surface, {
+          initialValue: latest.current.value,
+          onHint: (text) => { if (active) setHint(text); },
+          onHandMode: (mode) => { if (active) setHandMode(mode); },
+          onChange: (next) => {
+            if (!active) return;
+            latest.current.value = next;
+            latest.current.change(next);
+          },
+        });
+        if (!active || lost) { mounted.dispose(); return; }
+        controls = mounted;
+        controlsRef.current = mounted;
+        setPhase('ready');
+      } catch {
+        if (active) setFallback(true);
+      }
+    }
+    boot();
+
+    return () => {
+      surface.removeEventListener('webglcontextlost', contextLost);
+      controls?.dispose();
+      controlsRef.current = null;
+      active = false;
+    };
+  }, [fallback, mountName]);
+
+  const badge = HAND_MODE_LABELS[handMode];
+
+  return (
+    <div className="air-scale-lab">
+      {toolbar && toolbar(controlsRef)}
+      {fallback ? (
+        <SceneRetry onRetry={() => setFallback(false)} />
+      ) : (
+        <div className="air-scale-surface">
+          <canvas
+            ref={canvas}
+            tabIndex={0}
+            aria-label={ariaLabel}
+            onKeyDown={(e) => {
+              if (e.ctrlKey || e.altKey || e.metaKey) return;
+              if (e.key === 'r' || e.key === 'R') {
+                e.preventDefault();
+                controlsRef.current?.resetCamera?.();
+              }
+            }}
+          />
+          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
+          {phase === 'ready' && (
+            <div className="lab-3d-overlay-btns">
+              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
+                {resetLabel}
+              </button>
+              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
+                시점 초기화
+              </button>
+            </div>
+          )}
+          {phase !== 'ready' && <div className="air-scale-overlay" role="status">{loadingText}</div>}
+        </div>
+      )}
+      <p className="air-scale-hint" role="status">{hint || defaultHint}</p>
+      {!fallback && (
+        <details className="air-scale-guide">
+          <summary>기구 다루는 법</summary>
+          <ul>
+            {guideItems.map((item) => <li key={item}>{item}</li>)}
+            <li><strong>카메라 조작</strong>: 빈 공간을 왼쪽 버튼으로 끌면 시점이 회전하고, 오른쪽 버튼으로 끌면 위치가 이동해요. 휠로 확대·축소할 수 있어요.</li>
+          </ul>
+        </details>
+      )}
+      <dl className="air-scale-log" aria-label="실험 관찰 기록">
+        {logItems.map(({ label, val }) => (
+          <div key={label}><dt>{label}</dt><dd>{val}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+export function AnimalClassify3DLab({ value = {}, change }) {
+  const sorted = value.sorted ?? {};
+  const [mag, setMag] = useState(value.setting ?? 3);
+
+  return (
+    <Animal3DShell
+      mountName="mountClassify3D"
+      ariaLabel="잠자리, 달팽이, 개구리 표본과 돋보기, 두 분류 상자가 놓인 3차원 관찰대"
+      loadingText="동물 관찰실 분류대를 준비하고 있어요…"
+      value={value}
+      change={change}
+      defaultHint="돋보기를 들어 동물의 날개와 다리를 살펴본 뒤, 각 동물을 '날개가 있어요' 또는 '날개가 없어요' 상자에 놓아 보세요."
+      toolbar={(controlsRef) => (
+        <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
+            <span>돋보기 배율</span>
+            <input
+              type="range"
+              min={2}
+              max={5}
+              step={1}
+              value={mag}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setMag(next);
+                controlsRef.current?.setMagnification?.(next);
+              }}
+            />
+            <strong>{mag}배</strong>
+          </label>
+        </div>
+      )}
+      guideItems={[
+        '3D 돋보기를 마우스로 들어 잠자리·달팽이·개구리 위에 올려놓으면 날개와 다리 수를 자세히 확인할 수 있어요.',
+        '각 동물 모형을 직접 들어 왼쪽(날개가 있어요) 또는 오른쪽(날개가 없어요) 나무 상자에 떨어뜨려 분류해요.',
+      ]}
+      logItems={Object.values(CLASSIFY_SPECIMENS).map((s) => ({
+        label: s.label,
+        val: sorted[s.id] === s.tray
+          ? (s.hasWings ? '날개 있음 ✓' : '날개 없음 ✓')
+          : sorted[s.id]
+            ? '다시 확인 필요'
+            : '분류 전',
+      }))}
+    />
+  );
+}
+
+export function LandAnimals3DLab({ value = {}, change }) {
+  const records = value.records ?? {};
+  return (
+    <Animal3DShell
+      mountName="mountLand3D"
+      ariaLabel="숲길과 땅속 단면 수조 속 두더지, 토끼, 지렁이와 운동 추적기 3차원 관찰대"
+      loadingText="숲길과 땅속 단면 관찰대를 준비하고 있어요…"
+      value={value}
+      change={change}
+      defaultHint="운동 추적기를 끌어 두더지·토끼·지렁이 가까이 놓거나, 동물을 직접 눌러 움직임을 관찰해 보세요."
+      toolbar={(controlsRef) => (
+        <div className="g31-controls" aria-label="관찰할 땅 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          {Object.values(LAND_ANIMALS).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className="button light small"
+              onClick={() => controlsRef.current?.triggerAnimal?.(a.id)}
+            >
+              {a.label} 관찰{records[a.id] ? ' ✓' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+      guideItems={[
+        '앞쪽에 놓인 청록색 운동 추적기를 들어 땅속 두더지, 풀밭 토끼, 지렁이 가까이 대고 놓아 보세요.',
+        '두더지의 넓은 앞발 굴착, 토끼의 뒷다리 도약, 지렁이의 마디 움직임을 3D 단면에서 직접 관찰할 수 있어요.',
+      ]}
+      logItems={Object.values(LAND_ANIMALS).map((a) => ({
+        label: a.label,
+        val: records[a.id] ? `${records[a.id].distanceCm} cm · ${a.part}` : '관찰 전',
+      }))}
+    />
+  );
+}
+
+export function WaterAirAnimals3DLab({ value = {}, change }) {
+  const records = value.records ?? {};
+  return (
+    <Animal3DShell
+      mountName="mountWaterAir3D"
+      ariaLabel="유리 수조 속 물고기, 수면 위 오리, 공중 나비와 유속 센서 3차원 관찰대"
+      loadingText="수면 위·아래 생태 수조를 준비하고 있어요…"
+      value={value}
+      change={change}
+      defaultHint="유속 센서를 물고기·오리·나비 가까이 가져가 놓거나, 동물을 직접 눌러 지느러미·물갈퀴·날개의 움직임을 관찰해 보세요."
+      toolbar={(controlsRef) => (
+        <div className="g31-controls" aria-label="관찰할 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          {Object.values(WATER_AIR_ANIMALS).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className="button light small"
+              onClick={() => controlsRef.current?.triggerAnimal?.(a.id)}
+            >
+              {a.label} 관찰{records[a.id] ? ' ✓' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+      guideItems={[
+        '유속 센서를 마우스로 들어 물속 물고기, 수면 오리, 공중 나비 가까이 가져가 놓아 보세요.',
+        '카메라를 회전해 수면 아래에서 오리의 물갈퀴가 물을 미는 모습과 물고기의 꼬리지느러미를 자세히 볼 수 있어요.',
+      ]}
+      logItems={Object.values(WATER_AIR_ANIMALS).map((a) => ({
+        label: a.label,
+        val: records[a.id] ? `힘 ${records[a.id].pushMarks}칸 · ${a.part}` : '관찰 전',
+      }))}
+    />
+  );
+}
+
+export function AnimalHabitats3DLab({ value = {}, change }) {
+  const scouted = value.scouted ?? [];
+  return (
+    <Animal3DShell
+      mountName="mountHabitats3D"
+      ariaLabel="바위산, 극지방, 사막 3차원 서식지 지형과 사막여우, 산양, 북극여우 모형"
+      loadingText="3대 서식지 디오라마를 준비하고 있어요…"
+      value={value}
+      change={change}
+      defaultHint="앞쪽 받침대의 사막여우·산양·북극여우를 직접 들어 바위산·극지방·사막 중 알맞은 서식지에 놓아 보세요."
+      guideItems={[
+        '동물 모형을 마우스로 집어 올리면 손이 동물을 잡아 올려요. 원하는 지형 위에서 손을 놓으면 실제로 떨어져 안착해요.',
+        '산양의 발굽(바위산), 북극여우의 두툼한 털과 작은 귀(극지방), 사막여우의 큰 귀와 굴(사막)을 관찰해 보세요.',
+      ]}
+      logItems={Object.values(HABITAT_SPECS).map((h) => ({
+        label: `${h.label} (${h.animal})`,
+        val: scouted.includes(h.id) ? '알맞은 서식지 확인 ✓' : '배치 전',
+      }))}
+    />
+  );
+}
+
+export function AnimalInvention3DLab({ value = {}, change }) {
+  const records = value.records ?? {};
+  const [area, setArea] = useState(value.setting ?? 250);
+
+  return (
+    <Animal3DShell
+      mountName="mountInvention3D"
+      ariaLabel="생체모방 수영 수조, 레일 썰매, 맨손과 물갈퀴 장갑 모형 3차원 시험대"
+      loadingText="생체모방 수영 시험 수조를 준비하고 있어요…"
+      value={value}
+      change={change}
+      defaultHint="맨손과 물갈퀴 장갑을 직접 끌어 수조 위 빨간 썰매에 끼운 뒤, 썰매 손잡이를 눌러 물을 젓는 힘을 비교해 보세요."
+      toolbar={(controlsRef) => (
+        <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+          <button type="button" className="button light small" onClick={() => controlsRef.current?.selectPaddle?.('bare')}>
+            맨손 장착{records.bare ? ' ✓' : ''}
+          </button>
+          <button type="button" className="button light small" onClick={() => controlsRef.current?.selectPaddle?.('webbed')}>
+            물갈퀴 장갑 장착{records.webbed ? ' ✓' : ''}
+          </button>
+          <button type="button" className="button primary small" onClick={() => controlsRef.current?.startStroke?.()}>
+            물 젓기 시험
+          </button>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            <span>물갈퀴 넓이</span>
+            <input
+              type="range"
+              min={150}
+              max={350}
+              step={25}
+              value={area}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setArea(next);
+                controlsRef.current?.setGloveArea?.(next);
+              }}
+            />
+            <strong>{area} cm²</strong>
+          </label>
+        </div>
+      )}
+      guideItems={[
+        '앞쪽 나무 거치대의 맨손이나 오리 물갈퀴 장갑을 끌어 수조 위 빨간 썰매에 가까이 놓으면 바로 끼워져요.',
+        '빨간 썰매의 손잡이를 클릭하거나 [물 젓기 시험]을 누르면 같은 빠르기로 물을 저어 나아가는 거리를 비교할 수 있어요.',
+      ]}
+      logItems={[
+        { label: '맨손 (100 cm²)', val: records.bare ? `힘 ${records.bare.pushMarks}칸 · ${records.bare.distanceCm} cm` : '시험 전' },
+        { label: `물갈퀴 장갑 (${records.webbed?.areaCm2 ?? area} cm²)`, val: records.webbed ? `힘 ${records.webbed.pushMarks}칸 · ${records.webbed.distanceCm} cm` : '시험 전' },
+      ]}
+    />
+  );
+}
