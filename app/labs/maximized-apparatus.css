@@ -62,6 +62,11 @@
 }
 .workbench.is-maximized[data-focus-layout] .lever-stage .physics-bench-hint {
   position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
   clip-path: inset(50%);
 }
 .workbench.is-maximized[data-focus-layout="pair"] {
