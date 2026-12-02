@@ -482,12 +482,62 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       boardMoving = false;
     }
 
+    // Compute physical 3D hand contact pose on door push plate, drawer bar, or crate side
+    let hand3d = null;
+    if (held?.part === 'door') {
+      // Door hinge world pivot at (CABINET.x - 0.63, 1.07, CABINET.z + 0.44), push plate at local +1.08 along door
+      const hx = CABINET.x - 0.63;
+      const hz = CABINET.z + 0.44;
+      const r = 1.04;
+      const px = hx + r * Math.cos(doorAngle) + 0.08 * Math.sin(doorAngle);
+      const pz = hz - r * Math.sin(doorAngle) + 0.08 * Math.cos(doorAngle);
+      hand3d = { pose: handMode === 'pull' ? 'pull' : 'push', x: px, y: 1.04, z: pz, yaw: doorAngle };
+    } else if (held?.part === 'drawer') {
+      // Drawer brushed steel pull bar world center
+      hand3d = {
+        pose: handMode === 'push' ? 'push' : 'pull',
+        x: CABINET.x,
+        y: 0.35,
+        z: CABINET.z + 0.48 + drawerExt,
+        yaw: 0,
+      };
+    } else if (held?.part === 'empty' || held?.part === 'heavy') {
+      const pos = bodyPos(held.part);
+      const fx = activeForceArrow?.fx ?? 0;
+      const fz = activeForceArrow?.fz ?? 0;
+      const fMag = Math.hypot(fx, fz);
+      const dirX = fMag > 0.2 ? fx / fMag : 0;
+      const dirZ = fMag > 0.2 ? fz / fMag : -1;
+      const half = CRATES[held.part].halfSize.x;
+      if (handMode === 'pull') {
+        // Hooked fingers gripping the leading edge facing the pull direction
+        hand3d = {
+          pose: 'pull',
+          x: pos.x + dirX * (half + 0.01),
+          y: pos.y + 0.14,
+          z: pos.z + dirZ * (half + 0.01),
+          yaw: Math.atan2(dirX, dirZ),
+        };
+      } else {
+        // Flat open palm pressed firmly against the rear face pushing the crate forward!
+        const press = Math.min(0.03, fMag * 0.0005);
+        hand3d = {
+          pose: 'push',
+          x: pos.x - dirX * (half + 0.03 - press),
+          y: pos.y + 0.06,
+          z: pos.z - dirZ * (half + 0.03 - press),
+          yaw: Math.atan2(-dirX, -dirZ),
+        };
+      }
+    }
+
     view.render({
       doorAngle,
       drawerExt,
       empty: bodyPos('empty'),
       heavy: bodyPos('heavy'),
       forceArrow: activeForceArrow,
+      hand3d,
       highlight: held?.part ?? hovered,
       boardTarget,
       boardForce,

@@ -211,10 +211,24 @@ export async function createCargoPushScene(canvas) {
   box(board, 2.14, 0.62, 0.04, 0, 0, 0.045, material('#20343e', 0.05, 0.8), 0.02);
   const paintBoard = display(board, 2.06, 0.56, 0, 0, 0.07, 680, 192);
 
-  // Load high-detail Blender 4.5 GLB apparatus model!
+  // Load high-detail Blender 4.5 GLB apparatus model AND sculpted 3D experimenter hand!
   const loader = new GLTFLoader();
-  const gltf = await loader.loadAsync('/models/g3-force-warehouse.glb');
+  const [gltf, handGltf] = await Promise.all([
+    loader.loadAsync('/models/g3-force-warehouse.glb'),
+    loader.loadAsync('/models/g3-force-hand.glb'),
+  ]);
   const glbRoot = gltf.scene;
+  const handRoot = handGltf.scene;
+  const handPush = handRoot.getObjectByName('HandPush');
+  const handPull = handRoot.getObjectByName('HandPull');
+  const handGrab = handRoot.getObjectByName('HandGrab');
+  for (const h of [handPush, handPull, handGrab]) {
+    if (!h) continue;
+    h.visible = false;
+    h.scale.setScalar(1.45);
+    h.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+  }
+  scene.add(handRoot);
 
   const cabNode = glbRoot.getObjectByName('CabinetBody');
   const doorHinge = glbRoot.getObjectByName('DoorHinge');
@@ -369,6 +383,20 @@ export async function createCargoPushScene(canvas) {
       }
     }
 
+    // Place actual 3D Blender hand directly in contact with door, drawer handle, or crate face!
+    for (const h of [handPush, handPull, handGrab]) {
+      if (h) h.visible = false;
+    }
+    if (frame.hand3d) {
+      const { pose, x, y, z, yaw = 0, pitch = 0 } = frame.hand3d;
+      const activeHand = pose === 'push' ? handPush : pose === 'pull' ? handPull : handGrab;
+      if (activeHand) {
+        activeHand.visible = true;
+        activeHand.position.set(x, y, z);
+        activeHand.rotation.set(pitch, yaw, 0);
+      }
+    }
+
     updateBoard(
       frame.boardStatus || '상자·문·서랍을 직접 밀거나 당겨 보세요',
       frame.boardForce || 0,
@@ -381,13 +409,15 @@ export async function createCargoPushScene(canvas) {
 
   function dispose() {
     observer.disconnect();
-    glbRoot.traverse((node) => {
-      if (node.geometry) node.geometry.dispose();
-      if (node.material) {
-        if (Array.isArray(node.material)) node.material.forEach((m) => m.dispose());
-        else node.material.dispose();
-      }
-    });
+    for (const r of [glbRoot, handRoot]) {
+      r.traverse((node) => {
+        if (node.geometry) node.geometry.dispose();
+        if (node.material) {
+          if (Array.isArray(node.material)) node.material.forEach((m) => m.dispose());
+          else node.material.dispose();
+        }
+      });
+    }
     for (const r of resources) r.dispose();
     for (const t of textures) t.dispose();
     renderer.dispose();

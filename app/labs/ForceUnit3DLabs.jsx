@@ -14,6 +14,8 @@ function Force3DShell({
   guideItems,
   logItems,
   toolbar,
+  showResetApparatus = true,
+  resetLabel = '기구 제자리',
 }) {
   const canvas = useRef(null);
   const latest = useRef({ value, change });
@@ -98,9 +100,16 @@ function Force3DShell({
           />
           {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
           {phase === 'ready' && (
-            <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
-              시점 초기화
-            </button>
+            <div className="lab-3d-overlay-btns">
+              {showResetApparatus && (
+                <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
+                  {resetLabel}
+                </button>
+              )}
+              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
+                시점 초기화
+              </button>
+            </div>
           )}
           {phase !== 'ready' && <div className="air-scale-overlay" role="status">{loadingText}</div>}
         </div>
@@ -195,40 +204,27 @@ export function Lever3DLab({ value = {}, change }) {
 }
 
 export function Ramp3DLab({ value = {}, change }) {
-  const [rampId, setRampId] = useState(value.rampId ?? 'steep');
   const checks = value.forceChecks ?? {};
-  const travel = value.travel ?? {};
   return (
     <Force3DShell
       mountName="mountRamp3D"
-      ariaLabel="높이 1미터 출입문과 경사로, 화물 수레가 놓인 3차원 산마루 기지"
+      ariaLabel="높이 1미터 출입문과 두 경사판, 6자유도 화물 수레가 놓인 3차원 산마루 기지"
       loadingText="산마루 경사로 실험대를 준비하고 있어요…"
       value={value}
       change={change}
-      extraProps={{ rampId }}
-      defaultHint="화물 수레를 잡아 출입문(오른쪽 위) 쪽으로 밀어 올려 두 경사로의 필요한 힘 눈금을 비교해 보세요."
+      resetLabel="수레 바로 세우기"
+      defaultHint="짧은 경사판(2 m)과 긴 경사판(5 m)을 직접 끌어 출입문에 놓고, 화물 수레를 밀어 올려 보세요."
       toolbar={(controlsRef) => (
-        <div className="story-controls-row" style={{ marginBottom: 8 }} role="group" aria-label="경사로 선택">
-          {[['steep', '짧고 가파른 길 (2 m)'], ['long', '길고 완만한 길 (5 m)']].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={rampId === id}
-              onClick={() => {
-                setRampId(id);
-                controlsRef.current?.setRamp?.(id);
-              }}
-            >
-              {label}{(travel[id] ?? 0) >= (id === 'steep' ? 1.95 : 4.95) ? ' ✓' : ''}
-            </button>
-          ))}
-          <button type="button" onClick={() => controlsRef.current?.resetAll?.()}>처음부터</button>
+        <div className="story-controls-row" style={{ marginBottom: 8 }} role="group" aria-label="경사판 빠른 배치">
+          <button type="button" onClick={() => controlsRef.current?.swapPlank?.('steep')}>짧은 판(2 m) 놓기{checks.steep ? ' ✓' : ''}</button>
+          <button type="button" onClick={() => controlsRef.current?.swapPlank?.('long')}>긴 판(5 m) 놓기{checks.long ? ' ✓' : ''}</button>
+          <button type="button" onClick={() => controlsRef.current?.resetApparatus?.()}>수레 바로 세우기</button>
         </div>
       )}
       guideItems={[
-        '위에서 짧은 2 m 경사로와 긴 5 m 경사로를 번갈아 고르세요.',
-        '화물 수레를 직접 잡고 오른쪽 위 출입문 방향으로 밀어 올려 보세요.',
-        '힘이 부족하면 수레가 아래로 다시 굴러 내려와요. 두 길에서 올라가는 데 필요한 힘 눈금(칸)을 비교해 보세요.',
+        '바닥에 놓인 짧은 경사판(2 m)과 긴 경사판(5 m)을 직접 3D에서 끌어 출입문에 연결하거나 옮길 수 있어요.',
+        '화물 수레를 잡고 출입문 쪽으로 밀어 올려 보세요. 중간에 손을 놓으면 중력으로 굴러 내려와 바닥을 계속 구르거나 넘어질 수 있어요.',
+        '수레가 넘어지면 수레를 다시 잡거나 위쪽 [수레 바로 세우기]를 눌러 세울 수 있어요.',
       ]}
       logItems={[
         { label: '가파른 길 (2 m)', val: checks.steep ? `${checks.steep}칸으로 도착` : '미도착' },
@@ -237,3 +233,4 @@ export function Ramp3DLab({ value = {}, change }) {
     />
   );
 }
+

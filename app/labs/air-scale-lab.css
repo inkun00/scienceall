@@ -53,11 +53,17 @@
 .lab-3d-badge.is-pull { background: rgba(193, 86, 40, 0.92); }
 .lab-3d-badge.is-orbit, .lab-3d-badge.is-pan { background: rgba(35, 72, 87, 0.86); }
 
-.lab-3d-reset-cam {
+.lab-3d-overlay-btns {
   position: absolute;
   top: 10px;
   right: 10px;
   z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+
+.lab-3d-reset-cam {
+  position: relative;
   padding: 5px 10px;
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 999px;
@@ -66,5 +72,11 @@
   font-size: .74rem;
   font-weight: 700;
   cursor: pointer;
+}
+.air-scale-surface > .lab-3d-reset-cam {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
 }
 .lab-3d-reset-cam:hover { background: rgba(22, 46, 56, 0.9); }

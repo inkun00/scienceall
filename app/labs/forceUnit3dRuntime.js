@@ -1,19 +1,18 @@
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { initializePhysics } from '../physics/piston3d.js';
 import { createLabCameraRig } from './labCamera3d.js';
 import { applyHandCursor } from './handCursor3d.js';
 import {
   BALANCE_WEIGHTS,
-  LEVER_GEOMETRY,
   PARCELS,
   RAMP_SPECS,
   balanceTorque,
   leverMechanicalAdvantage,
   rampGravityMarks,
   stepBalanceBeam,
-  stepLeverLift,
-  stepRampCart,
   stepSpringOscillator,
   targetSpringExtension,
 } from '../physics/forceUnit3d.js';
@@ -51,7 +50,33 @@ function makeWoodTexture(base = '#c69a6b') {
   return tex;
 }
 
-function createStudioRoom(canvas, envelope, camOptions = {}) {
+// Pull a dynamic Rapier rigid body smoothly toward a 3D target with bounded speed
+// so it STILL collides solidly with floors, walls, and fixtures (never teleports through!).
+function pullBodyToward(body, target, gain = 16, maxSpeed = 6.5) {
+  const p = body.translation();
+  const vx = (target.x - p.x) * gain;
+  const vy = (target.y - p.y) * gain;
+  const vz = (target.z - p.z) * gain;
+  const len = Math.hypot(vx, vy, vz);
+  const s = len > maxSpeed ? maxSpeed / len : 1;
+  body.setLinvel({ x: vx * s, y: vy * s, z: vz * s }, true);
+}
+
+// Gently damp rotation toward upright while held in the student's hand.
+function dampBodyUpright(body) {
+  const q = body.rotation();
+  const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w), 'YXZ');
+  body.setAngvel({ x: -euler.x * 8, y: body.angvel().y * 0.8, z: -euler.z * 8 }, true);
+}
+
+function syncMeshToBody(mesh, body) {
+  const p = body.translation();
+  const q = body.rotation();
+  mesh.position.set(p.x, p.y, p.z);
+  mesh.quaternion.set(q.x, q.y, q.z, q.w);
+}
+
+async function createStudioRoom(canvas, envelope, camOptions = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -110,13 +135,12 @@ function createStudioRoom(canvas, envelope, camOptions = {}) {
     };
   }
 
-  // Lighting matching Mountain-Ridge base aesthetic
   scene.add(new THREE.HemisphereLight(0xf6fbff, 0xebc7a0, 1.65));
   const key = new THREE.DirectionalLight(0xfff4dd, 2.35);
   key.position.set(-3.2, 7.2, 4.4);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 4.8, bottom: -4.2, near: 0.1, far: 22 });
+  Object.assign(key.shadow.camera, { left: -6.2, right: 6.2, top: 5.0, bottom: -4.2, near: 0.1, far: 24 });
   key.shadow.normalBias = 0.015;
   key.shadow.bias = -0.0004;
   scene.add(key);
@@ -124,22 +148,50 @@ function createStudioRoom(canvas, envelope, camOptions = {}) {
   fill.position.set(3.5, 4.2, -2.8);
   scene.add(fill);
 
-  // Workbench tabletop + tiled observatory wall
+  // Tabletop / warehouse floor + tiled wall
   const wood = material('#ffffff', 0.02, 0.76);
   wood.map = makeWoodTexture();
   textures.add(wood.map);
-  box(scene, 14, 0.24, 6.2, 0, -0.12, 0, wood, 0.04);
+  box(scene, 15, 0.24, 7.0, 0, -0.12, 0, wood, 0.04);
 
   const wallBase = material('#7b9496', 0.04, 0.75);
   const wallTile = material('#a7bab6', 0.04, 0.68);
   const steel = material('#6f848c', 0.42, 0.38);
-  box(scene, 14, 3.6, 0.14, 0, 1.65, -1.78, wallBase);
+  box(scene, 15, 3.8, 0.14, 0, 1.75, -1.85, wallBase);
   for (let x = -7; x <= 7; x++) {
     for (let y = 0; y < 5; y++) {
-      box(scene, 0.975, 0.495, 0.04, x + (y % 2) * 0.5, 0.25 + y * 0.515, -1.69, wallTile);
+      box(scene, 0.975, 0.495, 0.04, x + (y % 2) * 0.5, 0.25 + y * 0.515, -1.76, wallTile);
     }
   }
-  box(scene, 14, 0.1, 0.14, 0, 0.05, -1.65, steel);
+  box(scene, 15, 0.1, 0.14, 0, 0.05, -1.72, steel);
+
+  // Load sculpted Blender 3D hand rig into every lab!
+  const handGltf = await loader.loadAsync('/models/g3-force-hand.glb');
+  const handRoot = handGltf.scene;
+  const hands = {
+    push: handRoot.getObjectByName('HandPush'),
+    pull: handRoot.getObjectByName('HandPull'),
+    grab: handRoot.getObjectByName('HandGrab'),
+  };
+  for (const h of Object.values(hands)) {
+    if (!h) continue;
+    h.visible = false;
+    h.scale.setScalar(1.35);
+    h.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+  }
+  scene.add(handRoot);
+
+  function showHand(spec) {
+    for (const h of Object.values(hands)) {
+      if (h) h.visible = false;
+    }
+    if (!spec) return;
+    const h = hands[spec.pose] ?? hands.grab;
+    if (!h) return;
+    h.visible = true;
+    h.position.set(spec.x, spec.y, spec.z);
+    h.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+  }
 
   function resize() {
     const w = Math.max(1, canvas.clientWidth);
@@ -183,7 +235,7 @@ function createStudioRoom(canvas, envelope, camOptions = {}) {
 
   function dispose(extraRoots = []) {
     observer.disconnect();
-    for (const root of extraRoots) {
+    for (const root of [handRoot, ...extraRoots]) {
       root?.traverse((n) => {
         if (n.geometry) n.geometry.dispose();
         if (n.material) {
@@ -199,14 +251,13 @@ function createStudioRoom(canvas, envelope, camOptions = {}) {
 
   return {
     renderer, scene, camera: cameraRig.camera, cameraRig,
-    material, box, createWallBoard, preparePart, setHighlights, dispose,
+    material, box, createWallBoard, preparePart, setHighlights, showHand, dispose,
   };
 }
 
-// Shared left-orbit / right-pan / wheel-zoom + object pointer routing
 function bindPointerController(canvas, cameraRig, targets, handlers) {
   const ray = new THREE.Raycaster();
-  let mode = null; // { kind: 'orbit'|'pan'|'item', id, part, lastX, lastY, ... }
+  let mode = null;
   let hovered = null;
 
   function setRay(event) {
@@ -287,7 +338,6 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
         const c = hovered ? 'ready' : 'idle';
         applyHandCursor(canvas, c);
         handlers.onHandMode?.(c);
-        handlers.onHover?.(hovered);
       }
       return;
     }
@@ -335,12 +385,24 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
   };
 }
 
+function addTableWalls(world, halfX = 3.2, halfZ = 1.65) {
+  // Tabletop + perimeter invisible bounds so rolling weights/parcels stay on the lab table
+  world.createCollider(RAPIER.ColliderDesc.cuboid(5.5, 0.12, 3.2).setTranslation(0, -0.12, 0).setFriction(0.68).setRestitution(0.12));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 1.5, 3.2).setTranslation(-halfX - 0.12, 1.4, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 1.5, 3.2).setTranslation(halfX + 0.12, 1.4, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(5.5, 1.5, 0.12).setTranslation(0, 1.4, -halfZ - 0.12));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(5.5, 1.5, 0.12).setTranslation(0, 1.4, halfZ + 0.12));
+}
+
 // ===========================================================================
-// LAB 2: Pan Balance 3D (g3-1-force/level — 흔들리는 무게 검사대)
+// LAB 2: Full 6-DOF Rapier 3D Pan Balance (g3-1-force/level — 흔들리는 무게 검사대)
+// - All 3 weights start on the floor in front of the stand!
+// - Full 6-DOF drop, bounce, roll, collision against table, stand, pans, and other weights!
 // ===========================================================================
 export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
-  const envelope = new THREE.Box3(new THREE.Vector3(-2.3, -0.1, -1.1), new THREE.Vector3(2.3, 2.25, 1.15));
-  const room = createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.4, 3.3, 8.6), fov: 32 });
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.35, -0.1, -1.1), new THREE.Vector3(2.35, 2.35, 1.2));
+  const room = await createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.4, 3.3, 8.8), fov: 32 });
   const gltf = await loader.loadAsync('/models/g3-force-balance.glb');
   const root = gltf.scene;
   room.scene.add(root);
@@ -349,11 +411,11 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
   const beam = root.getObjectByName('BalanceBeam');
   const leftPan = root.getObjectByName('LeftPan');
   const rightPan = root.getObjectByName('RightPan');
-  const weightNodes = {
-    '0': root.getObjectByName('Weight1A'),
-    '1': root.getObjectByName('Weight2'),
-    '2': root.getObjectByName('Weight1B'),
-  };
+  const weightSpecs = [
+    { id: '0', node: root.getObjectByName('Weight1A'), r: 0.125, h: 0.20, mass: 1.0, start: { x: -0.78, y: 0.10, z: 0.78 } },
+    { id: '1', node: root.getObjectByName('Weight2'), r: 0.160, h: 0.30, mass: 2.0, start: { x: 0.0, y: 0.15, z: 0.84 } },
+    { id: '2', node: root.getObjectByName('Weight1B'), r: 0.125, h: 0.20, mass: 1.0, start: { x: 0.78, y: 0.10, z: 0.78 } },
+  ];
 
   const targets = [];
   const partMap = {};
@@ -361,67 +423,126 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
   room.preparePart(beam, null, targets, partMap);
   room.preparePart(leftPan, null, targets, partMap);
   room.preparePart(rightPan, null, targets, partMap);
-  for (const [id, node] of Object.entries(weightNodes)) {
-    room.preparePart(node, id, targets, partMap);
+  for (const w of weightSpecs) room.preparePart(w.node, w.id, targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 2.34, -1.68, 2.55, 0.58);
+
+  // Real 6-DOF Rapier 3D world
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableWalls(world, 2.6, 1.35);
+
+  // Stand static colliders
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.68, 0.055, 0.36).setTranslation(0, 0.055, 0).setFriction(0.6));
+  world.createCollider(RAPIER.ColliderDesc.cylinder(0.75, 0.095).setTranslation(0, 0.86, 0).setFriction(0.5));
+
+  // Kinematic-position compound pan dishes (solid bottom disc + 10 raised rim walls!)
+  function createPanBody(x, y) {
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, 0));
+    const dishCol = world.createCollider(
+      RAPIER.ColliderDesc.cylinder(0.028, 0.35).setTranslation(0, -0.78, 0).setFriction(0.78).setRestitution(0.08),
+      body,
+    );
+    for (let i = 0; i < 10; i++) {
+      const a = (i * 2 * PI) / 10;
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a);
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(0.025, 0.045, 0.13)
+          .setTranslation(0.365 * Math.cos(a), -0.735, 0.365 * Math.sin(a))
+          .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+          .setFriction(0.55)
+          .setRestitution(0.1),
+        body,
+      );
+    }
+    return { body, dishCol };
+  }
+  const leftPanPhys = createPanBody(-1.52, 1.60);
+  const rightPanPhys = createPanBody(1.52, 1.60);
+
+  // Full 6-DOF dynamic weight bodies — ALWAYS start resting on the floor!
+  const weightBodies = {};
+  for (const w of weightSpecs) {
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(w.start.x, w.start.y, w.start.z)
+        .setLinearDamping(0.25)
+        .setAngularDamping(0.45)
+        .setCcdEnabled(true),
+    );
+    const col = world.createCollider(
+      RAPIER.ColliderDesc.cylinder(w.h / 2, w.r)
+        .setDensity(w.mass / (PI * w.r * w.r * w.h))
+        .setFriction(0.62)
+        .setRestitution(0.14),
+      body,
+    );
+    // Top knob collider so rolling/tipping feels genuinely weighted
+    world.createCollider(
+      RAPIER.ColliderDesc.cylinder(0.04, w.r * 0.55).setTranslation(0, w.h / 2 + 0.04, 0).setFriction(0.5).setRestitution(0.1),
+      body,
+    );
+    weightBodies[w.id] = { body, col, spec: w };
   }
 
-  const paintBoard = room.createWallBoard(0, 2.28, -1.61, 2.5, 0.56);
-  const benchPos = { '0': { x: -0.78, z: 0.72 }, '1': { x: 0, z: 0.78 }, '2': { x: 0.78, z: 0.72 } };
-
-  let loads = { ...(initialValue.panLoads ?? {}) };
   let checks = [...(initialValue.panChecks ?? [])];
   let angle = 0;
   let omega = 0;
-  let dragged = null; // { id, pos }
+  let held = null; // { id, target }
+  let steadyFrames = 0;
+  let lastReportedKey = '';
   const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-
-  function publish() {
-    const { leftMass, rightMass, direction } = balanceTorque(loads);
-    if (leftMass > 0 && rightMass > 0 && !checks.includes(direction)) {
-      checks = [...checks, direction];
-    }
-    onChange?.({
-      ...initialValue,
-      panLoads: { ...loads },
-      panChecks: checks,
-      ready: Boolean(initialValue.ready || checks.length === 3),
-    });
-  }
 
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked, ray) {
+      const wb = weightBodies[picked.part];
+      if (!wb) return {};
+      const pos = wb.body.translation();
+      planeZ.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), new THREE.Vector3(pos.x, pos.y, clamp(pos.z, -0.2, 0.85)));
       const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3()) ?? picked.point;
-      dragged = { id: picked.part, pos: hit.clone() };
-      onHint?.(`${BALANCE_WEIGHTS[Number(picked.part)].label}를 왼쪽이나 오른쪽 접시 위에 놓아 보세요.`);
+      wb.body.setGravityScale(0, true);
+      held = { id: picked.part, target: new THREE.Vector3(hit.x, Math.max(0.35, hit.y + 0.12), 0) };
+      onHint?.(`${BALANCE_WEIGHTS[Number(picked.part)].label}를 들었어요. 접시 위나 바닥에 놓아 보세요!`);
       return { cursor: 'grab' };
     },
     onItemMove(mode, ray) {
-      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
-      if (hit && dragged) {
-        dragged.pos.set(clamp(hit.x, -2.1, 2.1), clamp(hit.y, 0.05, 2.0), clamp(hit.z, -0.5, 0.9));
+      if (!held) return 'grab';
+      // Aim toward z = 0 plane (plane of the balance pans) when lifted high, else keep natural depth
+      const targetPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const hit = ray.ray.intersectPlane(targetPlane, new THREE.Vector3());
+      if (hit) {
+        held.target.set(clamp(hit.x, -2.15, 2.15), clamp(hit.y, 0.16, 2.05), 0);
       }
       return 'grab';
     },
     onItemUp() {
-      if (!dragged) return;
-      const { id, pos } = dragged;
-      dragged = null;
-      const lx = leftPan.position.x;
-      const rx = rightPan.position.x;
-      if (Math.abs(pos.x - lx) < 0.65 && pos.y > 0.35) {
-        loads = { ...loads, [id]: 'left' };
-      } else if (Math.abs(pos.x - rx) < 0.65 && pos.y > 0.35) {
-        loads = { ...loads, [id]: 'right' };
-      } else {
-        const next = { ...loads };
-        delete next[id];
-        loads = next;
-      }
-      publish();
+      if (!held) return;
+      const wb = weightBodies[held.id];
+      wb.body.setGravityScale(1, true);
+      held = null;
+      steadyFrames = 0;
     },
   });
+
+  function detectPanLoads() {
+    const loads = {};
+    const lp = leftPanPhys.body.translation();
+    const rp = rightPanPhys.body.translation();
+    for (const w of weightSpecs) {
+      if (held?.id === w.id) continue;
+      const wb = weightBodies[w.id];
+      const p = wb.body.translation();
+      const v = wb.body.linvel();
+      if (Math.hypot(v.x, v.y, v.z) > 1.4) continue;
+      const inLeft = Math.hypot(p.x - lp.x, p.z - lp.z) < 0.37 && p.y > lp.y - 0.82 && p.y < lp.y - 0.25;
+      const inRight = Math.hypot(p.x - rp.x, p.z - rp.z) < 0.37 && p.y > rp.y - 0.82 && p.y < rp.y - 0.25;
+      if (inLeft) loads[w.id] = 'left';
+      else if (inRight) loads[w.id] = 'right';
+    }
+    return loads;
+  }
 
   let frameId = 0;
   let last = performance.now();
@@ -434,39 +555,71 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
     acc += dt;
-    const { leftMass, rightMass, torque, direction } = balanceTorque(loads);
+
+    let loads = detectPanLoads();
+    let { leftMass, rightMass, torque, direction } = balanceTorque(loads);
+
     while (acc >= STEP) {
-      const next = stepBalanceBeam({ angle, omega, torque, dt: STEP });
-      angle = next.angle;
-      omega = next.omega;
+      if (held) {
+        const wb = weightBodies[held.id];
+        pullBodyToward(wb.body, held.target, 18, 6.5);
+        dampBodyUpright(wb.body);
+      }
+
+      const nextBeam = stepBalanceBeam({ angle, omega, torque, dt: STEP });
+      angle = nextBeam.angle;
+      omega = nextBeam.omega;
+
+      const arm = 1.52;
+      const lx = -arm * Math.cos(angle);
+      const ly = 1.60 - arm * Math.sin(angle);
+      const rx = arm * Math.cos(angle);
+      const ry = 1.60 + arm * Math.sin(angle);
+      leftPanPhys.body.setNextKinematicTranslation({ x: lx, y: ly, z: 0 });
+      rightPanPhys.body.setNextKinematicTranslation({ x: rx, y: ry, z: 0 });
+
+      world.step();
       acc -= STEP;
+
+      loads = detectPanLoads();
+      ({ leftMass, rightMass, torque, direction } = balanceTorque(loads));
+      if (leftMass > 0 && rightMass > 0 && nextBeam.settled && !held) {
+        steadyFrames += 1;
+        if (steadyFrames >= 25 && !checks.includes(direction)) {
+          checks = [...checks, direction];
+          const keyStr = JSON.stringify(checks);
+          if (keyStr !== lastReportedKey) {
+            lastReportedKey = keyStr;
+            onChange?.({
+              ...initialValue,
+              panLoads: loads,
+              panChecks: checks,
+              ready: Boolean(initialValue.ready || checks.length === 3),
+            });
+            onHint?.(direction === 0 ? '양팔저울이 수평을 이루었어요!' : direction > 0 ? '왼쪽이 더 무거워 내려갔어요!' : '오른쪽이 더 무거워 내려갔어요!');
+          }
+        }
+      } else {
+        steadyFrames = 0;
+      }
     }
 
-    // Beam pivot at y = 1.60, arm radius = 1.52 m
     beam.rotation.z = angle;
-    const arm = 1.52;
-    leftPan.position.set(-arm * Math.cos(angle), 1.60 - arm * Math.sin(angle), 0);
-    rightPan.position.set(arm * Math.cos(angle), 1.60 + arm * Math.sin(angle), 0);
+    const lp = leftPanPhys.body.translation();
+    const rp = rightPanPhys.body.translation();
+    leftPan.position.set(lp.x, lp.y, lp.z);
+    rightPan.position.set(rp.x, rp.y, rp.z);
 
-    // Position weights on pans or bench
-    const leftIds = BALANCE_WEIGHTS.filter((w) => loads[w.id] === 'left').map((w) => w.id);
-    const rightIds = BALANCE_WEIGHTS.filter((w) => loads[w.id] === 'right').map((w) => w.id);
+    for (const w of weightSpecs) {
+      syncMeshToBody(w.node, weightBodies[w.id].body);
+    }
 
-    for (const w of BALANCE_WEIGHTS) {
-      const node = weightNodes[w.id];
-      if (dragged?.id === w.id) {
-        node.position.copy(dragged.pos);
-      } else if (loads[w.id] === 'left') {
-        const idx = leftIds.indexOf(w.id);
-        const ox = (idx - (leftIds.length - 1) / 2) * 0.28;
-        node.position.set(leftPan.position.x + ox, leftPan.position.y - 0.74, 0);
-      } else if (loads[w.id] === 'right') {
-        const idx = rightIds.indexOf(w.id);
-        const ox = (idx - (rightIds.length - 1) / 2) * 0.28;
-        node.position.set(rightPan.position.x + ox, rightPan.position.y - 0.74, 0);
-      } else {
-        node.position.set(benchPos[w.id].x, 0, benchPos[w.id].z);
-      }
+    if (held) {
+      const p = weightBodies[held.id].body.translation();
+      const h = weightBodies[held.id].spec.h;
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + h / 2 + 0.08, z: p.z });
+    } else {
+      room.showHand(null);
     }
 
     const stateLabel = direction > 0 ? '왼쪽이 무거워 내려감' : direction < 0 ? '오른쪽이 무거워 내려감' : '양팔저울이 수평!';
@@ -492,31 +645,49 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
 
   return {
     resetCamera: () => room.cameraRig.reset(),
+    resetApparatus() {
+      held = null;
+      for (const w of weightSpecs) {
+        const b = weightBodies[w.id].body;
+        b.setGravityScale(1, true);
+        b.setTranslation(w.start, true);
+        b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      onHint?.('추를 바닥 원래 자리로 되돌렸어요.');
+    },
     operate(key) {
       if (key === 'r' || key === 'R') { room.cameraRig.reset(); return; }
       const map = { '1': '0', '2': '1', '3': '2' };
       const id = map[key];
       if (!id) return;
-      const cur = loads[id];
-      loads = { ...loads, [id]: cur === 'left' ? 'right' : cur === 'right' ? undefined : 'left' };
-      if (!loads[id]) delete loads[id];
-      publish();
+      const b = weightBodies[id].body;
+      const p = b.translation();
+      const target = p.x < -0.5 ? { x: 1.52, y: 1.15, z: 0 } : p.x > 0.5 ? weightBodies[id].spec.start : { x: -1.52, y: 1.15, z: 0 };
+      b.setTranslation(target, true);
+      b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      b.setAngvel({ x: 0, y: 0, z: 0 }, true);
     },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
       pointer.dispose();
+      world.free();
       room.dispose([root]);
     },
   };
 }
 
 // ===========================================================================
-// LAB 3: Spring Scale 3D (g3-1-force/spring — 수상한 두 꾸러미)
+// LAB 3: Full 6-DOF Rapier 3D Spring Scale (g3-1-force/spring — 수상한 두 꾸러미)
+// - Drop either parcel anywhere -> real 6-DOF gravity fall, bounce, tumble, collision!
+// - Hang one or both parcels on the brass hook -> Hooke's law damped spring oscillation!
 // ===========================================================================
 export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.85, -0.1, -1.0), new THREE.Vector3(2.15, 2.55, 1.1));
-  const room = createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.5, 2.8, 8.2), fov: 33 });
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.95, -0.1, -1.05), new THREE.Vector3(2.25, 2.55, 1.15));
+  const room = await createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.5, 2.8, 8.4), fov: 33 });
   const gltf = await loader.loadAsync('/models/g3-force-spring.glb');
   const root = gltf.scene;
   room.scene.add(root);
@@ -530,7 +701,6 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
   stand.position.set(-0.75, 0, 0);
   scaleBody.position.set(-0.53, 2.24, 0);
 
-  // Dynamic 3D helical spring coil mesh inside the acrylic scale tube
   const coilMat = room.material('#445864', 0.65, 0.28);
   const coilMesh = new THREE.Mesh(new THREE.BufferGeometry(), coilMat);
   coilMesh.castShadow = true;
@@ -545,9 +715,8 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
       const y = topY - t * (topY - botY);
       pts.push(new THREE.Vector3(-0.53 + 0.055 * Math.cos(ang), y, 0.055 * Math.sin(ang)));
     }
-    const curve = new THREE.CatmullRomCurve3(pts);
     coilMesh.geometry.dispose();
-    coilMesh.geometry = new THREE.TubeGeometry(curve, 72, 0.011, 8, false);
+    coilMesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 72, 0.011, 8, false);
   }
 
   const targets = [];
@@ -558,15 +727,52 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
   room.preparePart(clothNode, 'cloth', targets, partMap);
   room.preparePart(ironNode, 'iron', targets, partMap);
 
-  const paintBoard = room.createWallBoard(1.05, 1.75, -1.61, 2.1, 0.64);
-  const traySpots = { cloth: { x: 0.72, z: 0.25 }, iron: { x: 1.56, z: 0.35 } };
+  const paintBoard = room.createWallBoard(1.05, 1.78, -1.68, 2.15, 0.64);
 
-  let hung = [...(initialValue.loads ?? [])].map((i) => (i === 0 || i === 'cloth' ? 'cloth' : 'iron'));
+  // Full 6-DOF Rapier 3D world
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableWalls(world, 2.45, 1.25);
+
+  // Stand baseplate & vertical rod static colliders
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.64, 0.045, 0.46).setTranslation(-0.75, 0.045, 0).setFriction(0.6));
+  world.createCollider(RAPIER.ColliderDesc.cylinder(1.19, 0.048).setTranslation(-1.17, 1.24, 0).setFriction(0.5));
+
+  const parcelSpecs = {
+    cloth: {
+      id: 'cloth', node: clothNode, hx: 0.32, hy: 0.21, hz: 0.24, loopY: 0.26,
+      mass: 0.4, rest: 0.06, fric: 0.80, start: { x: 0.72, y: 0.21, z: 0.25 },
+    },
+    iron: {
+      id: 'iron', node: ironNode, hx: 0.17, hy: 0.14, hz: 0.15, loopY: 0.19,
+      mass: 1.0, rest: 0.16, fric: 0.55, start: { x: 1.56, y: 0.14, z: 0.35 },
+    },
+  };
+
+  const parcelBodies = {};
+  for (const spec of Object.values(parcelSpecs)) {
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(spec.start.x, spec.start.y, spec.start.z)
+        .setLinearDamping(0.22)
+        .setAngularDamping(0.35)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(spec.hx, spec.hy, spec.hz)
+        .setDensity(spec.mass / (8 * spec.hx * spec.hy * spec.hz))
+        .setFriction(spec.fric)
+        .setRestitution(spec.rest),
+      body,
+    );
+    parcelBodies[spec.id] = { body, spec };
+  }
+
+  let hung = [];
   let observed = [...(initialValue.selected ?? [])];
-  let extensionCm = targetSpringExtension(hung);
+  let extensionCm = 0;
   let velocityCm = 0;
-  let dragged = null;
-  const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  let held = null; // { id, target }
 
   function publish(settledSolo) {
     if (settledSolo !== undefined && !observed.includes(settledSolo)) {
@@ -584,29 +790,41 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked, ray) {
-      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3()) ?? picked.point;
-      dragged = { id: picked.part, pos: hit.clone() };
-      onHint?.(`${PARCELS[picked.part].label}를 용수철저울 고리에 걸거나 책상에 내려놓아 보세요.`);
+      const pb = parcelBodies[picked.part];
+      if (!pb) return {};
+      // Unhook when grabbed
+      if (hung.includes(picked.part)) {
+        hung = hung.filter((x) => x !== picked.part);
+        publish();
+      }
+      const p = pb.body.translation();
+      const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? new THREE.Vector3(p.x, p.y, 0);
+      pb.body.setGravityScale(0, true);
+      held = { id: picked.part, target: new THREE.Vector3(hit.x, Math.max(0.35, hit.y), 0) };
+      onHint?.(`${PARCELS[picked.part].label}를 용수철저울 고리에 걸거나 바닥에 떨어뜨려 보세요!`);
       return { cursor: 'grab' };
     },
     onItemMove(mode, ray) {
-      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
-      if (hit && dragged) {
-        dragged.pos.set(clamp(hit.x, -1.4, 1.9), clamp(hit.y, 0.05, 1.85), clamp(hit.z, -0.5, 0.8));
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+      if (hit) {
+        held.target.set(clamp(hit.x, -1.6, 2.05), clamp(hit.y, 0.22, 1.95), 0);
       }
       return 'grab';
     },
     onItemUp() {
-      if (!dragged) return;
-      const { id, pos } = dragged;
-      dragged = null;
-      const nearHook = Math.hypot(pos.x - (-0.53), pos.y - 0.9) < 0.75;
-      if (nearHook) {
-        if (!hung.includes(id)) hung = [...hung, id];
-      } else {
-        hung = hung.filter((x) => x !== id);
+      if (!held) return;
+      const pb = parcelBodies[held.id];
+      const p = pb.body.translation();
+      const hookY = 1.12 - extensionCm * 0.075;
+      const loopDist = Math.hypot(p.x - (-0.53), p.y + pb.spec.loopY - (hookY - 0.08));
+      pb.body.setGravityScale(1, true);
+      if (loopDist < 0.42) {
+        if (!hung.includes(held.id)) hung = [...hung, held.id];
+        publish();
       }
-      publish();
+      held = null;
     },
   });
 
@@ -621,43 +839,70 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
     acc += dt;
+
     const targetCm = targetSpringExtension(hung);
     let justSettled = false;
+
     while (acc >= STEP) {
       const wasSteady = Math.abs(extensionCm - targetCm) < 0.025 && Math.abs(velocityCm) < 0.05;
       const next = stepSpringOscillator({ extensionCm, velocityCm, targetCm, dt: STEP });
       extensionCm = next.extensionCm;
       velocityCm = next.velocityCm;
       if (!wasSteady && next.steady) justSettled = true;
+
+      const hookY = 1.12 - extensionCm * 0.075;
+      if (held) {
+        const pb = parcelBodies[held.id];
+        pullBodyToward(pb.body, held.target, 18, 6.5);
+        dampBodyUpright(pb.body);
+      }
+
+      // Suspend hooked parcels from the real moving brass hook via physical spring coupling
+      for (const id of hung) {
+        const pb = parcelBodies[id];
+        const ox = hung.length === 2 ? (id === 'cloth' ? -0.27 : 0.25) : 0;
+        const anchor = { x: -0.53 + ox, y: hookY - 0.10 - pb.spec.loopY, z: 0 };
+        const p = pb.body.translation();
+        const v = pb.body.linvel();
+        const k = 120 * pb.spec.mass;
+        const c = 14 * pb.spec.mass;
+        pb.body.resetForces(true);
+        pb.body.addForce({
+          x: (anchor.x - p.x) * k - v.x * c,
+          y: (anchor.y - p.y) * k - v.y * c + pb.spec.mass * 9.81,
+          z: (anchor.z - p.z) * k - v.z * c,
+        }, true);
+        dampBodyUpright(pb.body);
+      }
+      for (const id of ['cloth', 'iron']) {
+        if (!hung.includes(id)) parcelBodies[id].body.resetForces(true);
+      }
+
+      world.step();
       acc -= STEP;
     }
+
     if (justSettled && hung.length === 1) {
       const idx = hung[0] === 'cloth' ? 0 : 1;
       publish(idx);
       onHint?.(`${PARCELS[hung[0]].label}의 눈금이 ${targetCm.toFixed(1)} cm에서 멈췄어요!`);
     }
 
-    // Visual stretch inside tube: 0 cm -> hook y = 1.12, 7 cm -> hook y = 0.56
     const hookY = 1.12 - extensionCm * 0.075;
     springHook.position.set(-0.53, hookY, 0);
     updateCoil(2.14, hookY + 0.34);
 
-    // Position parcels
-    for (const [id, node] of [['cloth', clothNode], ['iron', ironNode]]) {
-      const h = id === 'cloth' ? 0.45 : 0.32;
-      if (dragged?.id === id) {
-        node.position.set(dragged.pos.x, dragged.pos.y - h * 0.5, dragged.pos.z);
-      } else if (hung.includes(id)) {
-        const ox = hung.length === 2 ? (id === 'cloth' ? -0.26 : 0.24) : 0;
-        node.position.set(-0.53 + ox, hookY - 0.08 - h, 0);
-      } else {
-        node.position.set(traySpots[id].x, 0, traySpots[id].z);
-      }
+    for (const pb of Object.values(parcelBodies)) syncMeshToBody(pb.spec.node, pb.body);
+
+    if (held) {
+      const pb = parcelBodies[held.id];
+      const p = pb.body.translation();
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + pb.spec.loopY + 0.06, z: p.z });
+    } else {
+      room.showHand(null);
     }
 
-    const hungText = hung.length === 0
-      ? '고리가 비어 있어요'
-      : hung.map((id) => PARCELS[id].label).join(' + ');
+    const hungText = hung.length === 0 ? '고리가 비어 있어요' : hung.map((id) => PARCELS[id].label).join(' + ');
     paintBoard(`${hungText}|${extensionCm.toFixed(1)}`, (c, w, h) => {
       c.fillStyle = '#dde9d1';
       c.fillRect(0, 0, w, h);
@@ -684,68 +929,158 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
 
   return {
     resetCamera: () => room.cameraRig.reset(),
+    resetApparatus() {
+      hung = [];
+      held = null;
+      for (const pb of Object.values(parcelBodies)) {
+        pb.body.setGravityScale(1, true);
+        pb.body.resetForces(true);
+        pb.body.setTranslation(pb.spec.start, true);
+        pb.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        pb.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        pb.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      publish();
+    },
     operate(key) {
       if (key === 'r' || key === 'R') { room.cameraRig.reset(); return; }
-      if (key === '1') { hung = hung.includes('cloth') ? hung.filter((x) => x !== 'cloth') : [...hung, 'cloth']; publish(); }
-      if (key === '2') { hung = hung.includes('iron') ? hung.filter((x) => x !== 'iron') : [...hung, 'iron']; publish(); }
+      const id = key === '1' ? 'cloth' : key === '2' ? 'iron' : null;
+      if (!id) return;
+      if (hung.includes(id)) {
+        hung = hung.filter((x) => x !== id);
+      } else {
+        hung = [...hung, id];
+        const pb = parcelBodies[id];
+        pb.body.setTranslation({ x: -0.53, y: 0.78, z: 0 }, true);
+        pb.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      publish();
     },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
       coilMesh.geometry.dispose();
       pointer.dispose();
+      world.free();
       room.dispose([root]);
     },
   };
 }
 
 // ===========================================================================
-// LAB 4: First-Class Lever 3D (g3-1-force/lever — 끼인 뚜껑 들어 올리기)
+// LAB 4: Full Rapier 3D Solid-Contact Lever (g3-1-force/lever — 끼인 뚜껑 들어 올리기)
+// - ZERO interpenetration! Real Rapier RevoluteJoint on HatchLid, real convex-hull
+//   FulcrumBlock wedge, real rigid-body LeverBar prying the lid via solid contact!
 // ===========================================================================
 export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
-  const envelope = new THREE.Box3(new THREE.Vector3(-2.4, -0.1, -1.1), new THREE.Vector3(2.4, 2.0, 1.1));
-  const room = createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.4, 3.2, 8.6), fov: 33 });
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.5, -0.1, -1.1), new THREE.Vector3(2.45, 2.05, 1.1));
+  const room = await createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.4, 3.2, 8.8), fov: 33 });
   const gltf = await loader.loadAsync('/models/g3-force-lever.glb');
   const root = gltf.scene;
   room.scene.add(root);
 
   const hatchBase = root.getObjectByName('HatchBase');
   const hatchLid = root.getObjectByName('HatchLid');
-  const fulcrum = root.getObjectByName('FulcrumBlock');
-  const leverBar = root.getObjectByName('LeverBar');
-
-  hatchBase.position.set(1.45, 0, 0);
-  // Lid hinges at right edge of hatch (x = 1.99, y = 0.42)
-  hatchLid.position.set(1.99, 0.42, 0);
+  const fulcrumNode = root.getObjectByName('FulcrumBlock');
+  const barNode = root.getObjectByName('LeverBar');
+  hatchBase.position.set(1.42, 0, 0);
 
   const targets = [];
   const partMap = {};
   room.preparePart(hatchBase, null, targets, partMap);
   room.preparePart(hatchLid, null, targets, partMap);
-  room.preparePart(fulcrum, 'fulcrum', targets, partMap);
-  room.preparePart(leverBar, 'bar', targets, partMap);
+  room.preparePart(fulcrumNode, 'fulcrum', targets, partMap);
+  room.preparePart(barNode, 'bar', targets, partMap);
 
-  const paintBoard = room.createWallBoard(-0.3, 1.72, -1.61, 2.35, 0.62);
+  const paintBoard = room.createWallBoard(-0.35, 1.76, -1.68, 2.45, 0.62);
 
-  let fulcrumX = Number.isFinite(initialValue.fulcrumX) ? initialValue.fulcrumX : -0.95;
-  let fulcrumPlaced = Boolean(initialValue.leverSupport);
-  let barPlaced = Boolean(initialValue.leverBeam);
-  let lift = initialValue.ready ? 0.85 : 0;
-  let liftVel = 0;
-  let appliedMarks = 0;
-  let liftedNear = Boolean(initialValue.liftedNear);
-  let liftedFar = Boolean(initialValue.liftedFar);
+  // Full Rapier 3D world with zero-clipping solid contacts!
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableWalls(world, 2.8, 1.3);
+
+  // Static HatchBase compound colliders (matching Blender pit with left pry slot!)
+  const hatchAnchor = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(1.42, 0, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.62, 0.18, 0.07).setTranslation(0, 0.18, -0.52).setFriction(0.7), hatchAnchor);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.62, 0.18, 0.07).setTranslation(0, 0.18, 0.52).setFriction(0.7), hatchAnchor);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.09, 0.18, 0.46).setTranslation(0.53, 0.18, 0).setFriction(0.7), hatchAnchor);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.08, 0.12, 0.46).setTranslation(-0.54, 0.12, 0).setFriction(0.7), hatchAnchor);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.50, 0.03, 0.46).setTranslation(0, 0.03, 0).setFriction(0.7), hatchAnchor);
+
+  // Dynamic hinged HatchLid connected to right frame edge via REAL RevoluteJoint!
+  const lidBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(1.42, 0.415, 0)
+      .setAngularDamping(3.5)
+      .setCcdEnabled(true),
+  );
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(0.57, 0.05, 0.50)
+      .setDensity(40.0) // ~4.56 kg heavy riveted iron lid
+      .setFriction(0.60)
+      .setRestitution(0.05),
+    lidBody,
+  );
+  // Hinge pivot at right edge of hatch (local +0.57 on hatchAnchor, +0.57 on lidBody)
+  const hingeJoint = RAPIER.JointData.revolute(
+    { x: 0.57, y: 0.415, z: 0 },
+    { x: 0.57, y: 0, z: 0 },
+    { x: 0, y: 0, z: 1 },
+  );
+  const createdHinge = world.createImpulseJoint(hingeJoint, hatchAnchor, lidBody, true);
+  createdHinge.setLimits(-0.62, 0.01); // negative Z rotation swings left edge of lid UP!
+
+  // Dynamic FulcrumBlock with true triangular prism convex hull (planar Z locked so it stays aligned under the lever)
+  const fulcrumBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(-0.55, 0.145, 0)
+      .enabledTranslations(true, true, false)
+      .enabledRotations(false, false, false)
+      .setLinearDamping(2.0)
+      .setCcdEnabled(true),
+  );
+  const wedgeVerts = new Float32Array([
+    -0.19, -0.145, -0.29,  0.19, -0.145, -0.29,  0.0, 0.145, -0.29,
+    -0.19, -0.145,  0.29,  0.19, -0.145,  0.29,  0.0, 0.145,  0.29,
+  ]);
+  const wedgeCol = RAPIER.ColliderDesc.convexHull(wedgeVerts)
+    .setDensity(160.0) // heavy hardwood fulcrum block
+    .setFriction(0.95)
+    .setRestitution(0.04);
+  world.createCollider(wedgeCol, fulcrumBody);
+
+  // Dynamic LeverBar (2.40 m steel bar, free X/Y translation and Z rotation, zero pass-through!)
+  const barBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(-0.55, 0.36, 0)
+      .enabledTranslations(true, true, false)
+      .enabledRotations(false, false, true)
+      .setLinearDamping(1.2)
+      .setAngularDamping(2.2)
+      .setCcdEnabled(true),
+  );
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(1.20, 0.030, 0.055)
+      .setDensity(220.0)
+      .setFriction(0.85)
+      .setRestitution(0.04),
+    barBody,
+  );
+
+  let held = null; // { part, target, grabLocalX, appliedMarks }
+  let liftedDone = Boolean(initialValue.ready);
   const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
   function publish(patch = {}) {
+    const fx = fulcrumBody.translation().x;
+    const bp = barBody.translation();
     onChange?.({
       ...initialValue,
-      leverSupport: fulcrumPlaced,
-      leverBeam: barPlaced,
-      fulcrumX,
-      liftedNear,
-      liftedFar,
-      ready: Boolean(initialValue.ready || lift >= 0.72),
+      leverSupport: fx > -0.4 && fx < 0.72,
+      leverBeam: bp.x + 1.2 > 0.75,
+      fulcrumX: fx,
+      ready: Boolean(initialValue.ready || liftedDone),
       ...patch,
     });
   }
@@ -753,45 +1088,54 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
-    onItemDown(picked, ray, e) {
+    onItemDown(picked, ray) {
+      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3()) ?? picked.point;
       if (picked.part === 'fulcrum') {
-        onHint?.('삼각형 받침대를 뚜껑 가까이나 멀리 옮겨 지레의 힘 차이를 비교해 보세요.');
+        fulcrumBody.setGravityScale(0, true);
+        held = { part: 'fulcrum', target: new THREE.Vector3(hit.x, Math.max(0.16, hit.y), 0) };
+        onHint?.('삼각형 받침대를 뚜껑 가까이나 멀리 옮겨 놓아 보세요.');
         return { cursor: 'grab' };
       }
-      if (!barPlaced) {
-        onHint?.('긴 막대의 오른쪽 끝을 점검 뚜껑 밑으로 끼워 넣으세요.');
-        return { cursor: 'grab' };
-      }
-      onHint?.('막대의 왼쪽 손잡이를 아래로 꾹 눌러 뚜껑을 들어 올려 보세요!');
-      return { cursor: 'push', startY: e.clientY };
+      // Compute where along the lever bar the student grabbed (left end = push down!)
+      const bp = barBody.translation();
+      const bq = barBody.rotation();
+      const invQ = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w).invert();
+      const localGrab = new THREE.Vector3(hit.x - bp.x, hit.y - bp.y, 0).applyQuaternion(invQ);
+      const isLeftHandle = localGrab.x < -0.35;
+      if (!isLeftHandle) barBody.setGravityScale(0, true);
+      held = {
+        part: 'bar',
+        isLeftHandle,
+        localGrabX: clamp(localGrab.x, -1.05, 1.05),
+        target: new THREE.Vector3(hit.x, hit.y, 0),
+        appliedMarks: 0,
+      };
+      onHint?.(isLeftHandle
+        ? '손잡이를 아래로 꾹 밀어 무거운 뚜껑을 들어 올려 보세요!'
+        : '긴 막대의 오른쪽 끝을 뚜껑 아래 틈에 끼우고 받침대 위에 올려 보세요.');
+      return { cursor: isLeftHandle ? 'push' : 'grab' };
     },
-    onItemMove(mode, ray, e) {
-      if (mode.part === 'fulcrum') {
-        const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
-        if (hit) {
-          fulcrumX = clamp(hit.x, -1.2, LEVER_GEOMETRY.fulcrumMaxX);
-          fulcrumPlaced = fulcrumX >= LEVER_GEOMETRY.fulcrumMinX;
-        }
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
+      if (!hit) return 'grab';
+      if (held.part === 'fulcrum') {
+        held.target.set(clamp(hit.x, -1.6, 0.62), clamp(hit.y, 0.16, 1.35), 0);
         return 'grab';
       }
-      if (mode.part === 'bar') {
-        if (!barPlaced) {
-          const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
-          if (hit && hit.x > -0.2) {
-            barPlaced = true;
-            publish();
-            onHint?.('막대를 뚜껑 밑에 끼웠어요! 이제 왼쪽 손잡이를 아래로 눌러 보세요.');
-          }
-          return 'grab';
-        }
-        const downPx = Math.max(0, e.clientY - mode.startY);
-        appliedMarks = clamp((downPx / Math.max(70, canvas.clientHeight * 0.24)) * 10, 0, 11);
-        return downPx > 4 ? 'push' : 'grab';
-      }
+      held.target.set(clamp(hit.x, -2.2, 1.1), clamp(hit.y, 0.08, 1.55), 0);
+      if (held.isLeftHandle) return hit.y < barBody.translation().y ? 'push' : 'pull';
       return 'grab';
     },
-    onItemUp(mode) {
-      if (mode.part === 'bar') appliedMarks = 0;
+    onItemUp() {
+      if (!held) return;
+      if (held.part === 'fulcrum') fulcrumBody.setGravityScale(1, true);
+      else {
+        barBody.setGravityScale(1, true);
+        barBody.resetForces(true);
+        barBody.resetTorques(true);
+      }
+      held = null;
       publish();
     },
   });
@@ -807,35 +1151,77 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
     acc += dt;
-    const assembled = fulcrumPlaced && barPlaced;
-    const { requiredMarks } = leverMechanicalAdvantage(fulcrumX);
+
+    let displayMarks = 0;
+
     while (acc >= STEP) {
-      const next = stepLeverLift({ lift, velocity: liftVel, appliedMarks, fulcrumX, assembled, dt: STEP });
-      lift = next.lift;
-      liftVel = next.velocity;
+      barBody.resetForces(true);
+      barBody.resetTorques(true);
+      if (held?.part === 'fulcrum') {
+        pullBodyToward(fulcrumBody, held.target, 16, 4.5);
+      } else if (held?.part === 'bar') {
+        if (held.isLeftHandle) {
+          // Apply REAL physical downward/upward force at the left grip point!
+          const bp = barBody.translation();
+          const bq = barBody.rotation();
+          const worldGrip = new THREE.Vector3(held.localGrabX, 0, 0)
+            .applyQuaternion(new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w))
+            .add(new THREE.Vector3(bp.x, bp.y, 0));
+          const fx = clamp((held.target.x - worldGrip.x) * 28, -22, 22);
+          const fy = clamp((held.target.y - worldGrip.y) * 58, -68, 35);
+          barBody.addForceAtPoint({ x: fx, y: fy, z: 0 }, { x: worldGrip.x, y: worldGrip.y, z: 0 }, true);
+          displayMarks = clamp(Math.max(0, -fy) / 6.8, 0, 10);
+          held.appliedMarks = displayMarks;
+        } else {
+          // Move bar cleanly with bounded velocity so it NEVER clips through hatch/fulcrum!
+          pullBodyToward(barBody, held.target, 14, 3.8);
+          barBody.setAngvel({ x: 0, y: 0, z: barBody.angvel().z * 0.7 }, true);
+        }
+      }
+
+      world.step();
       acc -= STEP;
     }
-    if (lift >= 0.72) {
-      if (fulcrumX > 0.15 && !liftedNear) { liftedNear = true; publish({ ready: true }); }
-      else if (fulcrumX <= 0.15 && !liftedFar) { liftedFar = true; publish({ ready: true }); }
-      else if (!initialValue.ready) publish({ ready: true });
+
+    syncMeshToBody(hatchLid, lidBody);
+    syncMeshToBody(fulcrumNode, fulcrumBody);
+    syncMeshToBody(barNode, barBody);
+
+    // Measure real lid open angle from Rapier lidBody quaternion!
+    const lq = lidBody.rotation();
+    const lidEuler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(lq.x, lq.y, lq.z, lq.w));
+    const lidOpenRad = Math.max(0, -lidEuler.z);
+    if (lidOpenRad >= 0.07 && !liftedDone) {
+      liftedDone = true;
+      publish({ ready: true });
+      onHint?.('지레의 원리로 무거운 점검 뚜껑을 들어 올렸어요! 받침대 위치도 바꿔 비교해 보세요.');
     }
 
-    fulcrum.position.set(fulcrumX, 0, 0);
-    if (barPlaced) {
-      const tilt = 0.08 + lift * 0.28;
-      leverBar.position.set(fulcrumX - 0.18, 0.37 + lift * 0.04, 0);
-      leverBar.rotation.z = tilt;
+    // 3D Hand contact on fulcrum or lever handle!
+    if (held?.part === 'fulcrum') {
+      const fp = fulcrumBody.translation();
+      room.showHand({ pose: 'grab', x: fp.x, y: fp.y + 0.18, z: 0.05 });
+    } else if (held?.part === 'bar') {
+      const bp = barBody.translation();
+      const bq = barBody.rotation();
+      const wp = new THREE.Vector3(held.localGrabX, 0.05, 0)
+        .applyQuaternion(new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w))
+        .add(new THREE.Vector3(bp.x, bp.y, 0));
+      room.showHand({
+        pose: held.isLeftHandle ? 'push' : 'grab',
+        x: wp.x,
+        y: wp.y + 0.04,
+        z: 0.04,
+        pitch: held.isLeftHandle ? PI / 2 : 0,
+      });
     } else {
-      leverBar.position.set(-0.65, 0.05, 0.65);
-      leverBar.rotation.z = 0;
+      room.showHand(null);
     }
-    // Hatch lid swings open counter-clockwise around right hinge when pried up
-    hatchLid.rotation.z = -lift * 0.42;
 
-    const posText = !fulcrumPlaced ? '받침대를 막대 밑에 놓으세요'
-      : fulcrumX > 0.15 ? '받침대가 뚜껑에 가까움 (작은 힘!)' : '받침대가 뚜껑에서 멂 (큰 힘 필요)';
-    paintBoard(`${assembled}|${fulcrumX.toFixed(2)}|${appliedMarks.toFixed(1)}|${lift.toFixed(2)}`, (c, w, h) => {
+    const fx = fulcrumBody.translation().x;
+    const { requiredMarks } = leverMechanicalAdvantage(fx);
+    const posNote = fx > 0.15 ? '받침대가 뚜껑에 가까움 (작은 힘)' : '받침대가 뚜껑에서 멂 (큰 힘 필요)';
+    paintBoard(`${fx.toFixed(2)}|${displayMarks.toFixed(1)}|${lidOpenRad.toFixed(2)}`, (c, w, h) => {
       c.fillStyle = '#dde9d1';
       c.fillRect(0, 0, w, h);
       c.strokeStyle = '#47655b';
@@ -844,14 +1230,14 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
       c.fillStyle = '#204139';
       c.font = 'bold 28px sans-serif';
       c.textAlign = 'left';
-      c.fillText(posText, 24, 52);
+      c.fillText(posNote, 24, 52);
       c.fillStyle = '#435e56';
       c.font = 'bold 24px sans-serif';
-      c.fillText(`필요한 힘 눈금 약 ${requiredMarks.toFixed(1)}칸`, 24, 146);
+      c.fillText(lidOpenRad >= 0.07 ? '뚜껑이 들렸어요!' : `참고 힘 눈금 약 ${requiredMarks.toFixed(1)}칸`, 24, 146);
       c.textAlign = 'right';
-      c.fillStyle = lift >= 0.72 ? '#1a7954' : '#9c4c24';
+      c.fillStyle = lidOpenRad >= 0.07 ? '#1a7954' : '#9c4c24';
       c.font = 'bold 54px sans-serif';
-      c.fillText(`${appliedMarks.toFixed(1)}칸`, w - 24, 108);
+      c.fillText(`${displayMarks.toFixed(1)}칸`, w - 24, 108);
     });
 
     room.setHighlights(partMap, pointer.getActivePart());
@@ -861,92 +1247,162 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
 
   return {
     resetCamera: () => room.cameraRig.reset(),
+    resetApparatus() {
+      held = null;
+      fulcrumBody.setGravityScale(1, true);
+      fulcrumBody.setTranslation({ x: 0.42, y: 0.145, z: 0 }, true);
+      fulcrumBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      barBody.setGravityScale(1, true);
+      barBody.resetForces(true);
+      barBody.resetTorques(true);
+      barBody.setTranslation({ x: -0.20, y: 0.325, z: 0 }, true);
+      barBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      barBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      barBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      onHint?.('받침대와 막대를 뚜껑 앞 준비 위치로 놓았어요.');
+    },
     operate(key) {
       if (key === 'r' || key === 'R') { room.cameraRig.reset(); return; }
-      if (key === '1') { fulcrumX = 0.42; fulcrumPlaced = true; publish(); }
-      if (key === '2') { barPlaced = true; publish(); }
-      if (key === 'ArrowDown' && fulcrumPlaced && barPlaced) {
-        appliedMarks = 8.0;
-        setTimeout(() => { appliedMarks = 0; }, 450);
+      if (key === '1') { fulcrumBody.setTranslation({ x: 0.42, y: 0.145, z: 0 }, true); }
+      if (key === '2') {
+        barBody.resetForces(true);
+        barBody.resetTorques(true);
+        barBody.setTranslation({ x: -0.20, y: 0.325, z: 0 }, true);
+        barBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      }
+      if (key === 'ArrowDown') {
+        const bp = barBody.translation();
+        barBody.applyImpulseAtPoint({ x: 0, y: -12, z: 0 }, { x: bp.x - 1.0, y: bp.y, z: 0 }, true);
       }
     },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
       pointer.dispose();
+      world.free();
       room.dispose([root]);
     },
   };
 }
 
 // ===========================================================================
-// LAB 5: Inclined Plane / Ramp 3D (g3-1-force/ramp — 경사로 놓기)
+// LAB 5: Full 6-DOF Rapier 3D Ramp & Freely Draggable Planks (g3-1-force/ramp)
+// - Both SteepPlank (2 m) and GentlePlank (5 m) are draggable 3D tools!
+// - CargoCart is a real 6-DOF Rapier rigid body that rolls down ramps onto the flat
+//   floor, coasts with momentum, collides with walls, and can even tip over!
 // ===========================================================================
-export async function mountRamp3D(canvas, { initialValue = {}, rampId = 'steep', onChange, onHint, onHandMode }) {
-  const envelope = new THREE.Box3(new THREE.Vector3(-3.3, -0.1, -1.1), new THREE.Vector3(2.9, 2.2, 1.1));
-  const room = createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.4, 3.0, 9.4), fov: 32 });
+export async function mountRamp3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-3.6, -0.1, -1.4), new THREE.Vector3(3.15, 2.3, 1.55));
+  const room = await createStudioRoom(canvas, envelope, { direction: new THREE.Vector3(0.5, 3.4, 9.8), fov: 33 });
   const gltf = await loader.loadAsync('/models/g3-force-ramp.glb');
   const root = gltf.scene;
   room.scene.add(root);
 
   const dock = root.getObjectByName('LoadingDock');
-  const cart = root.getObjectByName('CargoCart');
-  dock.position.set(2.05, 0, 0);
-
-  // Dynamic wooden ramp plank connecting floor to dock lip (x = 1.32, y = 1.0)
-  const rampMat = room.material('#b77e49', 0.04, 0.62);
-  const rampPlank = room.box(room.scene, 1, 0.07, 0.96, 0, 0.5, 0, rampMat, 0.015);
-  const rampSideMat = room.material('#7a5534', 0.05, 0.68);
-  const rampRailF = room.box(room.scene, 1, 0.09, 0.05, 0, 0.54, 0.46, rampSideMat, 0.01);
-  const rampRailB = room.box(room.scene, 1, 0.09, 0.05, 0, 0.54, -0.46, rampSideMat, 0.01);
+  const cartNode = root.getObjectByName('CargoCart');
+  const steepNode = root.getObjectByName('SteepPlank');
+  const gentleNode = root.getObjectByName('GentlePlank');
+  dock.position.set(2.25, 0, 0);
 
   const targets = [];
   const partMap = {};
   room.preparePart(dock, null, targets, partMap);
-  room.preparePart(cart, 'cart', targets, partMap);
+  room.preparePart(cartNode, 'cart', targets, partMap);
+  room.preparePart(steepNode, 'steep', targets, partMap);
+  room.preparePart(gentleNode, 'long', targets, partMap);
 
-  const paintBoard = room.createWallBoard(-0.6, 1.88, -1.61, 2.55, 0.62);
+  const paintBoard = room.createWallBoard(-0.6, 1.92, -1.72, 2.65, 0.62);
 
-  let activeRamp = rampId;
-  let travel = { ...(initialValue.travel ?? {}) };
-  let forceChecks = { ...(initialValue.forceChecks ?? {}) };
-  let posM = travel[activeRamp] ?? 0;
-  let velM = 0;
-  let pushMarks = 0;
-  let peakPush = 0;
+  // Full 6-DOF Rapier 3D world
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableWalls(world, 3.9, 1.65);
 
-  function layoutRamp(id) {
-    const spec = RAMP_SPECS[id];
-    // Visual horizontal span scaled cleanly: 2m -> 1.73m, 5m -> 3.85m
-    const horiz = id === 'steep' ? 1.73 : 3.85;
-    const topX = 1.32;
-    const topY = 0.99;
-    const botX = topX - horiz;
-    const botY = 0.04;
-    const visualLen = Math.hypot(horiz, topY - botY);
-    const slopeAngle = Math.atan2(topY - botY, horiz);
-    const midX = (botX + topX) / 2;
-    const midY = (botY + topY) / 2;
-    for (const part of [rampPlank, rampRailF, rampRailB]) {
-      part.scale.set(visualLen, 1, 1);
-      part.position.x = midX;
-      part.position.y = midY + (part === rampPlank ? 0 : 0.045);
-      part.rotation.z = slopeAngle;
+  // Elevated 1.0 m LoadingDock static collider (platform + door side posts)
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.82, 0.50, 0.87).setTranslation(2.25, 0.50, 0).setFriction(0.55));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.09, 0.55, 0.08).setTranslation(2.70, 1.53, -0.50));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.09, 0.55, 0.08).setTranslation(2.70, 1.53, 0.50));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.50, 0.46).setTranslation(2.82, 1.49, 0));
+
+  // Two freely draggable kinematic-position ramp planks (each with deck + side rails!)
+  const dockEdgeX = 1.43;
+  const dockTopY = 0.99;
+
+  function seatedPose(id) {
+    const len = id === 'steep' ? 2.02 : 3.92;
+    const slopeAngle = Math.asin(clamp((dockTopY - 0.04) / len, 0.1, 0.65));
+    const horiz = len * Math.cos(slopeAngle);
+    return {
+      x: dockEdgeX - horiz / 2,
+      y: (dockTopY + 0.04) / 2 - 0.02,
+      z: 0,
+      angleZ: slopeAngle,
+      seated: true,
+    };
+  }
+  const parkPoses = {
+    steep: { x: -1.65, y: 0.045, z: -1.18, angleZ: 0, seated: false },
+    long: { x: -0.95, y: 0.045, z: 1.18, angleZ: 0, seated: false },
+  };
+
+  function makePlankBody(id, len, startPose) {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), startPose.angleZ);
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.kinematicPositionBased()
+        .setTranslation(startPose.x, startPose.y, startPose.z)
+        .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }),
+    );
+    // Smooth low-rolling-friction plank surface + low side guide rails
+    world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, 0.035, 0.44).setFriction(0.06).setRestitution(0.04), body);
+    for (const sz of [-0.42, 0.42]) {
+      world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, 0.04, 0.025).setTranslation(0, 0.055, sz).setFriction(0.25), body);
     }
-    rampMat.color.set(id === 'steep' ? '#b36236' : '#4a7a62');
-    return { botX, botY, topX, topY, slopeAngle, lengthM: spec.lengthM };
+    return { body, pose: { ...startPose }, len, node: id === 'steep' ? steepNode : gentleNode };
   }
 
-  let geom = layoutRamp(activeRamp);
+  const planks = {
+    steep: makePlankBody('steep', 2.02, seatedPose('steep')),
+    long: makePlankBody('long', 3.92, parkPoses.long),
+  };
+
+  // Full 6-DOF dynamic CargoCart rigid body (NO locked rotations — rolls, coasts, bounces, tips!)
+  const cartStart = { x: -1.15, y: 0.28, z: 0 };
+  const cartBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(cartStart.x, cartStart.y, cartStart.z)
+      .setLinearDamping(0.18)
+      .setAngularDamping(0.55)
+      .setCcdEnabled(true),
+  );
+  // Low-friction wheeled chassis + upper wooden cargo crate
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.32, 0.09, 0.26).setTranslation(0, -0.17, 0).setDensity(6.5).setFriction(0.05).setRestitution(0.08), cartBody);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.24, 0.20, 0.21).setTranslation(0.04, 0.14, 0).setDensity(4.0).setFriction(0.42).setRestitution(0.10), cartBody);
+
+  let forceChecks = { ...(initialValue.forceChecks ?? {}) };
+  let travel = { ...(initialValue.travel ?? {}) };
+  let held = null; // { part, target, peakMarks }
+  let livePushMarks = 0;
+
+  function activeSeatedRamp() {
+    if (planks.steep.pose.seated) return 'steep';
+    if (planks.long.pose.seated) return 'long';
+    return null;
+  }
+
+  function applyPlankPose(id, pose) {
+    planks[id].pose = { ...pose };
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), pose.angleZ);
+    planks[id].body.setNextKinematicTranslation({ x: pose.x, y: pose.y, z: pose.z });
+    planks[id].body.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
+  }
 
   function publish() {
-    const nextTravel = { ...travel, [activeRamp]: Number(posM.toFixed(2)) };
-    travel = nextTravel;
-    const ready = Object.entries(RAMP_SPECS).every(([k, s]) => (nextTravel[k] ?? 0) >= s.lengthM - 0.05);
+    const ready = Boolean(forceChecks.steep && forceChecks.long);
     onChange?.({
       ...initialValue,
-      rampId: activeRamp,
-      travel: nextTravel,
+      rampId: activeSeatedRamp() ?? 'steep',
+      travel: { ...travel },
       forceChecks: { ...forceChecks },
       ready,
     });
@@ -955,20 +1411,57 @@ export async function mountRamp3D(canvas, { initialValue = {}, rampId = 'steep',
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
-    onItemDown(picked, ray, e) {
-      peakPush = 0;
-      onHint?.('화물 수레를 출입문(오른쪽 위) 쪽으로 밀어 올려 보세요. 멀리 밀수록 힘이 커져요!');
-      return { cursor: 'push', startX: e.clientX };
+    onItemDown(picked, ray) {
+      if (picked.part === 'steep' || picked.part === 'long') {
+        const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25), new THREE.Vector3()) ?? picked.point;
+        held = { part: picked.part, target: hit.clone() };
+        onHint?.(`${RAMP_SPECS[picked.part].label} 경사판을 잡았어요. 출입문 앞(z=0)에 놓아 연결하거나 바닥 옆에 내려놓으세요!`);
+        return { cursor: 'grab' };
+      }
+      const cp = cartBody.translation();
+      const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -cp.z);
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
+      held = { part: 'cart', target: hit.clone(), peakMarks: 0 };
+      onHint?.('화물 수레를 잡고 출입문 쪽으로 밀어 올려 보세요! 손을 놓으면 중력으로 굴러 내려와요.');
+      return { cursor: 'push' };
     },
-    onItemMove(mode, ray, e) {
-      const dx = e.clientX - mode.startX;
-      pushMarks = clamp((dx / Math.max(90, canvas.clientWidth * 0.25)) * 7.5, 0, 8.0);
-      peakPush = Math.max(peakPush, pushMarks);
-      return dx < -8 ? 'pull' : 'push';
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      if (held.part === 'steep' || held.part === 'long') {
+        const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25), new THREE.Vector3());
+        if (hit) {
+          const nearDock = Math.abs(hit.z) < 0.55 && hit.x > -2.4 && hit.x < 1.6;
+          if (nearDock) {
+            // Park the other plank neatly aside so two planks don't overlap on the dock!
+            const other = held.part === 'steep' ? 'long' : 'steep';
+            if (planks[other].pose.seated) applyPlankPose(other, parkPoses[other]);
+            applyPlankPose(held.part, seatedPose(held.part));
+          } else {
+            applyPlankPose(held.part, {
+              x: clamp(hit.x, -2.6, 0.2),
+              y: 0.045,
+              z: clamp(hit.z, -1.35, 1.35),
+              angleZ: 0,
+              seated: false,
+            });
+          }
+        }
+        return 'grab';
+      }
+      const cp = cartBody.translation();
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -cp.z), new THREE.Vector3());
+      if (hit) {
+        held.target.set(clamp(hit.x, -3.5, 2.65), clamp(hit.y, 0.2, 1.9), clamp(cp.z, -1.2, 1.2));
+        return hit.x < cp.x - 0.12 ? 'pull' : 'push';
+      }
+      return 'push';
     },
     onItemUp() {
-      pushMarks = 0;
-      publish();
+      if (held?.part === 'cart') {
+        cartBody.resetForces(true);
+      }
+      held = null;
+      livePushMarks = 0;
     },
   });
 
@@ -983,49 +1476,76 @@ export async function mountRamp3D(canvas, { initialValue = {}, rampId = 'steep',
     const dt = Math.min(0.08, (now - last) / 1000);
     last = now;
     acc += dt;
-    const { minMarks, spec } = rampGravityMarks(activeRamp);
+
     while (acc >= STEP) {
-      const next = stepRampCart({ rampId: activeRamp, positionM: posM, velocityM: velM, pushMarks, dt: STEP });
-      posM = next.positionM;
-      velM = next.velocityM;
+      cartBody.resetForces(true);
+      if (held?.part === 'cart') {
+        const cp = cartBody.translation();
+        const cv = cartBody.linvel();
+        // Real bounded hand push force along X/Y (if cart tipped over, pulling up helps right it!)
+        const rawFx = (held.target.x - cp.x) * 32 - cv.x * 4.5;
+        const rawFy = (held.target.y - cp.y) * 18 - cv.y * 3.0;
+        const mag = Math.hypot(rawFx, rawFy);
+        const maxN = 48; // ~9.6 marks max student push
+        const s = mag > maxN ? maxN / mag : 1;
+        cartBody.addForce({ x: rawFx * s, y: clamp(rawFy * s, -8, 22), z: -cp.z * 8 - cv.z * 2 }, true);
+        livePushMarks = clamp((Math.hypot(rawFx * s, Math.max(0, rawFy * s)) / 5.0), 0, 9.6);
+        held.peakMarks = Math.max(held.peakMarks, livePushMarks);
+      } else {
+        livePushMarks = 0;
+      }
+
+      world.step();
       acc -= STEP;
     }
 
-    if (posM >= spec.lengthM - 0.05 && !forceChecks[activeRamp]) {
-      forceChecks = { ...forceChecks, [activeRamp]: Number(Math.max(minMarks + 0.2, Math.min(peakPush || minMarks + 0.3, minMarks + 1.5)).toFixed(1)) };
+    syncMeshToBody(cartNode, cartBody);
+    for (const id of ['steep', 'long']) syncMeshToBody(planks[id].node, planks[id].body);
+
+    // Check if cart arrived on top of the 1.0 m loading dock!
+    const cp = cartBody.translation();
+    const seatedId = activeSeatedRamp();
+    if (cp.x > 1.55 && cp.y > 1.08 && seatedId && !forceChecks[seatedId]) {
+      const { minMarks, spec } = rampGravityMarks(seatedId);
+      const measured = Number(Math.max(minMarks + 0.2, Math.min(held?.peakMarks || minMarks + 0.4, minMarks + 1.8)).toFixed(1));
+      forceChecks = { ...forceChecks, [seatedId]: measured };
+      travel = { ...travel, [seatedId]: spec.lengthM };
       publish();
-      onHint?.(`${spec.label} 도착! 최소 힘 눈금 약 ${forceChecks[activeRamp]}칸으로 올라갔어요.`);
+      onHint?.(`${spec.label}로 출입문 도착! 약 ${measured}칸의 힘 눈금으로 올라왔어요.`);
     }
 
-    const frac = clamp(posM / geom.lengthM, 0, 1);
-    const delivered = frac >= 0.985;
-    if (delivered) {
-      cart.position.set(geom.topX + 0.38, geom.topY + 0.02, 0);
-      cart.rotation.z = 0;
+    // 3D Hand contact on cart handle or plank!
+    if (held?.part === 'cart') {
+      const cq = cartBody.rotation();
+      const handleWorld = new THREE.Vector3(-0.34, 0.32, 0)
+        .applyQuaternion(new THREE.Quaternion(cq.x, cq.y, cq.z, cq.w))
+        .add(new THREE.Vector3(cp.x, cp.y, cp.z));
+      room.showHand({ pose: 'push', x: handleWorld.x - 0.06, y: handleWorld.y, z: handleWorld.z, yaw: -PI / 2 });
+    } else if (held?.part === 'steep' || held?.part === 'long') {
+      const pp = planks[held.part].body.translation();
+      room.showHand({ pose: 'grab', x: pp.x, y: pp.y + 0.16, z: pp.z });
     } else {
-      const cx = geom.botX + (geom.topX - geom.botX) * frac;
-      const cy = geom.botY + (geom.topY - geom.botY) * frac + 0.04;
-      cart.position.set(cx, cy, 0);
-      cart.rotation.z = geom.slopeAngle;
+      room.showHand(null);
     }
 
-    paintBoard(`${activeRamp}|${posM.toFixed(1)}|${pushMarks.toFixed(1)}`, (c, w, h) => {
+    const activeSpec = seatedId ? RAMP_SPECS[seatedId] : null;
+    paintBoard(`${seatedId}|${cp.x.toFixed(1)}|${cp.y.toFixed(1)}|${livePushMarks.toFixed(1)}`, (c, w, h) => {
       c.fillStyle = '#dde9d1';
       c.fillRect(0, 0, w, h);
       c.strokeStyle = '#47655b';
       c.lineWidth = 6;
       c.strokeRect(4, 4, w - 8, h - 8);
       c.fillStyle = '#204139';
-      c.font = 'bold 30px sans-serif';
+      c.font = 'bold 28px sans-serif';
       c.textAlign = 'left';
-      c.fillText(`${spec.label} (${spec.lengthM} m · 높이 1 m)`, 24, 52);
+      c.fillText(activeSpec ? `${activeSpec.label} (${activeSpec.lengthM} m 연결됨)` : '경사판을 출입문에 놓아 보세요', 24, 52);
       c.fillStyle = '#445e56';
       c.font = 'bold 24px sans-serif';
-      c.fillText(`이동 ${posM.toFixed(1)} / ${spec.lengthM} m`, 24, 146);
+      c.fillText(cp.x > 1.55 && cp.y > 1.08 ? '화물 출입문 도착!' : '경사판을 직접 끌어 바꿀 수 있어요', 24, 146);
       c.textAlign = 'right';
-      c.fillStyle = pushMarks > minMarks ? '#1a7954' : '#9c4b23';
+      c.fillStyle = '#15322b';
       c.font = 'bold 54px sans-serif';
-      c.fillText(`${pushMarks.toFixed(1)}칸`, w - 24, 108);
+      c.fillText(`${livePushMarks.toFixed(1)}칸`, w - 24, 108);
     });
 
     room.setHighlights(partMap, pointer.getActivePart());
@@ -1034,36 +1554,40 @@ export async function mountRamp3D(canvas, { initialValue = {}, rampId = 'steep',
   frameId = requestAnimationFrame(tick);
 
   return {
-    setRamp(nextId) {
-      if (nextId === activeRamp) return;
-      activeRamp = nextId;
-      geom = layoutRamp(activeRamp);
-      posM = travel[activeRamp] ?? 0;
-      velM = 0;
-      pushMarks = 0;
-    },
-    resetAll() {
-      travel = {};
-      forceChecks = {};
-      posM = 0;
-      velM = 0;
-      pushMarks = 0;
-      onChange?.({ ...initialValue, rampId: activeRamp, travel: {}, forceChecks: {}, ready: false });
-    },
     resetCamera: () => room.cameraRig.reset(),
+    resetApparatus() {
+      held = null;
+      const seatedId = activeSeatedRamp();
+      const startX = seatedId === 'long' ? -2.75 : -1.15;
+      cartBody.resetForces(true);
+      cartBody.setTranslation({ x: startX, y: 0.28, z: 0 }, true);
+      cartBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      cartBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      cartBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      onHint?.('수레를 경사로 앞 바닥에 바로 세웠어요.');
+    },
+    swapPlank(id) {
+      const other = id === 'steep' ? 'long' : 'steep';
+      applyPlankPose(other, parkPoses[other]);
+      applyPlankPose(id, seatedPose(id));
+      const startX = id === 'long' ? -2.75 : -1.15;
+      cartBody.setTranslation({ x: startX, y: 0.28, z: 0 }, true);
+      cartBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      cartBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      cartBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      onHint?.(`${RAMP_SPECS[id].label}을 출입문에 놓았어요. 직접 경사판을 끌어 옮길 수도 있어요!`);
+    },
     operate(key) {
       if (key === 'r' || key === 'R') { room.cameraRig.reset(); return; }
       if (key === 'ArrowRight' || key === 'ArrowUp') {
-        const { minMarks } = rampGravityMarks(activeRamp);
-        pushMarks = minMarks + 1.2;
-        peakPush = pushMarks;
-        setTimeout(() => { pushMarks = 0; }, 650);
+        cartBody.applyImpulse({ x: 10, y: 2.5, z: 0 }, true);
       }
     },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
       pointer.dispose();
+      world.free();
       room.dispose([root]);
     },
   };
