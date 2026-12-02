@@ -1,7 +1,11 @@
 import { firstGrade3Labs } from './Grade3First.jsx';
+import { firstGrade3MoreLabs } from './Grade3FirstMore.jsx';
 import { secondGrade3Labs } from './Grade3Second.jsx';
+import { secondGrade3MoreLabs } from './Grade3SecondMore.jsx';
 import { firstGrade4Labs } from './Grade4First.jsx';
+import { firstGrade4MoreLabs } from './Grade4FirstMore.jsx';
 import { secondGrade4Labs } from './Grade4Second.jsx';
+import { secondGrade4MoreLabs } from './Grade4SecondMore.jsx';
 import { gasWorkbenchLabs } from './GasWorkbenchLabs.jsx';
 import { gasCylinderLabs } from './GasCylinderPilot.jsx';
 import { gasLiftLabs } from './GasLiftPilot.jsx';
@@ -13,7 +17,18 @@ const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gas
   return [key, { ...lab, version: 'gas-pilot', art: `/art/gas-pilot/${pilotArtwork[id] ?? `thumb-${id}`}.webp` }];
 }));
 
-const labs = { ...firstGrade3Labs, ...secondGrade3Labs, ...firstGrade4Labs, ...secondGrade4Labs, ...benchLessons, ...gasPilot };
+const labs = {
+  ...firstGrade3Labs,
+  ...firstGrade3MoreLabs,
+  ...secondGrade3Labs,
+  ...secondGrade3MoreLabs,
+  ...firstGrade4Labs,
+  ...firstGrade4MoreLabs,
+  ...secondGrade4Labs,
+  ...secondGrade4MoreLabs,
+  ...benchLessons,
+  ...gasPilot,
+};
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
 export const hasExperiment = (unit, quest) => Boolean(labFor(unit, quest)) || ['magnet', 'sound', 'compare', 'gas'].includes(quest?.activity?.kind);
