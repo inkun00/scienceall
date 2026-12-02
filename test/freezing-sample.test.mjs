@@ -7,7 +7,7 @@ test('cooling takes power, contact and time; the plate cools ahead of the sample
   assert.deepEqual(stepFreezingSample(start, { dock: 'ice' }, 600), start);
   const untouched = stepFreezingSample(start, { dock: 'scale', coldOn: true }, 60);
   assert.equal(untouched.energy, start.energy);
-  assert.ok(untouched.coldPlate < 0);
+  assert.ok(untouched.coldPlate < 12 && untouched.coldPlate > 0);
   const touching = stepFreezingSample(start, { dock: 'ice', coldOn: true }, 5);
   assert.ok(touching.coldPlate < measureFreezingSample(touching).temperature);
   assert.ok(measureFreezingSample(touching).temperature < 20);
@@ -19,8 +19,8 @@ test('cooling takes power, contact and time; the plate cools ahead of the sample
 test('freezing and thawing traverse a latent-heat plateau, keeping mass and changing volume continuously', () => {
   const cold = { dock: 'ice', coldOn: true };
   const warm = { dock: 'water', hotOn: true };
-  const partial = stepFreezingSample(createFreezingSample(), cold, 300);
-  const more = stepFreezingSample(partial, cold, 150);
+  const partial = stepFreezingSample(createFreezingSample(), cold, 1800);
+  const more = stepFreezingSample(partial, cold, 900);
   for (const state of [partial, more]) {
     const r = measureFreezingSample(state);
     assert.equal(r.temperature, 0);
@@ -28,12 +28,12 @@ test('freezing and thawing traverse a latent-heat plateau, keeping mass and chan
     assert.ok(r.ice > 0 && r.ice < 100 && r.volume > 100 && r.volume < 100 / .917);
   }
   assert.ok(measureFreezingSample(more).ice > measureFreezingSample(partial).ice);
-  const frozen = stepFreezingSample(more, cold, 400);
+  const frozen = stepFreezingSample(more, cold, 3000);
   assert.equal(measureFreezingSample(frozen).phase, 'ice');
-  const thawing = stepFreezingSample(frozen, warm, 150);
+  const thawing = stepFreezingSample(frozen, warm, 300);
   assert.equal(measureFreezingSample(thawing).temperature, 0);
   assert.ok(measureFreezingSample(thawing).ice < 100);
-  const liquid = measureFreezingSample(stepFreezingSample(thawing, warm, 300));
+  const liquid = measureFreezingSample(stepFreezingSample(thawing, warm, 800));
   assert.ok(liquid.volume > 100 && liquid.volume < measureFreezingSample(frozen).volume);
   assert.ok(liquid.temperature > 0);
 });
@@ -76,11 +76,22 @@ test('switching off retains residual heat; saved mixed samples restore with the 
   const heated = stepFreezingSample(start, { dock: 'scale', hotOn: true }, 100);
   const switchedOff = stepFreezingSample(heated, { dock: 'water' }, 1);
   assert.ok(switchedOff.hotPlate < heated.hotPlate && switchedOff.energy > heated.energy);
-  const mixed = stepFreezingSample(start, { dock: 'ice', coldOn: true }, 300);
+  const mixed = stepFreezingSample(start, { dock: 'ice', coldOn: true }, 1800);
+  assert.ok(measureFreezingSample(mixed).ice > 0);
   assert.deepEqual(createFreezingSample(100, 'mixed', mixed), mixed);
   const warmed = stepFreezingSample(start, { dock: 'water', hotOn: true }, 60);
   const removed = resizeWaterSample(warmed, 60);
   assert.ok(Math.abs(measureFreezingSample(removed).temperature - measureFreezingSample(warmed).temperature) < 1e-10);
   const added = measureFreezingSample(resizeWaterSample(removed, 100)).temperature;
   assert.ok(added > 20 && added < measureFreezingSample(warmed).temperature);
+});
+
+test('the 100 W heater must warm the plate and transfer heat through the glass before the liquid', () => {
+  const state = stepFreezingSample(createFreezingSample(100), { dock:'water', hotOn:true }, 60);
+  const liquid = measureFreezingSample(state);
+  assert.ok(liquid.temperature > 20.5 && liquid.temperature < 22);
+  assert.ok(state.hotPlate > state.glassTemperature && state.glassTemperature > liquid.temperature);
+  const stored = state.energy - createFreezingSample(100).energy
+    + 48*.84*(state.glassTemperature-20) + .1*.1*.008*2700*900*(state.hotPlate-20);
+  assert.ok(stored > 0 && stored <= 6000);
 });

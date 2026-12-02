@@ -13,3 +13,9 @@ export function hasGasComparison(trials, mode) {
       : Math.abs(a.temp - b.temp) < 0.5 && a.weights !== b.weights,
   ));
 }
+
+export function hasBathComparison(observations) {
+  return observations.some(baseline => baseline.bath === 'room'
+    && observations.some(cold => cold.bath === 'cold' && cold.temp < baseline.temp && cold.volume < baseline.volume)
+    && observations.some(warm => warm.bath === 'warm' && warm.temp > baseline.temp && warm.volume > baseline.volume));
+}

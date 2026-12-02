@@ -2,8 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advanceWaterBaths, basinFloor, bathGeometry, bathReading, initWaterBaths, sourceMass } from '../app/physics/gas-water-baths.js';
 import { waterVolume } from '../app/physics/water-density.js';
+import { hasBathComparison } from '../app/gas.js';
 
 const base = { id: 'warm', footY: basinFloor };
+
+test('the lesson accepts resolvable transient readings in both baths without requiring equilibrium', () => {
+  const observe = (bath, cylinder) => ({ bath, temp: +cylinder.temp.toFixed(1), volume: +cylinder.volume.toFixed(1) });
+  const state = initWaterBaths({ waterBaths: { warm: { mass: 260, temp: 55 }, cold: { mass: 260, temp: 4 } } });
+  const baseline = observe('room', state.cylinder);
+  const warm = advanceWaterBaths(state, base, 10);
+  const cold = advanceWaterBaths(warm, { id: 'cold', footY: basinFloor }, 45);
+  assert.equal(bathReading(warm, base).stable, false);
+  assert.equal(hasBathComparison([baseline, { ...baseline, bath: 'cold' }, observe('warm', warm.cylinder)]), false);
+  assert.equal(hasBathComparison([baseline, observe('warm', warm.cylinder), observe('cold', cold.cylinder)]), true);
+});
 
 test('a closed dispenser and an empty bath do not heat the sealed gas', () => {
   const initial = initWaterBaths();
@@ -31,7 +43,23 @@ test('water runs progressively from a finite dispenser, and only wetted walls ex
   assert.ok(dipped.cylinder.temp > 20 && dipped.cylinder.temp < deep.cylinder.temp);
   assert.ok(deep.cylinder.volume > 80 && deep.bowls.warm.temp < full.bowls.warm.temp);
   const lifted = advanceWaterBaths(deep, air, 1);
-  assert.ok(lifted.cylinder.temp < deep.cylinder.temp);
+  const keptImmersed = advanceWaterBaths(deep, base, 1);
+  assert.ok(lifted.cylinder.wallTemp < deep.cylinder.wallTemp && lifted.cylinder.temp < keptImmersed.cylinder.temp);
+  assert.ok(lifted.cylinder.temp > deep.cylinder.temp); // heat already stored in the cylinder
+});
+
+test('the bath heats the metal foot before it reaches the visible glass barrel', () => {
+  const bowl = { mass: sourceMass, temp: 55 };
+  const shallow = bathGeometry(bowl, basinFloor + .2);
+  assert.ok(shallow.baseWet > 0 && shallow.wallWet === 0);
+  const seated = bathGeometry(bowl, basinFloor);
+  assert.equal(seated.baseWet, 1);
+  assert.ok(seated.wallWet > 0 && seated.wallWet < .15);
+  const initial = initWaterBaths({ waterBaths: { warm: bowl } });
+  const afterFive = advanceWaterBaths(initial, base, 5);
+  const afterMinute = advanceWaterBaths(afterFive, base, 55);
+  assert.ok(afterFive.cylinder.temp > 20 && afterFive.cylinder.temp < 22);
+  assert.ok(afterMinute.cylinder.temp > afterFive.cylinder.temp && afterMinute.cylinder.temp < afterMinute.bowls.warm.temp);
 });
 
 test('partial fills and historical prepared baths can be reopened', () => {

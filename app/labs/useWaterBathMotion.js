@@ -35,7 +35,7 @@ export function useWaterBathMotion(value, save) {
     }
     function tick(now) {
       frame = 0;
-      const dt = Math.min(.5, (now - previous) / 1000);
+      const dt = (now - previous) / 1000;
       if (dt >= 1 / 22) {
         previous = now;
         const next = advanceWaterBaths(current.current, pose.current, dt);

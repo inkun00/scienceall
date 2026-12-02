@@ -23,7 +23,6 @@
 .mix-heat-panel { margin: .65rem 0; padding: .5rem .6rem; color: #f3f9fa; background: #2c4552; border-radius: .65rem; font-size: .83rem; }
 .mix-heat-panel small { color: #d4e6e8; }
 .mix-preparation { font-size: .83rem; }
-.mix-preparation select { padding: .3em; }
 .mix-heat-panel strong, .mix-preparation strong, .mix-readings dd { font-variant-numeric: tabular-nums; }
 .mix-readings {
   display: grid;

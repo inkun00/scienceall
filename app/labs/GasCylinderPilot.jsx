@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
+import { hasBathComparison } from '../gas.js';
 import { clearChangedWeight, mountedGasWeights, moveGasWeight } from '../physics/cylinder-weights.js';
 import { GasParticleViewer } from './GasParticleViewer.jsx';
 import { SceneRetry } from './SceneRetry.jsx';
@@ -145,9 +146,10 @@ function Observations({ observations, variant }) {
   return <div className="pilot-results">
     <table className="trial-table">
       <caption className="visually-hidden">공기 실린더 실험 기록</caption>
-      <thead><tr><th>{temperature ? '놓은 곳' : '추'}</th><th>{temperature ? '공기 온도' : '바깥 압력'}</th><th>부피</th></tr></thead>
-      <tbody>{observations.map((item) => <tr key={temperature ? item.bath : item.weights}>
+      <thead><tr><th>{temperature ? '놓은 곳' : '추'}</th>{temperature && <th>담근 시간</th>}<th>{temperature ? '공기 온도' : '바깥 압력'}</th><th>부피</th></tr></thead>
+      <tbody>{observations.map((item, index) => <tr key={temperature ? index : item.weights}>
         <th scope="row">{temperature ? baths[item.bath].name : `${item.weights}개`}</th>
+        {temperature && <td>{item.bath !== 'room' && Number.isFinite(item.seconds) ? item.seconds + '초' : '—'}</td>}
         <td>{temperature ? `${item.temp.toFixed(1)} °C` : `${item.pressure} kPa`}</td><td>{item.volume} mL</td>
       </tr>)}</tbody>
     </table>
@@ -185,9 +187,10 @@ function TemperaturePilot({ value = {}, change }) {
     };
   }, [held, bath, Boolean(result.immersion)]);
 
-  const alreadyRecorded = observations.some((item) => item.bath === bath);
+  const last = observations.at(-1);
+  const sameReading = last?.bath === bath && last.temp === measured(result.temp) && last.volume === measured(result.volume);
   const prepared = bath === 'room' || (result.immersion > .12 && !bowls[bath].open);
-  const canRecord = !held && prepared && !alreadyRecorded && result.stable;
+  const canRecord = !held && prepared && !sameReading;
 
   function placeCylinder(nextBath) {
     exposure.current = 0;
@@ -197,8 +200,8 @@ function TemperaturePilot({ value = {}, change }) {
 
   function record() {
     if (!canRecord) return;
-    const next = [...observations, { ...observation(result), bath }];
-    commit({ ...snapshot(), exposure: exposure.current, thermalObservations: next, ready: next.length === 3 });
+    const next = [...observations, { ...observation(result), bath, seconds: Math.floor(exposure.current) }];
+    commit({ ...snapshot(), exposure: exposure.current, thermalObservations: next, ready: value.ready || hasBathComparison(next) });
   }
 
   return <div className="gas-pilot thermal-pilot">
@@ -219,13 +222,11 @@ function TemperaturePilot({ value = {}, change }) {
       </button>
     </div>
     <p className="pilot-feedback" role="status">{held ? result.immersion > 0 ? '실린더가 물에 닿아 열을 주고받고 있어요.' : '실린더를 들고 있어요. 물에 닿는 높이까지 내려 보세요.'
-      : !prepared ? '물통 꼭지를 열어 욕조를 채우고 잠가요. 물과 공기의 온도가 안정되면 기록할 수 있어요.'
-      : !result.stable ? '공기 온도와 부피가 변하고 있어요. 값이 안정되면 기록해요.'
+      : !prepared ? '물통 꼭지를 열어 욕조를 채우고 잠가요. 실린더 아랫부분을 물에 담가요.'
       : value.ready ? '세 곳에서 얻은 점을 이었어요. 공기의 온도와 부피가 어떻게 달라졌나요?'
       : !baseline && bath === 'room' ? '실내에 놓인 실린더의 온도와 부피도 기록해요.'
-        : alreadyRecorded ? '아직 기록하지 않은 욕조에 실린더를 놓아 보세요.'
-          : canRecord ? '공기 온도와 피스톤이 안정됐어요. 이제 값을 기록해요.'
-            : '욕조에 놓아 둔 동안 공기 온도와 피스톤의 움직임을 살펴봐요.'}</p>
+        : sameReading ? '이 눈금을 기록했어요. 눈금이 달라지면 다시 기록하거나 다른 욕조로 옮겨 보세요.'
+          : '현재 공기 온도와 부피를 기록해요. 찬물과 따뜻한 물에서 실내 기준값과 비교해 보세요.'}</p>
     <Observations observations={observations} variant="temperature" />
   </div>;
 }

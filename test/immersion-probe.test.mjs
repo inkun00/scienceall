@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceProbe, probeContact, probePoint, probeVessels } from '../app/physics/immersion-probe.js';
+import { advanceProbe, fixedProbeMedium, probeContact, probePoint, probeVessels } from '../app/physics/immersion-probe.js';
 import { bowlCapacity, bowlContents } from '../app/physics/mixing-bowl.js';
 import { waterVolume } from '../app/physics/water-density.js';
 
 test('floating ice displaces its mass in water, and a dry bowl of ice has no liquid surface', () => {
   const frozen = bowlContents({ liquidMass: 100, remainingIce: 20, temperature: 0 });
   const after = bowlContents({ liquidMass: 120, remainingIce: 0, meltedMass: 20, temperature: 0 });
-  assert.ok(frozen.lowerFace > 0);
+  assert.ok(frozen.columnBases.every(y => y > 0));
   assert.ok(Math.abs(frozen.level * bowlCapacity - waterVolume(120, 0)) < .001);
   assert.ok(Math.abs(frozen.level - after.level) < .00001);
   const grounded = bowlContents({ liquidMass: 2, remainingIce: 20, temperature: 0 });
-  assert.equal(grounded.lowerFace, 0);
+  assert.ok(grounded.columnBases.every(y => y === 0));
   assert.ok(grounded.level * bowlCapacity < 22);
   assert.equal(bowlContents({ liquidMass: 0, remainingIce: 20, temperature: 0 }).level, 0);
 });
@@ -33,12 +33,25 @@ test('the probe measures a liquid only after the tip crosses its surface', () =>
 test('a clipped probe follows its vessel and responds at a medium-dependent rate', () => {
   const vessels = probeVessels({ bowl: { x: 310, y: 115 } }, { waterMass: 0 }, { liquidMass: 150, temperature: 5 }, 'rest');
   assert.equal(probeContact(probePoint('bowl', vessels), vessels), 'bowl');
-  const cold = advanceProbe(20, 5, 2.8);
-  assert.ok(cold > 10 && cold < 11);
-  const lifted = advanceProbe(cold, undefined, 2.8);
+  const cold = advanceProbe(20, 5, 14.5);
+  assert.ok(Math.abs(cold - 6.5) < 1e-12);
+  const lifted = advanceProbe(cold, undefined, 14.5);
   assert.ok(lifted > cold && lifted < 20);
-  assert.ok(advanceProbe(cold, 20, 2.8) > lifted);
-  assert.ok(Math.abs(advanceProbe(advanceProbe(20, 5, 1.4), 5, 1.4) - cold) < 1e-12);
+  assert.ok(advanceProbe(cold, 20, 14.5) > lifted);
+  assert.ok(Math.abs(advanceProbe(cold, null, 420) - (20 + .1 * (cold - 20))) < 1e-12);
+  assert.ok(Math.abs(advanceProbe(advanceProbe(20, 5, 7.25), 5, 7.25) - cold) < 1e-12);
+});
+
+test('the fixed beaker probe measures air until the contents cover the tip, and retains its reading when drained', () => {
+  const dry = fixedProbeMedium({ volume: 5, temperature: 60 });
+  assert.equal(dry, null);
+  assert.equal(advanceProbe(20, dry, 60), 20);
+  const wet = fixedProbeMedium({ volume: 6, temperature: 60 });
+  assert.equal(wet, 60);
+  const hot = advanceProbe(20, wet, 14.5);
+  assert.ok(Math.abs(hot - 56) < 1e-12);
+  const inAir = advanceProbe(hot, fixedProbeMedium({ volume: 0, temperature: null }), 10);
+  assert.ok(inAir > 54 && inAir < hot);
 });
 
 test('tilting the kettle lifts its clipped probe clear of a shallow pool', () => {

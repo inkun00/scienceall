@@ -5,12 +5,12 @@ import { PhysicsBench } from './PhysicsBench.jsx';
 import { InstrumentDial } from './InstrumentDial.jsx';
 import { WaterIceMixLab } from './WaterIceMixLab.jsx';
 import { createFreezingSample, emptyBeakerMass, measureFreezingSample, resizeWaterSample, stepFreezingSample } from '../physics/freezing-sample.js';
+import { advanceProbe, fixedProbeMedium } from '../physics/immersion-probe.js';
 import { freezingScene, microscopeScene, riverScene } from './grade4WetScenes.js';
 import { eyepieceScene } from './grade4NatureScenes.js';
 import { LabScene3D } from './LabScene3D.jsx';
 import { PowerControls } from './PowerControls.jsx';
 import { WaterValve } from './WaterValve.jsx';
-import { useHandsAtBench } from './useHandsAtBench.js';
 import { coldControls, warmControls, sampleTaps } from './water-equipment.js';
 import './grade4-first.css';
 import './observation-pair.css';
@@ -32,7 +32,11 @@ const stands = temperatureStations.map(({ id, x, w, label }) => ({
 function FreezingExercise({ value, commit, toolIds = [] }) {
   const previousSample = value.freezingSample || value.phase || value.recorded || value.sampleMass != null;
   const sampleMass = value.sampleMass ?? value.freezingSample?.mass ?? (previousSample ? 100 : 0);
-  const [sample, setSample] = useState(() => createFreezingSample(sampleMass, value.phase, value.freezingSample));
+  const [sample, setSample] = useState(() => {
+    const initial = createFreezingSample(sampleMass, value.phase, value.freezingSample);
+    const reading = value.freezingSample?.probeTemperature;
+    return { ...initial, probeTemperature: Number.isFinite(reading) ? reading : fixedProbeMedium(measureFreezingSample(initial)) ?? 20 };
+  });
   const model = useRef(sample);
   const dirty = useRef(false);
   const [dock, setDock] = useState(value.beakerDock === undefined ? value.temperatureStation ?? 'scale' : value.beakerDock);
@@ -43,13 +47,13 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
     initialPose.current = station ? { x: station.x, y: restingY } : value.beakerPose ?? { x: 200, y: restingY };
   }
   const pose = useRef(initialPose.current);
-  const { phase, temperature, volume, ice, liquid } = measureFreezingSample(sample);
+  const measured = measureFreezingSample(sample);
+  const { phase, volume, ice, liquid } = measured;
+  const probeInSample = fixedProbeMedium(measured) !== null;
   const title = phaseNames[phase];
   const [plugPose, setPlugPose] = useState({});
   const [valve, setValve] = useState(null);
   const flowing = useRef({ id: null, pending: 0 });
-  const holding = useRef(false);
-  const hands = useHandsAtBench();
   const appliance = (type) => ({
     connected: value[type + 'PlateConnected'] ?? (value[type + 'PlateOn'] === true),
     on: value[type + 'PlateOn'] === true,
@@ -59,7 +63,6 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
   const cold = appliance('cold'), hot = appliance('hot');
   const coldOn = cold.connected && cold.on;
   const hotOn = hot.connected && hot.on;
-  const speed = value.freezeSpeed === 60 ? 60 : 1;
   const controls = useRef({});
   const trials = value.freezeTrials ?? (value.recorded ?? []).map((state) => ({ mass: 100, phase: state }));
   const currentTrials = trials.filter((trial) => trial.mass === sample.mass);
@@ -69,13 +72,13 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
   const net = gross - tare;
   const alreadyRecorded = currentTrials.some((trial) => trial.phase === phase);
   const canRecord = onScale && tare === emptyBeakerMass && sample.mass > 0 && phase !== 'mixed' && !alreadyRecorded;
-  controls.current = { coldOn, hotOn, coldPower: cold.power, hotPower: hot.power, speed, commit, tare };
+  controls.current = { coldOn, hotOn, coldPower: cold.power, hotPower: hot.power, commit, tare };
   const showScale = toolIds.includes('ruler');
 
   function checkpoint(patch = {}) {
     const state = model.current;
     dirty.current = false;
-    controls.current.commit({ freezingSample: state, sampleMass: state.mass, beakerTare: controls.current.tare, phase: measureFreezingSample(state).phase,
+    controls.current.commit({ freezingSample: state, freezeSpeed: 1, sampleMass: state.mass, beakerTare: controls.current.tare, phase: measureFreezingSample(state).phase,
       beakerDock: contact.current, beakerPose: pose.current, ...patch });
   }
   function setPower(type, patch) {
@@ -94,12 +97,11 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
     let lastSave = previous;
     const timer = window.setInterval(() => {
       const now = performance.now();
-      const dt = Math.min((now - previous) / 1000, .5);
+      const dt = (now - previous) / 1000;
       previous = now;
       if (document.hidden) return;
       const old = model.current;
-      const timeScale = flowing.current.id || holding.current || hands.pointers.current.size ? 1 : controls.current.speed;
-      let next = stepFreezingSample(old, { ...controls.current, dock: contact.current }, dt * timeScale);
+      let next = stepFreezingSample(old, { ...controls.current, dock: contact.current }, dt);
       const tap = flowing.current;
       if (tap.id && contact.current === 'scale' && ['empty', 'water'].includes(measureFreezingSample(next).phase)) {
         tap.pending += dt * (tap.id === 'fill' ? 18 : 12);
@@ -108,7 +110,8 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
         const mass = Math.max(0, Math.min(120, next.mass + (tap.id === 'fill' ? grams : -grams)));
         if (mass !== next.mass) next = resizeWaterSample(next, mass);
       }
-      if (next.mass === old.mass && Math.max(Math.abs(next.energy - old.energy), Math.abs(next.glassTemperature - old.glassTemperature), Math.abs(next.coldPlate - old.coldPlate),
+      next.probeTemperature = advanceProbe(old.probeTemperature, fixedProbeMedium(measureFreezingSample(next)), dt);
+      if (next.mass === old.mass && Math.max(Math.abs(next.probeTemperature - old.probeTemperature), Math.abs(next.energy - old.energy), Math.abs(next.glassTemperature - old.glassTemperature), Math.abs(next.coldPlate - old.coldPlate),
         Math.abs(next.hotPlate - old.hotPlate)) < 1e-10) return;
       model.current = next;
       dirty.current = true;
@@ -140,27 +143,23 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
 
   function record() {
     if (!canRecord) return;
-    const next = [...trials, { mass: sample.mass, phase, volume: Number(volume.toFixed(1)), temperature: Number(temperature.toFixed(1)) }];
+    const next = [...trials, { mass: sample.mass, phase, volume: Number(volume.toFixed(1)), temperature: Number(sample.probeTemperature.toFixed(1)), probeInSample }];
     checkpoint({ freezeTrials: next, ready: Boolean(value.ready || currentTrials.some((trial) => trial.phase !== phase)) });
   }
 
   return <div className="g4-lab">
     <div className="freeze-sample-control">
-      <span>저울 <strong>{net} g</strong><small>빈 비커를 저울에 놓고 영점을 맞춘 뒤 물을 받아요. 흡입 펌프로 물을 덜어 낼 수 있어요. 급수·흡입과 비커 이동 중에는 1배속이에요.</small></span>
-      <label>실험 시간 <select value={speed} onChange={(event) => checkpoint({ freezeSpeed: Number(event.target.value) })}>
-        <option value="1">실제 속도</option><option value="60">60배속</option>
-      </select></label>
+      <span>저울 <strong>{net} g</strong><small>빈 비커를 저울에 놓고 영점을 맞춘 뒤 물을 받아요. 흡입 펌프로 물을 덜어 낼 수 있어요. 얼거나 녹는 데 걸리는 시간은 물의 양과 판의 온도에 따라 달라져요.</small></span>
     </div>
-    <div className="grade4-apparatus freeze-apparatus" onPointerDownCapture={hands.touch}
+    <div className="grade4-apparatus freeze-apparatus"
       data-converting={dock === 'ice' && coldOn || dock === 'water' && hotOn ? dock : undefined}>
       <PhysicsBench label="냉각판, 디지털저울, 온열판이 있는 작업대" gravity={1} scene3d={freezingScene}
-        sceneState={{ volume, iceVolume: ice / .917, cold, hot, onScale, showScale, valve, temperature: temperature ?? sample.glassTemperature, net }}
+        sceneState={{ volume, iceVolume: ice / .917, cold, hot, onScale, showScale, valve, probeTemperature: sample.probeTemperature, net }}
         hint="비커를 판에 놓고 그 판의 플러그를 콘센트에 꽂아요. 본체의 스위치를 누르고 손잡이를 돌려 출력을 맞춰요."
         items={[...stands, { id: 'beaker', label: title + ' 비커 · ' + volume.toFixed(1) + ' mL',
           ...initialPose.current, w: 62, h: beakerHeight }]} zones={temperatureStations}
-        onBodyPosition={locate} onGrab={() => { holding.current = true; changeDock(null); }}
-        onCancel={() => { holding.current = false; }}
-        onDrop={(_, zone, point) => { holding.current = false; pose.current = { x: point.x, y: point.y }; checkpoint(); }}>
+        onBodyPosition={locate} onGrab={() => changeDock(null)}
+        onDrop={(_, zone, point) => { pose.current = { x: point.x, y: point.y }; checkpoint(); }}>
         {Object.entries(sampleTaps).map(([id, tap]) => <WaterValve key={id} tap={tap}
           disabled={!onScale || !['empty', 'water'].includes(phase) || (id === 'fill' ? sample.mass >= 120 : sample.mass <= 0)}
           onOpen={() => useValve(id)} onClose={() => useValve(null)} />)}
@@ -176,7 +175,7 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
       <span>냉각판 <strong>{sample.coldPlate.toFixed(1)} °C</strong> · 출력 {coldOn ? cold.power : 0}%</span>
       <span>온열판 <strong>{sample.hotPlate.toFixed(1)} °C</strong> · 출력 {hotOn ? hot.power : 0}%</span>
     </div>
-    <dl className="g4-readout"><div><dt>시료 온도</dt><dd>{temperature === null ? '—' : temperature.toFixed(1) + ' °C'}</dd></div>
+    <dl className="g4-readout"><div><dt>비커 온도계 · {probeInSample ? title : '공기'}</dt><dd>{sample.probeTemperature.toFixed(1)} °C</dd></div>
       <div><dt>{title} 부피</dt><dd>{volume.toFixed(1)} mL</dd></div>
       <div><dt>얼음 / 액체 물</dt><dd>{ice.toFixed(1)} / {liquid.toFixed(1)} g</dd></div>
       <div><dt>저울</dt><dd>{net} g</dd></div></dl>

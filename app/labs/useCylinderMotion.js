@@ -39,6 +39,7 @@ export function useCylinderMotion({ initialTemp, snapshot: saved, weights = 0, h
         current.current = next;
         last = now;
         const rate = Math.max(Math.abs(next.temp - previous.temp), Math.abs(next.plateTemp - previous.plateTemp),
+          Math.abs(next.baseTemp - previous.baseTemp), Math.abs(next.wallTemp - previous.wallTemp),
           Math.abs(next.volume - previous.volume), Math.abs(next.velocity - previous.velocity)) / elapsed;
         if (rate > 0) {
           dirty.current = true;

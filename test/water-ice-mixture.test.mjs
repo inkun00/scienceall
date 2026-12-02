@@ -1,8 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { iceFusionHeat, liquidWaterHeatCapacity, mixWaterAndIce, readWaterMixture, stepWaterMixture } from '../app/physics/water-ice-mixture.js';
+import { bowlContents } from '../app/physics/mixing-bowl.js';
 
 const trial = { waterMass: 100, iceMass: 35, waterTemperature: 15 };
+
+test('melting uses submerged surface area for thin puddles and floating ice columns', () => {
+  const iceMass = 150, waterTemperature = 20;
+  const wetAreas = [], firstMelts = [];
+  for (const waterMass of [0, 5, 150, 200]) {
+    const input = { iceMass, waterMass, waterTemperature };
+    const geometry = bowlContents(readWaterMixture(input));
+    wetAreas.push(geometry.wetArea);
+    const after = readWaterMixture(input, stepWaterMixture(input, 0, 1));
+    firstMelts.push(after.meltedMass);
+    for (const seconds of [1, 30, 900]) {
+      const current = readWaterMixture(input, stepWaterMixture(input, 0, seconds));
+      const enthalpy = current.liquidMass * liquidWaterHeatCapacity * current.temperature + current.meltedMass * iceFusionHeat;
+      assert.ok(Math.abs(enthalpy - waterMass * liquidWaterHeatCapacity * waterTemperature) < 1e-8);
+      assert.ok(Math.abs(current.liquidMass + current.remainingIce - (waterMass + iceMass)) < 1e-9);
+    }
+    if (waterMass === 5) assert.ok(geometry.columnBases.every(height => height === 0));
+    if (waterMass === 150) {
+      assert.ok(geometry.columnBases.some(height => height > 0));
+      assert.ok(geometry.columnBases.some(height => height === 0));
+    }
+  }
+  assert.equal(wetAreas[0], 0);
+  assert.equal(firstMelts[0], 0);
+  assert.ok(wetAreas[1] < wetAreas[3] / 20);
+  assert.ok(firstMelts[1] > 0 && firstMelts[1] < firstMelts[3] / 20);
+});
 
 test('ice melts over time and sensible heat lost by liquid becomes latent heat', () => {
   const initial = readWaterMixture(trial, 0);

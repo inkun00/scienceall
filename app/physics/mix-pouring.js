@@ -1,5 +1,5 @@
-import { bowlContents, bowlCapacity, bowlDepth, insideRadius } from './mixing-bowl.js';
-import { readWaterMixture, iceCubeMass } from './water-ice-mixture.js';
+import { bowlContents, bowlCapacity, bowlDepth, bowlRimHeight, iceCubeMass, insideRadius } from './mixing-bowl.js';
+import { readWaterMixture } from './water-ice-mixture.js';
 import { waterDensity } from './water-density.js';
 
 // Geometry is in board units, with positive y downward. Hydraulic head is
@@ -97,7 +97,13 @@ export function advanceMixPour(s, grip, bowlPosition, dt) {
     if (ice) patch.placed.ice = { mass: ice };
     patch.meltedMass = 0;
   }
-  const accepted = !pose.enters ? 0 : target.id === 'drain' ? moved : looseIce && moved > room ? 0 : Math.min(moved, room);
+  let accepted = pose.enters ? moved : 0;
+  if (accepted && target.id === 'bowl') {
+    if (looseIce) {
+      const after = bowlContents({ ...mix, remainingIce: mix.remainingIce + moved, meltedMass: mix.remainingIce > 0 ? mix.meltedMass : 0 });
+      if (moved > room || after.iceTop > bowlRimHeight) accepted = 0;
+    } else accepted = Math.min(moved, room);
+  }
   if (moved > accepted) {
     patch.spilledMass = (s.spilledMass ?? 0) + moved - accepted;
     visual.overflow = pose.enters;
@@ -107,6 +113,10 @@ export function advanceMixPour(s, grip, bowlPosition, dt) {
     const mass = input.waterMass + accepted;
     const temperature = (input.waterMass * input.waterTemperature + accepted * s.kettle.waterTemperature) / mass;
     patch.placed = { ...s.placed, water: { mass, temperature } };
+  } else if (accepted && !mix.remainingIce && mix.meltedMass) {
+    // Once a batch has fully melted it is liquid when the next cube arrives.
+    patch.placed = { water: { mass: mix.liquidMass, temperature: mix.temperature }, ice: { mass: accepted } };
+    patch.meltedMass = 0;
   } else if (accepted) {
     patch.placed = { ...s.placed, ice: { mass: input.iceMass + accepted } };
   }

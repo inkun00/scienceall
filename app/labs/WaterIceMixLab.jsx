@@ -6,11 +6,10 @@ import { kettleRangePosition } from './kettle-boil-control.js';
 import { advanceMixPour, cubeMass, iceBinCapacity, mixInputs as inputFor } from '../physics/mix-pouring.js';
 import { PowerControls } from './PowerControls.jsx';
 import { WaterValve } from './WaterValve.jsx';
-import { useHandsAtBench } from './useHandsAtBench.js';
 import { kettleControls, kettleTaps } from './water-equipment.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import { ProbeGrip } from './ProbeGrip.jsx';
-import { advanceProbe, probeContact, probePoint, probeVessels } from '../physics/immersion-probe.js';
+import { advanceProbe, probeContact, probeLength, probePoint, probeVessels } from '../physics/immersion-probe.js';
 import { mixingScene } from './grade4WetScenes.js';
 import './water-ice-mix.css';
 
@@ -24,14 +23,21 @@ const grams = (mass) => mass > 0 && mass < .05 ? '0.1 g 미만' : Number(mass.to
 const degrees = (celsius) => celsius.toFixed(1) + ' °C';
 const iceDispenser = { x: 375, y: 32, label: '얼음 보충기' };
 
+function kettleLidOpen(tap, probeDock, probeDrag, pot) {
+  if (tap === 'fresh' || tap === 'chilled') return true;
+  if (!probeDrag) return probeDock === 'water';
+  const tip = probeDrag.y + probeLength;
+  return Math.abs(probeDrag.x - pot.x) < 18 && tip >= pot.y - 19 && probeDrag.y < pot.y - 8;
+}
+
 function initialState(value) {
   const existing = value.kettle || value.before || value.placed;
   return { ...value, kettle: existing ? createKettle(value.kettle, value.before?.waterTemperature) : createKettle({waterMass: 0}, 20),
     probeDock: ['water', 'bowl'].includes(value.probeDock) ? value.probeDock : 'rack',
     probeTemperature: Number.isFinite(value.probeTemperature) ? value.probeTemperature : 20,
     kettleConnected: value.kettleConnected ?? (value.kettle?.heaterOn === true),
+    speed: 1, // Normalize previously saved accelerated sessions on the next write.
     seat: value.seat === 'plate' || value.seat === 'rest' ? value.seat : (existing ? 'plate' : 'rest'),
-    speed: value.speed === 30 ? 30 : 1,
     iceStock: Math.max(0, Math.min(iceBinCapacity, value.iceStock ?? (iceBinCapacity - (value.placed?.ice?.mass ?? 0)))),
     drainedMass: value.drainedMass ?? 0, spilledMass: value.spilledMass ?? 0,
     placed: value.placed ?? {}, trials: value.trials ?? [],
@@ -56,7 +62,6 @@ export function WaterIceMixLab({ value = {}, change }) {
   const poses = useRef({});
   const [valve, setValve] = useState(null);
   const supply = useRef(null);
-  const hands = useHandsAtBench();
   const dispenser = useRef(0);
   const [onBase, setOnBase] = useState(state.seat === 'plate');
   const contact = useRef(onBase);
@@ -89,19 +94,19 @@ export function WaterIceMixLab({ value = {}, change }) {
     function tick() {
       const now = performance.now();
       const s = live.current;
-      const elapsed = Math.min(.5, (now - previous) / 1000);
-      const dt = elapsed * (supply.current || gesture.current || movingProbe.current || hands.pointers.current.size ? 1 : s.speed);
+      const dt = (now - previous) / 1000;
       previous = now;
       if (document.hidden) return;
-      let kettle = stepKettle(s.kettle, contact.current, dt, s.kettleConnected);
+      const lidOpen = kettleLidOpen(supply.current, s.probeDock, movingProbe.current, poses.current.water ?? seats[s.seat]);
+      let kettle = stepKettle(s.kettle, contact.current, dt, s.kettleConnected, lidOpen);
       let iceStock = s.iceStock;
       if (supply.current === 'cubes' && !gesture.current) {
-        dispenser.current += elapsed;
+        dispenser.current += dt;
         const cubes = Math.floor(dispenser.current / .35);
         dispenser.current -= cubes * .35;
         iceStock = Math.min(iceBinCapacity, iceStock + cubes * cubeMass);
       } else if (supply.current && s.seat === 'rest' && !gesture.current) {
-        kettle = addKettleWater(kettle, supply.current === 'chilled' ? 0 : 15, 60 * elapsed);
+        kettle = addKettleWater(kettle, supply.current === 'chilled' ? 0 : 15, 60 * dt);
       }
       const meltedMass = stepWaterMixture(inputFor(s.placed), s.meltedMass, dt);
       let patch, tilt;
@@ -117,7 +122,9 @@ export function WaterIceMixLab({ value = {}, change }) {
       const touch = probeContact(movingProbe.current ?? probePoint(s.probeDock, vessels), vessels);
       const probeTemperature = advanceProbe(s.probeTemperature, vessels[touch]?.temperature, dt);
       if (patch || iceStock !== s.iceStock || kettle.waterMass !== s.kettle.waterMass || Math.abs(kettle.waterTemperature - s.kettle.waterTemperature) > 1e-8 ||
-        Math.abs(kettle.plateTemperature - s.kettle.plateTemperature) > 1e-8 || s.kettle.heaterOn !== kettle.heaterOn ||
+        Math.abs(kettle.plateTemperature - s.kettle.plateTemperature) > 1e-8 ||
+        Math.abs(kettle.potTemperature - s.kettle.potTemperature) > 1e-8 || kettle.poweredSeconds !== s.kettle.poweredSeconds ||
+        s.kettle.heaterOn !== kettle.heaterOn ||
         meltedMass !== s.meltedMass || Math.abs(probeTemperature - s.probeTemperature) > .00001) {
         update({ kettle, meltedMass, probeTemperature, iceStock, ...patch }, false);
       }
@@ -183,8 +190,8 @@ export function WaterIceMixLab({ value = {}, change }) {
   const point = probeDrag ?? probePoint(state.probeDock, vessels);
   const source = probeContact(point, vessels);
   const mediumName = { water: '주전자 속 물', bowl: '그릇 속 물' }[source] ?? '공기';
-  const probe = { point, dock: state.probeDock, temperature: state.probeTemperature, drag: probeDrag,
-    overPot: !!probeDrag && Math.abs(point.x - vessels.water.x) < 18 };
+  const probe = { point, dock: state.probeDock, temperature: state.probeTemperature, drag: probeDrag };
+  const lidOpen = kettleLidOpen(valve, state.probeDock, probeDrag, vessels.water);
   function moveProbe(point) {
     movingProbe.current = point;
     setProbeDrag(point);
@@ -203,11 +210,11 @@ export function WaterIceMixLab({ value = {}, change }) {
       heaterOn: patch.on ?? s.kettle.heaterOn, power: patch.power ?? s.kettle.power } });
   }
   return <div className="water-ice-mix">
-    <p className="mix-model"><Icon name="lab" size={17} /> 실험실은 1기압, 20 °C예요. 얼음은 0 °C에서 시작하고 그릇은 단열되어 있어요. 가열판의 선택기를 ‘끓임’으로 옮기면 물이 끓을 때 온도와 질량을 관찰할 수 있어요.</p>
-    <div className="grade4-apparatus mix-apparatus" onPointerDownCapture={hands.touch}
+    <p className="mix-model"><Icon name="lab" size={17} /> 실험실은 1기압, 20 °C, 상대습도 50%예요. 얼음은 0 °C에서 시작하고 그릇은 단열되어 있어요. 가열판의 선택기를 ‘끓임’으로 옮기면 물이 끓을 때 온도와 질량을 관찰할 수 있어요.</p>
+    <div className="grade4-apparatus mix-apparatus"
       onPointerUpCapture={liftHand} onPointerCancelCapture={liftHand} onKeyDownCapture={adjustTilt}>
       <PhysicsBench label="주전자, 가열판, 얼음 통, 단열 그릇과 배수대가 있는 실험대" zones={mixZones} resetKey={revision} scene3d={mixingScene}
-        sceneState={{ seat, kettleMass: kettle.waterMass, kettleTemperature: kettle.waterTemperature, heatMode:kettle.heatMode, vaporRate:kettleVaporRate(kettle,onBase), electric,
+        sceneState={{ seat, lidOpen, kettleMass: kettle.waterMass, kettleTemperature: kettle.waterTemperature, heatMode:kettle.heatMode, vaporRate:kettleVaporRate(kettle), electric,
           liquidMass: result.liquidMass, iceMass: result.remainingIce, iceStock: state.iceStock, bowlTemperature: result.temperature,
           meltedMass: result.meltedMass, spilledMass: state.spilledMass, pouring, valve, probe }}
         items={[
@@ -243,15 +250,15 @@ export function WaterIceMixLab({ value = {}, change }) {
       <span>출력 설정 <strong>{kettle.power}%</strong></span>
       <span>공급 전력 <strong>{state.kettleConnected && kettle.heaterOn ? kettleRating * kettle.power / 100 : 0} W</strong></span>
       <span>가열판 <strong>{degrees(kettle.plateTemperature)}</strong></span>
+      <span>누적 가열 시간 <strong>{Math.floor(kettle.poweredSeconds / 60)}분 {Math.floor(kettle.poweredSeconds % 60)}초</strong></span>
       <small>{kettle.heatMode === 'boil' ? '끓이기 · 판 '+kettleHighCutout+' °C 차단' : '저온 · 판 '+kettleCutout+' °C 차단'}{kettle.cutoutTripped && ' · 자동 차단됨'}</small>
     </div>
     <div className="mix-preparation"><span>주전자 속 물 <strong>{grams(kettle.waterMass)}</strong></span>
       <span>얼음 통 <strong>{grams(state.iceStock)}</strong></span><span>배수대에 버린 양 <strong>{grams(state.drainedMass)}</strong></span>
       <span>받침에 흘린 양 <strong>{grams(state.spilledMass)}</strong></span>
       <span>증발한 물 <strong>{grams(kettle.evaporatedMass)}</strong></span>
-      {kettle.waterMass === 0 && kettle.waterTemperature > 25 && <span>빈 주전자 금속 <strong>{degrees(kettle.waterTemperature)}</strong></span>}
-      <label>실험 시간 <select aria-label="실험 시간 배율" value={state.speed} onChange={e => update({ speed: Number(e.target.value) })}><option value="1">실제 시간 (1배)</option><option value="30">30배 빠르게</option></select></label></div>
-    <p className="mix-instructions">{onBase ? '주전자가 가열판에 닿아 있어요.' : '주전자가 가열판에서 떨어져 있어요.'} 받침대에서 급수 손잡이를 눌러 물을 받아요. 가열판에 주전자를 놓고 플러그·스위치·출력 손잡이를 조작해요. 주둥이가 그릇 안을 향하도록 들어 올리면 더 기울어져요. 키보드로 잡은 뒤 E와 Q로 기울기를 바꿀 수 있어요. 배수대 위에서 그릇을 기울여 비우고, 얼음 통은 보충기에서 다시 채워요. 손으로 조작하는 동안은 1배속이에요.</p>
+      {kettle.waterMass === 0 && kettle.potTemperature > 25 && <span>빈 주전자 금속 <strong>{degrees(kettle.potTemperature)}</strong></span>}</div>
+    <p className="mix-instructions">{onBase ? '주전자가 가열판에 닿아 있어요.' : '주전자가 가열판에서 떨어져 있어요.'} 받침대에서 급수 손잡이를 눌러 물을 받아요. 가열판에 주전자를 놓고 플러그·스위치·출력 손잡이를 조작해요. 주둥이가 그릇 안을 향하도록 들어 올리면 더 기울어져요. 키보드로 잡은 뒤 E와 Q로 기울기를 바꿀 수 있어요. 배수대 위에서 그릇을 기울여 비우고, 얼음 통은 보충기에서 다시 채워요.</p>
     <dl className="mix-readings" aria-label="현재 그릇 속 측정값">
       <div><dt>전체 양</dt><dd>{grams(result.totalMass)}</dd></div>
       <div><dt>물</dt><dd>{grams(result.liquidMass)}</dd></div>

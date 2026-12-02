@@ -1,4 +1,4 @@
-import { bathHeatWatts, createCylinderState, readCylinder, stepCylinder } from './gas-cylinder.js';
+import { advanceCylinder, createCylinderState, readCylinder } from './gas-cylinder.js';
 import { waterDensity, waterVolume } from './water-density.js';
 
 export const sourceTemperatures = { cold: 4, warm: 55 };
@@ -8,7 +8,8 @@ export const basinFloor = -1.226;
 const roomTemp = 20;
 const specificHeat = 4.184; // J/(g K)
 const tubHeatCapacity = 12; // J/K in the thin metal lining
-const roomConductance = .035; // W/K
+// Effective air convection and radiation at the free surface and basin walls.
+const roomConductance = .16; // W/K for this open basin near room temperature
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const valid = (n, fallback) => Number.isFinite(n) ? n : fallback;
 
@@ -33,13 +34,17 @@ export function bathGeometry(bowl, footY) {
   const depth = freeDepth + relativeArea * Math.max(0, freeDepth - foot) / (1 - relativeArea);
   // Overflow is prevented by the amount stored in the dispenser and tub size.
   const surface = basinFloor + depth;
-  return { surface, contact: clamp((surface - footY) / .49, 0, 1) };
+  const wetHeight = surface - footY;
+  // GlassShell starts .332 above the base foot and is 2.07 high in the GLB.
+  return { surface, contact: clamp(wetHeight / .49, 0, 1),
+    baseWet: clamp(wetHeight / .332, 0, 1), wallWet: clamp((wetHeight - .332) / 2.07, 0, 1) };
 }
 
 function cylinderControls(bowls, pose) {
   const bowl = bowls[pose.id];
   if (!bowl || bowl.mass <= 0) return { onPlate: false, bathContact: 0 };
-  return { onPlate: false, bathTemp: bowl.temp, bathContact: bathGeometry(bowl, pose.footY).contact };
+  const { contact, baseWet, wallWet } = bathGeometry(bowl, pose.footY);
+  return { onPlate: false, bathTemp: bowl.temp, bathContact: contact, baseWet, wallWet };
 }
 
 export function bathReading(state, pose) {
@@ -48,7 +53,7 @@ export function bathReading(state, pose) {
 }
 
 export function advanceWaterBaths(state, pose, seconds) {
-  if (!(seconds > 0)) return state;
+  if (!(seconds > 0) || !Number.isFinite(seconds)) return state;
   const count = Math.max(1, Math.ceil(seconds / .035));
   const dt = seconds / count;
   let { cylinder } = state;
@@ -69,14 +74,12 @@ export function advanceWaterBaths(state, pose, seconds) {
       bowl.temp = energy / (specificHeat * bowl.mass + tubHeatCapacity);
       if (bowl.mass >= sourceMass) bowl.open = false;
     }
-    const previous = cylinder.temp;
     const controls = cylinderControls(bowls, pose);
-    cylinder = stepCylinder(cylinder, controls, dt);
-    if (controls.bathContact > 0) {
-      const bowl = bowls[pose.id];
-      const heat = bathHeatWatts(bowl.temp, (previous + cylinder.temp) / 2, controls.bathContact) * dt;
-      bowl.temp -= heat / (specificHeat * bowl.mass + tubHeatCapacity);
-    }
+    const bowl = bowls[pose.id];
+    const capacity = controls.bathContact > 0 ? specificHeat * bowl.mass + tubHeatCapacity : Infinity;
+    const next = advanceCylinder(cylinder, controls, dt, capacity);
+    cylinder = next.cylinder;
+    if (controls.bathContact > 0) bowl.temp = next.bathTemp;
   }
   return { cylinder, bowls };
 }

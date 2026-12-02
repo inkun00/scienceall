@@ -7,7 +7,6 @@
 }
 
 .freeze-sample-control { flex-wrap: wrap; }
-.freeze-sample-control label { margin-inline-start: auto; }
 .freeze-power-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
 .freeze-power-controls span { padding: .35rem .65rem; border-radius: .4rem; color: #293e48; background: #eaf1f3; font-size: .84rem; }
 .water-valve-hit { position: absolute; z-index: 3; transform: translate(-50%,-50%); width: 7.5%; height: 12%; min-height: 20px; padding: 0; border: 0; border-radius: .5rem; background: transparent; touch-action: none; cursor: grab; }

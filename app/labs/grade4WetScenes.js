@@ -1,6 +1,7 @@
 import { follow, modelTools } from './grade4Model.js';
 import { cubeMass, iceBinCapacity, streamPoint } from '../physics/mix-pouring.js';
-import { makeImmersionProbe } from './immersion-probe-scene.js';
+import { makeImmersionProbe, makeProbeInstrument } from './immersion-probe-scene.js';
+import { fixedProbeBeaker } from '../physics/immersion-probe.js';
 import { waterVolume } from '../physics/water-density.js';
 import { vesselLiquid } from './vessel-liquid.js';
 import { makeKettleRange } from './kettle-boil-control.js';
@@ -42,19 +43,6 @@ function waterValve(m, spec, aspirator = false) {
     stream.visible = active && endY > spec.tipY;
     stream.scale.y = Math.max(.01, endY - spec.tipY);
     stream.position.y = dy - stream.scale.y / 2;
-  };
-}
-
-function thermometer(m, parent, x, y, z) {
-  m.round(parent, 1.6, 1.6, 70, '#c3d8d9', x, y + 35, z);
-  m.rod(parent, [[x - 2, y + 61, z], [x + 2, y + 65, z], [x + 7, y + 67, z - 3], [x + 8, y + 61, z - 7]], .8, steel);
-  m.oval(parent, 2.2, 2.4, 1.7, '#cc6151', x, y, z + 1);
-  const column = m.round(parent, .7, .7, 1, '#cb5846', x, y, z + 1.4);
-  for (let i = 0; i < 10; i++) m.slab(parent, i % 2 ? 2 : 3.5, .45, .6, navy, x + 2.4, y + 2 + i * 4.5, z + 1.6);
-  return (temp) => {
-    const h = Math.max(1, Math.min(46, (temp + 22) * .44));
-    column.scale.y = h;
-    column.position.y = y + h / 2;
   };
 }
 
@@ -101,9 +89,13 @@ export function freezingScene(ctx) {
   const beaker = m.stand(200, 91.5, 7, .14);
   m.glass(beaker, 27, 25, 78);
   m.rod(beaker, [[-26, 38, 0], [-29, 40, 0], [-32, 42, 1]], 1.2, steel);
-  const fill = m.liquid(beaker, 24.5, 69, water, -38);
+  const { floor, depth, capacity, tipHeight } = fixedProbeBeaker;
+  const fill = m.liquid(beaker, 24.5, depth, water, floor);
   const frozen = m.round(beaker, 24.5, 24.5, 1, ice);
-  const readThermometer = thermometer(m, beaker, 13, -27, 22);
+  const mountHeight = 47;
+  const fixedProbe = makeProbeInstrument(ctx, mountHeight - floor - tipHeight);
+  m.add(beaker, fixedProbe.instrument, 14, mountHeight, 10);
+  m.rod(beaker, [[14, 38, 10], [20, 41, 11], [25, 39, 11], [25, 35, 11]], 1, steel);
   const ticks = m.group(); beaker.add(ticks);
   for (let n = 1; n <= 6; n++) {
     m.slab(ticks, n % 2 ? 5 : 9, .7, .8, navy, -13, -38 + n * 10.2, 21.2);
@@ -113,15 +105,15 @@ export function freezingScene(ctx) {
     const { volume, iceVolume, showScale, cold, hot, onScale } = state;
     coldPanel(cold); hotPanel(hot);
     display(state.net);
-    const waterSurface = 129.5 - 69 * volume / 135;
+    const waterSurface = 91.5 - floor - depth * volume / capacity;
     supply(state.valve === 'fill', waterSurface);
     pump(state.valve === 'draw', waterSurface + 6);
-    readThermometer(state.temperature);
+    fixedProbe.displayTemperature(state.probeTemperature);
     const liquidVolume = volume - iceVolume;
-    fill(liquidVolume / 135);
+    fill(liquidVolume / capacity);
     frozen.visible = iceVolume > .005;
-    frozen.scale.y = Math.max(.01, iceVolume / 135 * 69);
-    frozen.position.y = -38 + 69 * (liquidVolume + iceVolume / 2) / 135;
+    frozen.scale.y = Math.max(.01, iceVolume / capacity * depth);
+    frozen.position.y = floor + depth * (liquidVolume + iceVolume / 2) / capacity;
     ticks.visible = showScale;
     [cold.connected && cold.on, onScale, hot.connected && hot.on].forEach((on, i) => { plates[i].material = ctx.material(on ? ['#6bdbff', '#70d6a4', '#ffbe66'][i] : '#717e80'); });
   };
@@ -190,7 +182,7 @@ export function mixingScene(ctx) {
   m.glass(bowl, insideRadius + 1, insideRadius + 1, 44);
   const mix = vesselLiquid(m.THREE, bowl, 'bowl', water);
   for (let n = 1; n <= 8; n++) m.slab(bowl, n % 2 ? 3 : 6, .55, .7, navy, -13, -21 + n * bowlDepth / 8, 31);
-  const pieces = Array.from({ length: 30 }, () => m.slab(bowl, 1, 1, 1, ice));
+  const pieces = [];
   const box = m.stand(330, 61, 10, .22);
   m.slab(box, 45, 2, 28, '#68969b', 0, -12);
   for (const side of [-1, 1]) {
@@ -217,9 +209,8 @@ export function mixingScene(ctx) {
     follow(ctx, box, positions, 'ice', 330, 61);
     follow(ctx, bowl, positions, 'bowl', 200, 149, 8);
     const pose = s.pouring;
-    level(waterVolume(s.kettleMass, s.kettleTemperature), pose?.kind === 'water' ? pose.angle : 0,
-      s.valve === 'fresh' || s.valve === 'chilled' || s.probe.dock === 'water' || s.probe.overPot);
-    range(s.heatMode, s.vaporRate);
+    level(waterVolume(s.kettleMass, s.kettleTemperature), pose?.kind === 'water' ? pose.angle : 0, s.lidOpen);
+    range(s.heatMode, s.vaporRate, s.lidOpen);
     updateProbe(s.probe, positions);
     electricPanel(s.electric);
     chilled(s.valve === 'chilled', 42);
@@ -228,6 +219,7 @@ export function mixingScene(ctx) {
     const contents = bowlContents({ liquidMass: s.liquidMass, remainingIce: s.iceMass,
       temperature: s.bowlTemperature, meltedMass: s.meltedMass });
     mix(contents.level * bowlCapacity, pose?.kind === 'bowl' ? pose.angle : 0);
+    while (pieces.length < contents.count) pieces.push(m.slab(bowl, 1, 1, 1, ice));
     pieces.forEach((piece, i) => {
       piece.visible = i < contents.count;
       if (!piece.visible) return;
@@ -235,12 +227,12 @@ export function mixingScene(ctx) {
       const column = (cell % 3 + 1) % 3 - 1;
       const row = ((Math.floor(cell / 3) + 2) % 4) - 1.5;
       piece.scale.setScalar(contents.side);
-      piece.position.set(column * 13, -21 + contents.lowerFace + (Math.floor(i / cubesPerLayer) + .5) * contents.side, row * 13);
+      piece.position.set(column * 13, -21 + contents.columnBases[cell] + (Math.floor(i / cubesPerLayer) + .5) * contents.side, row * 13);
     });
     pooled.visible = s.spilledMass > .05;
     const puddleWidth = Math.min(58, Math.sqrt(s.spilledMass ?? 0) * 3.5);
     pooled.scale.set(puddleWidth, .45, Math.min(14, puddleWidth * .4));
-    overflow.visible = !!pose?.overflow;
+    overflow.visible = !!pose?.overflow && !pose.solid;
     if (overflow.visible) {
       const b = positions.get('bowl') ?? { x: 200, y: 149 };
       const top = b.y - 19, bottom = 174;

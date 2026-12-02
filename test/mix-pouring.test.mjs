@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advanceMixPour, catchHeight, iceBinCapacity, mixInputs, pouringPose, streamPoint, tiltedSurface } from '../app/physics/mix-pouring.js';
 import { readWaterMixture } from '../app/physics/water-ice-mixture.js';
+import { bowlContents, bowlRimHeight } from '../app/physics/mixing-bowl.js';
 
 const bowl = { x: 200, y: 149 };
 const rim = { id: 'bowl', x: 200, radius: 33.5, rim: 127, surface: 156 };
@@ -52,6 +53,35 @@ test('a nearly full bowl retains the available volume and its overflow is collec
   assert.equal(cube.patch.placed, undefined);
   assert.equal(cube.patch.iceStock, after.iceStock - 5);
   assert.ok(Math.abs(mass({ ...after, ...cube.patch }) - mass(s)) < 1e-8);
+});
+
+test('a refilled dispenser adds separate cubes until the dry stack reaches the rim', () => {
+  let s = { ...starting(), placed: { ice: { mass: 150 } } };
+  const total = mass(s);
+  const geometry = () => bowlContents(readWaterMixture(mixInputs(s.placed), s.meltedMass));
+  const original = geometry();
+  for (let i = 0; i < 12; i++) {
+    const step = advanceMixPour(s, hand('ice', 210, 66), bowl, 1);
+    s = { ...s, ...step.patch };
+    assert.ok(Math.abs(mass(s) - total) < 1e-8);
+    assert.ok(geometry().iceTop <= bowlRimHeight);
+  }
+  const final = geometry();
+  assert.ok(final.count > 30 && final.count < 42);
+  assert.ok(Math.abs(original.side - final.side) < 1e-9);
+  assert.ok(s.spilledMass > 0);
+});
+
+test('ice added after a complete melt starts as a fresh whole cube', () => {
+  const s = { ...starting(), placed: { ice: { mass: 10 }, water: { mass: 100, temperature: 65 } }, meltedMass: 10 };
+  const before = readWaterMixture(mixInputs(s.placed), s.meltedMass);
+  const after = { ...s, ...advanceMixPour(s, hand('ice', 210, 66), bowl, 1).patch };
+  const mixture = readWaterMixture(mixInputs(after.placed), after.meltedMass);
+  assert.equal(bowlContents(mixture).count, 1);
+  assert.equal(mixture.remainingIce, 5);
+  assert.equal(mixture.temperature, before.temperature);
+  assert.equal(mixture.liquidMass, before.liquidMass);
+  assert.ok(Math.abs(mass(after) - mass(s)) < 1e-8);
 });
 
 test('tilted water surfaces are shared with visible water and immersion measurements', () => {

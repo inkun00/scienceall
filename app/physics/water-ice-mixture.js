@@ -1,6 +1,7 @@
+import { bowlContents } from './mixing-bowl.js';
+
 export const liquidWaterHeatCapacity = 4.184; // J / (g °C)
 export const iceFusionHeat = 333.5; // J / g at 0 °C
-export const iceCubeMass = 5; // g per cube in the dispenser
 
 // The ice begins at 0 °C. The vessel and the surrounding air exchange no heat.
 export function mixWaterAndIce({ waterMass, iceMass, waterTemperature }) {
@@ -38,16 +39,16 @@ export function stepWaterMixture(input, meltedMass, seconds) {
   let melted = Math.min(limit, Math.max(0, meltedMass));
   if (!Number.isFinite(seconds) || seconds <= 0 || melted >= limit) return melted;
   const initialHeat = input.waterMass * liquidWaterHeatCapacity * input.waterTemperature;
-  // Model the poured ice as dispenser cubes, with surface area
-  // shrinking as they melt. The effective water/ice coefficient is in W/(m² K).
-  const cubeCount = Math.max(1, Math.ceil(input.iceMass / iceCubeMass));
+  // Effective water/ice coefficient for this still, insulated vessel, in W/(m² K).
+  // Only surfaces in contact with the water can receive sensible heat from it.
   let remaining = Math.min(seconds, 3600);
   while (remaining > 0 && melted < limit) {
     const dt = Math.min(remaining, .25);
-    const cubeVolume = (input.iceMass - melted) / (cubeCount * 917000); // m³
-    const conductance = 500 * 6 * cubeCount * Math.cbrt(cubeVolume) ** 2;
-    const capacity = (input.waterMass + melted) * liquidWaterHeatCapacity;
+    const liquidMass = input.waterMass + melted;
+    const capacity = liquidMass * liquidWaterHeatCapacity;
     const heat = initialHeat - melted * iceFusionHeat;
+    const { wetArea } = bowlContents({ liquidMass, remainingIce: input.iceMass - melted, meltedMass: melted, temperature: heat / capacity });
+    const conductance = 500 * wetArea;
     const transfer = heat * -Math.expm1(-conductance * dt / capacity);
     melted = Math.min(limit, melted + transfer / iceFusionHeat);
     // Below one milligram the remaining energy is < 0.34 J, well below the

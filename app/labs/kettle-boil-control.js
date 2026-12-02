@@ -14,7 +14,7 @@ export function makeKettleRange(ctx, model, pot) {
     const drop = model.add(pot,new ctx.THREE.Mesh(new ctx.THREE.SphereGeometry(1,9,6),material));
     mist.push(drop);
   }
-  return (mode, vaporRate) => {
+  return (mode, vaporRate, lidOpen) => {
     selector.position.x = mode === 'boil' ? 5.1 : -5.1;
     const density = Math.min(1, vaporRate / .15);
     const time = performance.now() / 1600;
@@ -22,9 +22,10 @@ export function makeKettleRange(ctx, model, pot) {
       cloud.visible = density > .001;
       if (!cloud.visible) return;
       const t = (time+i/7) % 1;
-      cloud.position.set(-30-8*t+Math.sin(8*t+i)*2*t, 13+24*t, 2+Math.cos(4*t+i)*2*t);
+      const outletX = lidOpen ? 4 * Math.sin(i) : -30 - 8 * t;
+      cloud.position.set(outletX+Math.sin(8*t+i)*2*t, 13+24*t, 2+Math.cos(4*t+i)*2*t);
       cloud.scale.setScalar(1.2+4*t);
-      // The visible plume represents droplets condensed above the spout.
+      // The visible plume represents droplets condensed above the outlet.
       cloud.material.opacity = .40 * density * Math.sin(Math.PI*t);
     });
   };

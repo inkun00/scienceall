@@ -122,7 +122,7 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
     <details className="gas-apparatus-info"><summary>실험 장치의 조건</summary>
       <p>피스톤 단면적은 {cylinderApparatus.pistonAreaCm2} cm²이고 실린더는 밀폐되어 있어요.
         {allowWeight && ' 추 한 개의 질량은 약 ' + Math.round(cylinderApparatus.weightGrams) + ' g이에요.'}
-        {allowTemp && ' 가열판은 최대 ' + cylinderApparatus.maximumWatts + ' W로 작동해요.'}
+        {allowTemp && ' 가열판은 알루미늄 ' + cylinderApparatus.plateGrams + ' g, 최대 ' + cylinderApparatus.maximumWatts + ' W로 설정했어요. 가열판의 열이 실린더의 금속 바닥(' + cylinderApparatus.baseGrams + ' g)과 유리벽(' + cylinderApparatus.glassGrams + ' g)을 거쳐 공기로 전달돼요.'}
         {' '}실제 교구의 마찰이나 재질에 따라 움직이거나 데워지는 시간은 달라질 수 있어요.</p>
     </details>
     <GasParticleViewer temperatureC={trial.temp} volume={trial.volume} mode={free ? 'free' : mode} />
