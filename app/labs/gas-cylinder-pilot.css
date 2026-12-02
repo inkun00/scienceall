@@ -297,5 +297,5 @@
 
 @media (orientation: portrait) {
   .lab-vessel.pilot-temperature { height: min(66vw, 335px); }
-  .workbench.is-maximized .lab-vessel.pilot-temperature { height: min(70vw, var(--fitted-scene-height)); }
+  .workbench.is-maximized:not([data-focus-layout]) .lab-vessel.pilot-temperature { height: min(70vw, var(--fitted-scene-height)); }
 }

@@ -6,6 +6,7 @@
 }
 .workbench-heading-content { min-width: 0; }
 .workbench-toolbar .segmented { margin-inline-start: auto; }
+.workbench-view-actions { display: flex; gap: .5rem; flex: none; }
 .workbench-size-toggle {
   flex: none;
   display: inline-flex;
@@ -59,3 +60,15 @@ html:has(.workbench.is-maximized), body:has(.workbench.is-maximized) { overflow:
 @media (max-width: 480px) {
   .workbench-size-toggle { gap: .2rem; padding-inline: .45rem; font-size: .77rem; }
 }
+.workbench.is-maximized[data-compact-maximized] { --focus-bar-height: 54px; }
+.workbench.is-maximized[data-compact-maximized] > .workbench-toolbar {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  min-height: var(--focus-bar-height);
+  padding: 0 8px;
+  border-radius: 0;
+  background: #fff;
+  justify-content: flex-end;
+}
+.workbench.is-maximized[data-compact-maximized] > .workbench-toolbar > :not(.workbench-view-actions) { display: none; }
+.workbench.is-maximized[data-compact-maximized] .workbench-size-toggle { min-width: 44px; }

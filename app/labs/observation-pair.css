@@ -1,7 +1,7 @@
 /* Keep the instrument and what the observer sees together in landscape.
    The two 2:1 canvases keep their own framing and interaction coordinates. */
 @media (orientation: landscape) {
-  .workbench.is-maximized:not(.gas-pilot-workbench) > .observation-pair:has(> [data-observation-view]) {
+  .workbench.is-maximized:not(.gas-pilot-workbench, [data-focus-layout]) > .observation-pair:has(> [data-observation-view]) {
     --pair-main-width: min(var(--fitted-board-width), max(12rem, calc(2 * (var(--stage-room, 70dvh) - var(--apparatus-controls-height, 2.25rem)))));
     --pair-gap: clamp(.5rem, 1.5vw, 1.5rem);
     display: grid;
@@ -18,28 +18,28 @@
   }
 
   /* Place the focus dial just under the instrument even when the hint wraps. */
-  .workbench.is-maximized .observation-pair .microscope-apparatus { display: grid; row-gap: .25rem; }
-  .workbench.is-maximized .microscope-apparatus > .physics-bench { display: contents; }
-  .workbench.is-maximized .microscope-apparatus .physics-bench-field { grid-row: 1; }
-  .workbench.is-maximized .microscope-apparatus .grade4-focus-control { grid-row: 2; }
-  .workbench.is-maximized .microscope-apparatus .physics-bench-hint { grid-row: 3; }
+  .workbench.is-maximized:not([data-focus-layout]) .observation-pair .microscope-apparatus { display: grid; row-gap: .25rem; }
+  .workbench.is-maximized:not([data-focus-layout]) .microscope-apparatus > .physics-bench { display: contents; }
+  .workbench.is-maximized:not([data-focus-layout]) .microscope-apparatus .physics-bench-field { grid-row: 1; }
+  .workbench.is-maximized:not([data-focus-layout]) .microscope-apparatus .grade4-focus-control { grid-row: 2; }
+  .workbench.is-maximized:not([data-focus-layout]) .microscope-apparatus .physics-bench-hint { grid-row: 3; }
 
-  .workbench.is-maximized .observation-pair > :is(:first-child, [data-observation-view]) {
+  .workbench.is-maximized:not([data-focus-layout]) .observation-pair > :is(:first-child, [data-observation-view]) {
     min-width: 0;
     margin-block-start: 0;
   }
 
-  .workbench.is-maximized .observation-pair > [data-observation-view] ~ * { grid-column: 1 / -1; }
-  .workbench.is-maximized .observation-pair > [data-observation-view] {
+  .workbench.is-maximized:not([data-focus-layout]) .observation-pair > [data-observation-view] ~ * { grid-column: 1 / -1; }
+  .workbench.is-maximized:not([data-focus-layout]) .observation-pair > [data-observation-view] {
     width: 100%;
     align-self: start;
   }
 
-  .workbench.is-maximized .observation-pair :is(.grade4-eyepiece, .grade4-lunar-view, .g3-leaf-lens .g3-stage) {
+  .workbench.is-maximized:not([data-focus-layout]) .observation-pair :is(.grade4-eyepiece, .grade4-lunar-view, .g3-leaf-lens .g3-stage) {
     width: 100%;
   }
 
-  .workbench.is-maximized .observation-pair .grade4-scope-observation {
+  .workbench.is-maximized:not([data-focus-layout]) .observation-pair .grade4-scope-observation {
     flex-direction: column;
     padding-block-end: .4rem;
   }

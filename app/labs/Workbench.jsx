@@ -3,10 +3,62 @@ import { Icon } from '../icons.jsx';
 import './workbench-screen.css';
 import './maximized-apparatus.css';
 
+const compactScreen = '(any-pointer: coarse), (max-width: 820px), (max-height: 500px)';
+const cameraStages = '.lab-vessel, .air-scale-surface, .pilot-lift-stage, .gas-exhibit-stage';
+const boardStages = '.g3-stage, .lever-stage, .physics-bench-field, .grade4-food-web, .magnet-rail, .push-pull-stage';
+
+// Keep the apparatus, its hit targets and any companion view mounted in place.
+// Mark their ancestors so the focused layout can hide other parts of the lesson.
+function focusVisibleStage(panel) {
+  let primary, secondary;
+  let paths = [];
+  let frame = 0;
+  function clear() {
+    primary?.removeAttribute('data-focused-stage');
+    secondary?.removeAttribute('data-focused-stage');
+    for (const path of paths) path.removeAttribute('data-focused-path');
+    paths = [];
+  }
+  function mark() {
+    frame = 0;
+    const stage = panel.querySelector(cameraStages + ', ' + boardStages);
+    const companion = stage?.closest('.observation-pair')?.querySelector(
+      '[data-observation-view] :is(.g3-stage, .grade4-eyepiece, .grade4-lunar-view)');
+    if (stage === primary && companion === secondary) return;
+    clear();
+    primary = stage;
+    secondary = companion;
+    if (!stage) {
+      panel.removeAttribute('data-focus-layout');
+      return;
+    }
+    panel.setAttribute('data-focus-layout', companion ? 'pair' : 'single');
+    primary.setAttribute('data-focused-stage', primary.matches(cameraStages) ? 'camera' : 'board');
+    secondary?.setAttribute('data-focused-stage', 'companion');
+    for (const surface of [primary, secondary]) {
+      for (let path = surface?.parentElement; path && path !== panel; path = path.parentElement) {
+        path.setAttribute('data-focused-path', '');
+        paths.push(path);
+      }
+    }
+  }
+  const observer = new MutationObserver(() => {
+    if (!frame) frame = requestAnimationFrame(mark);
+  });
+  mark();
+  observer.observe(panel, { childList: true, subtree: true });
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    clear();
+    panel.removeAttribute('data-focus-layout');
+  };
+}
+
 // Some lessons put a selector or a live reading between the toolbar and the apparatus.
 // Measure the stage itself, including when a lesson swaps instruments in fullscreen.
 function fitVisibleStage(panel) {
-  const stages = '.lab-vessel, .air-scale-surface, .pilot-lift-stage, .gas-exhibit-stage, .lab-scene-3d';
+  const stages = cameraStages + ', .lab-scene-3d';
   const boards = '.g3-stage, .g3-board, .lever-stage, .grade4-apparatus, .grade4-food-web, .magnet-rail, .push-pull-stage';
   let current, board, frame = 0;
   const sizes = new ResizeObserver(schedule);
@@ -52,6 +104,9 @@ export function Workbench({ className, style, label, heading, headingClassName, 
   const wantsFullscreen = useRef(false);
   const scrollPosition = useRef(null);
   const [maximized, setMaximized] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia(compactScreen).matches);
+  const [showDetails, setShowDetails] = useState(false);
+  const focused = compact && !showDetails;
 
   function restore() {
     wantsFullscreen.current = false;
@@ -70,12 +125,26 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     const node = panel.current;
     wantsFullscreen.current = true;
     scrollPosition.current = { x: window.scrollX, y: window.scrollY };
+    setShowDetails(false);
     setMaximized(true);
     // The viewport layout also works in embedded browsers that deny fullscreen.
     try {
       node.requestFullscreen?.().catch(() => {});
     } catch { /* Some embedded browsers reject the request synchronously. */ }
   }
+
+  useEffect(() => {
+    const media = window.matchMedia(compactScreen);
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!maximized) return;
+    panel.current.scrollTop = 0;
+    return (focused ? focusVisibleStage : fitVisibleStage)(panel.current);
+  }, [maximized, focused]);
 
   useEffect(() => {
     const node = panel.current;
@@ -112,8 +181,6 @@ export function Workbench({ className, style, label, heading, headingClassName, 
       return;
     }
     const node = panel.current;
-    node.scrollTop = 0;
-    const stopFitting = fitVisibleStage(node);
     const background = [];
     for (let child = node; child && child !== document.body; child = child.parentElement) {
       for (const sibling of child.parentElement.children) {
@@ -130,20 +197,26 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('keydown', escape);
-      stopFitting();
       for (const element of background) element.inert = false;
     };
   }, [maximized]);
 
   return <section ref={panel} className={`workbench ${className}${maximized ? ' is-maximized' : ''}`}
-    style={style} role={maximized ? 'dialog' : undefined} aria-modal={maximized || undefined} aria-label={label}>
+    style={style} role={maximized ? 'dialog' : undefined} aria-modal={maximized || undefined} aria-label={label}
+    data-compact-maximized={maximized && compact ? '' : undefined}>
     <header className={`${headingClassName}${expandable ? ' workbench-toolbar' : ''}`}>
       {heading}
-      {expandable && <button ref={toggle} type="button" className="workbench-size-toggle"
-        aria-label={maximized ? '원래 크기로' : '실험 화면 최대화'} aria-pressed={maximized} onClick={maximized ? restore : maximize}>
-        <Icon name={maximized ? 'minimize' : 'maximize'} size={18} />
-        <span>{maximized ? '원래 크기로' : '최대화'}</span>
-      </button>}
+      {expandable && <div className="workbench-view-actions">
+        {maximized && compact && <button type="button" className="workbench-size-toggle"
+          aria-pressed={showDetails} onClick={() => setShowDetails((open) => !open)}>
+          {showDetails ? '실험대만 보기' : '조작·기록'}
+        </button>}
+        <button ref={toggle} type="button" className="workbench-size-toggle"
+          aria-label={maximized ? '원래 크기로' : '실험 화면 최대화'} aria-pressed={maximized} onClick={maximized ? restore : maximize}>
+          <Icon name={maximized ? 'minimize' : 'maximize'} size={18} />
+          <span>{maximized ? '원래 크기로' : '최대화'}</span>
+        </button>
+      </div>}
     </header>
     {children}
   </section>;
