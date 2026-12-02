@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { PhysicsBench } from './PhysicsBench.jsx';
+import { CargoPushLab } from './CargoPushLab.jsx';
 import { LabScene3D } from './LabScene3D.jsx';
 import { doorAndDrawer, balanceScene, leverScene, materialsScene } from './mechanics-scenes.js';
 import { limit, useApparatusGrip } from './grade3Apparatus.js';
@@ -234,7 +235,12 @@ function LeverBench({ value, change }) {
 }
 
 export const benchLessons = {
-  'g3-1-force/move': { title: '문과 서랍', prompt: '문을 밀고 서랍을 당겨 힘을 준 방향과 움직이는 방향을 비교해요.', Component: PushPullBench },
+  'g3-1-force/move': {
+    title: '산마루 화물창고 실험대',
+    prompt: '보관함 문을 밀고 서랍을 당긴 뒤, 같은 바닥에서 빈 상자와 책 상자를 직접 출발시켜 보세요.',
+    mode: '3D',
+    Component: CargoPushLab,
+  },
   'g3-1-force/level': { title: '양팔저울', prompt: '추를 두 접시에 올려 저울의 기울기를 비교해요.', Component: PanBalance },
   'g3-1-force/lever': { title: '지레와 뚜껑', prompt: '같은 힘으로 누를 때 받침대를 어디에 두면 뚜껑이 들릴까요?', Component: LeverBench },
   'g4-1-magnets/metal-sort': { title: '자석으로 재료 검사하기', prompt: '막대자석을 재료에 가까이 가져가 어떤 것이 움직이는지 확인해요.', Component: MagneticMaterials },
