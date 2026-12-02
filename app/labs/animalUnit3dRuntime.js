@@ -114,13 +114,12 @@ async function createObservationRoom(canvas, envelope, camOptions = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#778b7e');
 
-  const camera = new THREE.PerspectiveCamera(camOptions.fov ?? 34, 16 / 9, 0.1, 60);
-  const cameraRig = createLabCameraRig(camera, envelope, {
+  const cameraRig = createLabCameraRig(canvas, envelope, {
     direction: camOptions.direction ?? new THREE.Vector3(0.4, 3.8, 7.6),
-    margin: camOptions.margin ?? 1.12,
-    minDistance: camOptions.minDistance ?? 2.8,
-    maxDistance: camOptions.maxDistance ?? 15.5,
+    fov: camOptions.fov ?? 34,
+    padding: camOptions.padding ?? 1.12,
   });
+  const camera = cameraRig.camera;
 
   scene.add(new THREE.HemisphereLight('#f8fbf2', '#6b7e73', 1.25));
   const key = new THREE.DirectionalLight('#fff8eb', 1.65);
@@ -261,7 +260,7 @@ async function createObservationRoom(canvas, envelope, camOptions = {}) {
     const w = Math.max(320, canvas.clientWidth || 640);
     const h = Math.max(220, canvas.clientHeight || 360);
     renderer.setSize(w, h, false);
-    cameraRig.resize(w, h);
+    cameraRig.resize();
   }
   resize();
   const ro = new ResizeObserver(resize);
