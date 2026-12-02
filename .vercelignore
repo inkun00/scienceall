@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+.vercel
+.env
+.env.*
+__pycache__
+models
+지도서
+지도서/**
+*.pdf
