@@ -3,6 +3,49 @@ import { Icon } from '../icons.jsx';
 import './workbench-screen.css';
 import './maximized-apparatus.css';
 
+// Some lessons put a selector or a live reading between the toolbar and the apparatus.
+// Measure the stage itself, including when a lesson swaps instruments in fullscreen.
+function fitVisibleStage(panel) {
+  const stages = '.lab-vessel, .air-scale-surface, .pilot-lift-stage, .gas-exhibit-stage, .lab-scene-3d';
+  const boards = '.g3-stage, .g3-board, .lever-stage, .grade4-apparatus, .grade4-food-web, .magnet-rail, .push-pull-stage';
+  let current, board, frame = 0;
+  const sizes = new ResizeObserver(schedule);
+  const contents = new MutationObserver(schedule);
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(measure);
+  }
+  function measure() {
+    frame = 0;
+    const stage = panel.querySelector(stages);
+    if (stage !== current) {
+      board?.removeAttribute('data-fit-board');
+      current = stage;
+      board = stage?.matches('.lab-scene-3d') ? stage.closest(boards) || stage.closest('.physics-bench') : null;
+      board?.setAttribute('data-fit-board', '');
+      sizes.disconnect();
+      sizes.observe(panel);
+      for (let node = stage; node && node !== panel; node = node.parentElement) {
+        sizes.observe(node);
+        for (let before = node.previousElementSibling; before; before = before.previousElementSibling) sizes.observe(before);
+      }
+    }
+    if (stage) {
+      const top = stage.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+      const available = Math.max(1, Math.floor(panel.clientHeight - top - 10)) + 'px';
+      if (panel.style.getPropertyValue('--stage-room') !== available) panel.style.setProperty('--stage-room', available);
+    }
+  }
+  measure();
+  contents.observe(panel, { childList: true, subtree: true });
+  return () => {
+    sizes.disconnect();
+    contents.disconnect();
+    cancelAnimationFrame(frame);
+    board?.removeAttribute('data-fit-board');
+    panel.style.removeProperty('--stage-room');
+  };
+}
+
 export function Workbench({ className, style, label, heading, headingClassName, children, expandable = true }) {
   const panel = useRef(null);
   const toggle = useRef(null);
@@ -69,6 +112,8 @@ export function Workbench({ className, style, label, heading, headingClassName, 
       return;
     }
     const node = panel.current;
+    node.scrollTop = 0;
+    const stopFitting = fitVisibleStage(node);
     const background = [];
     for (let child = node; child && child !== document.body; child = child.parentElement) {
       for (const sibling of child.parentElement.children) {
@@ -85,6 +130,7 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('keydown', escape);
+      stopFitting();
       for (const element of background) element.inert = false;
     };
   }, [maximized]);

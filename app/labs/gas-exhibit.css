@@ -31,8 +31,6 @@
 .gas-observation-log div { padding: 7px 8px; background: #eaf7ef; color: #265d4b; border-radius: 8px; }
 .gas-observation-log dt { font-size: .75rem; }
 .gas-observation-log dd { margin: 2px 0 0; font-size: .98rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.workbench.is-maximized .gas-exhibit-stage {
-  height: min(66dvh, 72vw);
-  min-height: 10rem;
-  aspect-ratio: auto;
-}
+.gas-balloon-settings { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .65rem; }
+.gas-balloon-settings label { display: grid; flex: 1 1 9rem; gap: .2rem; color: #244f48; font-weight: 650; }
+.gas-balloon-settings input { width: 100%; min-height: 2.3rem; accent-color: #286c61; }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frameApparatus } from './frameApparatus.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bindLiftGesture } from './gasLiftGesture.js';
 import { liftMaxPush, liftStroke } from '../physics/pilot-lift.js';
@@ -120,14 +121,20 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
     return picked;
   }
 
+  const envelope = new THREE.Box3().setFromObject(scene);
+  envelope.expandByPoint(new THREE.Vector3(inletX, gripY(0) + .16, 0));
+  const direction = new THREE.Vector3();
+  let aspect = 1, fittedAspect, fittedHeading;
   let frame = 0;
   function draw() {
     frame = 0;
     const { angle, push, cargo, sealed, height, jointFit, heldWeight } = settings();
     const heading = .31 + angle;
-    camera.position.set(8 * Math.sin(heading), 4.15, 8 * Math.cos(heading));
-    camera.lookAt(0, 1.24, .04);
-    camera.updateMatrixWorld();
+    if (heading !== fittedHeading || aspect !== fittedAspect) {
+      direction.set(Math.sin(heading), .37, Math.cos(heading));
+      frameApparatus(camera, envelope, direction, aspect);
+      fittedHeading = heading; fittedAspect = aspect;
+    }
 
     const inputY = gripY(push / liftMaxPush) - 1.19;
     const outputY = platformY(height);
@@ -161,13 +168,7 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
   function fit() {
     const width = Math.max(canvas.clientWidth, 1);
     const height = Math.max(canvas.clientHeight, 1);
-    const aspect = width / height;
-    const halfHeight = Math.max(1.69, 2.83 / aspect);
-    camera.left = -halfHeight * aspect;
-    camera.right = halfHeight * aspect;
-    camera.top = halfHeight;
-    camera.bottom = -halfHeight;
-    camera.updateProjectionMatrix();
+    aspect = width / height;
     renderer.setSize(width, height, false);
     redraw();
   }

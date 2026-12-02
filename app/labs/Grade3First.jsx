@@ -1,106 +1,16 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { animateRampPush, rampHeight } from '../physics/ramp.js';
+import { animateRampPush } from '../physics/ramp.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
+import { LabScene3D } from './LabScene3D.jsx';
+import { rampPose, rampScene, habitatScene, leafScene, leafLensScene, seedsScene } from './grade3NatureScenes.js';
 import './grade3-first.css';
-
-function CanvasScene({ label, width, height, paint }) {
-  const canvas = useRef(null);
-
-  useLayoutEffect(() => {
-    const ctx = canvas.current.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, width, height);
-    paint(ctx);
-  }, [height, paint, width]);
-
-  return <canvas ref={canvas} role="img" aria-label={label} width={width} height={height} />;
-}
-
-function ellipse(ctx, color, x, y, width, height) {
-  ctx.beginPath();
-  ctx.fillStyle = color;
-  ctx.ellipse(x, y, width, height, 0, 0, 2 * Math.PI);
-  ctx.fill();
-}
-
-function polygon(ctx, color, points) {
-  ctx.beginPath();
-  ctx.fillStyle = color;
-  points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-  ctx.closePath();
-  ctx.fill();
-}
-
-function line(ctx, color, width, points) {
-  ctx.beginPath();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-  ctx.stroke();
-}
+import './grade3-scenes.css';
+import './observation-pair.css';
 
 const ramps = {
-  steep: { label: '짧고 가파른 길', length: 2, color: '#a95828' },
-  long: { label: '길고 완만한 길', length: 5, color: '#3e6d57' },
+  steep: { label: '짧고 가파른 길', length: 2 },
+  long: { label: '길고 완만한 길', length: 5 },
 };
-
-function rampLayout(key, position) {
-  const { length } = ramps[key];
-  const end = 414;
-  const ground = 206;
-  const pixelsPerMeter = 70;
-  const landing = ground - rampHeight * pixelsPerMeter;
-  const start = end - Math.sqrt(length ** 2 - rampHeight ** 2) * pixelsPerMeter;
-  const delivered = position === length;
-  const fraction = position / length;
-  const cart = { x: delivered ? end + 18 : start + (end - start) * fraction,
-    y: ground + (landing - ground) * fraction, angle: delivered ? 0 : Math.atan2(landing - ground, end - start) };
-  return { end, ground, landing, start, cart };
-}
-
-function paintRamp(ctx, key, position, ruler, gripForce) {
-  const { length, color } = ramps[key];
-  const { end, ground, landing, start, cart } = rampLayout(key, position);
-  ctx.fillStyle = '#7e9e77';
-  ctx.fillRect(0, ground, 540, 26);
-  polygon(ctx, '#e2c3a0', [[start, ground], [end, landing], [end, ground]]);
-  line(ctx, color, 7, [[start, ground], [end, landing]]);
-  ctx.fillStyle = '#536182';
-  ctx.fillRect(end, landing - 6, 110, ground - landing + 6);
-  ctx.fillStyle = '#6f81a7';
-  ctx.fillRect(end + 8, landing + 4, 96, 13);
-  ctx.fillStyle = '#e9edc7';
-  ctx.fillRect(end + 25, landing - 65, 55, 59);
-  ctx.fillStyle = '#516387';
-  ctx.fillRect(end + 30, landing - 59, 45, 53);
-  if (ruler) {
-    for (let i = 0; i <= length; i++) {
-      const x = start + (end - start) * i / length;
-      const y = ground + (landing - ground) * i / length;
-      line(ctx, '#3e4a61', 2, [[x, y + 5], [x + 3, y + 15]]);
-    }
-  }
-
-  ctx.save();
-  ctx.translate(cart.x, cart.y);
-  ctx.rotate(cart.angle);
-  ctx.fillStyle = '#334165';
-  ctx.fillRect(-18, -15, 36, 9);
-  ctx.fillStyle = '#f4ae48';
-  ctx.fillRect(-13, -38, 26, 23);
-  line(ctx, '#a9632a', 2, [[-10, -35], [10, -18]]);
-  line(ctx, '#fbe1aa', 2, [[-11, -34], [-11, -20], [11, -20]]);
-  ellipse(ctx, '#28344e', -10, -5, 5, 5);
-  ellipse(ctx, '#28344e', 10, -5, 5, 5);
-  if (gripForce !== null) {
-    const tip = 16 + 11 * gripForce;
-    line(ctx, '#703916', 5, [[14, -23], [tip, -23]]);
-    polygon(ctx, '#703916', [[tip + 3, -23], [tip - 9, -30], [tip - 9, -16]]);
-  }
-  ctx.restore();
-}
 
 function RampLab({ value = {}, change, toolIds = [] }) {
   const motion = useRef(null);
@@ -119,9 +29,7 @@ function RampLab({ value = {}, change, toolIds = [] }) {
   const delivered = position === ramp.length;
   const moving = preview !== null;
   const visiblePosition = Math.round((preview ?? position) * 10) / 10;
-  const { cart } = rampLayout(rampId, position);
-  const cartGrip = { x: (cart.x + Math.sin(cart.angle) * 19) * 400 / 540,
-    y: (cart.y - Math.cos(cart.angle) * 19) * 200 / 232 };
+  const cartGrip = rampPose(ramp.length, position);
   const loadMessage = value.rampNote || '같은 힘으로 두 길에서 먼저 밀어 보면 차이를 알 수 있어요.';
 
   function forceFromGrip({ x, startX }) {
@@ -167,10 +75,8 @@ function RampLab({ value = {}, change, toolIds = [] }) {
         {item.label}{travel[key] === item.length ? ' ✓' : ''}
       </button>)}
     </div>
-    <div className="g31-frame g31-frame--ramp">
-      <CanvasScene width={540} height={232} label={`${ramp.label}, 화물 상자 ${visiblePosition}미터 이동`}
-        paint={(ctx) => paintRamp(ctx, rampId, preview ?? position, toolIds.includes('ruler'), gripForce)} />
-      <PhysicsBench label="경사로 위 화물 수레" hint="그림의 수레를 잡고 출입문 쪽으로 밀었다가 놓아요. 멀리 밀면 힘이 커져요."
+    <div className="g3-board">
+      <PhysicsBench scene3d={rampScene} sceneState={{length:ramp.length, distance:preview ?? position, ruler:toolIds.includes('ruler'), force:gripForce}} label="경사로 위 화물 수레" hint="수레를 잡고 출입문 쪽으로 밀었다가 놓아요. 멀리 밀면 힘이 커져요."
         resetKey={`${rampId}:${position}:${Number(moving)}:${revision}`}
         items={[{ id: 'cart', label: '수레 손잡이', ...cartGrip, w: 36, h: 39, mass: 1, locked: moving || delivered }]}
         onGrab={() => setGripForce(1)} onMove={(_id, point) => setGripForce(forceFromGrip(point))}
@@ -182,7 +88,7 @@ function RampLab({ value = {}, change, toolIds = [] }) {
             change({ ...value, rampNote: '출입문 쪽으로 수레를 더 밀어 보세요.' });
           } else push(applied);
         }} />
-      <span className="g31-scene-tag">마찰이 없는 모형 · 높이 1m</span>
+      <small>마찰이 없는 모형 · 높이 1 m</small>
     </div>
     <div className="g31-readings"><span>이동 거리 <strong>{visiblePosition} / {ramp.length}m</strong></span>
       {value.forceChecks?.[rampId] && <span>움직인 가장 작은 힘 <strong>{value.forceChecks[rampId]}칸</strong></span>}</div>
@@ -198,17 +104,13 @@ function RampLab({ value = {}, change, toolIds = [] }) {
 }
 
 const habitats = {
-  desert: { name: '사막', animal: '사막여우', sprite: 'fennec', clue: '뜨거운 한낮에는 굴에서 쉬어요.' },
-  mountain: { name: '바위산', animal: '산양', sprite: 'goral', clue: '발굽으로 바위에 발을 딛어요.' },
-  ice: { name: '극지방', animal: '북극여우', sprite: 'arctic-fox', clue: '두툼한 털이 몸의 열을 지켜 줘요.' },
+  desert: { name: '사막', animal: '사막여우', clue: '뜨거운 한낮에는 굴에서 쉬어요.' },
+  mountain: { name: '바위산', animal: '산양', clue: '발굽으로 바위에 발을 딛어요.' },
+  ice: { name: '극지방', animal: '북극여우', clue: '두툼한 털이 몸의 열을 지켜 줘요.' },
 };
 const terrainZones = ['mountain', 'ice', 'desert'].map((id, i) => ({
   id, label: habitats[id].name, x: 70 + i * 130, y: 145, w: 116, h: 68,
 }));
-
-function Specimen({ name, alt = '' }) {
-  return <img src={`/art/specimens/${name}.webp`} alt={alt} draggable="false" decoding="async" />;
-}
 
 function HabitatLab({ value = {}, change }) {
   const [revision, setRevision] = useState(0);
@@ -231,15 +133,14 @@ function HabitatLab({ value = {}, change }) {
     change({ ...value, scouted, scoutAnimal: null, scoutNote: habitats[habitatId].clue, ready });
   }
 
-  return <div className="g31-lab g31-habitats">
-    <PhysicsBench label="동물과 서식지 지도" hint="동물을 잡고 사막·바위산·극지방 중 잘 살 수 있는 곳으로 옮겨요."
+  return <div className="g31-lab">
+    <PhysicsBench scene3d={habitatScene} label="동물과 서식지 지도" hint="동물을 잡고 사막·바위산·극지방 중 잘 살 수 있는 곳으로 옮겨요."
       resetKey={revision} zones={terrainZones}
       items={Object.entries(habitats).map(([id, animal], index) => {
         const target = terrainZones.find((zone) => zone.id === id);
         const arrived = placed.includes(id);
-        return { id, label: animal.animal, image: `/art/specimens/${animal.sprite}.webp`, x: arrived ? target.x : 70 + index * 130,
-          y: arrived ? 134 : 55, w: 85, h: 66, locked: arrived,
-          content: <><Specimen name={animal.sprite} />{!arrived && <span className="g31-part-label">{animal.animal}</span>}</> };
+        return { id, label: animal.animal, x: arrived ? target.x : 70 + index * 130,
+          y: arrived ? 134 : 55, w: 85, h: 66, locked: arrived };
       })}
       onGrab={(id) => change({ ...value, scoutAnimal: id, scoutNote: '' })}
       onDrop={(id, zone) => place(zone, id)} />
@@ -255,10 +156,10 @@ function HabitatLab({ value = {}, change }) {
 }
 
 const leaves = [
-  { id: 'A', sprite: 'leaf-smooth-round', serrated: false },
-  { id: 'B', sprite: 'leaf-serrated-oval', serrated: true },
-  { id: 'C', sprite: 'elliptic', serrated: false },
-  { id: 'D', sprite: 'maple', serrated: true },
+  { id: 'A', serrated: false },
+  { id: 'B', serrated: true },
+  { id: 'C', serrated: false },
+  { id: 'D', serrated: true },
 ];
 const leafZones = [
   { id: 'smooth', label: '매끈한 가장자리', x: 102, y: 144, w: 174, h: 68 },
@@ -287,21 +188,18 @@ function LeafLab({ value = {}, change, toolIds = [] }) {
     change({ ...value, leavesSorted, leafId: null, ready, leafNote: ready ? '잎 네 장을 한 가지 기준으로 모두 나누었어요.' : `${leaf.id} 잎을 놓았어요. 다음 잎을 관찰해 보세요.` });
   }
 
-  return <div className="g31-lab">
-    <PhysicsBench label="잎을 놓는 분류 상자" hint="잎을 잡아 가장자리를 살핀 뒤 어울리는 칸에 놓아요."
+  return <div className="g31-lab observation-pair">
+    <PhysicsBench scene3d={leafScene} label="잎을 놓는 분류 상자" hint="잎을 잡아 가장자리를 살핀 뒤 어울리는 칸에 놓아요."
       resetKey={revision} zones={leafZones}
       items={leaves.map((leaf, index) => {
         const zone = leafZones.find(({ id }) => id === sorted[leaf.id]);
-        return { id: leaf.id, label: `${leaf.id} 잎`, content: <><Specimen name={leaf.sprite} /><span className="g31-part-label">{leaf.id}</span></>,
+        return { id: leaf.id, label: `${leaf.id} 잎`,
           x: zone ? zone.x + (index < 2 ? -52 : 52) : 54 + index * 96,
           y: zone ? 143 : 53, w: zone ? 39 : 61, h: zone ? 41 : 60, locked: Boolean(zone), color: '#dcecd6' };
       })}
       onGrab={(id) => change({ ...value, leafId: id, leafNote: '' })}
       onDrop={(id, zone) => sort(zone, leaves.find((leaf) => leaf.id === id))} />
-    {current && <div className="g31-frame g31-specimen" data-enlarged={enlarged}>
-      <Specimen name={current.sprite} alt={`${current.id} 잎은 가장자리가 ${current.serrated ? '작은 톱니 모양' : '매끈한 곡선'}입니다.`} />
-      <span className="g31-scene-tag">{current.id} 잎 확대 보기</span>
-    </div>}
+    {current && <figure className="g3-leaf-lens" data-observation-view><div className="g3-stage"><LabScene3D factory={leafLensScene} state={{id:current.id,enlarged}} label={current.id + " 잎의 입체 확대 모형"} /></div><figcaption>{current.id} 잎 확대 보기</figcaption></figure>}
     <div className="g31-actions g31-actions--end">
       <strong>분류한 잎 {Object.keys(sorted).length} / 4</strong>
       <button type="button" className="button light small" onClick={() => {
@@ -313,41 +211,26 @@ function LeafLab({ value = {}, change, toolIds = [] }) {
   </div>;
 }
 
-const seeds = [[75, 61], [130, 48], [181, 70], [88, 110], [149, 109]];
 const seedCounts = [0, 1, 3, 5];
 const waterZones = [
   { id: 'left-dish', label: '1번 씨앗 접시', x: 106, y: 142, w: 166, h: 74 },
   { id: 'right-dish', label: '2번 씨앗 접시', x: 294, y: 142, w: 166, h: 74 },
 ];
 
-function paintDish(ctx, wet, day) {
-  ellipse(ctx, '#b8c9d8', 130, 89, 109, 68);
-  ellipse(ctx, '#f0f6f9', 130, 84, 104, 66);
-  ellipse(ctx, wet ? '#a8dfe5' : '#f2e3c4', 130, 84, 94, 58);
-  ellipse(ctx, wet ? '#d0edf0' : '#f9edd5', 130, 79, 85, 50);
-  const count = wet ? seedCounts[day] : 0;
-  seeds.forEach(([x, y], index) => {
-    if (index < count) line(ctx, '#638756', 3, [[x + 4, y + 2], [x + 10, y + 5], [x + 13, y + 13], [x + 18, y + 10 + day * 5]]);
-    ellipse(ctx, '#9e6338', x, y, 9, 7);
-    ellipse(ctx, '#b9824b', x - 1, y - 1, 7.3, 5.3);
-    if (index < count) ellipse(ctx, '#e5eb8d', x + 5, y, 4, 3.3);
-  });
-  if (wet) {
-    ellipse(ctx, '#73bdc9', 55, 83, 4, 3);
-    ellipse(ctx, '#73bdc9', 185, 109, 4, 3);
-    ellipse(ctx, '#73bdc9', 108, 130, 4, 3);
-  }
-}
-
 function SeedsLab({ value = {}, change }) {
   const [revision, setRevision] = useState(0);
   const day = value.seedDay ?? 0;
-  const watered = value.seedWatered ?? [false, false];
-  const fair = watered[0] !== watered[1];
+  const wateredOn = value.seedWateredOn ?? (value.seedWatered ?? [false, false]).map((wet) => wet ? 0 : null);
+  const growthDays = wateredOn.map((start) => start === null ? 0 : Math.max(0, Math.min(day - start, 3)));
+  const finished = growthDays.every((age) => age === 3);
+  let guidance = '한쪽에 먼저 물을 주고 날짜를 넘겨 보세요. 마른 접시에는 다른 날에 물을 줄 수 있어요.';
+  if (finished) guidance = '두 접시의 씨가 모두 싹텄어요. 새로 심어 다른 날에 물을 주고 비교해 보세요.';
+  else if (wateredOn.every((start) => start !== null)) guidance = '처음 물을 준 날과 오늘 보이는 싹의 수를 비교해 보세요.';
+  else if (value.ready) guidance = '두 접시의 싹 수를 비교해 보세요. 마른 접시에도 물을 주고 변화를 이어서 볼 수 있어요.';
 
   function nextDay() {
-    if (day >= 3) return;
-    change({ ...value, seedDay: day + 1, ready: fair && day + 1 === 3, seedNote: '' });
+    const comparison = wateredOn.includes(null) && wateredOn.some((start) => start !== null && day + 1 - start >= 3);
+    change({ ...value, seedDay: day + 1, ready: Boolean(value.ready || comparison), seedNote: '' });
   }
 
   function soak(zone) {
@@ -357,33 +240,29 @@ function SeedsLab({ value = {}, change }) {
       return;
     }
     const index = zone === 'left-dish' ? 0 : 1;
-    change({ ...value, seedWatered: watered.map((previous, i) => i === index || previous), ready: false,
-      seedNote: `${index + 1}번 접시의 종이가 촉촉해졌어요.` });
+    if (wateredOn[index] !== null) {
+      change({ ...value, seedNote: `${index + 1}번은 이미 촉촉해요. 하루를 넘겨 관찰해 보세요.` });
+      return;
+    }
+    const next = wateredOn.map((start, i) => i === index ? day : start);
+    change({ ...value, seedWateredOn: next, seedWatered: next.map((start) => start !== null),
+      seedNote: `${day}일차에 ${index + 1}번 접시에 처음 물을 줬어요.` });
   }
 
   return <div className="g31-lab">
     <div className="g31-readings"><span>같은 콩 씨 5알씩 · 같은 온도</span><strong>가상 관찰 {day}일차</strong></div>
-    <div className="g31-frame g31-seed-bench">
-      <div className="g31-dishes">
-        {watered.map((wet, index) => <div className="g31-dish" key={index}>
-          <CanvasScene width={260} height={166} label={`${index + 1}번 접시, ${wet ? '촉촉함' : '마름'}, 싹 ${wet ? seedCounts[day] : 0}개`}
-            paint={(ctx) => paintDish(ctx, wet, day)} />
-        </div>)}
-      </div>
-      {day === 0 && <PhysicsBench label="스포이트와 콩 씨 접시" hint="스포이트를 집어 물을 줄 접시 위에서 놓아요."
-        resetKey={revision} zones={waterZones} items={[{ id: 'dropper', label: '물 스포이트', x: 200, y: 37, w: 49, h: 64,
-          content: <span className="g31-dropper" /> }]} onDrop={(_, zone) => soak(zone)} />}
+    <div className="g3-board">
+      <PhysicsBench scene3d={seedsScene} sceneState={{wet:wateredOn.map(s=>s!==null), ages:growthDays}} label="스포이트와 콩 씨 접시" hint="물을 줄 날을 정하고 스포이트를 접시 위에 놓아요."
+        resetKey={revision} zones={waterZones} items={[{ id: 'dropper', label: '물 스포이트', x: 200, y: 37, w: 49, h: 64 }]} onDrop={(_, zone) => soak(zone)} />
     </div>
     <div className="g31-readings">
-      {watered.map((wet, index) => <span key={index}>{index + 1}번 · {wet ? '촉촉함' : '마름'} · <strong>싹 {wet ? seedCounts[day] : 0}개</strong></span>)}
+      {wateredOn.map((start, index) => <span key={index}>{index + 1}번 · {start === null ? '마름' : `${start}일차부터 촉촉함`} · <strong>싹 {seedCounts[growthDays[index]]}개</strong></span>)}
     </div>
     <div className="g31-actions">
-      <button className="button primary small" type="button" disabled={day === 3} onClick={nextDay}>하루 지나기</button>
-      <button className="button light small" type="button" onClick={() => change({ ...value, seedWatered: [false, false], seedDay: 0, ready: false, seedNote: '' })}>새로 심기</button>
+      <button className="button primary small" type="button" disabled={finished} onClick={nextDay}>하루 지나기</button>
+      <button className="button light small" type="button" onClick={() => change({ ...value, seedWateredOn: [null, null], seedWatered: [false, false], seedDay: 0, ready: false, seedNote: '' })}>새로 심기</button>
     </div>
-    <p className="g31-status" role="status">{day === 3
-      ? fair ? '관찰을 마쳤어요. 두 접시에서 싹이 튼 수를 비교해 보세요.' : '두 접시의 물 조건이 같아요. 새로 심어 한쪽에만 물을 주고 비교해 보세요.'
-      : day === 0 ? value.seedNote || '한쪽만 촉촉하게 만들고 날짜를 넘기면 물의 영향을 볼 수 있어요.' : `${day}일이 지났어요. 앞으로 어떤 변화가 생길지 살펴보세요.`}</p>
+    <p className="g31-status" role="status">{value.seedNote || guidance}</p>
   </div>;
 }
 

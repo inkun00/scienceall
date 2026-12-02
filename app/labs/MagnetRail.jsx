@@ -1,8 +1,51 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createMagnetTrial, startGap } from '../physics/magnets.js';
+import { compassBearing, createMagnetTrial, startGap } from '../physics/magnets.js';
+import './magnet-compass.css';
+import { LabScene3D } from './LabScene3D.jsx';
+import { magnetRailScene } from './mechanics-scenes.js';
 
 const setup = (gap) => ({ left: -75, right: -15 + gap, gap });
 const within = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const northDirections = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+const bearingText = (bearing) => `${northDirections[Math.round(bearing / 45) % 8]}쪽 · ${Math.round(bearing) % 360}°`;
+const locationText = ({ x, y }) => `왼쪽에서 ${Math.round(x / 4)}%, 위에서 ${Math.round(y / 2)}%`;
+
+function RailCompass({ point, bearing, preview, commit }) {
+  const hand = useRef(null);
+  function bounded(x, y) {
+    return { x: within(Math.round(x), 25, 375), y: within(Math.round(y), 25, 175) };
+  }
+  function location(event) {
+    const { width, height } = event.currentTarget.parentElement.getBoundingClientRect();
+    const start = hand.current;
+    return bounded(start.point.x + 400 * (event.clientX - start.x) / width,
+      start.point.y + 200 * (event.clientY - start.y) / height);
+  }
+  return <button type="button" className="rail-compass" aria-label={`나침반 옮기기, 바늘 N극 ${bearingText(bearing)}`}
+    style={{ left: `${point.x / 4}%`, top: `${point.y / 2}%`, '--bearing': `${bearing}deg` }}
+    onPointerDown={(event) => {
+      if (event.button !== 0 || hand.current) return;
+      hand.current = { id: event.pointerId, x: event.clientX, y: event.clientY, point };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={(event) => { if (hand.current?.id === event.pointerId) preview(location(event)); }}
+    onPointerUp={(event) => {
+      if (hand.current?.id !== event.pointerId) return;
+      const next = location(event);
+      hand.current = null;
+      commit(next);
+    }}
+    onLostPointerCapture={() => { hand.current = null; preview(null); }}
+    onKeyDown={(event) => {
+      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (!move) return;
+      event.preventDefault();
+      const step = event.shiftKey ? 2 : 10;
+      commit(bounded(point.x + move[0] * step, point.y + move[1] * step));
+    }}>
+  </button>;
+}
+
 export function MagnetRail({ value, change }) {
   const track = useRef(null);
   const run = useRef(null);
@@ -11,6 +54,7 @@ export function MagnetRail({ value, change }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [raised, setRaised] = useState(null);
+  const [compassPreview, setCompassPreview] = useState(null);
   const latest = useRef();
   latest.current = { value, change };
   useEffect(() => () => {
@@ -20,8 +64,24 @@ export function MagnetRail({ value, change }) {
       run.current.trial?.dispose();
     }
   }, []);
-  const pole = value.pole ?? 'N';
+  const pole = run.current?.facing ?? value.pole ?? 'N';
   const positions = preview ?? value.positions ?? setup(value.gap ?? startGap(value.far));
+  const compass = compassPreview ?? value.compass ?? { x: 345, y: 148 };
+  const magnetsPresent = value.magnetsPresent !== false;
+  const bars = magnetsPresent ? [
+    { x: positions.left + 200, y: 96, northAngle: 0 },
+    { x: positions.right + 200, y: 96 - (raised?.lift ?? 0) * 200,
+      northAngle: (pole === 'N' ? Math.PI : 0) + Math.PI * (raised?.turn ?? 0) },
+  ] : [];
+  const bearing = compassBearing(compass, bars);
+  const observations = value.compassObservations ?? [];
+  const sample = { x: compass.x, y: compass.y, magnetsPresent, pole, bearing: Math.round(bearing) % 360,
+    left: Math.round(positions.left), right: Math.round(positions.right) };
+  const duplicate = observations.some((row) => row.x === sample.x && row.y === sample.y && row.magnetsPresent === magnetsPresent &&
+    (!magnetsPresent || (row.pole === pole && row.left === sample.left && row.right === sample.right)));
+  function flipMagnet() {
+    change({ ...value, pole: pole === 'N' ? 'S' : 'N', outcome: null });
+  }
   function prepare(patch) {
     const gap = within(patch.gap ?? startGap(patch.far ?? value.far), 1, 170);
     setPreview(null);
@@ -30,7 +90,7 @@ export function MagnetRail({ value, change }) {
   }
   async function release(initial, facing = pole) {
     if (run.current) return;
-    const task = { cancelled: false };
+    const task = { cancelled: false, facing };
     run.current = task;
     setBusy(true);
     setMessage('');
@@ -92,8 +152,9 @@ export function MagnetRail({ value, change }) {
     setPreview(next);
   }
   return <>
-    <div className="magnet-lab magnet-rail" ref={track} role="group" aria-label="수평 자석 레일">
-      <div className="magnet-body" style={{ left: `${50 + positions.left / 4}%` }}><span className="magnet-s">S</span><span className="magnet-n">N</span></div>
+    <div className="magnet-lab magnet-rail compass-desk" ref={track} role="group" aria-label="수평 자석 레일">
+      <LabScene3D factory={magnetRailScene} state={{positions,pole,raised,compass,bearing,magnetsPresent}} label="극을 돌릴 수 있는 두 막대자석과 나침반" />
+      {magnetsPresent &&
       <button type="button" className="magnet-body movable-magnet" aria-label={`오른쪽 자석, 마주 보는 극 ${pole}`}
         style={{ left: `${50 + positions.right / 4}%`, top: `${48 - (raised?.lift ?? 0) * 100}%`,
           rotate: `${180 * (raised?.turn ?? 0)}deg` }} disabled={busy}
@@ -115,15 +176,33 @@ export function MagnetRail({ value, change }) {
             prepare({ gap: within(positions.gap + (event.key === 'ArrowRight' ? 5 : -5), 1, 165) });
           } else if (event.key.toLowerCase() === 'r') {
             event.preventDefault();
-            prepare({ pole: pole === 'N' ? 'S' : 'N', gap: positions.gap });
+            flipMagnet();
           }
-        }} onClick={(event) => { if (event.detail === 0) release(positions); }}>
-        <span className={`magnet-${pole.toLowerCase()}`}>{pole}</span><span className={pole === 'N' ? 'magnet-s' : 'magnet-n'}>{pole === 'N' ? 'S' : 'N'}</span>
-      </button>
+        }} onClick={(event) => { if (event.detail === 0) release(positions); }} />}
+      <RailCompass point={compass} bearing={bearing} preview={setCompassPreview} commit={(point) => {
+        setCompassPreview(null);
+        const saved = latest.current;
+        saved.change({ ...saved.value, compass: point });
+      }} />
     </div>
     <p className="quiet-text">오른쪽 자석을 레일을 따라 옮겼다가 놓으세요. 뒤집으려면 자석을 위로 들고 옆으로 끌어 반 바퀴 돌리세요.
       <span className="visually-hidden"> 키보드에서는 방향키로 옮기고 R 키로 돌리고 Enter로 놓아요.</span></p>
-    <p className="quiet-text" role="status">{message || (busy ? '레일에서 자석이 움직여요.' : value.outcome === 'repel' ? '서로 밀어내요.' : value.outcome === 'attract' ? '서로 끌어당겨요.' : '서로 마주 보는 극을 바꾸어 비교해요.')}
-      {typeof value.releasedGap === 'number' && value.outcome && !busy && ` 놓기 전 간격 ${(value.releasedGap / 10).toFixed(1)}눈금 → 놓은 뒤 ${(positions.gap / 10).toFixed(1)}눈금`}</p>
+    <p className="quiet-text" role="status">{magnetsPresent ? message || (busy ? '레일에서 자석이 움직여요.' : value.outcome === 'repel' ? '서로 밀어내요.' : value.outcome === 'attract' ? '서로 끌어당겨요.' : '서로 마주 보는 극을 바꾸어 비교해요.') : '레일에서 자석을 치웠어요.'}
+      {magnetsPresent && typeof value.releasedGap === 'number' && value.outcome && !busy && ` 놓기 전 간격 ${(value.releasedGap / 10).toFixed(1)}눈금 → 놓은 뒤 ${(positions.gap / 10).toFixed(1)}눈금`}</p>
+    <p className="quiet-text">나침반을 다른 위치로 옮겨 바늘의 빨간 N극이 가리키는 방향을 비교해요. 자석을 치우면 지구 자기장의 방향을 볼 수 있어요.
+      <span className="visually-hidden"> 나침반에 초점을 두고 방향키로 옮길 수 있어요.</span></p>
+    <output className="compass-readout">나침반 N극 {bearingText(bearing)}<small>{locationText(compass)}</small></output>
+    <div className="lab-actions">
+      {magnetsPresent && <button type="button" className="button light small" disabled={busy} onClick={flipMagnet}>오른쪽 자석 뒤집기</button>}
+      <button type="button" className="button light small" disabled={busy} onClick={() => change({ ...value, magnetsPresent: !magnetsPresent })}>
+        {magnetsPresent ? '자석 치우기' : '자석 다시 놓기'}</button>
+      <button type="button" className="button primary small" disabled={busy || !!preview || !!raised || !!compassPreview || duplicate}
+        onClick={() => change({ ...value, compassObservations: [...observations, sample] })}>나침반 방향 기록</button>
+    </div>
+    {observations.length > 0 && <ol className="compass-log" aria-label="나침반 관찰 기록">{observations.map((row, i) =>
+      <li key={i}>{locationText(row)} · {row.magnetsPresent
+        ? `마주 보는 극 N·${row.pole}, 간격 ${(Math.max(0, row.right - row.left - 60) / 10).toFixed(1)}눈금`
+        : '자석 치움'} · 바늘 {bearingText(row.bearing)}</li>
+    )}</ol>}
   </>;
 }

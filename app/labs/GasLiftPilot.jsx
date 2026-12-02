@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createLiftMotion, equilibrateLift, initializeLift, liftLoads, liftMaxPush, liftMinTrialPush, liftTarget, liftTimestep, measureLift } from '../physics/pilot-lift.js';
-import { bindLiftGesture, clampLift } from './gasLiftGesture.js';
+import { clampLift } from './gasLiftGesture.js';
+import { SceneRetry } from './SceneRetry.jsx';
 import './gas-lift-pilot.css';
 
 const emptyPilot = { push: 0, jointFit: 0, sealed: false, cargo: 'light', leak: null, sealedTrial: null, delivered: false };
@@ -129,76 +130,6 @@ function LiftModel({ live, onFallback, onKeyDown }) {
   </div>;
 }
 
-const liftGrip = (fraction) => ({ x: 150, y: 54 + 73 * fraction });
-const liftSleeve = (fit) => ({ x: 281 + 31 * (1 - fit), y: 253 });
-const liftWeight = (cargo, height) => cargo === 'heavy'
-  ? { x: 409, y: 164 - height * 8 }
-  : { x: 492, y: 237 };
-
-function LiftDrawing({ live, settings, onKeyDown }) {
-  const graphic = useRef(null);
-  const localPoint = (svg, point) => new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM().inverse());
-
-  useEffect(() => {
-    const svg = graphic.current;
-    function project(part, value) {
-      const point = part === 'handle' ? liftGrip(value) : part === 'sleeve' ? liftSleeve(value) : liftWeight(value, live.current.settings.height);
-      return new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM());
-    }
-    function hit(point, pointerType) {
-      const exact = document.elementFromPoint(point.x, point.y)?.closest('[data-lift-part]');
-      if (exact && svg.contains(exact)) return exact.dataset.liftPart;
-      if (pointerType !== 'touch') return null;
-      const { push, jointFit, cargo } = live.current.settings;
-      const parts = [['handle', push / liftMaxPush], ['sleeve', jointFit], ['weight', cargo]];
-      return parts.find(([part, value]) => {
-        const target = project(part, value);
-        return Math.hypot(target.x - point.x, target.y - point.y) < 22;
-      })?.[0];
-    }
-    return bindLiftGesture(svg, {
-      hit, project,
-      settings: () => live.current.settings,
-      preview: (grip) => live.current.preview(grip),
-      commit: (part, value) => live.current.commit(part, value),
-    });
-  }, [live]);
-
-  const { push, jointFit, cargo, height, sealed, heldWeight } = settings;
-  const handle = liftGrip(push / liftMaxPush);
-  const sleeve = liftSleeve(jointFit);
-  const outputY = 200 - height * 8;
-  const weight = heldWeight && graphic.current?.getScreenCTM()
-    ? localPoint(graphic.current, heldWeight)
-    : liftWeight(cargo, height);
-  return <svg ref={graphic} className="pilot-lift-drawing" viewBox="0 0 560 320" tabIndex={0}
-    onKeyDown={onKeyDown} aria-label="손잡이, 공기 관 이음쇠와 화물 받침대가 놓인 실험대">
-    <rect x="65" y="271" width="460" height="17" rx="5" fill="#25445b" />
-    <path d="M151 232 V253 H269 M293 253 H409 V232" fill="none" stroke="#92604c" strokeWidth="13" strokeLinejoin="round" />
-    <path d="M151 232 V253 H269 M293 253 H409 V232" fill="none" stroke="#d4a47b" strokeWidth="5" strokeLinejoin="round" />
-    <g fill="#d3ecf5" stroke="#577e95" strokeWidth="4">
-      <rect x="106" y="100" width="88" height="143" rx="8" />
-      <rect x="372" y="143" width="74" height="98" rx="7" />
-    </g>
-    <path d={`M114 ${handle.y + 99} H186 V234 H114Z M379 ${outputY} H439 V232 H379Z`} fill="#a4d6e7" />
-    <path d={`M150 ${handle.y} V${handle.y + 99} M114 ${handle.y + 99} H186 M409 ${outputY - 2} V${outputY - 58}`}
-      fill="none" stroke="#436078" strokeWidth="8" />
-    <path d="M448 145 H478 V268" fill="none" stroke="#5e8976" strokeWidth="4" />
-    <text x="481" y="145" fill="#265c44" fontSize="13" fontWeight="700">6 cm</text>
-    <rect x="359" y={outputY - 7} width="100" height="9" rx="3" fill="#3e8c78" />
-    <rect x="384" y={outputY - 33} width="50" height="26" rx="4" fill="#cf9956" stroke="#996a36" strokeWidth="3" />
-    <rect x="475" y="249" width="34" height="7" rx="2" fill="#6e8d87" />
-    {!sealed && push > 0 && <path d="M278 242 Q257 225 276 215 Q284 206 271 194" fill="none" stroke="#51a8cd" strokeWidth="4" strokeDasharray="5 6" />}
-    <rect data-lift-part="handle" x="114" y={handle.y - 10} width="72" height="20" rx="5" fill="#e2a253" stroke="#88582c" strokeWidth="4" />
-    <rect data-lift-part="sleeve" x={sleeve.x - 19} y={sleeve.y - 11} width="38" height="22" rx="5"
-      fill={sealed ? '#6a947b' : '#ecb87c'} stroke="#694c33" strokeWidth="3" />
-    <g data-lift-part="weight" transform={`translate(${weight.x} ${weight.y})`}>
-      <rect x="-23" y="-8" width="46" height="16" rx="3" fill="#4e6477" stroke="#2b455c" strokeWidth="3" />
-      <path d="M-13 -3H13" stroke="#9db3bd" strokeWidth="2" />
-    </g>
-  </svg>;
-}
-
 function GasLiftPilot({ value = {}, change, toolIds = [] }) {
   const current = value.liftPilot ?? emptyPilot;
   const [fallback, setFallback] = useState(false);
@@ -285,7 +216,7 @@ function GasLiftPilot({ value = {}, change, toolIds = [] }) {
 
   return <div className="pilot-lift">
     <div className="pilot-lift-stage">
-      {fallback ? <LiftDrawing live={live} settings={settings} onKeyDown={handleKeyboard} />
+      {fallback ? <SceneRetry onRetry={() => setFallback(false)} />
         : <LiftModel live={live} onFallback={onFallback} onKeyDown={handleKeyboard} />}
     </div>
     <div className="pilot-lift-instruments">

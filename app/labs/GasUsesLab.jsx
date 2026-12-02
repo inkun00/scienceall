@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { balloonReading, freshBottle, gasNames } from '../physics/gasWorkbench2d.js';
 import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
-import './gas-workbench-2d.css';
+import { SceneRetry } from './SceneRetry.jsx';
+import './gas-exhibit.css';
 
 const pressureText = (reading) => `${reading.pressure.toFixed(1)} kPa`;
 const massText = (mass) => `${mass.toFixed(1)} g`;
@@ -32,9 +33,9 @@ const stations = {
 
 function loadStation(station, saved) {
   const base = { ...stations[station].defaults, ...saved };
-  if (station === 'balloon' && !balloonReading({ ...base, gas: 'helium' }).floats) {
-    base.liters = stations.balloon.defaults.liters;
-    base.payload = stations.balloon.defaults.payload;
+  if (station === 'balloon') {
+    if (!Number.isFinite(base.liters) || base.liters <= 0) base.liters = stations.balloon.defaults.liters;
+    if (!Number.isFinite(base.payload) || base.payload < 0) base.payload = stations.balloon.defaults.payload;
   }
   if (station === 'bottle' && saved && saved.turn == null) {
     base.turn = base.opening;
@@ -48,6 +49,7 @@ function loadStation(station, saved) {
 
 function dispatch(station, state, action, now) {
   if (station === 'balloon') {
+    if (action.type === 'conditions') return { ...state, ...action.settings, flights: {} };
     if (action.type === 'release') {
       const { id, x, meters } = action;
       return { ...state, flights: { ...state.flights, [id]: { x, meters, at: now } } };
@@ -116,12 +118,14 @@ function StationReadings({ station, state, now }) {
 
 function GasStation({ station, state, commit }) {
   const config = stations[station];
+  const [failed, setFailed] = useState(false);
   const canvas = useRef(null);
   const latest = useRef({ state, commit });
   latest.current = { state, commit };
   const [hint, setHint] = useState('');
   const [now, setNow] = useState(clock);
   const [phase, setPhase] = useState('loading');
+  const [releaseHeight, setReleaseHeight] = useState(.76);
 
   function handle(action) {
     const time = clock();
@@ -136,14 +140,17 @@ function GasStation({ station, state, commit }) {
   act.current = handle;
 
   useEffect(() => {
+    if (failed) return;
     const surface = canvas.current;
+    setPhase('loading');
+    setHint('');
     let active = true;
     let bench;
     function onContextLost(event) {
       event.preventDefault();
       bench?.dispose();
       bench = null;
-      setPhase('failed');
+      setFailed(true);
     }
     surface.addEventListener('webglcontextlost', onContextLost);
     async function openBench() {
@@ -154,10 +161,9 @@ function GasStation({ station, state, commit }) {
           getState: () => latest.current.state, onAction: (action) => act.current(action), onHint: setHint,
         });
         setPhase('ready');
-      } catch (error) {
+      } catch {
         if (!active) return;
-        console.error('Could not open the gas exhibit', error);
-        setPhase('failed');
+        setFailed(true);
       }
     }
     openBench();
@@ -166,7 +172,7 @@ function GasStation({ station, state, commit }) {
       surface.removeEventListener('webglcontextlost', onContextLost);
       bench?.dispose();
     };
-  }, [station]);
+  }, [station, failed]);
 
   useEffect(() => {
     if (station === 'oxygen') return undefined;
@@ -192,14 +198,42 @@ function GasStation({ station, state, commit }) {
     return () => clearInterval(timer);
   }, [station]);
 
+  function operate(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    const index = ['1', '2', '3'].indexOf(event.key);
+    if (station === 'balloon' && index >= 0) {
+      handle({ type: 'release', id: balloonGases[index], x: (index - 1) * 1.9, meters: releaseHeight });
+    } else if (station === 'oxygen' && index >= 0) {
+      const id = Object.keys(oxygenContents)[index];
+      if (state.installed && state.installed !== id) return;
+      handle({ type: 'sample', id, x: [-2.45, -1.15, .2][index], installed: state.installed !== id });
+    } else if (station === 'bottle' && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      if (!state.before) handle({ type: 'inspect' });
+      const turn = Math.max(0, Math.min(1, state.turn + (event.key === 'ArrowRight' ? .25 : -.25)));
+      handle({ type: 'cap-place', turn, cap: turn === 1 ? { x: -.78 } : null });
+    } else return;
+    event.preventDefault();
+  }
+
   return <>
-    <div className="gas-exhibit-stage">
-      <canvas ref={canvas} aria-label={config.label} />
-      {phase !== 'ready' && <p className="gas-exhibit-error" role="status">{phase === 'loading'
-        ? '실험 기구를 준비하고 있어요…'
-        : '이 브라우저에서 3D 전시를 열 수 없어요. 브라우저의 그래픽 가속을 확인해 주세요.'}</p>}
-    </div>
-    <p className="gas-station-note" role="status">{hint || config.hint}</p>
+    {failed ? <SceneRetry onRetry={() => setFailed(false)} /> : <div className="gas-exhibit-stage">
+      <canvas ref={canvas} tabIndex={0} aria-label={config.label} onKeyDown={operate}
+        aria-keyshortcuts={station === 'bottle' ? 'ArrowLeft ArrowRight' : '1 2 3'} />
+      {phase !== 'ready' && <p className="gas-exhibit-error" role="status">실험 기구를 준비하고 있어요…</p>}
+    </div>}
+    {station === 'balloon' && <div className="gas-balloon-settings">
+      <label>풍선 부피 · {state.liters} L<input type="range" min="2" max="12" step=".5" value={state.liters}
+        onChange={(e) => handle({ type: 'conditions', settings: { liters: e.target.valueAsNumber } })} /></label>
+      <label>매단 짐 · {state.payload} g<input type="range" min="0" max="12" step=".5" value={state.payload}
+        onChange={(e) => handle({ type: 'conditions', settings: { payload: e.target.valueAsNumber } })} /></label>
+    </div>}
+    {!failed && <p className="gas-station-note" role="status">{hint || config.hint}</p>}
+    {!failed && <details className="air-scale-guide"><summary>키보드로 조작하기</summary>
+      {station === 'balloon' ? <><p>실험대를 선택하고 1(공기), 2(헬륨), 3(이산화 탄소)을 누르면 정한 높이에서 풍선을 놓아요.</p>
+        <label>놓는 높이 · {releaseHeight.toFixed(2)} m <input type="range" min=".23" max="1.46" step=".01" value={releaseHeight} onChange={(event) => setReleaseHeight(event.target.valueAsNumber)} /></label></>
+        : <p>{station === 'oxygen' ? '실험대를 선택하고 1(공기), 2(산소), 3(이산화 탄소)을 눌러 표본을 넣고 꺼내요.'
+          : '실험대를 선택하고 오른쪽 방향키로 병마개를 풀거나 왼쪽 방향키로 닫아요.'}</p>}
+    </details>}
     <StationReadings {...{ station, state, now }} />
   </>;
 }

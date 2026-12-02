@@ -1,0 +1,9 @@
+.magnet-rail.compass-desk { width: 100%; aspect-ratio: 2; min-height: 0; background: radial-gradient(ellipse at center,#f8faf8,#e7eef0); }
+.rail-compass, .magnet-rail.compass-desk .movable-magnet { position: absolute; background: transparent; border: 0; box-shadow: none; padding: 0; cursor: grab; touch-action: none; }
+.rail-compass { translate: -50% -50%; width: 12%; aspect-ratio: 1; border-radius: 50%; }
+.magnet-rail.compass-desk .movable-magnet { height: 12%; }
+.rail-compass:active, .movable-magnet:active { cursor: grabbing; }
+.rail-compass:focus-visible, .movable-magnet:focus-visible { outline: 3px solid #5846a3; }
+.compass-readout { display: block; margin-block: .35rem; font-weight: 750; color: #263d59; }
+.compass-readout small { display: block; font-weight: 500; }
+.compass-log { max-height: 12rem; overflow: auto; padding-inline-start: 2rem; color: #38476a; font-size: .86rem; }

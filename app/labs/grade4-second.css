@@ -12,10 +12,9 @@
   place-items: center;
   padding: 12px 8px 7px;
   color: white;
-  background: linear-gradient(#09183594, #0a173de0), var(--lab-art, none) 50% 50% / cover, #0d1b3a;
+  background: #182b43;
   min-height: 155px;
 }
-.moon-disc { display: block; width: min(116px, 45vw); height: auto; }
 .moon-caption { display: grid; place-items: center; margin: 3px 0 1px; }
 .moon-caption strong { font-size: 1.04rem; }
 .moon-caption span { color: #dfe9ff; font-size: .79rem; }
@@ -24,81 +23,16 @@
 .moon-stamps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 9px; }
 .moon-stamps > span { display: flex; align-items: center; gap: 5px; min-height: 32px; padding: 5px 8px; color: #4e3a9d; background: #f3f0ff; border: 1px solid #e1dbf7; border-radius: 8px; font-size: .8rem; font-weight: 800; }
 .moon-stamps > span[data-current='true'] { border-color: #907bdf; }
+.moon-log { max-height: 13rem; overflow: auto; padding-inline-start: 2rem; color: #38476a; font-size: .86rem; }
+.moon-log li { padding: .2rem 0; }
 .phase-dot { width: 13px; height: 13px; background: #2c3760; border: 1px solid #626985; border-radius: 50%; }
 .phase-1 { box-shadow: inset -3px 0 #fff3b1; }.phase-2 { box-shadow: inset -6px 0 #fff3b1; }.phase-4 { background: #fff3b1; }.phase-6 { box-shadow: inset 6px 0 #fff3b1; }.phase-7 { box-shadow: inset 3px 0 #fff3b1; }
 
-.moon-orbit, .pond-map, .shore-model { position: relative; isolation: isolate; margin: 10px 0 12px; }
-.workbench.is-maximized > :is(.moon-orbit, .pond-map, .shore-model) {
-  max-width: 155dvh;
-  margin-inline: auto;
-}
-.moon-orbit-drawing, .pond-lines, .shore-drawing, .pond-map::before {
-  position: absolute;
-  inset: 0 0 auto;
-  width: 100%;
-  aspect-ratio: 2;
-  overflow: hidden;
-  border-radius: 13px;
-  pointer-events: none;
-}
-.moon-orbit .physics-bench-field, .shore-model .physics-bench-field { background: transparent; }
-
-.moon-orbit-drawing { background: linear-gradient(130deg, #1b2b55eb, #111b3edb), var(--lab-art, none) center / cover, #152854; }
-.moon-path { position: absolute; inset: 16% 18.75%; border: 1px solid #acbce8a0; border-radius: 50%; }
-.moon-sunlight { position: absolute; left: 3%; top: 43%; color: #ffe6a0; font-size: .78rem; font-weight: 800; }
-.moon-orbit-point { position: absolute; translate: -50% -50%; width: 6px; height: 6px; border: 1px solid #e0eafa; border-radius: 50%; background: #b7caeb; }
-.moon-orbit .physics-bench-body[data-body-id="earth"] { background: radial-gradient(circle at 32% 28%, #d9fcff, #48aacc 50%, #3475a5); color: #0d3152; }
-.moon-orbit .physics-bench-body[data-body-id="moon"] { background: radial-gradient(circle at 32% 28%, #fff7da, #e6c36f 66%, #b68e4d); color: #322715; }
-
-.pond-map { aspect-ratio: 2; }
-.pond-map::before { content: ''; background: linear-gradient(#143d2e62, #162e3d55), var(--lab-art, none) 50% 50% / cover, #638e7c; }
-.pond-lines { height: auto; }
-.pond-actor {
-  position: absolute;
-  translate: -50% -50%;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  justify-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  width: 16%;
-  height: 28%;
-  padding: 3px 2px;
-  border: 2px solid #8daf8f;
-  border-radius: 9px;
-  background: #f2faec;
-  color: #20503b;
-  font-size: clamp(.65rem, 1.7vw, .9rem);
-  font-weight: 750;
-  cursor: crosshair;
-  touch-action: none;
-  user-select: none;
-}
-.pond-actor img { width: 90%; height: 100%; object-fit: contain; pointer-events: none; }
-.pond-actor[aria-pressed="true"], .pond-actor:focus-visible { outline: 3px solid #fff09a; outline-offset: 2px; }
-
-.shore-drawing { z-index: 0; background: linear-gradient(#b7e0f482, #c4e4ef42), var(--lab-art, none) 50% 48% / cover, #c9ebf8; }
-.shore-land { position: absolute; inset: 0; background: linear-gradient(110deg, #c4945c, #90b066 57%, #6b9b57); clip-path: polygon(0 100%, 30% 76.3%, 52% 76.3%, 74% 36.7%, 100% 36.7%, 100% 100%); }
-.shore-water { position: absolute; z-index: 1; left: 0; bottom: 0; right: 0; background: linear-gradient(#5dbbdeac, #216ca3ce); border-top: 2px solid #e9faff; }
-.shore-building { position: absolute; z-index: 1; right: 17%; bottom: 63.3%; width: 31px; height: 24px; background: #ffe1a6; border: 2px solid #897552; border-radius: 3px; }
-.shore-building::before { content: ''; position: absolute; height: 13px; inset: -12px -4px auto; background: #975543; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.shore-marker, .shore-reading { position: absolute; z-index: 2; padding: 3px 6px; font-size: .77rem; border-radius: 6px; font-weight: 800; background: #fffffff0; color: #294258; }
-.shore-marker i { display: inline-block; width: 6px; height: 6px; background: #d59932; border-radius: 50%; margin-right: 3px; }
-.shore-marker.low { left: 36%; bottom: 23.7%; }.shore-marker.high { right: 5%; bottom: 63.3%; }
-.shore-marker.submerged { background: #d6eeff; color: #215787; border: 1px dashed #5085a8; }
-.shore-marker.submerged i { background: #2387b5; }
-.shore-reading { top: 6px; right: 6px; }
-.shore-tide-staff { position: absolute; z-index: 2; inset: 0 auto 0 8%; width: 2px; background: linear-gradient(transparent 18%, #264e60 18% 92%, transparent 92%); }
-.shore-tide-staff span { position: absolute; translate: -50% -50%; min-width: max-content; padding: 1px 3px; border-radius: 3px; background: #f4fcff; color: #244658; font-size: clamp(.6rem, 1.6vw, .8rem); font-weight: 750; }
-.shore-buoy {
-  position: absolute;
-  inset: 38% 22% 31%;
-  border: 2px solid #764e25;
-  border-radius: 11px;
-  background: linear-gradient(#ffcc8a, #e88838);
-  box-shadow: 0 3px 3px #2b688e66;
-}
-.shore-buoy i { position: absolute; inset: -68% 29% 68%; border: 2px solid #764e25; border-radius: 4px 4px 0 0; background: #f6bc65; }
 .shore-log { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; color: #3c607c; font-size: .78rem; }
 .shore-log span { border-radius: 6px; padding: 2px 5px; background: #eaf4fd; }
+.grade4-lunar-view { position: relative; width: min(245px, 100%); aspect-ratio: 2; }
+.grade4-food-web { position: relative; width: 100%; aspect-ratio: 2; }
+.grade4-pond-actor { position: absolute; transform: translate(-50%, -50%); width: 15%; height: 29%; padding: 0; background: transparent; border: none; cursor: grab; touch-action: none; border-radius: 8px; }
+.grade4-pond-actor:focus-visible { outline: 3px solid #493b8b; }
+.grade4-pond-actor span { position: absolute; left: 50%; bottom: -.1rem; transform: translateX(-50%); color: #203f37; background: #f6f7e9ed; font-size: clamp(.64rem,1.5vw,.8rem); white-space: nowrap; font-weight: 650; padding: 0 .25rem; border-radius: 4px; }
 

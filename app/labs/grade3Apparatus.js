@@ -14,7 +14,7 @@ export function useApparatusGrip(stage, start, move, finish, cancel) {
     const next = point(event);
     return move(part, original, next.x - origin.x, next.y - origin.y);
   }
-  return (part) => ({
+  return (part, keyStep = 7, fineStep = 2) => ({
     onPointerDown(event) {
       if (drag.current || event.button !== 0) return;
       drag.current = { part, id: event.pointerId, origin: point(event), original: start(part) };
@@ -42,7 +42,7 @@ export function useApparatusGrip(stage, start, move, finish, cancel) {
       if (grip?.id !== 'keyboard' || grip.part !== part) return;
       if (direction) {
         event.preventDefault();
-        const step = event.shiftKey ? 2 : 7;
+        const step = event.shiftKey ? fineStep : keyStep;
         grip.dx += direction[0] * step;
         grip.dy += direction[1] * step;
         grip.next = move(part, grip.original, grip.dx, grip.dy);

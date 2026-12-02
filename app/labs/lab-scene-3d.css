@@ -1,0 +1,14 @@
+.lab-scene-3d { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.lab-scene-3d > canvas { display: block; width: 100%; height: 100%; }
+.lab-scene-retry { position: absolute; inset: 0; display: flex; gap: 10px; align-items: center; justify-content: center; pointer-events: auto; z-index: 3; background: #eef3f8; }
+.lab-scene-retry button { min-height: 40px; padding: .3em .7em; }
+.lab-scene-3d:has(.lab-scene-retry) { z-index: 10; }
+.physics-bench-field[data-scene="3d"] { isolation: isolate; background: radial-gradient(ellipse at 42% 35%,#fff 5%,#edf1fa 95%); }
+.physics-bench-field[data-scene="3d"]::before, .physics-bench-field[data-scene="3d"]::after { display: none; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-body { z-index: 1; background: transparent; color: transparent; border: 0; box-shadow: none; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-body::before, .physics-bench-field[data-scene="3d"] > .physics-bench-body::after { display: none; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-body:focus-visible { outline: 3px solid #52439b; outline-offset: 2px; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-zone { pointer-events: none; z-index: 1; border: 0; background: transparent; box-shadow: none; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-zone::before, .physics-bench-field[data-scene="3d"] > .physics-bench-zone::after { display: none; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-zone > span { padding: 0 3px; border-radius: 3px; background: #ffffffe8; color: #243e51; }
+.physics-bench-field[data-scene="3d"] > .physics-bench-zone[data-over] { outline: 2px dashed #467665; }

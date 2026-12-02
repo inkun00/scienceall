@@ -1,4 +1,4 @@
-export const startingGas = { temp: 20, weights: 0, trials: [], view: '2d' };
+export const startingGas = { temp: 20, weights: 0, heaterOn: false, heaterPower: 0, plugged: false, plugPosition: null, cylinderSeat: 'stand', trials: [], view: '3d' };
 export const gasBaseline = { pressure: 100, volume: 80, kelvin: 293.15, loadPressure: 20 };
 
 export function gasReading({ temp, weights }) {
@@ -9,6 +9,7 @@ export function gasReading({ temp, weights }) {
 
 export function hasGasComparison(trials, mode) {
   return trials.some((a, index) => trials.slice(index + 1).some((b) =>
-    mode === 'temperature' ? a.weights === b.weights && a.temp !== b.temp : a.temp === b.temp && a.weights !== b.weights,
+    mode === 'temperature' ? a.weights === b.weights && Math.abs(a.temp - b.temp) >= 0.5
+      : Math.abs(a.temp - b.temp) < 0.5 && a.weights !== b.weights,
   ));
 }

@@ -2,6 +2,22 @@ import { loadMatter } from './matter.js';
 
 const bodyWidth = 60;
 
+export function compassBearing(point, bars) {
+  // Screen north is up. Add a uniform background field and both poles of each bar.
+  let east = 0;
+  let south = -1;
+  for (const { x, y, northAngle } of bars) {
+    for (const sign of [-1, 1]) {
+      const dx = point.x - (x + sign * 25 * Math.cos(northAngle));
+      const dy = point.y - (y + sign * 25 * Math.sin(northAngle));
+      const strength = sign * 5000 / (dx * dx + dy * dy + 100) ** 1.5;
+      east += strength * dx;
+      south += strength * dy;
+    }
+  }
+  return (Math.atan2(east, -south) * 180 / Math.PI + 360) % 360;
+}
+
 export function startGap(far) { return far ? 76 : 34; }
 
 export async function createMagnetTrial({ samePoles, far = false, gap = startGap(far), center = 0, wall = 116 }) {

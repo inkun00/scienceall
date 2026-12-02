@@ -7,6 +7,7 @@ import { PhysicsBench } from './labs/PhysicsBench.jsx';
 import { EquipmentComparison } from './labs/EquipmentComparison.jsx';
 import { RulerBench } from './labs/Grade3Second.jsx';
 import { Workbench } from './labs/Workbench.jsx';
+import { sampleReadingScene } from './labs/comparison-scenes.js';
 
 const specimenHints = [
   ['메뚜기', 'grasshopper'], ['개구리', 'frog'], ['참새', 'sparrow'], ['산양', 'goral'], ['사막여우', 'fennec'],
@@ -107,7 +108,7 @@ function CompareActivity({ activity, value, change, toolIds }) {
     change({ ...value, selected: next, ready: next.length === activity.labels.length });
   }
   return <>
-    <PhysicsBench label="두 자료를 읽는 관찰대" hint="관찰할 자료에 돋보기를 올려 눈금을 읽어 보세요."
+    <PhysicsBench scene3d={sampleReadingScene} sceneState={{activity}} label="두 자료를 읽는 관찰대" hint="관찰할 자료에 돋보기를 올려 눈금을 읽어 보세요."
       items={[{ id: 'lens', label: '돋보기', shape: 'circle', x: 200, y: 40, w: 54, h: 54 }]}
       zones={activity.labels.map((label, i) => ({ id: String(i), label, x: (i + .5) * 400 / activity.labels.length, y: 132, w: 340 / activity.labels.length, h: 95 }))}
       onDrop={(_, zone) => { if (zone !== null) observe(Number(zone)); }} />

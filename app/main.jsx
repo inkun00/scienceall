@@ -106,7 +106,10 @@ function App() {
   const enterDemo = () => setProgress((previous) => ({ ...previous, demo: true }));
 
   function changeActivity(key, value) {
-    setProgress((previous) => ({ ...previous, activities: { ...previous.activities, [key]: value } }));
+    setProgress((previous) => {
+      const activity = typeof value === 'function' ? value(previous.activities[key]) : value;
+      return { ...previous, activities: { ...previous.activities, [key]: activity } };
+    });
   }
 
   let screen;
@@ -147,11 +150,12 @@ function App() {
           openQuest={(quest) => startQuest(featured, quest)} openUnit={() => openUnit(featured)} openFree={openLab} />;
         break;
       }
-      const unit = units.find((u) => u.id === route.ids[1]);
-      const quest = unit?.quests.find((q) => q.id === route.ids[2] && hasExperiment(unit, q));
+      const waterBench = route.ids[1] === 'water-bench';
+      const unit = units.find((u) => u.id === (waterBench ? 'g4-1-water-states' : route.ids[1]));
+      const quest = unit?.quests.find((q) => q.id === (waterBench ? 'freezing-measurement' : route.ids[2]) && hasExperiment(unit, q));
       const key = quest && activityKeyFor(mode, unit, quest);
       screen = <LabScreen value={progress.activities[`${mode}/free`]} change={(value) => changeActivity(`${mode}/free`, value)} earned={earned} addNote={addNote}
-        unit={unit} quest={quest} experimentValue={progress.activities[key]} changeExperiment={(next) => changeActivity(key, next)}
+        unit={unit} quest={quest} waterBench={waterBench} experimentValue={progress.activities[key]} changeExperiment={(next) => changeActivity(key, next)}
         selectExperiment={(id) => navigate(id ? `lab/free/${id}` : 'lab/free')} back={() => {
         if (progress.last?.unit && progress.last?.quest) navigate(`quest/${progress.last.unit}/${progress.last.quest}`);
         else navigate('lab');

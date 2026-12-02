@@ -1,0 +1,11 @@
+.g3-stage { position:relative; isolation:isolate; width:100%; aspect-ratio:2; overflow:hidden; border-radius:14px; background:radial-gradient(ellipse at center,#f8faf8,#e7eef0); }
+.g3-stage canvas, .g31-lab .physics-bench-field canvas { display:block; width:100%; height:100%; }
+.g3-board { width:100%; min-width:0; }
+.g3-leaf-lens { margin:0; border:1px solid #d9e2df; border-radius:14px; overflow:hidden; }
+.g3-leaf-lens .g3-stage { width:min(100%,28rem); margin:auto; }
+.g3-leaf-lens figcaption { padding:.3rem .65rem; text-align:center; font-size:.82rem; color:#425c63; }
+.g3-control-target { box-sizing:border-box; position:absolute; transform:translate(-50%,-50%); border:0; background:transparent; padding:0; touch-action:none; cursor:grab; border-radius:.5rem; min-width:22px; min-height:20px; }
+.g3-control-target:focus-visible { outline:3px solid #5657bd; outline-offset:1px; }
+.g3-control-target:active { cursor:grabbing; }
+.g3-stage .observation-label { bottom:3%; right:2%; pointer-events:none; }
+.g3-stage .lab-scene-3d { inset:0; }

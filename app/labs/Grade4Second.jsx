@@ -1,12 +1,28 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { floodedAt, lunarIllumination } from '../physics/phenomena.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
+import { LabScene3D } from './LabScene3D.jsx';
+import { foodWebScene, lunarViewScene, orbitScene, shoreScene } from './grade4NatureScenes.js';
 import './grade4-second.css';
+import './observation-pair.css';
 
 const phaseNames = ['삭', '초승달', '상현달', '차오르는 달', '보름달', '기우는 달', '하현달', '그믐달'];
 const majorPhases = [1, 2, 4, 6, 7];
 const orbitCenter = { x: 200, y: 100 };
+const orbitDegrees = (phase) => Math.round(phase * 45) % 360;
+const brightPercent = (phase) => Math.round(lunarIllumination(phase) * 100);
+
+function markedPhase(phase) {
+  const nearest = Math.round(phase);
+  return Math.abs(phase - nearest) <= .16 ? nearest % 8 : null;
+}
+
+function phaseLabel(phase) {
+  const mark = markedPhase(phase);
+  if (mark !== null) return phaseNames[mark];
+  return `${phaseNames[Math.floor(phase)]}에서 ${phaseNames[Math.ceil(phase) % 8]}로`;
+}
 
 function orbitalPosition(phase) {
   const angle = phase * Math.PI / 4;
@@ -20,58 +36,17 @@ function findPhase({ x, y }, previous) {
   return (Math.atan2(dy, dx) * 4 / Math.PI + 8) % 8;
 }
 
-function moonTexture(x, y) {
-  const basins = [[-.36, -.24, .26], [.13, -.3, .3], [.35, .26, .23], [-.26, .23, .27], [.63, -.03, .14]];
-  let shade = 0;
-  for (const [cx, cy, radius] of basins) shade -= 32 * Math.max(0, 1 - Math.hypot(x - cx, y - cy) / radius);
-  return shade + 8 * Math.sin(x * 47 + y * 23) * Math.cos(x * 23 - y * 57);
-}
-
-function MoonDisc({ phase }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    const size = canvas.width;
-    const image = context.createImageData(size, size);
-    const angle = phase * Math.PI / 4;
-    const radius = size / 2 - 2;
-    for (let row = 0; row < size; row += 1) {
-      for (let col = 0; col < size; col += 1) {
-        const x = (col + .5 - size / 2) / radius;
-        const y = (row + .5 - size / 2) / radius;
-        const radiusSquared = x * x + y * y;
-        if (radiusSquared > 1) continue;
-        const z = Math.sqrt(1 - radiusSquared);
-        const sunlight = x * Math.sin(angle) - z * Math.cos(angle);
-        const gray = sunlight > 0 ? 200 + 48 * Math.sqrt(sunlight) + moonTexture(x, y) : 28 + 10 * z;
-        const pos = (row * size + col) * 4;
-        image.data.set([gray, gray, sunlight > 0 ? gray - 9 : gray + 14, 255], pos);
-      }
-    }
-    context.putImageData(image, 0, 0);
-  }, [phase]);
-  return <canvas ref={ref} width="216" height="216" className="moon-disc" role="img" aria-label={`${phaseNames[Math.round(phase) % 8]}, 밝은 면 약 ${Math.round(lunarIllumination(phase) * 100)}%`} />;
-}
-
 function MoonLab({ value = {}, change }) {
   const committed = value.phase ?? 1;
   const [preview, setPreview] = useState(null);
   const [shift, setShift] = useState(0);
   const phase = preview ?? committed;
   const recorded = value.recorded ?? [];
-  return <>
-    <div className="moon-orbit">
-      <div className="moon-orbit-drawing" aria-hidden="true">
-        <div className="moon-path" />
-        <span className="moon-sunlight">햇빛 →</span>
-        {Array.from({ length: 8 }, (_, index) => {
-          const { x, y } = orbitalPosition(index);
-          return <i className="moon-orbit-point" key={index} style={{ left: `${x / 4}%`, top: `${y / 2}%` }} />;
-        })}
-      </div>
-      <PhysicsBench label="달을 옮기는 지구 둘레 궤도" resetKey={`${committed}/${shift}`}
+  const covered = new Set(recorded.map(markedPhase));
+  const duplicate = recorded.some((sample) => orbitDegrees(sample) === orbitDegrees(phase));
+  return <div className="g4-lab observation-pair">
+    <div className="grade4-apparatus orbit-apparatus">
+      <PhysicsBench label="달을 옮기는 지구 둘레 궤도" scene3d={orbitScene} sceneState={{ phase }} resetKey={`${committed}/${shift}`}
         items={[
           { id: 'earth', label: '지구', ...orbitCenter, w: 50, h: 50, shape: 'circle', color: '#8ed2ef', locked: true },
           { id: 'moon', label: '달', ...orbitalPosition(committed), w: 45, h: 45, shape: 'circle', color: '#f6e4a5' },
@@ -83,22 +58,25 @@ function MoonLab({ value = {}, change }) {
           if (id !== 'moon') return;
           setPreview(null);
           setShift((count) => count + 1);
-          change({ ...value, phase: Math.round(findPhase(position, committed)) % 8 });
+          change({ ...value, phase: findPhase(position, committed) });
         }} />
     </div>
-    <div className="moon-observatory">
-      <MoonDisc phase={phase} />
-      <div className="moon-caption"><span>지구에서 보면</span><strong>{phaseNames[Math.round(phase) % 8]}</strong><span>밝은 면 약 {Math.round(lunarIllumination(phase) * 100)}%</span></div>
+    <div className="moon-observatory" data-observation-view>
+      <div className="grade4-lunar-view"><LabScene3D factory={lunarViewScene} state={{ phase }} label={phaseLabel(phase) + ', 밝은 면 약 ' + brightPercent(phase) + '%'} /></div>
+      <div className="moon-caption"><span>지구에서 보면</span><strong>{phaseLabel(phase)}</strong><span>밝은 면 약 {brightPercent(phase)}%</span></div>
     </div>
-    <div className="lab-actions"><button type="button" className="button primary small" disabled={preview !== null || !majorPhases.includes(phase) || recorded.includes(phase)} onClick={() => {
+    <div className="lab-actions"><button type="button" className="button primary small" disabled={preview !== null || duplicate} onClick={() => {
       const next = [...recorded, phase];
-      change({ ...value, recorded: next, ready: majorPhases.every((name) => next.includes(name)) });
+      change({ ...value, recorded: next, ready: majorPhases.every((mark) => covered.has(mark) || mark === markedPhase(phase)) });
     }}><Icon name="notebook" size={17} /> 달 모습 기록</button></div>
-    <div className="moon-stamps" aria-label="기록할 대표 모습">{majorPhases.map((n) => <span data-current={phase === n} key={n}>
-      {recorded.includes(n) ? <Icon name="check" size={14} /> : <span className={`phase-dot phase-${n}`} aria-hidden="true" />}{phaseNames[n]}
+    <div className="moon-stamps" aria-label="기록할 대표 모습">{majorPhases.map((n) => <span data-current={markedPhase(phase) === n} key={n}>
+      {covered.has(n) ? <Icon name="check" size={14} /> : <span className={`phase-dot phase-${n}`} aria-hidden="true" />}{phaseNames[n]}
     </span>)}</div>
-    <p className="quiet-text" role="status">대표 모습 {recorded.length} / {majorPhases.length} 기록</p>
-  </>;
+    <p className="quiet-text" role="status">대표 모습 {majorPhases.filter((mark) => covered.has(mark)).length} / {majorPhases.length} 기록</p>
+    {recorded.length > 0 && <ol className="moon-log" aria-label="달 모습 관찰 기록">{recorded.map((sample) =>
+      <li key={sample}>{phaseLabel(sample)} · 공전 위치 {orbitDegrees(sample)}° · 밝은 면 {brightPercent(sample)}%</li>
+    )}</ol>}
+  </div>;
 }
 
 const pond = {
@@ -109,79 +87,8 @@ const pond = {
   sparrow: { name: '작은 새', x: 79, y: 76, to: [] },
 };
 
-function PondLines({ edges, link }) {
-  const ref = useRef(null);
-  const redraw = useRef(null);
-  const latest = useRef({ edges, link });
-  useLayoutEffect(() => {
-    latest.current = { edges, link };
-    redraw.current?.();
-  }, [edges, link]);
-  useEffect(() => {
-    const canvas = ref.current;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    function draw() {
-      const { edges, link } = latest.current;
-      const bounds = canvas.getBoundingClientRect();
-      const width = Math.max(1, Math.round(bounds.width));
-      const height = Math.max(1, Math.round(bounds.height));
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      context.clearRect(0, 0, width, height);
-      context.strokeStyle = '#fff29a';
-      context.fillStyle = '#fff29a';
-      context.lineWidth = 3;
-      context.lineCap = 'round';
-      for (const [a, b] of edges) {
-        const start = pond[a];
-        const end = pond[b];
-        const ax = start.x * canvas.width / 100;
-        const ay = start.y * canvas.height / 100;
-        const bx = end.x * canvas.width / 100;
-        const by = end.y * canvas.height / 100;
-        const angle = Math.atan2(by - ay, bx - ax);
-        const dx = Math.cos(angle);
-        const dy = Math.sin(angle);
-        const clearance = 3 + Math.min(Math.max(22, width * .08) / Math.abs(dx), Math.max(22, height * .14) / Math.abs(dy));
-        const tipX = bx - clearance * dx;
-        const tipY = by - clearance * dy;
-        context.beginPath();
-        context.moveTo(ax + clearance * dx, ay + clearance * dy);
-        context.lineTo(tipX, tipY);
-        context.stroke();
-        context.beginPath();
-        context.moveTo(tipX, tipY);
-        context.lineTo(tipX - 9 * Math.cos(angle - .55), tipY - 9 * Math.sin(angle - .55));
-        context.lineTo(tipX - 9 * Math.cos(angle + .55), tipY - 9 * Math.sin(angle + .55));
-        context.closePath();
-        context.fill();
-      }
-      if (link) {
-        const origin = pond[link.from];
-        context.strokeStyle = '#dff9d8';
-        context.setLineDash([5, 5]);
-        context.beginPath();
-        context.moveTo(origin.x * canvas.width / 100, origin.y * canvas.height / 100);
-        context.lineTo(link.x * canvas.width / 400, link.y * canvas.height / 200);
-        context.stroke();
-        context.setLineDash([]);
-      }
-    }
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
-    redraw.current = draw;
-    draw();
-    return () => {
-      redraw.current = null;
-      observer.disconnect();
-    };
-  }, []);
-  return <canvas className="pond-lines" aria-hidden="true" ref={ref} />;
-}
-
 const pondItems = Object.entries(pond).map(([id, actor]) => ({
-  id, label: actor.name, x: actor.x * 4, y: actor.y * 2, image: `/art/specimens/${id}.webp`,
+  id, label: actor.name, x: actor.x * 4, y: actor.y * 2,
 }));
 const foodChains = [['grass', 'grasshopper', 'frog', 'snake'], ['grass', 'grasshopper', 'sparrow']];
 const linksIn = (path) => path.slice(1).map((id, index) => [path[index], id]);
@@ -235,9 +142,9 @@ function FoodWebLab({ value = {}, change }) {
   }
 
   return <>
-    <div className="pond-map" ref={board} role="group" aria-label="연못 생물의 먹이 연결 지도">
-      <PondLines edges={[...connections.values()]} link={link} />
-      {pondItems.map((actor) => <button key={actor.id} type="button" className="pond-actor"
+    <div className="grade4-food-web" ref={board} role="group" aria-label="연못 생물의 먹이 연결 지도">
+      <LabScene3D factory={foodWebScene} state={{ edges: [...connections.values()], link, selected: keyboardSource || link?.from }} label="풀, 메뚜기, 개구리, 뱀, 작은 새가 있는 연못" />
+      {pondItems.map((actor) => <button key={actor.id} type="button" className="grade4-pond-actor"
         style={{ left: `${actor.x / 4}%`, top: `${actor.y / 2}%` }}
         aria-pressed={keyboardSource === actor.id || link?.from === actor.id}
         onPointerDown={(event) => {
@@ -258,7 +165,6 @@ function FoodWebLab({ value = {}, change }) {
           if (keyboardSource && keyboardSource !== actor.id) connect(keyboardSource, actor.id);
           setKeyboardSource(keyboardSource ? null : actor.id);
         }}>
-        <img src={actor.image} alt="" draggable="false" />
         <span>{actor.label}</span>
       </button>)}
     </div>
@@ -273,7 +179,6 @@ function FoodWebLab({ value = {}, change }) {
   </>;
 }
 
-const shoreLevels = [0, 6, 14];
 const pointElevations = [3, 12];
 const shoreBaseline = 179;
 const shoreScale = 8.8;
@@ -292,22 +197,10 @@ function ShoreLab({ value = {}, change }) {
   const recorded = value.recorded ?? [];
   const flooded = floodedAt(level, pointElevations);
   return <>
-    <div className="shore-model">
-      <div className="shore-drawing" role="img" aria-label={`모형 물 높이 ${level} cm. ${flooded[0] ? '산책로 잠김' : '산책로 드러남'}, ${flooded[1] ? '마을회관 잠김' : '마을회관 드러남'}`}>
-      <div className="shore-land" />
-      <div className="shore-building" />
-      <span className={`shore-marker low ${flooded[0] ? 'submerged' : ''}`}><i />산책로 · 3 cm</span>
-      <span className={`shore-marker high ${flooded[1] ? 'submerged' : ''}`}><i />회관 · 12 cm</span>
-      <div className="shore-water" style={{ height: `${(200 - waterKnobY(level)) / 2}%` }} />
-      <div className="shore-tide-staff">{shoreLevels.map((height) =>
-        <span key={height} style={{ top: `${waterKnobY(height) / 2}%` }}>{height} cm</span>
-      )}</div>
-      <span className="shore-reading">물 높이 {level} cm</span>
-      </div>
-      <PhysicsBench label="수면 표시를 움직이는 해안 모형"
+    <div className="grade4-apparatus shore-apparatus">
+      <PhysicsBench label="수면 표시를 움직이는 해안 모형" scene3d={shoreScene} sceneState={{ level }}
         hint="수면의 주황색 부표를 들어 올리거나 내리면서 산책로와 회관을 관찰해요."
-        items={[{ id: 'buoy', label: '수면 부표', x: 83, y: waterKnobY(committed), w: 58, h: 40,
-          content: <span className="shore-buoy"><i /></span> }]}
+        items={[{ id: 'buoy', label: '수면 부표', x: 83, y: waterKnobY(committed), w: 58, h: 40 }]}
         resetKey={`${committed}/${shift}`}
         onCancel={() => setPreview(null)}
         onMove={(id, { y }) => { if (id === 'buoy') setPreview(waterLevel(y)); }}
@@ -318,9 +211,14 @@ function ShoreLab({ value = {}, change }) {
           change({ ...value, level: waterLevel(y) });
         }} />
     </div>
-    <button type="button" className="button primary small" disabled={preview !== null || !shoreLevels.includes(level) || recorded.includes(level)} onClick={() => {
+    <div className="g4-readout" aria-label="해안 마을 관측값">
+      <span>수면 <strong>{level} cm</strong></span><span>산책로 · 3 cm <strong>{flooded[0] ? '잠김' : '드러남'}</strong></span>
+      <span>회관 · 12 cm <strong>{flooded[1] ? '잠김' : '드러남'}</strong></span>
+    </div>
+    <button type="button" className="button primary small" disabled={preview !== null || recorded.includes(level)} onClick={() => {
       const next = [...recorded, level];
-      change({ ...value, recorded: next, ready: shoreLevels.every((height) => next.includes(height)) });
+      const observed = new Set(next.map((height) => floodedAt(height, pointElevations).filter(Boolean).length));
+      change({ ...value, recorded: next, ready: observed.size === pointElevations.length + 1 });
     }}><Icon name="notebook" size={16} /> 잠긴 곳 기록</button>
     <div className="shore-log" aria-live="polite">{recorded.map((height) => {
       const status = floodedAt(height, pointElevations);
@@ -330,7 +228,7 @@ function ShoreLab({ value = {}, change }) {
 }
 
 export const secondGrade4Labs = {
-  'g4-2-night-sky/moon-calendar': { title: '달 관찰 달력', prompt: '달 모형을 지구 둘레로 옮겨 지구에서 보이는 달 모습을 관찰하고 대표 모습 다섯 개를 기록하세요.', Component: MoonLab },
+  'g4-2-night-sky/moon-calendar': { title: '달 관찰 달력', prompt: '달을 궤도의 원하는 위치로 옮겨 밝은 면을 기록해요. 대표 모습 다섯 가지도 찾아보세요.', Component: MoonLab },
   'g4-2-ecosystems/pond-food-web': { title: '연못 먹이그물', prompt: '먹이가 되는 생물을 그 생물을 먹는 쪽으로 끌어 두 먹이사슬을 이으세요.', Component: FoodWebLab },
-  'g4-2-climate-change/rising-sea': { title: '해안 마을 물 높이 실험', prompt: '수면 부표를 위아래로 옮겨 산책로와 마을회관이 언제 잠기는지 기록하세요.', Component: ShoreLab },
+  'g4-2-climate-change/rising-sea': { title: '해안 마을 물 높이 실험', prompt: '수면 부표를 위아래로 옮겨 두 곳이 모두 드러날 때, 산책로만 잠길 때, 두 곳이 모두 잠길 때를 기록하세요.', Component: ShoreLab },
 };

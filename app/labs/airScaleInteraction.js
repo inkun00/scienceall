@@ -346,6 +346,30 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
   render();
   frameId = requestAnimationFrame(frame);
   return {
+    operate(key) {
+      if (held || disposed) return;
+      if (key === '1') apply('zero');
+      else if (key === '2') {
+        const dest = state.onScale ? layout.tank : layout.scale;
+        physics.tank.setTranslation({ x: dest.x, y: dest.y + .14, z: dest.z }, true);
+        physics.tank.setLinvel(still, true);
+        panTime = 0;
+        apply('support', false);
+      } else if (key === '3') {
+        const connect = !state.connected;
+        if (connect && portAt().distanceTo(outlet()) > 3.9) { onHint?.('연결하려면 통을 펌프 가까이에 놓으세요.'); return; }
+        apply('connect', connect);
+        physics.plug.setEnabled(!connect);
+        if (!connect) {
+          physics.plug.setTranslation(portAt().add(new THREE.Vector3(.22, 0, 0)), true);
+          physics.plug.setLinvel(still, true);
+        }
+        plugYaw = 0;
+      } else if (key === '4') apply('valve', state.valve > .01 ? 0 : 1);
+      else if (key === 'ArrowUp' || key === 'ArrowDown') apply('handle', clamp(state.handle + (key === 'ArrowUp' ? .25 : -.25), 0, 1));
+      redraw = true;
+      publish(true);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

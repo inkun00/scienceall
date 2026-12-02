@@ -6,115 +6,6 @@
   font-size: .94rem;
 }
 
-.g31-frame {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: #e7eff4;
-  border: 1px solid #d6dfeb;
-  border-radius: 16px;
-}
-
-.g31-frame--ramp {
-  background: linear-gradient(#e1ebf624, #e6ead565), var(--lab-art, none) center 55% / cover, #e7eff4;
-}
-
-.g31-lab canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.g31-lab .physics-bench-body:not(:disabled) { min-height: 40px; }
-.g31-lab .physics-bench-body img { height: clamp(18px, 8cqw, 38px); }
-.g31-lab .physics-bench-zone[data-zone-id="desert"] { background: #f2d2a4; border-color: #a76e44; }
-.g31-lab .physics-bench-zone[data-zone-id="mountain"] { background: #c6ddcf; border-color: #506e60; }
-.g31-lab .physics-bench-zone[data-zone-id="ice"] { background: #d5edf8; border-color: #5e8197; }
-.g31-lab .physics-bench-zone[data-zone-id$="-dish"] { border-radius: 50%; border-color: #7696a7; background: #edf4f7; }
-.g31-lab .physics-bench-zone[data-over] { outline: 2px solid #28784e; outline-offset: 1px; }
-
-.g31-frame--ramp .physics-bench,
-.g31-frame--ramp .physics-bench-field { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; border: 0; background: transparent; box-shadow: none; aspect-ratio: auto; }
-.g31-frame--ramp .physics-bench-body[data-body-id='cart'] { min-width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: transparent; }
-.g31-frame--ramp .physics-bench-body[data-body-id='cart']:not([data-held]):not(:disabled) { border: 1px dashed #fff4d9; outline: 1px solid #5c4a39a8; }
-.g31-frame--ramp .physics-bench-body[data-body-id='cart'][data-held] { outline: 0; }
-.g31-frame--ramp .physics-bench-body[data-body-id='cart']:focus-visible { outline: 3px solid #634cc2; }
-.g31-frame--ramp .physics-bench-hint { position: absolute; clip-path: inset(50%); }
-
-.g31-habitats .physics-bench-zone { overflow: hidden; }
-.g31-habitats .physics-bench-zone[data-zone-id="desert"] {
-  background: var(--lab-art-desert) center / cover, #e6b267;
-}
-.g31-habitats .physics-bench-zone[data-zone-id="mountain"] {
-  background: var(--lab-art-mountain) center / cover, #8cabb0;
-}
-.g31-habitats .physics-bench-zone[data-zone-id="ice"] {
-  background: var(--lab-art-ice) center / cover, #bed9f5;
-}
-.g31-habitats .physics-bench-zone > span { padding: .2rem .45rem; border-radius: .3rem; background: #fffe; }
-.g31-lab .physics-bench-body[data-visual-object] img {
-  display: block;
-  width: 100%;
-  max-width: none;
-  height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 2px #14284645);
-}
-.g31-part-label {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  translate: -50% 0;
-  padding: .14rem .28rem;
-  border-radius: 4px;
-  background: #fffe;
-  color: #203949;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.g31-seed-bench {
-  min-height: 190px;
-  aspect-ratio: 2 / 1;
-  background: repeating-linear-gradient(2deg, #b3866138 0 1px, transparent 1px 11px), #dec5a3;
-}
-.g31-seed-bench .g31-dishes {
-  position: absolute;
-  inset: 36% 3% 4%;
-  gap: 0;
-}
-.g31-seed-bench .g31-dish { display: grid; place-items: center; padding: 0; border: 0; background: transparent; }
-.g31-seed-bench .g31-dish canvas { width: 96%; height: 100%; object-fit: fill; min-height: 0; }
-.g31-seed-bench :is(.physics-bench, .physics-bench-field) {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  box-shadow: none;
-  background: transparent;
-}
-.g31-seed-bench .physics-bench-hint { position: absolute; clip-path: inset(50%); }
-.g31-seed-bench .physics-bench-zone[data-zone-id$="-dish"] {
-  border: 0;
-  color: transparent;
-  background: none;
-}
-.g31-dropper {
-  display: block;
-  position: relative;
-  width: max(15%, 10px);
-  height: 96%;
-  margin-inline: auto;
-  border: 1px solid #487480;
-  border-radius: 0 0 48% 48%;
-  background: linear-gradient(to right, #f2feff, #85bdd3 60%, #4b93af);
-}
-.g31-dropper::before {
-  content: '';
-  position: absolute;
-  inset: -8% -55% 68%;
-  border-radius: 48% 48% 26% 26%;
-  background: linear-gradient(90deg, #70362c, #ad5a4c 60%, #5c2926);
-}
-
 .g31-controls,
 .g31-actions,
 .g31-readings {
@@ -176,18 +67,6 @@
   background: #f2f2fb;
 }
 
-.g31-scene-tag {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 4px 8px;
-  border: 1px solid #d4deed;
-  border-radius: 8px;
-  color: #34425d;
-  background: #fffc;
-  font-weight: 750;
-}
-
 .g31-status {
   min-height: 2.8em;
   padding: 8px 11px;
@@ -197,40 +76,4 @@
   background: #f5f2ff;
   line-height: 1.5;
   word-break: keep-all;
-}
-
-.g31-specimen {
-  display: grid;
-  justify-items: center;
-  align-items: center;
-  min-height: 168px;
-  height: clamp(168px, 37vw, 246px);
-  background: radial-gradient(#89a890 1px, transparent 1px) 0 0 / 12px 12px, linear-gradient(#eff8efcc, #edf6edc9), var(--lab-art, none) center / cover, #e6efe7;
-}
-
-.g31-specimen > img {
-  display: block;
-  width: 100%;
-  height: 64%;
-  object-fit: contain;
-  transition: height 160ms ease-out;
-}
-
-.g31-specimen[data-enlarged='true'] > img {
-  height: 88%;
-}
-
-.g31-dishes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-@media (max-width: 420px) {
-  .g31-scene-tag {
-    top: 5px;
-    left: 5px;
-    padding: 2px 5px;
-    font-size: .875rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .g31-specimen > img { transition: none; }
 }

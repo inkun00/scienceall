@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mixWaterAndIce } from '../app/physics/water-ice-mixture.js';
+import { iceFusionHeat, liquidWaterHeatCapacity, mixWaterAndIce, readWaterMixture, stepWaterMixture } from '../app/physics/water-ice-mixture.js';
 
 const trial = { waterMass: 100, iceMass: 35, waterTemperature: 15 };
+
+test('ice melts over time and sensible heat lost by liquid becomes latent heat', () => {
+  const initial = readWaterMixture(trial, 0);
+  assert.equal(initial.remainingIce, 35);
+  assert.ok(Math.abs(initial.temperature - 15) < 1e-9);
+  assert.equal(initial.stable, false);
+  const first = stepWaterMixture(trial, 0, 1);
+  const thirty = stepWaterMixture(trial, first, 29);
+  assert.ok(first > 0 && first < thirty && thirty < mixWaterAndIce(trial).meltedMass);
+  const current = readWaterMixture(trial, thirty);
+  assert.ok(current.temperature > 0 && current.temperature < 15);
+  const energy = current.liquidMass * liquidWaterHeatCapacity * current.temperature + current.meltedMass * iceFusionHeat;
+  assert.ok(Math.abs(energy - 100 * liquidWaterHeatCapacity * 15) < 1e-9);
+  assert.ok(Math.abs(current.liquidMass + current.remainingIce - 135) < 1e-9);
+  const left = stepWaterMixture(trial, thirty, 1800);
+  assert.ok(readWaterMixture(trial, left).stable);
+  assert.equal(left, mixWaterAndIce(trial).meltedMass);
+});
+
+test('adding new ice or water preserves previous melting and total energy', () => {
+  const first = { waterMass: 45, iceMass: 5, waterTemperature: 35 };
+  const melted = stepWaterMixture(first, 0, 8);
+  const extraIce = { ...first, iceMass: 20 };
+  const withIce = readWaterMixture(extraIce, melted);
+  assert.equal(withIce.temperature, readWaterMixture(first, melted).temperature);
+  assert.equal(withIce.remainingIce, 20 - melted);
+  const refill = { ...extraIce, waterMass: 90, waterTemperature: (35 + 15) / 2 };
+  const poured = readWaterMixture(refill, melted);
+  assert.equal(poured.liquidMass, 90 + melted);
+  const settled = stepWaterMixture(refill, melted, 1800);
+  assert.ok(readWaterMixture(refill, settled).stable);
+  assert.ok(Math.abs(readWaterMixture(refill, settled).temperature - mixWaterAndIce(refill).temperature) < 1e-9);
+});
 
 test('water at 0 °C does not melt the ice in the insulated model', () => {
   const result = mixWaterAndIce({ ...trial, waterTemperature: 0 });

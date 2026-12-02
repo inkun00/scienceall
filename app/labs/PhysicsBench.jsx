@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { benchHeight, benchWidth, createWorkbench, dropZone, tickMs } from '../physics/workbench.js';
+import { LabScene3D } from './LabScene3D.jsx';
 import './physics-bench.css';
 
 const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -7,18 +8,27 @@ const layout = ({ x, y, w = 58, h = 42 }) => ({
   left: `${100 * x / benchWidth}%`, top: `${100 * y / benchHeight}%`,
   width: `${100 * w / benchWidth}%`, height: `${100 * h / benchHeight}%`,
 });
+// An anchored zone's x and y are offsets from the named body's center.
+const positionZone = (zone, anchor) => anchor
+  ? { ...zone, x: anchor.x + zone.x, y: anchor.y + zone.y }
+  : zone;
 
-export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, onMove, onCancel, gravity = 0, resetKey }) {
+export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, onMove, onCancel, onBodyPosition, gravity = 0, resetKey, scene3d, sceneState, children }) {
   const field = useRef(null);
+  const motion = useRef({ positions: new Map(), invalidate: null });
   const elements = useRef(new Map());
+  const zoneElements = useRef(new Map());
   const controller = useRef(null);
   const latest = useRef();
-  latest.current = { items, zones, onGrab, onDrop, onMove, onCancel };
+  latest.current = { items, zones, onGrab, onDrop, onMove, onCancel, onBodyPosition };
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const hintId = useId();
   // A lesson may update labels or observations while a tool is held.
-  const topology = JSON.stringify(items.map((i) => [i.id, i.w, i.h, i.mass, i.shape, !!i.locked]));
+  const topology = JSON.stringify(items.map((i) => [i.id, i.w, i.h, i.mass, i.shape, !!i.locked, i.collisionFilter]));
+  useLayoutEffect(() => {
+    for (const item of items) if (item.seated) controller.current?.seat(item);
+  }, [items]);
 
   useEffect(() => {
     let closed = false;
@@ -37,11 +47,14 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         node.style.left = `${body.position.x / 4}%`;
         node.style.top = `${body.position.y / 2}%`;
         node.style.setProperty('--body-angle', `${body.angle}rad`);
+        motion.current.positions.set(id, { x: body.position.x, y: body.position.y, angle: body.angle, held: held?.id === id });
+        if (!body.isStatic) latest.current.onBodyPosition?.(id, body.position, held?.id === id);
       }
+      motion.current.invalidate?.();
     }
     function markZone(zoneId) {
-      for (const zone of board.querySelectorAll('[data-zone-id]')) {
-        zone.toggleAttribute('data-over', zoneId != null && zone.dataset.zoneId === String(zoneId));
+      for (const [id, node] of zoneElements.current) {
+        node.toggleAttribute('data-over', zoneId === id);
       }
     }
     function clearHeld() {
@@ -59,20 +72,32 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         if (held?.placing) held.frames++;
       }
       draw();
+      const activeZones = latest.current.zones.map((zone) => {
+        if (!zone.anchor) return zone;
+        const positioned = positionZone(zone, world.bodies.get(zone.anchor)?.position);
+        const node = zoneElements.current.get(zone.id);
+        if (node) {
+          node.style.left = `${100 * positioned.x / benchWidth}%`;
+          node.style.top = `${100 * positioned.y / benchHeight}%`;
+        }
+        return positioned;
+      });
       if (held) {
         const { id, last, target } = held;
         const body = world.bodies.get(id);
         const point = { ...body.position, angle: body.angle, startX: held.start.x, startY: held.start.y };
-        const zoneId = dropZone(latest.current.zones, point);
+        const zoneId = dropZone(activeZones.filter((zone) => zone.anchor !== id), point);
+        const zone = activeZones.find((candidate) => candidate.id === zoneId);
         markZone(zoneId);
-        if (Math.hypot(point.x - last.x, point.y - last.y) > .35) {
+        if (held.zoneId !== zoneId || Math.hypot(point.x - last.x, point.y - last.y) > .35) {
+          held.zoneId = zoneId;
           held.last = point;
-          latest.current.onMove?.(id, point);
+          latest.current.onMove?.(id, point, zone);
         }
         if (held.placing && (Math.hypot(point.x - target.x, point.y - target.y) < 1 || held.frames >= 45)) {
           const result = world.release();
           clearHeld();
-          latest.current.onDrop?.(id, zoneId, result);
+          latest.current.onDrop?.(id, zoneId, result, zone);
         }
       }
       if (!closed && (held || world.moving())) wake();
@@ -84,10 +109,14 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
       world = engine;
       controller.current = {
         get held() { return held; },
+        seat(item) {
+          if (held?.id === item.id || !world.seat(item.id, item.x, item.y)) return;
+          draw();
+        },
         grab(id, pointerId, point) {
           if (held || !world.grab(id)) return false;
           const start = { ...world.bodies.get(id).position };
-          held = { id, pointerId, start, target: { ...start }, last: start, frames: 0,
+          held = { id, pointerId, start, target: { ...start }, last: start, frames: 0, zoneId: null,
             offset: point ? { x: start.x - point.x, y: start.y - point.y } : { x: 0, y: 0 } };
           elements.current.get(id)?.setAttribute('data-held', '');
           latest.current.onGrab?.(id);
@@ -120,6 +149,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
       delete board.dataset.engine;
       world?.dispose();
       controller.current = null;
+      motion.current.positions.clear();
     };
   }, [topology, gravity, resetKey, attempt]);
 
@@ -152,11 +182,16 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
     }
   }
   return <div className="physics-bench">
-    <div className="physics-bench-field" ref={field} role="group" aria-label={label} aria-describedby={hintId}>
-      {zones.map((zone) => <div key={zone.id} className="physics-bench-zone" data-zone-id={zone.id} style={layout(zone)}><span>{zone.label}</span></div>)}
+    <div className="physics-bench-field" ref={field} data-scene="3d" role="group" aria-label={label} aria-describedby={hintId}>
+      <LabScene3D factory={scene3d} state={sceneState} motion={motion} items={items} zones={zones} label={label} />
+      {zones.map((zone) => <div key={zone.id} className="physics-bench-zone" data-zone-id={zone.id}
+        style={layout(positionZone(zone, items.find((item) => item.id === zone.anchor)))}
+        ref={(node) => { if (node) zoneElements.current.set(zone.id, node); else zoneElements.current.delete(zone.id); }}>
+        {!zone.hideLabel && <span>{zone.label}</span>}
+      </div>)}
       {items.map((item) => <button type="button" key={item.id} disabled={!!item.locked} aria-label={item.label}
         className="physics-bench-body" data-body-id={item.id} data-shape={item.shape}
-        data-visual-object={item.content != null || undefined} style={{ ...layout(item), '--body-color': item.color }}
+        style={layout(item)}
         ref={(node) => { if (node) elements.current.set(item.id, node); else elements.current.delete(item.id); }}
         onPointerDown={(event) => {
           if (event.button !== 0 || !controller.current?.grab(item.id, event.pointerId, point(event))) return;
@@ -169,10 +204,8 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         }} onLostPointerCapture={(event) => {
           if (controller.current?.held?.pointerId === event.pointerId && !controller.current.held.placing) controller.current.cancel();
         }} onPointerCancel={(event) => { if (controller.current?.held?.pointerId === event.pointerId) controller.current.cancel(); }} onKeyDown={(event) => key(event, item.id)}
-        onBlur={() => { if (controller.current?.held?.pointerId === 'keyboard' && !controller.current.held.placing) controller.current.cancel(); }}>
-          {item.content != null ? <span className="physics-bench-object" aria-hidden="true">{item.content}</span> :
-            <>{item.image && <img src={item.image} alt="" draggable="false" />}<span>{item.label}</span></>}
-        </button>)}
+        onBlur={() => { if (controller.current?.held?.pointerId === 'keyboard' && !controller.current.held.placing) controller.current.cancel(); }} />)}
+      {children}
     </div>
     <p className="physics-bench-hint" id={hintId}>{unavailable ? '실험대 도구를 불러오지 못했어요.' : hint || '도구를 잡아 옮겨 보세요.'}
       <span className="visually-hidden"> 키보드로는 방향키로 옮기고 Enter로 놓아요. Shift를 함께 누르면 조금씩 움직여요. Escape로 취소해요.</span>

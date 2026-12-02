@@ -163,6 +163,23 @@ test('bench tools collide, respect the walls, cancel a grab and resolve a drop f
   } finally { world.dispose(); }
 });
 
+test('a seated sample follows its support and can be lifted through an open vessel', async () => {
+  const bench = await createWorkbench([
+    { id: 'vessel', x: 120, y: 130, w: 60, h: 70, locked: true, collisionFilter: { category: 2 } },
+    { id: 'stone', x: 60, y: 55, w: 18, h: 14, collisionFilter: { category: 4, mask: 1 } },
+  ]);
+  try {
+    assert.ok(bench.seat('stone', 120, 150));
+    for (let i = 0; i < 60; i++) bench.step();
+    assert.ok(Math.abs(bench.bodies.get('stone').position.y - 150) < .1);
+    assert.ok(bench.grab('stone'));
+    assert.equal(bench.seat('stone', 120, 160), false);
+    bench.move(120, 55);
+    for (let i = 0; i < 60; i++) bench.step();
+    assert.ok(Math.abs(bench.release().y - 55) < .1);
+  } finally { bench.dispose(); }
+});
+
 test('buoyancy trajectories reach opposite boundaries and the six grains deposit in the basin', async () => {
   const matter = await loadMatter();
   for (const gas of ['air', 'helium']) {

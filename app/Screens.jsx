@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { earnedTools, featured, lessonLabel, questKey, semesters, themeFor, tools, topicsFor, unitProgress, units } from './catalog.js';
 import { GasLab } from './GasLab.jsx';
+import { WaterIceMixLab } from './labs/WaterIceMixLab.jsx';
+import { Workbench } from './labs/Workbench.jsx';
 import { Activity } from './Activities.jsx';
 import { OfflineLab } from './OfflineLab.jsx';
 import { Icon } from './icons.jsx';
@@ -138,27 +140,31 @@ export function Collection({ records, notes, navigate, openUnit, removeNote }) {
 
 const openExperiments = units.map((unit) => ({ unit, quests: unit.quests.filter((q) => hasExperiment(unit, q)) }));
 
-export function LabScreen({ value, change, earned, addNote, back, unit, quest, experimentValue, changeExperiment, selectExperiment }) {
+export function LabScreen({ value, change, earned, addNote, back, unit, quest, experimentValue, changeExperiment, selectExperiment, waterBench }) {
   const [saved, setSaved] = useState(false);
   const toolIds = (value?.tools ?? []).filter((id) => earned.includes(id));
   return <div className="narrow-page"><button type="button" className="back-link" onClick={back}><Icon name="back" size={18} /> 탐험으로 돌아가기</button>
       <div className="quest-heading"><h1>자유 실험실</h1><p>실험을 골라 도구를 움직여 보세요. 같은 조건으로 다시 해 보거나 한 가지 조건을 바꾸어 비교할 수 있어요.</p></div>
-      <label className="experiment-select">실험 고르기<select value={quest ? `${unit.id}/${quest.id}` : ''} onChange={(event) => selectExperiment(event.target.value)}>
+      <label className="experiment-select">실험 고르기<select value={waterBench ? 'water-bench' : quest ? `${unit.id}/${quest.id}` : ''} onChange={(event) => selectExperiment(event.target.value)}>
         <option value="">공기 실린더 · 온도와 압력을 함께 바꾸기</option>
+        <option value="water-bench">물과 열 자유 실험대 · 급수, 가열, 혼합, 온도 측정</option>
         {openExperiments.map(({ unit: course, quests }) => <optgroup key={course.id} label={`${course.grade}-${course.term} · ${course.title}`}>
           {quests.map((q) => <option key={q.id} value={`${course.id}/${q.id}`}>{labFor(course, q)?.title ?? q.title}</option>)}
         </optgroup>)}
       </select></label>
-      <OfflineLab />
-    <section className="tool-drawer lab-toolbox"><h2><Icon name="backpack" size={19} /> 도구 꺼내기</h2>
-      <ToolPicker earned={earned} selected={toolIds} onChange={(tools) => change({ ...value, tools })} />
-    </section>
-      {quest ? <Activity key={`${unit.id}/${quest.id}`} activity={quest.activity} unitId={unit.id} lab={labFor(unit, quest)} value={experimentValue} change={changeExperiment} toolIds={toolIds} />
+      {waterBench ? <Workbench className="picture-workbench" headingClassName="picture-workbench-heading" label="물과 열 자유 실험대"
+        heading={<div className="workbench-heading-content"><span className="workbench-label"><Icon name="lab" size={16} /> 자유 실험대</span><h3>물과 열</h3></div>}>
+        <WaterIceMixLab value={experimentValue?.waterMixture} change={waterMixture => changeExperiment(current => ({ ...current, waterMixture }))} />
+      </Workbench> : quest ? <Activity key={`${unit.id}/${quest.id}`} activity={quest.activity} unitId={unit.id} lab={labFor(unit, quest)} value={experimentValue} change={changeExperiment} toolIds={toolIds} />
         : <GasLab value={value} change={change} toolIds={toolIds} free />}
-      {!quest && toolIds.includes('notebook') && <button type="button" className="button light" disabled={!value?.trials?.length} onClick={() => {
+      {!quest && !waterBench && toolIds.includes('notebook') && <button type="button" className="button light" disabled={!value?.trials?.length} onClick={() => {
       const last = value.trials.at(-1);
       addNote(`자유 실험실 · ${last.temp} °C, 추 ${last.weights}개, ${last.volume} mL`);
       setSaved(true);
     }}><Icon name="notebook" size={19} /> {saved ? '수첩에 담았어요' : '최근 관찰을 수첩에 담기'}</button>}
+      <section className="tool-drawer lab-toolbox"><h2><Icon name="backpack" size={19} /> 도구 꺼내기</h2>
+        <ToolPicker earned={earned} selected={toolIds} onChange={(tools) => change({ ...value, tools })} />
+      </section>
+      <OfflineLab />
   </div>;
 }

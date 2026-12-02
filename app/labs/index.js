@@ -2,7 +2,7 @@ import { firstGrade3Labs } from './Grade3First.jsx';
 import { secondGrade3Labs } from './Grade3Second.jsx';
 import { firstGrade4Labs } from './Grade4First.jsx';
 import { secondGrade4Labs } from './Grade4Second.jsx';
-import { gasWorkbenchLabs } from './GasWorkbench2D.jsx';
+import { gasWorkbenchLabs } from './GasWorkbenchLabs.jsx';
 import { gasCylinderLabs } from './GasCylinderPilot.jsx';
 import { gasLiftLabs } from './GasLiftPilot.jsx';
 import { benchLessons } from './BenchLessons.jsx';

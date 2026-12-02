@@ -4,6 +4,25 @@
   color: #f5fbff; background: linear-gradient(110deg, #2e4958, #203644);
   width: fit-content; max-width: 100%; font-size: .82rem; font-weight: 650;
 }
-.thermal-plate-controls { display: flex; align-items: center; gap: .4rem; }
-.thermal-plate .instrument-dial { width: 44px; }
-.thermal-plate output { padding: .2rem .45rem; background: #e7f2e9; color: #183b3d; border-radius: .25rem; }
+.gas-workbench:not(.is-maximized) .cylinder-workstation { height: clamp(275px, min(60vw, 54dvh), 480px); }
+.cylinder-workstation .gas-scene { touch-action: none; }
+.gas-hardware-target { position: absolute; translate: -50% -50%; width: 26px; height: 26px; padding: 0; border: none; background: transparent; pointer-events: none; }
+.gas-hardware-target:focus-visible { outline: 3px solid #b36710; outline-offset: 2px; border-radius: 5px; }
+.gas-hardware-target:focus-visible::after { content: attr(aria-label); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 9rem; background: #203c47; color: white; font: 600 .75rem system-ui; padding: .25rem .42rem; border-radius: .3rem; }
+.apparatus-procedure { color: #324f60; font-size: .9rem; }
+.gas-records { max-width: 100%; overflow-x: auto; }
+.plate-meter { display: grid; gap: .15em; font-variant-numeric: tabular-nums; }
+.plate-meter span { font-size: .71rem; color: #d5e4e8; }
+.plate-meter strong { color: #fff; }
+.gas-workbench .control-row strong { font-variant-numeric: tabular-nums; }
+.gas-thermal-history, .gas-apparatus-info { margin: .55rem 0; font-size: .85rem; }
+.gas-thermal-history summary, .gas-apparatus-info summary { cursor: pointer; color: #37376a; font-weight: 650; }
+.gas-thermal-history figure { margin: .4rem 0; border: 1px solid #dce2e5; border-radius: .5rem; padding: .45rem; }
+.gas-thermal-history figcaption { display: flex; justify-content: center; gap: 1.2rem; font-size: .75rem; }
+.gas-thermal-history figcaption span::before { content: ''; display: inline-block; width: 14px; vertical-align: middle; margin-right: .25rem; border-top: 2px solid #b85622; }
+.gas-thermal-history figcaption span + span::before { border-top: 2px dashed #167796; }
+.gas-thermal-history svg { display: block; max-width: 30rem; width: 100%; margin: auto; }
+.gas-thermal-history text { font: 9px system-ui, sans-serif; fill: #48606b; }
+.lab-vessel > .gas-scene { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+.scene-retry { align-self: center; padding: 1rem; text-align: center; }
+.scene-retry p { margin: 0 0 .5rem; }

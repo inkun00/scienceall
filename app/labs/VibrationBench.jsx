@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import { limit, useApparatusGrip } from './grade3Apparatus.js';
-import './vibration-bench.css';
+import { instrumentScene } from './grade3SoundScene.js';
+import { LabScene3D } from './LabScene3D.jsx';
+import './grade3-scenes.css';
 
 const instruments = {
   drum: { label: '북', part: '막', feedback: '북을 치자 막이 떨리며 종잇조각이 튀었어요.', tone: 94, duration: .32 },
@@ -61,19 +63,14 @@ export function VibrationBench({ value = {}, change }) {
       {Object.entries(instruments).map(([id, instrument]) => <button type="button" key={id}
         aria-pressed={id === selected} onClick={() => change({ ...value, instrument: id, struckInstrument: null })}>{instrument.label}</button>)}
     </div>
-    <div ref={stage} className="vibration-bench" data-instrument={selected}>
-      <div key={value.strikes ?? 0} className="vibration-instrument" data-ringing={active && !deflection}>
-        {selected === 'drum' && <div className="vibration-drum" aria-hidden="true"><span /><i /><i /><i /></div>}
-        {selected === 'bell' && <div className="vibration-bell" aria-hidden="true"><span /></div>}
-        {isString && <div className="vibration-guitar" aria-hidden="true" />}
-      </div>
-      {isString ? <button type="button" className="vibration-string apparatus-grip" aria-label="기타 줄, 위나 아래로 당겼다가 놓기"
-        style={{ '--deflection': `${deflection}cqh` }} {...grip('string')}>
-        <span key={value.strikes ?? 0} data-ringing={active && !deflection} />
-      </button> : <PhysicsBench label={`${sample.label}과 채`} hint={`채를 잡아 ${sample.label}의 ${sample.part}을 두드려요.`}
+    <div ref={stage} className={isString ? 'g3-stage' : 'g3-board'}>
+      {isString ? <><LabScene3D factory={instrumentScene} state={{selected,count:value.strikes ?? 0,active,deflection}} label="기타와 잡아당기는 줄" />
+        <button type="button" className="g3-control-target" aria-label="기타 줄, 위나 아래로 당겼다가 놓기"
+          style={{left:'52%',top:'47%',width:'43%',height:'12%'}} {...grip('string')} /></>
+        : <PhysicsBench scene3d={instrumentScene} sceneState={{selected,count:value.strikes ?? 0,active,deflection}} label={`${sample.label}과 채`} hint={`채를 잡아 ${sample.label}의 ${sample.part}을 두드려요.`}
         resetKey={`${selected}:${revision}`}
         zones={[{ id: 'strike', label: sample.part, x: 222, y: 70, w: 140, h: 65 }]}
-        items={[{ id: 'mallet', label: '채', x: 78, y: 145, w: 88, h: 34, content: <span className="vibration-mallet" /> }]}
+        items={[{ id: 'mallet', label: '채', x: 78, y: 145, w: 88, h: 34 }]}
         onDrop={(_, zone) => {
           setRevision((number) => number + 1);
           if (zone === 'strike') strike();

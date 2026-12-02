@@ -23,19 +23,21 @@ test('compressing at the same temperature preserves speed on the drawing scale',
 });
 
 test('wall reflection stays in bounds without losing particles or changing base speeds', () => {
-  const boundary = { x: 0.99, y: 0.01, vx: 24, vy: -14 };
+  const boundary = { x: 0.99, y: 0.01, z: 0.99, vx: 24, vy: -14, vz: 22 };
   moveGasParticles([boundary], { temperatureC: 20, volume: 60, seconds: 0.2 });
   assert.equal(boundary.vx, -24);
   assert.equal(boundary.vy, 14);
+  assert.equal(boundary.vz, -22);
 
   const particles = createGasParticles();
-  const speeds = particles.map(({ vx, vy }) => Math.hypot(vx, vy));
+  const speeds = particles.map(({ vx, vy, vz }) => Math.hypot(vx, vy, vz));
   for (const [volume, temperatureC] of [[80, 20], [50, 20], [90, 55]]) {
     moveGasParticles(particles, { temperatureC, volume, seconds: 50 });
     assert.equal(particles.length, representativeParticleCount);
     for (const [index, particle] of particles.entries()) {
       assert.ok(particle.x >= 0 && particle.x <= 1 && particle.y >= 0 && particle.y <= 1);
-      assert.equal(Math.hypot(particle.vx, particle.vy), speeds[index]);
+      assert.ok(particle.z >= 0 && particle.z <= 1);
+      assert.equal(Math.hypot(particle.vx, particle.vy, particle.vz), speeds[index]);
     }
   }
 });

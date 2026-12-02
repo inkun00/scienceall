@@ -2,7 +2,8 @@ import { readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diagnose, prepareEvidence } from './server/diagnose.mjs';
+import diagnosis from './api/diagnose.js';
+import status from './api/status.js';
 
 try {
   process.loadEnvFile(fileURLToPath(new URL('.env', import.meta.url)));
@@ -12,10 +13,8 @@ try {
 
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 8787);
-const apiKey = process.env.OPENAI_API_KEY?.trim();
-const model = process.env.OPENAI_MODEL?.trim() || 'gpt-5-mini';
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
-const bodyLimit = 12_000;
+const endpoints = new Map([['/api/status', status], ['/api/diagnose', diagnosis]]);
 const mediaTypes = new Map([
   ['.css', 'text/css; charset=utf-8'], ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'], ['.mjs', 'text/javascript; charset=utf-8'],
@@ -25,14 +24,6 @@ const mediaTypes = new Map([
   ['.ttf', 'font/ttf'], ['.otf', 'font/otf'], ['.woff', 'font/woff'], ['.woff2', 'font/woff2'],
   ['.glb', 'model/gltf-binary'], ['.gltf', 'model/gltf+json'], ['.wasm', 'application/wasm'],
 ]);
-
-let activeRequests = 0;
-let curriculum;
-
-function loadCurriculum() {
-  curriculum ??= import('./app/content/index.js').then(({ units }) => units);
-  return curriculum;
-}
 
 function send(response, status, type, data, head = false, headers = {}) {
   if (response.destroyed) return;
@@ -51,68 +42,26 @@ function json(response, status, data) {
   send(response, status, 'application/json; charset=utf-8', JSON.stringify(data));
 }
 
-async function readBody(request) {
-  if (Number(request.headers['content-length']) > bodyLimit) {
-    request.resume();
-    return { status: 413 };
-  }
-
-  const buffers = [];
-  let bytes = 0;
-  for await (const buffer of request.iterator({ destroyOnReturn: false })) {
-    bytes += buffer.length;
-    if (bytes > bodyLimit) {
-      request.resume();
-      return { status: 413 };
-    }
-    buffers.push(buffer);
-  }
-
-  try {
-    return { data: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(buffers))) };
-  } catch {
-    return { status: 400 };
-  }
-}
-
-async function analyzeRequest(request, response) {
-  if (request.method !== 'POST') {
-    response.setHeader('Allow', 'POST');
-    request.resume();
-    return json(response, 405, { error: 'POST 요청을 사용해 주세요.' });
-  }
-  if (!apiKey) {
-    request.resume();
-    return json(response, 503, { error: 'GPT 분석에 아직 연결되지 않았어요.' });
-  }
-  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    request.resume();
-    return json(response, 415, { error: '응답 형식을 확인해 주세요.' });
-  }
-
-  const body = await readBody(request);
-  if (body.status === 413) return json(response, 413, { error: '설명이 너무 길어요. 짧게 줄여 주세요.' });
-  if (body.status) return json(response, 400, { error: '응답을 읽을 수 없어요. 다시 제출해 주세요.' });
-
-  const evidence = prepareEvidence(body.data, await loadCurriculum());
-  if (!evidence) return json(response, 400, { error: '문항과 답을 확인한 뒤 다시 제출해 주세요.' });
-
-  if (response.destroyed) return;
-  if (activeRequests >= 16) return json(response, 429, { error: '분석 요청이 많아요. 잠시 뒤 다시 시도해 주세요.' });
+async function serveApi(request, response, endpoint) {
   const disconnected = new AbortController();
   const abort = () => disconnected.abort();
   response.once('close', abort);
-  activeRequests += 1;
-
   try {
-    const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(25_000)]);
-    const result = await diagnose(evidence, { apiKey, model, signal });
-    if (result) return json(response, 200, result);
-    return json(response, 502, { error: '이번 분석을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요.' });
-  } catch {
-    return json(response, 502, { error: '분석에 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.' });
+    // Leave the socket open so even an oversized request can receive its JSON response.
+    const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+    const input = new Request(new URL(request.url, 'http://localhost'), {
+      method: request.method,
+      headers: request.headers,
+      body: hasBody ? request.iterator({ destroyOnReturn: false }) : undefined,
+      duplex: 'half',
+      signal: disconnected.signal,
+    });
+    const result = await endpoint.fetch(input);
+    const data = await result.text();
+    send(response, result.status, result.headers.get('content-type'), data, request.method === 'HEAD',
+      Object.fromEntries(result.headers));
   } finally {
-    activeRequests -= 1;
+    request.resume();
     response.off('close', abort);
   }
 }
@@ -173,15 +122,8 @@ async function servePage(request, response, pathname) {
 const server = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    if (pathname === '/api/status') {
-      if (request.method !== 'GET') {
-        response.setHeader('Allow', 'GET');
-        request.resume();
-        return json(response, 405, { error: 'GET 요청을 사용해 주세요.' });
-      }
-      return json(response, 200, { configured: Boolean(apiKey) });
-    }
-    if (pathname === '/api/diagnose') return await analyzeRequest(request, response);
+    const endpoint = endpoints.get(pathname);
+    if (endpoint) return await serveApi(request, response, endpoint);
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       request.resume();
       return json(response, 404, { error: '요청 경로를 찾을 수 없어요.' });

@@ -20,6 +20,7 @@ export async function createWorkbench(items, gravity = 0) {
   for (const item of items) {
     const { id, x, y, shape, w = 58, h = 42 } = item;
     const options = { frictionAir: .14, friction: .48, restitution: .1, angle: item.angle ?? 0, isStatic: !!item.locked };
+    if (item.collisionFilter) options.collisionFilter = item.collisionFilter;
     const body = shape === 'circle' ? Bodies.circle(x, y, Math.min(w, h) / 2, options) : Bodies.rectangle(x, y, w, h, options);
     if (!item.locked) {
       Body.setMass(body, item.mass ?? 1);
@@ -40,6 +41,13 @@ export async function createWorkbench(items, gravity = 0) {
   }
   return {
     bodies,
+    seat(id, x, y) {
+      const body = bodies.get(id);
+      if (!body || id === grip?.id || (body.position.x === x && body.position.y === y)) return false;
+      Body.setPosition(body, { x, y });
+      Body.setVelocity(body, { x: 0, y: 0 });
+      return true;
+    },
     grab(id) {
       const body = bodies.get(id);
       if (!body || body.isStatic || grip) return false;

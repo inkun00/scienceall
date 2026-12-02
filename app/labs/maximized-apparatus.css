@@ -1,33 +1,20 @@
-.workbench.is-maximized:has(> .air-scale-lab) {
-  display: flex;
-  flex-direction: column;
+.workbench.is-maximized {
+  --usable-scene-height: 70dvh;
+  --usable-board-width: calc(2 * var(--usable-scene-height));
+  --fitted-scene-height: min(var(--usable-scene-height), var(--stage-room, 70dvh));
+  --fitted-board-width: calc(2 * var(--fitted-scene-height));
 }
-
-.workbench.is-maximized > .air-scale-lab {
-  flex: 1 0 0px;
-  min-height: 0;
+.workbench.is-maximized :is(.lab-vessel, .pilot-lift-stage, .gas-exhibit-stage, .air-scale-surface) {
+  width: 100%; height: var(--fitted-scene-height); min-height: 0; max-height: var(--fitted-scene-height);
 }
-
-/* Leave a strip below the touch canvas for instructions and page scrolling. */
-.workbench.is-maximized .air-scale-surface {
-  height: calc(100% - 3.5rem);
-  min-height: 10rem;
+.workbench.is-maximized .air-scale-surface canvas { width: 100%; height: 100%; aspect-ratio: auto; }
+/* Keep the interaction surface and its projected objects in one coordinate frame. */
+.workbench.is-maximized:not(.gas-pilot-workbench) > :is(.physics-bench,.g31-lab,.g4-lab,.grade3-observation,.grade4-apparatus,.grade4-food-web,.water-ice-mix,.magnet-rail,.push-pull-stage,.pan-balance,.magnetic-materials,.lever-bench,.spring-experiment,.transfer-bench,.clip-experiment,.moon-observatory) {
+  width: min(100%, var(--usable-board-width)); margin-inline: auto;
 }
-
-.workbench.is-maximized .air-scale-surface canvas {
-  height: 100%;
-  width: 100%;
-  aspect-ratio: auto;
-}
-
-.workbench.is-maximized :is(.lab-vessel, .pilot-lift-stage, .gas-stage) {
-  height: clamp(15rem, 65vh, 52rem);
-  height: clamp(15rem, 65dvh, 52rem);
-}
-
-/* A standalone 2D bench maps pointer coordinates into a 2:1 world. */
-.workbench.is-maximized > .physics-bench {
-  width: min(100%, 155vh);
-  width: min(100%, 155dvh);
-  margin-inline: auto;
+.workbench.is-maximized [data-fit-board] { width: min(100%, var(--fitted-board-width)); max-width: min(100%, var(--fitted-board-width)); margin-inline: auto; }
+.workbench.is-maximized .lab-scene-3d > canvas { width: 100%; height: 100%; }
+@media (max-height: 440px) {
+  .workbench.is-maximized .workbench-toolbar { position: relative; }
+  .workbench:not(.is-maximized) :is(.air-scale-surface canvas, .pilot-lift-stage, .gas-exhibit-stage) { max-height: 85dvh; }
 }

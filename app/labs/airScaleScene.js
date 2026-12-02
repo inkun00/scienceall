@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frameApparatus } from './frameApparatus.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // World units use the tabletop as y = 0. The hose coordinate is the metal tip.
@@ -60,8 +61,8 @@ export function createAirScaleScene(canvas) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#d3e2df');
   const camera = new THREE.OrthographicCamera(-4, 4, 2.4, -2.4, .1, 42);
-  camera.position.set(1.2, 5.3, 9);
-  camera.lookAt(0, .65, 0);
+  const direction = new THREE.Vector3(1.2, 4.65, 9);
+  const envelope = new THREE.Box3(new THREE.Vector3(-3.16, -.18, -1.24), new THREE.Vector3(3.16, 2.68, 1.3));
   const targets = [];
   const resources = new Set();
   const textures = new Set();
@@ -330,19 +331,20 @@ export function createAirScaleScene(canvas) {
     const w = Math.max(1, canvas.clientWidth);
     const h = Math.max(1, canvas.clientHeight);
     const aspect = w / h;
-    const width = Math.max(6.55, 3.33 * aspect);
-    camera.left = -width / 2;
-    camera.right = width / 2;
-    camera.top = width / aspect / 2;
-    camera.bottom = -camera.top;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    frameApparatus(camera, envelope, direction, aspect);
     renderer.setSize(w, h, false);
     refresh = true;
   }
   function render(state) {
     const t = state.tank ?? airScaleLayout.tank;
     const nozzle = state.connected ? getPort(t) : state.plug ?? airScaleLayout.plug;
+    // A tank can be picked up again before it has landed, including after a reload.
+    const requiredTop = Math.max(2.68, t.y + 1.64);
+    if (envelope.max.y !== requiredTop) {
+      envelope.max.y = requiredTop;
+      frameApparatus(camera, envelope, direction, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight));
+      refresh = true;
+    }
     // Resting equipment needs no GPU redraw, even while physics still samples contact.
     const frame = [t.x,t.y,t.z,nozzle.x,nozzle.y,nozzle.z,state.handle,state.valve,state.plugYaw,
       state.connected,state.mass,state.pressure,state.highlight];

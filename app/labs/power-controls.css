@@ -1,0 +1,7 @@
+.appliance-parts { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.appliance-part { position: absolute; transform: translate(-50%, -50%); width: max(4.8%, 22px); height: max(9.6%, 22px); padding: 0; border: 0; border-radius: 4px; background: transparent; pointer-events: auto; touch-action: none; cursor: pointer; }
+.appliance-plug, .appliance-dial { cursor: grab; }
+.appliance-plug:active, .appliance-dial:active { cursor: grabbing; }
+.appliance-part:focus-visible { outline: 3px solid #5143a8; outline-offset: 1px; }
+.probe-grip { z-index: 4; width: max(7%, 24px); cursor: grab; }
+.probe-grip:active { cursor: grabbing; }

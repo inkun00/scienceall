@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frameApparatus } from './frameApparatus.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { balloonHeight, balloonReading, gasNames } from '../physics/gasWorkbench2d.js';
 import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
@@ -29,8 +30,8 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#c1d4d1');
   const camera = new THREE.OrthographicCamera(-4, 4, 2.2, -2.2, .1, 38);
-  camera.position.set(.7, 4.25, 9);
-  camera.lookAt(0, 1.06, 0);
+  const direction = new THREE.Vector3(.7, 3.19, 9);
+  const envelope = new THREE.Box3(new THREE.Vector3(-3.33, -.04, -1.05), new THREE.Vector3(3.33, 2.84, 1.14));
   const resources = new Set();
   const items = new Map();
   const targets = [];
@@ -250,13 +251,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
   function resize() {
     const rect = canvas.getBoundingClientRect();
     const ratio = Math.max(rect.width, 1) / Math.max(rect.height, 1);
-    const width = Math.max(7.10, 3.60 * ratio);
-    camera.left = -width / 2;
-    camera.right = -camera.left;
-    camera.top = width / ratio / 2;
-    camera.bottom = -camera.top;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    frameApparatus(camera, envelope, direction, ratio);
     renderer.setSize(rect.width, rect.height, false);
     redraw = true;
   }

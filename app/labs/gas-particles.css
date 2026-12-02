@@ -3,7 +3,7 @@
 .gas-particle-panel { margin-top: 8px; border: 1px solid #cbdfe6; border-radius: 12px; padding: 10px; color: #294b60; background: #f6fafc; }
 .gas-particle-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .gas-particle-panel p { margin: 8px 0; font-size: .86rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-.gas-particle-canvas { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; border-radius: 8px; background: #e0edf4; }
+.gas-particle-canvas { display: block; width: 100%; max-width: 520px; aspect-ratio: 1.8; height: auto; margin: 0 auto; border-radius: 8px; background: #e0edf4; }
 .gas-particle-readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(86px, 100%), 1fr)); gap: 6px; margin: 8px 0; }
 .gas-particle-readings > div { min-width: 0; padding: 6px 7px; border: 1px solid #dbe7ee; border-radius: 8px; background: #fff; }
 .gas-particle-readings dt { font-size: .74rem; word-break: keep-all; }
