@@ -80,3 +80,69 @@
   z-index: 2;
 }
 .lab-3d-reset-cam:hover { background: rgba(22, 46, 56, 0.9); }
+
+.animal-photo-loupe {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.animal-photo-loupe-lens {
+  position: relative;
+  width: min(230px, 42vw);
+  height: min(230px, 42vw);
+  border-radius: 50%;
+  border: 6px solid #c99a45;
+  box-shadow:
+    0 12px 32px rgba(14, 28, 24, 0.48),
+    inset 0 0 24px rgba(255, 255, 255, 0.35),
+    0 0 0 2px rgba(45, 34, 16, 0.55);
+  background-repeat: no-repeat;
+  background-color: #24332d;
+  overflow: hidden;
+}
+
+.animal-photo-loupe-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.28), transparent 52%);
+}
+
+.animal-photo-loupe-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  border-radius: 50%;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
+}
+
+.animal-photo-loupe-tag {
+  background: rgba(18, 38, 34, 0.88);
+  color: #f4faf6;
+  padding: 5px 12px;
+  border-radius: 999px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  white-space: nowrap;
+}
+
+.animal-photo-loupe-tag span {
+  color: #a9e5d1;
+  font-weight: 600;
+}

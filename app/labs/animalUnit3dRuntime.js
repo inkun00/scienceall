@@ -416,7 +416,7 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
 // - Hover 3D Magnifier over any specimen -> live anatomical inspection board!
 // - Drop specimens into the two wooden sorting trays (real Rapier rim walls!)
 // ===========================================================================
-export async function mountClassify3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+export async function mountClassify3D(canvas, { initialValue = {}, onChange, onHint, onHandMode, onInspect }) {
   await initializePhysics();
   const envelope = new THREE.Box3(new THREE.Vector3(-2.05, -0.1, -1.2), new THREE.Vector3(2.05, 1.8, 1.25));
   const room = await createObservationRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 4.3, 6.2), fov: 34 });
@@ -451,9 +451,9 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
     g.fillText(text, 256, 50);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.22), new THREE.MeshBasicMaterial({ map: tex }));
-    plaque.position.set(0, 0.135, 0.51);
-    plaque.rotation.x = -0.35;
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.20), new THREE.MeshBasicMaterial({ map: tex }));
+    plaque.position.set(0, 0.088, 0.535);
+    plaque.rotation.x = -0.14;
     tray.add(plaque);
   }
   addTrayLabel(wingTray, '날개가 있어요', '#1d6b76');
@@ -620,22 +620,37 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
     const lensX = mp.x;
     const lensZ = mp.z - 0.12;
     let found = null;
+    let foundOffset = { x: 0, y: 0 };
     for (const id of ['dragonfly', 'snail', 'frog']) {
       const sp = bodies[id].body.translation();
-      if (Math.hypot(lensX - sp.x, lensZ - sp.z) < 0.42 && mp.y > 0.16) {
+      const dist = Math.hypot(lensX - sp.x, lensZ - sp.z);
+      if (dist < 0.48 && (held?.id === 'magnifier' || mp.y > 0.12)) {
         found = id;
+        foundOffset = {
+          x: clamp((lensX - sp.x) / 0.34, -1, 1),
+          y: clamp((lensZ - sp.z) / 0.34, -1, 1),
+        };
         break;
       }
     }
-    if (found && found !== activeInspectId) {
-      activeInspectId = found;
-      if (!inspected.has(found)) {
-        inspected.add(found);
-        publish();
+    if (found) {
+      const detail = inspectAnimalWithLens(found, magScale);
+      onInspect?.({
+        ...detail,
+        offsetX: foundOffset.x,
+        offsetY: foundOffset.y,
+      });
+      if (found !== activeInspectId) {
+        activeInspectId = found;
+        if (!inspected.has(found)) {
+          inspected.add(found);
+          publish();
+        }
+        onHint?.(`돋보기 관찰 · ${CLASSIFY_SPECIMENS[found].label}: ${CLASSIFY_SPECIMENS[found].clue}`);
       }
-      onHint?.(`돋보기 관찰 · ${CLASSIFY_SPECIMENS[found].label}: ${CLASSIFY_SPECIMENS[found].clue}`);
-    } else if (!found) {
+    } else if (activeInspectId !== null) {
       activeInspectId = null;
+      onInspect?.(null);
     }
 
     checkTrayPlacements();
@@ -730,16 +745,30 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
   const trackerNode = root.getObjectByName('MotionTrackerTool');
   clodPrefab.visible = false;
 
+  const moleTorso = moleNode.getObjectByName('MoleTorso') || moleNode;
+  const moleHead = moleNode.getObjectByName('MoleHeadPivot');
   const molePawL = moleNode.getObjectByName('MolePaw_1');
   const molePawR = moleNode.getObjectByName('MolePaw_-1');
-  const wormSegs = Array.from({ length: 10 }, (_, k) => wormNode.getObjectByName(`WormSeg_${k}`));
+  const moleHindL = moleNode.getObjectByName('MoleHind_1');
+  const moleHindR = moleNode.getObjectByName('MoleHind_-1');
 
-  // Dark carved underground tunnel mesh that grows behind the mole as it digs!
+  const rabTorso = rabbitNode.getObjectByName('RabTorso') || rabbitNode;
+  const rabHead = rabbitNode.getObjectByName('RabHeadPivot');
+  const rabEarL = rabbitNode.getObjectByName('RabEar_1');
+  const rabEarR = rabbitNode.getObjectByName('RabEar_-1');
+  const rabHindL = rabbitNode.getObjectByName('RabHind_1');
+  const rabHindR = rabbitNode.getObjectByName('RabHind_-1');
+  const rabFrontL = rabbitNode.getObjectByName('RabFront_1');
+  const rabFrontR = rabbitNode.getObjectByName('RabFront_-1');
+
+  const wormSegs = Array.from({ length: 14 }, (_, k) => wormNode.getObjectByName(`WormSeg_${k}`)).filter(Boolean);
+
+  // Dark carved underground burrow recess placed BEHIND the mole cutaway plane (z = 0.17) so it NEVER obscures the mole!
   const tunnelMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1, 0.24, 0.26),
-    new THREE.MeshStandardMaterial({ color: '#1b1109', roughness: 0.98 }),
+    new THREE.BoxGeometry(1, 0.26, 0.12),
+    new THREE.MeshStandardMaterial({ color: '#21140b', roughness: 0.98 }),
   );
-  tunnelMesh.position.set(-1.55, 0.34, 0.35);
+  tunnelMesh.position.set(-1.55, 0.34, 0.17);
   tunnelMesh.scale.x = 0.01;
   room.scene.add(tunnelMesh);
 
@@ -763,17 +792,9 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
   // Underground tunnel floor collider at Y = 0.18 for flying Rapier dirt clods!
   world.createCollider(RAPIER.ColliderDesc.cuboid(2.05, 0.04, 0.25).setTranslation(0, 0.14, 0.38).setFriction(0.8));
 
-  // Real dynamic Rapier 3D Rabbit body (jumps with genuine ballistic gravity over the stump!)
-  const rabbitStart = { x: -1.30, y: 0.91, z: -0.08 };
-  const rabbitBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(rabbitStart.x, rabbitStart.y, rabbitStart.z)
-      .enabledRotations(false, false, true)
-      .setLinearDamping(0.25)
-      .setAngularDamping(3.5)
-      .setCcdEnabled(true),
-  );
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.16, 0.16, 0.12).setMass(1.5).setFriction(0.82).setRestitution(0.12), rabbitBody);
+  const rabbitStart = { x: -1.52, y: 0.90, z: -0.08 };
+  // Rabbit uses biomechanically articulated 3-hop saltatorial gait (crouch -> hindlimb kick -> ballistic vault over stump -> forelimb landing!)
+  rabbitNode.position.set(rabbitStart.x, rabbitStart.y, rabbitStart.z);
 
   // Real 6-DOF dynamic Motion Tracker tool
   const trackerStart = { x: -1.65, y: 0.12, z: 0.96 };
@@ -786,16 +807,16 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
   );
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.11, 0.08, 0.08).setMass(0.7).setFriction(0.65).setRestitution(0.12), trackerBody);
 
-  // Pool of 12 real Rapier 3D dirt clods kicked backward by the mole's broad digging forepaws!
+  // Pool of 14 real Rapier 3D dirt clods kicked backward by the mole's lateral-stroke digging forepaws!
   const clods = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 14; i++) {
     const mesh = clodPrefab.clone();
     mesh.visible = false;
     room.scene.add(mesh);
     const body = world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic().setTranslation(-1.8, -5, 0.36).setLinearDamping(0.3).setCcdEnabled(true),
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(-1.8, -5, 0.36).setLinearDamping(0.28).setCcdEnabled(true),
     );
-    world.createCollider(RAPIER.ColliderDesc.ball(0.036).setMass(0.08).setFriction(0.75).setRestitution(0.18), body);
+    world.createCollider(RAPIER.ColliderDesc.ball(0.034).setMass(0.08).setFriction(0.75).setRestitution(0.16), body);
     clods.push({ mesh, body, active: false });
   }
   let clodCursor = 0;
@@ -806,11 +827,113 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
   let observed = { ...(initialValue.records ?? {}) };
   let heldTracker = null;
   let rabbitPeakY = rabbitStart.y;
-  const moleStartX = -1.52;
-  const wormStartX = 0.72;
+  const moleStartX = -1.55;
+  let moleX = moleStartX;
+  const wormStartX = 0.55;
+  const wormSegX = wormSegs.map((_, k) => wormStartX - 0.21 + k * 0.032);
 
-  moleNode.position.set(moleStartX, 0.34, 0.36);
-  wormNode.position.set(wormStartX, 0.77, 0.18);
+  moleNode.position.set(moleStartX, 0.34, 0.38);
+  wormNode.position.set(0, 0.77, 0.18);
+  function syncWormSegsInitial() {
+    for (let k = 0; k < wormSegs.length; k++) {
+      wormSegX[k] = wormStartX - 0.21 + k * 0.032;
+      wormSegs[k].position.set(wormSegX[k], 0, 0);
+      wormSegs[k].scale.set(1, 1, 1);
+    }
+  }
+  syncWormSegsInitial();
+
+  function resetAnimalPoses() {
+    rabTorso.position.set(0, 0, 0);
+    rabTorso.rotation.set(0, 0, 0);
+    rabTorso.scale.set(1, 1, 1);
+    if (rabHead) rabHead.rotation.set(0, 0, 0);
+    if (rabEarL) rabEarL.rotation.set(0, 0, 0);
+    if (rabEarR) rabEarR.rotation.set(0, 0, 0);
+    if (rabHindL) rabHindL.rotation.set(0, 0, 0);
+    if (rabHindR) rabHindR.rotation.set(0, 0, 0);
+    if (rabFrontL) rabFrontL.rotation.set(0, 0, 0);
+    if (rabFrontR) rabFrontR.rotation.set(0, 0, 0);
+    moleTorso.rotation.set(0, 0, 0);
+    if (moleHead) moleHead.rotation.set(0, 0, 0);
+    if (molePawL) molePawL.rotation.set(0, 0, 0);
+    if (molePawR) molePawR.rotation.set(0, 0, 0);
+    if (moleHindL) moleHindL.rotation.set(0, 0, 0);
+    if (moleHindR) moleHindR.rotation.set(0, 0, 0);
+  }
+
+  // 3 continuous natural rabbit hops across the grass path (Hop 2 vaults cleanly OVER the stump at x=0.05!)
+  const RABBIT_HOPS = [
+    { t0: 0.00, t1: 0.85, x0: -1.52, x1: -0.78, arcH: 0.34 },
+    { t0: 0.85, t1: 1.95, x0: -0.78, x1:  0.72, arcH: 0.66 }, // High vault cleanly clearing stump!
+    { t0: 1.95, t1: 2.85, x0:  0.72, x1:  1.42, arcH: 0.32 },
+  ];
+
+  function updateRabbitSaltatorialGait(t) {
+    const hop = RABBIT_HOPS.find((h) => t >= h.t0 && t <= h.t1) || RABBIT_HOPS[RABBIT_HOPS.length - 1];
+    const u = clamp((t - hop.t0) / (hop.t1 - hop.t0), 0, 1);
+    // Biomechanical phases: 0..0.24 Crouch/Flex -> 0.24..0.38 Hindlimb Kick Takeoff -> 0.38..0.82 Ballistic Flight -> 0.82..1.00 Forelimb Touchdown & Cushion
+    let rx = hop.x0;
+    let ry = rabbitStart.y;
+    let pitch = 0;
+    let sx = 1, sy = 1;
+    let hindRot = 0;
+    let frontRot = 0;
+    let earBack = 0;
+
+    if (u < 0.24) {
+      // Phase 1: Deep crouch & spine flexion (compresses downward, arches back, hind legs tuck forward!)
+      const c = Math.sin((u / 0.24) * (PI / 2));
+      rx = hop.x0;
+      ry = rabbitStart.y - 0.048 * c;
+      sx = 1 - 0.14 * c;
+      sy = 1 + 0.13 * c;
+      pitch = -0.14 * c;
+      hindRot = 0.52 * c;
+      frontRot = -0.18 * c;
+      earBack = 0.12 * c;
+    } else if (u < 0.82) {
+      // Phase 2 & 3: Explosive hindlimb extension & ballistic parabolic flight!
+      const f = (u - 0.24) / (0.82 - 0.24); // 0 -> 1 in air
+      rx = hop.x0 + (hop.x1 - hop.x0) * f;
+      // Exact gravity parabola: 4 * arcH * f * (1 - f)
+      ry = rabbitStart.y + 4 * hop.arcH * f * (1 - f);
+      // Spine stretches longitudinally during launch & mid-flight!
+      const stretch = Math.sin(f * PI);
+      sx = 1 + 0.20 * stretch;
+      sy = 1 - 0.10 * stretch;
+      // Pitch nose-up on takeoff (+0.48 rad) -> level at apex -> nose-down preparing to land (-0.38 rad)
+      pitch = 0.48 * (1 - f) - 0.38 * f;
+      // Hind legs explosively kick backward (-1.15 rad) then swing forward before landing (+0.45 rad)
+      hindRot = f < 0.45 ? -1.15 * Math.sin((f / 0.45) * (PI / 2)) : -1.15 * (1 - (f - 0.45) / 0.55) + 0.45 * ((f - 0.45) / 0.55);
+      // Front paws tuck under chin on takeoff, then reach forward for forelimb-first touchdown!
+      frontRot = f < 0.55 ? -0.65 * Math.sin((f / 0.55) * PI) : 0.72 * ((f - 0.55) / 0.45);
+      earBack = -0.52 * Math.sin(f * PI);
+    } else {
+      // Phase 4: Forelimb-first touchdown, hindlimb tuck & elastic landing cushion!
+      const l = (u - 0.82) / 0.18;
+      const dip = Math.sin(l * PI);
+      rx = hop.x1;
+      ry = rabbitStart.y - 0.042 * dip;
+      sx = 1 - 0.12 * dip;
+      sy = 1 + 0.10 * dip;
+      pitch = -0.22 * (1 - l);
+      hindRot = 0.48 * dip;
+      frontRot = 0.40 * (1 - l);
+      earBack = 0.22 * dip;
+    }
+
+    rabbitNode.position.set(rx, ry, rabbitStart.z);
+    rabTorso.rotation.set(0, 0, pitch);
+    rabTorso.scale.set(sx, sy, 1);
+    if (rabHindL) rabHindL.rotation.z = hindRot;
+    if (rabHindR) rabHindR.rotation.z = hindRot;
+    if (rabFrontL) rabFrontL.rotation.z = frontRot;
+    if (rabFrontR) rabFrontR.rotation.z = frontRot;
+    if (rabEarL) rabEarL.rotation.z = earBack;
+    if (rabEarR) rabEarR.rotation.z = earBack;
+    rabbitPeakY = Math.max(rabbitPeakY, ry);
+  }
 
   function publish() {
     const ready = ['mole', 'rabbit', 'earthworm'].every((id) => Boolean(observed[id]));
@@ -825,20 +948,19 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
     activeAnimal = animalId;
     trialElapsed = 0;
     clodTimer = 0;
+    resetAnimalPoses();
     if (animalId === 'mole') {
-      moleNode.position.set(moleStartX, 0.34, 0.36);
+      moleX = moleStartX;
+      moleNode.position.set(moleX, 0.34, 0.38);
       tunnelMesh.scale.x = 0.01;
-      onHint?.('두더지가 넓은 앞발로 흙을 뒤로 파내며 땅속 굴을 뚫고 있어요!');
+      onHint?.('두더지가 넓은 앞발을 양옆 뒤로 휘저어 흙을 파내며 땅속 굴을 뚫고 있어요!');
     } else if (animalId === 'rabbit') {
-      rabbitBody.setTranslation(rabbitStart, true);
-      rabbitBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
-      rabbitBody.setLinvel({ x: 2.05, y: 4.15, z: 0 }, true); // Real Rapier ballistic jump over stump!
-      rabbitBody.setAngvel({ x: 0, y: 0, z: 0.4 }, true);
+      rabbitNode.position.set(rabbitStart.x, rabbitStart.y, rabbitStart.z);
       rabbitPeakY = rabbitStart.y;
-      onHint?.('토끼가 튼튼한 뒷다리로 힘껏 뛰어 그루터기를 넘고 있어요!');
+      onHint?.('토끼가 몸을 웅크렸다 튼튼한 뒷다리로 힘껏 차올려 깡충깡충 그루터기를 뛰어넘고 있어요!');
     } else if (animalId === 'earthworm') {
-      wormNode.position.set(wormStartX, 0.77, 0.18);
-      onHint?.('지렁이가 몸의 마디를 차례로 오므렸다 펴며 땅 위를 기어가고 있어요!');
+      syncWormSegsInitial();
+      onHint?.('지렁이가 앞마디를 가늘고 길게 뻗어 고정한 뒤, 뒷마디를 두껍게 수축하며 앞으로 기어가고 있어요!');
     }
   }
 
@@ -906,39 +1028,68 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
         trialElapsed += STEP;
         const dur = LAND_ANIMALS[activeAnimal].duration;
         if (activeAnimal === 'mole') {
-          const p = clamp(trialElapsed / dur, 0, 1);
-          const mx = moleStartX + p * 2.45;
-          moleNode.position.set(mx, 0.34, 0.36);
-          const scoop = Math.sin(trialElapsed * 15) * 0.72;
-          if (molePawL) molePawL.rotation.z = scoop;
-          if (molePawR) molePawR.rotation.z = -scoop;
-          const tunnelLen = Math.max(0.02, mx - moleStartX + 0.18);
-          tunnelMesh.scale.x = tunnelLen;
-          tunnelMesh.position.set(moleStartX - 0.10 + tunnelLen / 2, 0.34, 0.35);
+          // Real humeral lateral-stroke digging: alternating Recovery (paw forward + snout probe) -> Power Stroke (outward/backward sweep + forward burst + flying clods!)
+          const strokePhase = (trialElapsed * 2.5) % 1; // 2.5 digging strokes per second
+          const inPower = strokePhase >= 0.38;
+          const powerU = inPower ? (strokePhase - 0.38) / 0.62 : 0;
+          const recU = !inPower ? strokePhase / 0.38 : 0;
+          const burst = inPower ? Math.sin(powerU * PI) : 0;
+          moleX = Math.min(1.45, moleX + (0.14 + 1.15 * burst) * STEP);
+          moleNode.position.set(moleX, 0.34 + burst * 0.014, 0.38);
 
+          // Alternating shoulder roll + snout probing into earth ahead!
+          const alt = Math.sin(trialElapsed * 2.5 * PI);
+          moleTorso.rotation.set(alt * 0.10, alt * 0.06, -burst * 0.07);
+          if (moleHead) {
+            moleHead.rotation.y = Math.sin(trialElapsed * 9.5) * 0.18;
+            moleHead.rotation.z = Math.cos(trialElapsed * 7.5) * 0.12;
+          }
+          // Lateral breaststroke sweep: forward beside nose in recovery -> wide outward & backward in power stroke!
+          const sweepAngle = inPower ? (0.55 - 1.55 * powerU) : (-1.00 + 1.55 * recU);
+          if (molePawL) {
+            molePawL.rotation.y = -0.35 + sweepAngle * 0.85;
+            molePawL.rotation.z = sweepAngle * 0.45;
+          }
+          if (molePawR) {
+            molePawR.rotation.y = 0.35 - sweepAngle * 0.85;
+            molePawR.rotation.z = sweepAngle * 0.45;
+          }
+          if (moleHindL) moleHindL.rotation.z = -burst * 0.38;
+          if (moleHindR) moleHindR.rotation.z = -burst * 0.38;
+
+          // Tunnel grows cleanly BEHIND the mole (never covers its body!)
+          const tunnelLen = Math.max(0.02, moleX - moleStartX + 0.06);
+          tunnelMesh.scale.x = tunnelLen;
+          tunnelMesh.position.set(moleStartX - 0.18 + tunnelLen / 2, 0.34, 0.17);
+
+          // Kick real Rapier dirt clods backward ONLY during the power stroke!
           clodTimer += STEP;
-          if (clodTimer >= 0.16 && p < 0.96) {
+          if (inPower && clodTimer >= 0.12 && moleX < 1.38) {
             clodTimer = 0;
             const c = clods[clodCursor++ % clods.length];
             c.active = true;
             c.mesh.visible = true;
-            c.body.setTranslation({ x: mx - 0.16, y: 0.33, z: 0.36 + (Math.random() - 0.5) * 0.08 }, true);
-            c.body.setLinvel({ x: -1.1 - Math.random() * 0.7, y: 1.3 + Math.random() * 0.6, z: (Math.random() - 0.5) * 0.2 }, true);
+            c.body.setTranslation({ x: moleX - 0.12, y: 0.32, z: 0.38 + (Math.random() - 0.5) * 0.10 }, true);
+            c.body.setLinvel({ x: -1.35 - Math.random() * 0.65, y: 1.15 + Math.random() * 0.65, z: (Math.random() - 0.5) * 0.22 }, true);
           }
         } else if (activeAnimal === 'rabbit') {
-          const rp = rabbitBody.translation();
-          rabbitPeakY = Math.max(rabbitPeakY, rp.y);
-          // Gently keep rabbit upright on landing
-          if (rp.y < 0.96) dampBodyUpright(rabbitBody, 0);
+          updateRabbitSaltatorialGait(trialElapsed);
         } else if (activeAnimal === 'earthworm') {
-          const p = clamp(trialElapsed / dur, 0, 1);
-          wormNode.position.set(wormStartX + p * 0.95, 0.77, 0.18);
+          // True retrograde hydrostatic peristalsis: anterior segments thin & elongate forward while thick contracted anchor segments stay pinned (0 velocity)!
+          const omega = 6.2;
+          const vPeak = 0.58;
           for (let k = 0; k < wormSegs.length; k++) {
             const seg = wormSegs[k];
-            if (!seg) continue;
-            const wave = Math.sin(trialElapsed * 7.2 - k * 0.65);
-            seg.position.x = -0.18 + k * 0.04 + wave * 0.011;
-            seg.scale.set(1 - wave * 0.18, 1 + wave * 0.18, 1 + wave * 0.12);
+            // Wave travels from head (k=13) backward to tail (k=0)
+            const phi = omega * trialElapsed + k * 0.58;
+            const s = Math.sin(phi); // >0: thin & elongated (sliding forward), <=0: thick & shortened (anchored!)
+            const advance = Math.max(0, s) * vPeak * STEP;
+            wormSegX[k] += advance;
+            const lenScale = 1 + 0.46 * s;
+            const radScale = 1 / Math.sqrt(Math.max(0.45, lenScale)); // Constant hydrostatic volume!
+            const probeZ = k >= 10 ? Math.sin(trialElapsed * 4.5) * 0.018 * ((k - 9) / 4) : 0;
+            seg.position.set(wormSegX[k], 0, probeZ);
+            seg.scale.set(lenScale, radScale, radScale);
           }
         }
         if (trialElapsed >= dur) {
@@ -947,13 +1098,13 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
           publish();
           onHint?.(`${LAND_ANIMALS[activeAnimal].label} 관찰 기록 완료! (${LAND_ANIMALS[activeAnimal].part})`);
           activeAnimal = null;
+          resetAnimalPoses();
         }
       }
       world.step();
       acc -= STEP;
     }
 
-    syncMeshToBody(rabbitNode, rabbitBody);
     syncMeshToBody(trackerNode, trackerBody);
     for (const c of clods) {
       if (c.active) syncMeshToBody(c.mesh, c.body);
@@ -968,9 +1119,8 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
 
     const doneCount = ['mole', 'rabbit', 'earthworm'].filter((id) => Boolean(observed[id])).length;
     const liveSample = activeAnimal ? evaluateLandSample(activeAnimal, trialElapsed) : null;
-    const rp = rabbitBody.translation();
     const liveDistCm = activeAnimal === 'rabbit'
-      ? Math.max(0, (rp.x - rabbitStart.x) * 100).toFixed(0)
+      ? Math.max(0, (rabbitNode.position.x - rabbitStart.x) * 40).toFixed(0)
       : liveSample ? liveSample.distanceCm.toFixed(1) : '0.0';
     paintBoard(`${activeAnimal}|${doneCount}|${liveDistCm}`, (c, w, h) => {
       c.fillStyle = '#dfead5';
@@ -1011,13 +1161,12 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
     triggerAnimal: (id) => startTrial(id),
     resetApparatus() {
       activeAnimal = null;
-      moleNode.position.set(moleStartX, 0.34, 0.36);
+      resetAnimalPoses();
+      moleX = moleStartX;
+      moleNode.position.set(moleStartX, 0.34, 0.38);
       tunnelMesh.scale.x = 0.01;
-      wormNode.position.set(wormStartX, 0.77, 0.18);
-      rabbitBody.setTranslation(rabbitStart, true);
-      rabbitBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
-      rabbitBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      rabbitBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      syncWormSegsInitial();
+      rabbitNode.position.set(rabbitStart.x, rabbitStart.y, rabbitStart.z);
       trackerBody.setGravityScale(1, true);
       trackerBody.setTranslation(trackerStart, true);
       trackerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);

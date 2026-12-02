@@ -14,6 +14,8 @@ function Animal3DShell({
   guideItems,
   logItems,
   toolbar,
+  extraOptions,
+  overlay,
   resetLabel = '처음 자리로',
 }) {
   const canvas = useRef(null);
@@ -49,6 +51,7 @@ function Animal3DShell({
         if (!active || lost) return;
         const mounted = await runtime[mountName](surface, {
           initialValue: latest.current.value,
+          ...(extraOptions || {}),
           onHint: (text) => { if (active) setHint(text); },
           onHandMode: (mode) => { if (active) setHandMode(mode); },
           onChange: (next) => {
@@ -96,6 +99,7 @@ function Animal3DShell({
               }
             }}
           />
+          {overlay}
           {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
           {phase === 'ready' && (
             <div className="lab-3d-overlay-btns">
@@ -132,6 +136,31 @@ function Animal3DShell({
 export function AnimalClassify3DLab({ value = {}, change }) {
   const sorted = value.sorted ?? {};
   const [mag, setMag] = useState(value.setting ?? 3);
+  const [inspect, setInspect] = useState(null);
+  const loupeLensRef = useRef(null);
+  const lastInspectIdRef = useRef(null);
+  const lastMagRef = useRef(mag);
+
+  const handleInspect = useRef((info) => {
+    if (!info) {
+      if (lastInspectIdRef.current !== null) {
+        lastInspectIdRef.current = null;
+        setInspect(null);
+      }
+      return;
+    }
+    if (loupeLensRef.current) {
+      const posX = (50 + info.offsetX * 36).toFixed(1);
+      const posY = (50 + info.offsetY * 36).toFixed(1);
+      loupeLensRef.current.style.backgroundSize = `${info.magnification * 100}%`;
+      loupeLensRef.current.style.backgroundPosition = `${posX}% ${posY}%`;
+    }
+    if (info.id !== lastInspectIdRef.current || info.magnification !== lastMagRef.current) {
+      lastInspectIdRef.current = info.id;
+      lastMagRef.current = info.magnification;
+      setInspect(info);
+    }
+  });
 
   return (
     <Animal3DShell
@@ -140,7 +169,27 @@ export function AnimalClassify3DLab({ value = {}, change }) {
       loadingText="동물 관찰실 분류대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="돋보기를 들어 동물의 날개와 다리를 살펴본 뒤, 각 동물을 '날개가 있어요' 또는 '날개가 없어요' 상자에 놓아 보세요."
+      extraOptions={{ onInspect: handleInspect.current }}
+      overlay={inspect && (
+        <div className="animal-photo-loupe" role="region" aria-label={`${inspect.label} 실제 사진 ${inspect.magnification}배 확대`}>
+          <div
+            ref={loupeLensRef}
+            className="animal-photo-loupe-lens"
+            style={{
+              backgroundImage: `url('${inspect.photoUrl}')`,
+              backgroundSize: `${inspect.magnification * 100}%`,
+              backgroundPosition: `${(50 + inspect.offsetX * 36).toFixed(1)}% ${(50 + inspect.offsetY * 36).toFixed(1)}%`,
+            }}
+          >
+            <span className="animal-photo-loupe-cross" aria-hidden="true" />
+          </div>
+          <div className="animal-photo-loupe-tag">
+            <strong>🔍 {inspect.label} 실제 사진 ({inspect.magnification}배)</strong>
+            <span>날개 {inspect.wings}장 · 다리 {inspect.legs}개</span>
+          </div>
+        </div>
+      )}
+      defaultHint="돋보기를 들어 동물 위에 대면 화면 가운데에 실제 동물 사진이 배율과 위치에 따라 확대되어 보여요!"
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
@@ -323,3 +372,4 @@ export function AnimalInvention3DLab({ value = {}, change }) {
     />
   );
 }
+

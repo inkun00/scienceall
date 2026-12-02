@@ -1,0 +1,1312 @@
+// Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 3 (`g3-1-plants`, 식물의 생활).
+// Uses verified createLabCameraRig(canvas, envelope, ...) framing, Blender 3D hand contact,
+// real-photo leaf magnifier loupe, cantilever stem bending, buoyancy pond layers, 7-day desert transpiration,
+// and Rapier 3D burdock-hook breakaway tension testing.
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { initializePhysics } from '../physics/piston3d.js';
+import {
+  LEAF_SPECIMENS,
+  POND_PLANTS,
+  evaluateDesertWater,
+  evaluateFastenerPull,
+  evaluateLeafInspection,
+  evaluatePondBuoyancy,
+  evaluateStemWindPair,
+} from '../physics/plantUnit3d.js';
+import { createLabCameraRig } from './labCamera3d.js';
+import { applyHandCursor } from './handCursor3d.js';
+
+const loader = new GLTFLoader();
+const STEP = 1 / 60;
+const PI = Math.PI;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function woodTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#cf9e69';
+  g.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 3) {
+    const shade = Math.sin(y * 0.08) * 10 + Math.sin(y * 0.25) * 5;
+    g.fillStyle = `rgb(${205 + shade},${156 + shade * 0.7},${102 + shade * 0.5})`;
+    g.fillRect(0, y, 512, 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
+function greenhouseTileTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#a4b8a6';
+  g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = '#738b78';
+  g.lineWidth = 3;
+  for (let row = 0; row < 4; row++) {
+    const y = row * 64;
+    const off = (row % 2) * 64;
+    for (let x = -64; x < 576; x += 128) {
+      g.fillStyle = ((row + Math.floor(x / 128)) % 2 === 0) ? '#b7cab7' : '#a9bda9';
+      g.fillRect(x + off + 2, y + 2, 124, 60);
+      g.strokeRect(x + off, y, 128, 64);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3.2, 1.5);
+  return tex;
+}
+
+function syncMeshToBody(mesh, body) {
+  const p = body.translation();
+  const q = body.rotation();
+  mesh.position.set(p.x, p.y, p.z);
+  mesh.quaternion.set(q.x, q.y, q.z, q.w);
+}
+
+function pullBodyToward(body, target, gain = 18, maxSpeed = 6.0) {
+  const p = body.translation();
+  let vx = (target.x - p.x) * gain;
+  let vy = (target.y - p.y) * gain;
+  let vz = (target.z - p.z) * gain;
+  const spd = Math.hypot(vx, vy, vz);
+  if (spd > maxSpeed) {
+    const s = maxSpeed / spd;
+    vx *= s; vy *= s; vz *= s;
+  }
+  body.setLinvel({ x: vx, y: vy, z: vz }, true);
+}
+
+function dampBodyUpright(body, targetYaw = 0) {
+  const q = body.rotation();
+  const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w), 'YXZ');
+  const dyaw = Math.atan2(Math.sin(targetYaw - euler.y), Math.cos(targetYaw - euler.y));
+  body.setAngvel({ x: -euler.x * 10, y: dyaw * 8, z: -euler.z * 10 }, true);
+}
+
+function addTableBounds(world, halfW = 3.2, halfD = 1.6) {
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 0.12, halfD + 1.0).setTranslation(0, -0.12, 0).setFriction(0.68).setRestitution(0.10));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 2.5, halfD + 1.0).setTranslation(-halfW, 2.2, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 2.5, halfD + 1.0).setTranslation(halfW, 2.2, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 2.5, 0.12).setTranslation(0, 2.2, -halfD));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 2.5, 0.12).setTranslation(0, 2.2, halfD));
+}
+
+async function createBotanyRoom(canvas, envelope, camOptions = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#778f7f');
+
+  const cameraRig = createLabCameraRig(canvas, envelope, {
+    direction: camOptions.direction ?? new THREE.Vector3(0.2, 3.8, 7.6),
+    fov: camOptions.fov ?? 34,
+    padding: camOptions.padding ?? 1.12,
+  });
+  const camera = cameraRig.camera;
+
+  scene.add(new THREE.HemisphereLight('#f9fcf2', '#6a8272', 1.28));
+  const key = new THREE.DirectionalLight('#fff8ea', 1.68);
+  key.position.set(4.5, 7.2, 5.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 1;
+  key.shadow.camera.far = 22;
+  key.shadow.camera.left = -5.5;
+  key.shadow.camera.right = 5.5;
+  key.shadow.camera.top = 4.5;
+  key.shadow.camera.bottom = -4.5;
+  key.shadow.bias = -0.0005;
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight('#d7eef6', 0.58);
+  fill.position.set(-4.2, 3.2, 3.8);
+  scene.add(fill);
+
+  const woodTex = woodTexture();
+  const tileTex = greenhouseTileTexture();
+  const bench = new THREE.Mesh(
+    new THREE.BoxGeometry(10.5, 0.24, 5.0),
+    new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72, metalness: 0.04 }),
+  );
+  bench.position.set(0, -0.12, 0);
+  bench.receiveShadow = true;
+  scene.add(bench);
+
+  const wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(13.0, 5.5),
+    new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.85, metalness: 0.02 }),
+  );
+  wall.position.set(0, 2.2, -1.95);
+  wall.receiveShadow = true;
+  scene.add(wall);
+
+  const handGltf = await loader.loadAsync('/models/g3-force-hand.glb');
+  const handRoot = handGltf.scene;
+  handRoot.visible = false;
+  handRoot.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.renderOrder = 3;
+    }
+  });
+  scene.add(handRoot);
+  const handPoses = {
+    push: handRoot.getObjectByName('HandPush'),
+    pull: handRoot.getObjectByName('HandPull'),
+    grab: handRoot.getObjectByName('HandGrab'),
+  };
+
+  function showHand(spec) {
+    if (!spec) { handRoot.visible = false; return; }
+    handRoot.visible = true;
+    const pose = spec.pose || 'grab';
+    for (const [k, node] of Object.entries(handPoses)) {
+      if (node) node.visible = k === pose;
+    }
+    handRoot.position.set(spec.x, spec.y, spec.z);
+    handRoot.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+  }
+
+  const owned = [bench, wall, handRoot];
+  const ownedTex = [woodTex, tileTex];
+
+  function createWallBoard(x, y, z, width = 3.1, height = 0.74) {
+    const boardCanvas = document.createElement('canvas');
+    boardCanvas.width = 768; boardCanvas.height = 224;
+    const ctx = boardCanvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(boardCanvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    ownedTex.push(tex);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.12, height + 0.12, 0.08),
+      new THREE.MeshStandardMaterial({ color: '#345244', roughness: 0.55, metalness: 0.25 }),
+    );
+    frame.position.set(x, y, z);
+    frame.castShadow = true;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.set(0, 0, 0.045);
+    frame.add(face);
+    scene.add(frame);
+    owned.push(frame);
+    let lastKey = '';
+    return function paint(keyStr, drawFn) {
+      if (keyStr === lastKey) return;
+      lastKey = keyStr;
+      drawFn(ctx, boardCanvas.width, boardCanvas.height);
+      tex.needsUpdate = true;
+    };
+  }
+
+  function preparePart(obj, partName, targets, partMap) {
+    if (!obj) return;
+    obj.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow = true;
+      child.receiveShadow = true;
+      if (child.material?.transparent || (child.material?.opacity ?? 1) < 0.95) {
+        child.castShadow = false;
+        child.material.depthWrite = false;
+      }
+      if (partName) {
+        child.userData.part = partName;
+        targets.push(child);
+        if (!partMap[partName]) partMap[partName] = [];
+        if (child.material?.emissive) {
+          child.material = child.material.clone();
+          partMap[partName].push(child.material);
+        }
+      }
+    });
+  }
+
+  function setHighlights(partMap, activePart) {
+    for (const [name, mats] of Object.entries(partMap)) {
+      const on = name === activePart;
+      for (const mat of mats) {
+        mat.emissive.set(on ? '#29573f' : '#000000');
+        mat.emissiveIntensity = on ? 0.42 : 0;
+      }
+    }
+  }
+
+  function resize() {
+    const w = Math.max(320, canvas.clientWidth || 640);
+    const h = Math.max(220, canvas.clientHeight || 360);
+    renderer.setSize(w, h, false);
+    cameraRig.resize();
+  }
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+
+  function dispose(extraRoots = []) {
+    ro.disconnect();
+    for (const obj of [...owned, ...extraRoots]) {
+      obj?.traverse?.((n) => {
+        if (n.geometry) n.geometry.dispose();
+        if (n.material) {
+          const ms = Array.isArray(n.material) ? n.material : [n.material];
+          ms.forEach((m) => m.dispose());
+        }
+      });
+    }
+    ownedTex.forEach((t) => t.dispose());
+    renderer.dispose();
+  }
+
+  return { renderer, scene, camera, cameraRig, createWallBoard, preparePart, setHighlights, showHand, dispose };
+}
+
+function bindPointerController(canvas, cameraRig, targets, handlers) {
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let mode = null;
+  let activeId = null;
+  let lastX = 0;
+  let lastY = 0;
+  let hoveredPart = null;
+
+  function updateCursor(kind) {
+    applyHandCursor(canvas, kind);
+    handlers.onHandMode?.(kind);
+  }
+
+  function pickAt(e) {
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, cameraRig.camera);
+    const hits = raycaster.intersectObjects(targets, false);
+    if (!hits.length) return null;
+    return { part: hits[0].object.userData.part, point: hits[0].point.clone(), hit: hits[0] };
+  }
+
+  function onDown(e) {
+    if (activeId !== null) return;
+    if (e.button === 2) {
+      e.preventDefault();
+      activeId = e.pointerId;
+      mode = 'pan';
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+      updateCursor('pan');
+      return;
+    }
+    if (e.button !== 0) return;
+    const picked = pickAt(e);
+    activeId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+
+    if (picked) {
+      const res = handlers.onItemDown?.(picked, raycaster, e);
+      mode = res?.mode ?? 'item';
+      updateCursor(res?.cursor ?? 'grab');
+    } else {
+      mode = 'orbit';
+      updateCursor('orbit');
+    }
+  }
+
+  function onMove(e) {
+    if (activeId === null) {
+      const picked = pickAt(e);
+      hoveredPart = picked?.part ?? null;
+      updateCursor(hoveredPart ? 'hover' : 'idle');
+      return;
+    }
+    if (e.pointerId !== activeId) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (mode === 'orbit') { cameraRig.orbitBy(dx, dy); return; }
+    if (mode === 'pan') { cameraRig.panBy(dx, dy); return; }
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, cameraRig.camera);
+    const cursor = handlers.onItemMove?.(mode, raycaster, { dx, dy, event: e });
+    if (cursor) updateCursor(cursor);
+  }
+
+  function onUp(e) {
+    if (e.pointerId !== activeId) return;
+    if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (mode && mode !== 'orbit' && mode !== 'pan') handlers.onItemUp?.(mode);
+    activeId = null;
+    mode = null;
+    updateCursor('idle');
+  }
+  function onWheel(e) { e.preventDefault(); cameraRig.zoomBy(e.deltaY); }
+  function onContext(e) { e.preventDefault(); }
+  function onDblClick() { cameraRig.reset(); handlers.onCameraReset?.(); }
+
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('contextmenu', onContext);
+  canvas.addEventListener('dblclick', onDblClick);
+
+  return {
+    getActivePart: () => hoveredPart,
+    dispose() {
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('contextmenu', onContext);
+      canvas.removeEventListener('dblclick', onDblClick);
+      applyHandCursor(canvas, 'idle');
+    },
+  };
+}
+
+// ===========================================================================
+// LAB 1: g3-1-plants/leaves — 잎 도감의 빈 칸 (물길 정원 잎 분류대)
+// ===========================================================================
+export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHint, onHandMode, onInspect }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.05, -0.1, -1.2), new THREE.Vector3(2.05, 1.8, 1.25));
+  const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 4.3, 6.2), fov: 34 });
+  const gltf = await loader.loadAsync('/models/g3-plants-leaves.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const smoothTray = root.getObjectByName('SmoothTray');
+  const teethTray = root.getObjectByName('SerratedTray');
+  const leafNodes = {
+    A: root.getObjectByName('LeafA'),
+    B: root.getObjectByName('LeafB'),
+    C: root.getObjectByName('LeafC'),
+    D: root.getObjectByName('LeafD'),
+  };
+  const magNode = root.getObjectByName('MagnifierTool');
+  smoothTray.position.set(-1.02, 0, -0.42);
+  teethTray.position.set(1.02, 0, -0.42);
+
+  function addPlaque(tray, text, bg) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 512, 96);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 88);
+    g.fillStyle = '#ffffff'; g.font = 'bold 38px sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, 256, 50);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.20), new THREE.MeshBasicMaterial({ map: tex }));
+    p.position.set(0, 0.088, 0.535);
+    p.rotation.x = -0.14;
+    tray.add(p);
+  }
+  addPlaque(smoothTray, '매끈한 가장자리', '#1f6f52');
+  addPlaque(teethTray, '톱니 모양 가장자리', '#8c5b2f');
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(smoothTray, null, targets, partMap);
+  room.preparePart(teethTray, null, targets, partMap);
+  for (const id of ['A', 'B', 'C', 'D']) room.preparePart(leafNodes[id], id, targets, partMap);
+  room.preparePart(magNode, 'magnifier', targets, partMap);
+
+  const paintBoard = room.createWallBoard(0, 1.50, -1.84, 3.15, 0.76);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.35, 1.35);
+  for (const tx of [-1.02, 1.02]) {
+    const tb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(tx, 0, -0.42));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.025, 0.525).setTranslation(0, 0.025, 0).setFriction(0.72), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.055, 0.03).setTranslation(0, 0.075, -0.495), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.045, 0.03).setTranslation(0, 0.065, 0.495), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 0.055, 0.47).setTranslation(-0.72, 0.075, 0), tb);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.03, 0.055, 0.47).setTranslation(0.72, 0.075, 0), tb);
+  }
+
+  const specs = [
+    { id: 'A', node: leafNodes.A, hx: 0.14, hy: 0.025, hz: 0.18, start: { x: -1.20, y: 0.06, z: 0.65 }, mass: 0.35 },
+    { id: 'B', node: leafNodes.B, hx: 0.14, hy: 0.025, hz: 0.19, start: { x: -0.42, y: 0.06, z: 0.65 }, mass: 0.35 },
+    { id: 'C', node: leafNodes.C, hx: 0.15, hy: 0.025, hz: 0.17, start: { x:  0.42, y: 0.06, z: 0.65 }, mass: 0.35 },
+    { id: 'D', node: leafNodes.D, hx: 0.15, hy: 0.025, hz: 0.19, start: { x:  1.20, y: 0.06, z: 0.65 }, mass: 0.35 },
+    { id: 'magnifier', node: magNode, hx: 0.19, hy: 0.035, hz: 0.28, start: { x: 0.0, y: 0.06, z: 0.14 }, mass: 0.8 },
+  ];
+  const bodies = {};
+  for (const s of specs) {
+    const b = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(s.start.x, s.start.y, s.start.z).setLinearDamping(0.6).setAngularDamping(1.3).setCcdEnabled(true),
+    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz).setMass(s.mass).setFriction(0.7).setRestitution(0.08), b);
+    bodies[s.id] = { body: b, spec: s };
+  }
+
+  let held = null;
+  let sorted = { ...(initialValue.leavesSorted ?? {}) };
+  let activeInspectId = null;
+  let magScale = initialValue.setting ?? 3;
+  let lastWrong = '';
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.40);
+
+  function publish(note = '') {
+    const allOk = ['A', 'B', 'C', 'D'].every((id) => sorted[id] === LEAF_SPECIMENS[id].tray);
+    onChange?.({
+      ...initialValue,
+      setting: magScale,
+      leavesSorted: { ...sorted },
+      ready: Boolean(initialValue.ready || allOk),
+      leafNote: note,
+    });
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      const entry = bodies[picked.part];
+      if (!entry) return;
+      entry.body.setGravityScale(0, true);
+      const liftY = picked.part === 'magnifier' ? 0.38 : 0.44;
+      dragPlane.constant = -liftY;
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
+      held = { id: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.9, 1.9), liftY, clamp(hit.z, -1.0, 1.0)) };
+      onHint?.(picked.part === 'magnifier'
+        ? '돋보기를 잎 위에 올리면 실제 잎 사진이 가운데에 확대되어 보여요!'
+        : `${LEAF_SPECIMENS[picked.part].label}을 들어 가장자리에 맞는 상자에 넣어 보세요.`);
+      return { cursor: 'grab' };
+    },
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
+      if (hit) held.target.set(clamp(hit.x, -1.9, 1.9), -dragPlane.constant, clamp(hit.z, -1.05, 1.05));
+      return 'grab';
+    },
+    onItemUp() {
+      if (!held) return;
+      bodies[held.id].body.setGravityScale(1, true);
+      held = null;
+    },
+  });
+
+  function checkTrays() {
+    let changed = false;
+    for (const id of ['A', 'B', 'C', 'D']) {
+      if (held?.id === id) continue;
+      const b = bodies[id].body;
+      const p = b.translation();
+      const v = b.linvel();
+      if (Math.hypot(v.x, v.y, v.z) > 0.6 || p.y > 0.35) continue;
+      const inSmooth = p.x > -1.72 && p.x < -0.32 && p.z > -0.90 && p.z < 0.06;
+      const inTeeth = p.x > 0.32 && p.x < 1.72 && p.z > -0.90 && p.z < 0.06;
+      const next = inSmooth ? 'smooth' : inTeeth ? 'teeth' : null;
+      if (next !== (sorted[id] ?? null)) {
+        if (next) {
+          sorted[id] = next;
+          if (next === LEAF_SPECIMENS[id].tray) {
+            lastWrong = '';
+            onHint?.(`${LEAF_SPECIMENS[id].label}을 바르게 분류했어요!`);
+          } else {
+            lastWrong = `${LEAF_SPECIMENS[id].label}: 돋보기로 잎 가장자리를 다시 살펴보세요!`;
+            onHint?.(lastWrong);
+          }
+        } else {
+          delete sorted[id];
+        }
+        changed = true;
+      }
+    }
+    if (changed) publish(lastWrong);
+  }
+
+  let frameId = 0, last = performance.now(), acc = 0, disposed = false;
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now; acc += dt;
+    while (acc >= STEP) {
+      if (held) {
+        const b = bodies[held.id].body;
+        pullBodyToward(b, held.target, 18, 6.0);
+        dampBodyUpright(b, 0);
+      }
+      world.step();
+      acc -= STEP;
+    }
+    for (const s of specs) syncMeshToBody(s.node, bodies[s.id].body);
+
+    const mp = bodies.magnifier.body.translation();
+    const lensX = mp.x, lensZ = mp.z - 0.12;
+    let found = null, off = { x: 0, y: 0 };
+    for (const id of ['A', 'B', 'C', 'D']) {
+      const sp = bodies[id].body.translation();
+      if (Math.hypot(lensX - sp.x, lensZ - sp.z) < 0.42 && (held?.id === 'magnifier' || mp.y > 0.10)) {
+        found = id;
+        off = { x: clamp((lensX - sp.x) / 0.30, -1, 1), y: clamp((lensZ - sp.z) / 0.30, -1, 1) };
+        break;
+      }
+    }
+    if (found) {
+      onInspect?.({ ...evaluateLeafInspection(found, magScale), offsetX: off.x, offsetY: off.y });
+      if (found !== activeInspectId) {
+        activeInspectId = found;
+        onHint?.(`돋보기 관찰 · ${LEAF_SPECIMENS[found].label}: ${LEAF_SPECIMENS[found].clue}`);
+      }
+    } else if (activeInspectId !== null) {
+      activeInspectId = null;
+      onInspect?.(null);
+    }
+
+    checkTrays();
+    if (held) {
+      const p = bodies[held.id].body.translation();
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + bodies[held.id].spec.hy + 0.08, z: p.z + (held.id === 'magnifier' ? 0.22 : 0) });
+    } else room.showHand(null);
+
+    const okCount = ['A', 'B', 'C', 'D'].filter((id) => sorted[id] === LEAF_SPECIMENS[id].tray).length;
+    paintBoard(`${activeInspectId}|${okCount}|${lastWrong}`, (c, w, h) => {
+      c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3d2f'; c.font = 'bold 30px sans-serif'; c.textAlign = 'left';
+      c.fillText(`잎 가장자리 분류대  (분류 완료: ${okCount} / 4)`, 24, 58);
+      c.fillStyle = lastWrong ? '#a33c20' : '#325847'; c.font = 'bold 24px sans-serif';
+      c.fillText(lastWrong || '돋보기를 잎 위에 올려 실제 사진을 확대해 보고 상자에 넣으세요!', 24, 134);
+    });
+    room.setHighlights(partMap, activeInspectId || pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    setMagnification(scale) { magScale = clamp(scale, 2, 5); },
+    resetApparatus() {
+      held = null; sorted = {}; lastWrong = ''; onInspect?.(null);
+      for (const s of specs) {
+        const b = bodies[s.id].body;
+        b.setGravityScale(1, true);
+        b.setTranslation(s.start, true);
+        b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      publish();
+    },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); world.free(); room.dispose([root]); },
+  };
+}
+
+// ===========================================================================
+// LAB 2: g3-1-plants/field — 숲가 길의 두 줄기 (소나무 목질 vs 민들레 초본 + 바람발생기)
+// ===========================================================================
+export async function mountField3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.15, -0.1, -1.05), new THREE.Vector3(2.15, 2.05, 1.25));
+  const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.7, 7.6), fov: 33 });
+  const gltf = await loader.loadAsync('/models/g3-plants-field.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const bedNode = root.getObjectByName('FieldBed');
+  const pineNode = root.getObjectByName('PineModel');
+  const dandNode = root.getObjectByName('DandelionModel');
+  const blowerNode = root.getObjectByName('WindBlowerTool');
+  const pineStem = pineNode.getObjectByName('PineStemPivot');
+  const dandSeg1 = dandNode.getObjectByName('DandSeg1');
+  const dandSeg2 = dandNode.getObjectByName('DandSeg2');
+  const dandSeg3 = dandNode.getObjectByName('DandSeg3');
+  const fanRotor = blowerNode.getObjectByName('FanRotor');
+
+  pineNode.position.set(-0.55, 0.60, 0);
+  dandNode.position.set(0.75, 0.60, 0);
+
+  // Subtle animated wind-stream ribbons when blower runs
+  const ribbons = [];
+  const ribGeo = new THREE.BoxGeometry(0.32, 0.014, 0.014);
+  const ribMat = new THREE.MeshBasicMaterial({ color: '#e6f9ff', transparent: true, opacity: 0.72 });
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.Mesh(ribGeo, ribMat);
+    m.visible = false;
+    room.scene.add(m);
+    ribbons.push({ mesh: m, phase: i / 8 });
+  }
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(bedNode, null, targets, partMap);
+  room.preparePart(pineNode, 'pine', targets, partMap);
+  room.preparePart(dandNode, 'dandelion', targets, partMap);
+  room.preparePart(blowerNode, 'blower', targets, partMap);
+  const paintBoard = room.createWallBoard(0, 1.72, -1.84, 3.2, 0.72);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.45, 1.45);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1.78, 0.30, 0.56).setTranslation(0, 0.30, 0));
+
+  const blowerStart = { x: -1.68, y: 0.30, z: 0.78 };
+  const blowerBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(blowerStart.x, blowerStart.y, blowerStart.z).setLinearDamping(0.6).setAngularDamping(1.3).setCcdEnabled(true),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.16, 0.28, 0.18).setMass(1.2).setFriction(0.75), blowerBody);
+
+  let windSpeed = initialValue.setting ?? 4;
+  let blowing = false;
+  let blowElapsed = 0;
+  let records = { ...(initialValue.records ?? {}) };
+  let heldBlower = null;
+
+  function publish() {
+    onChange?.({
+      ...initialValue,
+      setting: windSpeed,
+      records: { ...records },
+      ready: Boolean(initialValue.ready || (records.pine && records.dandelion)),
+    });
+  }
+
+  function startWindTest() {
+    blowing = true;
+    blowElapsed = 0;
+    onHint?.(`풍속 ${windSpeed} m/s로 바람을 불어 소나무와 민들레 줄기가 휘어지는 정도를 비교하고 있어요!`);
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      if (picked.part === 'blower') {
+        blowerBody.setGravityScale(0, true);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.75);
+        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+        heldBlower = { target: new THREE.Vector3(clamp(hit.x, -2.0, 0.4), 0.75, clamp(hit.z, -0.3, 0.95)), plane };
+        onHint?.('바람발생기를 화단 왼쪽에 놓으면 바람 시험을 시작해요!');
+        return { cursor: 'grab' };
+      }
+      if (picked.part === 'pine' || picked.part === 'dandelion') {
+        startWindTest();
+        return { cursor: 'push' };
+      }
+    },
+    onItemMove(mode, ray) {
+      if (!heldBlower) return 'idle';
+      const hit = ray.ray.intersectPlane(heldBlower.plane, new THREE.Vector3());
+      if (hit) heldBlower.target.set(clamp(hit.x, -2.0, 0.4), 0.75, clamp(hit.z, -0.3, 0.95));
+      return 'grab';
+    },
+    onItemUp() {
+      if (!heldBlower) return;
+      blowerBody.setGravityScale(1, true);
+      heldBlower = null;
+      startWindTest();
+    },
+  });
+
+  let frameId = 0, last = performance.now(), acc = 0, disposed = false;
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now; acc += dt;
+
+    while (acc >= STEP) {
+      if (heldBlower) {
+        pullBodyToward(blowerBody, heldBlower.target, 16, 5.5);
+        dampBodyUpright(blowerBody, 0);
+      }
+      if (blowing) {
+        blowElapsed += STEP;
+        if (blowElapsed >= 2.4) {
+          blowing = false;
+          const res = evaluateStemWindPair(windSpeed, 1.5);
+          records.pine = { bendMm: res.pineBendMm, speed: windSpeed };
+          records.dandelion = { bendMm: res.dandelionBendMm, speed: windSpeed };
+          publish();
+          onHint?.(`관찰 완료! 소나무(목질) ${res.pineBendMm} mm vs 민들레(초본) ${res.dandelionBendMm} mm 휘어졌어요.`);
+        }
+      }
+      world.step();
+      acc -= STEP;
+    }
+
+    syncMeshToBody(blowerNode, blowerBody);
+    const windRes = evaluateStemWindPair(windSpeed, blowing ? blowElapsed : 0);
+    const flutter = blowing ? Math.sin(blowElapsed * 14) * 0.04 * (windSpeed / 4) : 0;
+    const pineAng = blowing ? -(windRes.pineAngleRad + flutter * 0.08) : 0;
+    const dandAng = blowing ? -(windRes.dandelionAngleRad + flutter) : 0;
+    if (pineStem) pineStem.rotation.z = THREE.MathUtils.lerp(pineStem.rotation.z, pineAng, 0.14);
+    if (dandSeg1) dandSeg1.rotation.z = THREE.MathUtils.lerp(dandSeg1.rotation.z, dandAng * 0.38, 0.14);
+    if (dandSeg2) dandSeg2.rotation.z = THREE.MathUtils.lerp(dandSeg2.rotation.z, dandAng * 0.34, 0.14);
+    if (dandSeg3) dandSeg3.rotation.z = THREE.MathUtils.lerp(dandSeg3.rotation.z, dandAng * 0.28, 0.14);
+    if (fanRotor && blowing) fanRotor.rotation.x += dt * (8 + windSpeed * 4);
+
+    for (const r of ribbons) {
+      r.mesh.visible = blowing;
+      if (!blowing) continue;
+      const u = (blowElapsed * (0.7 + windSpeed * 0.18) + r.phase) % 1;
+      r.mesh.position.set(-1.55 + u * 3.1, 0.90 + (r.phase - 0.5) * 0.55, (Math.sin(r.phase * 12) * 0.18));
+    }
+    if (heldBlower) {
+      const bp = blowerBody.translation();
+      room.showHand({ pose: 'grab', x: bp.x, y: bp.y + 0.26, z: bp.z });
+    } else room.showHand(null);
+
+    paintBoard(`${windSpeed}|${blowing}|${records.pine?.bendMm ?? ''}`, (c, w, h) => {
+      c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
+      c.fillText(`바람 세기 ${windSpeed} m/s · 땅속 뿌리와 줄기 비교`, 24, 54);
+      c.fillStyle = '#225946'; c.font = 'bold 26px sans-serif';
+      c.fillText(
+        blowing || records.pine
+          ? `소나무(목질) ${windRes.pineBendMm} mm  vs  민들레(초본) ${windRes.dandelionBendMm} mm`
+          : '둘 다 땅에 뿌리를 내렸어요! 바람을 불어 줄기 단단함을 비교하세요.',
+        24, 134,
+      );
+    });
+    room.setHighlights(partMap, pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    setWindSpeed(s) { windSpeed = clamp(s, 1, 6); },
+    startWindTest,
+    resetApparatus() {
+      blowing = false;
+      blowerBody.setGravityScale(1, true);
+      blowerBody.setTranslation(blowerStart, true);
+      blowerBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      blowerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      onHint?.('바람발생기를 처음 자리로 되돌렸어요.');
+    },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); ribGeo.dispose(); ribMat.dispose(); world.free(); room.dispose([root, ...ribbons.map((r) => r.mesh)]); },
+  };
+}
+
+// ===========================================================================
+// LAB 3: g3-1-plants/pond — 연못의 세 층 (유리 연못 수조 + 4종 부력/뿌리 수생식물)
+// ===========================================================================
+export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-2.25, -0.1, -1.0), new THREE.Vector3(2.25, 2.05, 1.35));
+  const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.9, 8.2), fov: 33 });
+  const gltf = await loader.loadAsync('/models/g3-plants-pond.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const tankNode = root.getObjectByName('PondTank');
+  const nodes = {
+    cattail: root.getObjectByName('CattailModel'),
+    lily: root.getObjectByName('WaterLilyModel'),
+    hyacinth: root.getObjectByName('WaterHyacinthModel'),
+    vallisneria: root.getObjectByName('VallisneriaModel'),
+  };
+
+  // Flexible underwater tether stem for Water Lily connecting pad to bottom mud when inside pond!
+  const lilyStemMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.011, 0.013, 0.86, 10),
+    new THREE.MeshStandardMaterial({ color: '#397338', roughness: 0.65 }),
+  );
+  lilyStemMesh.visible = false;
+  room.scene.add(lilyStemMesh);
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(tankNode, null, targets, partMap);
+  for (const id of Object.keys(nodes)) room.preparePart(nodes[id], id, targets, partMap);
+  const paintBoard = room.createWallBoard(0, 1.82, -1.84, 3.25, 0.72);
+
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.55, 1.45);
+  // Pond mud floor (top Y = 0.18) + front wooden staging tray (top Y = 0.05)
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1.98, 0.09, 0.56).setTranslation(0, 0.09, 0).setFriction(0.8));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1.72, 0.025, 0.26).setTranslation(0, 0.025, 0.98).setFriction(0.75));
+
+  const plantSpecs = [
+    { id: 'cattail', hx: 0.10, hy: 0.26, hz: 0.08, start: { x: -1.15, y: 0.30, z: 0.98 }, pondX: -1.30 },
+    { id: 'lily', hx: 0.20, hy: 0.14, hz: 0.20, start: { x: -0.38, y: 0.20, z: 0.98 }, pondX: -0.45 },
+    { id: 'hyacinth', hx: 0.16, hy: 0.14, hz: 0.16, start: { x: 0.38, y: 0.20, z: 0.98 }, pondX: 0.45 },
+    { id: 'vallisneria', hx: 0.12, hy: 0.20, hz: 0.08, start: { x: 1.15, y: 0.26, z: 0.98 }, pondX: 1.30 },
+  ];
+  const bodies = {};
+  for (const s of plantSpecs) {
+    const b = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(s.start.x, s.start.y, s.start.z).setLinearDamping(0.9).setAngularDamping(2.0).setCcdEnabled(true),
+    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz).setMass(0.7).setFriction(0.7).setRestitution(0.06), b);
+    bodies[s.id] = { body: b, spec: s, inPond: false };
+  }
+
+  let held = null;
+  let placed = { ...(initialValue.records ?? {}) };
+  let lastClue = '앞쪽 4가지 수생식물을 직접 들어 유리 연못 안에 떨어뜨려 보세요!';
+
+  function publish() {
+    const ready = Object.keys(POND_PLANTS).every((id) => Boolean(placed[id]));
+    onChange?.({
+      ...initialValue,
+      records: { ...placed },
+      ready: Boolean(initialValue.ready || ready),
+    });
+  }
+
+  function placeInPond(id, dropX) {
+    const entry = bodies[id];
+    entry.inPond = true;
+    const x = clamp(dropX ?? entry.spec.pondX, -1.55, 1.55);
+    entry.body.setGravityScale(0, true);
+    entry.body.setTranslation({ x, y: 0.72, z: 0 }, true);
+    entry.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    entry.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    const info = evaluatePondBuoyancy(id, 6);
+    placed[id] = info;
+    lastClue = `${info.label}: ${info.clue}`;
+    publish();
+    onHint?.(lastClue);
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked, ray) {
+      const entry = bodies[picked.part];
+      if (!entry) return;
+      entry.inPond = false;
+      entry.body.setGravityScale(0, true);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+      held = { id: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.8, 1.8), clamp(hit.y, 0.35, 1.65), 0.15), plane };
+      onHint?.(`${POND_PLANTS[picked.part].label}을 잡았어요. 유리 연못 물 위에서 손을 놓아 보세요!`);
+      return { cursor: 'grab' };
+    },
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
+      if (hit) held.target.set(clamp(hit.x, -1.8, 1.8), clamp(hit.y, 0.35, 1.68), 0.05);
+      return 'grab';
+    },
+    onItemUp() {
+      if (!held) return;
+      const id = held.id;
+      const p = bodies[id].body.translation();
+      held = null;
+      if (Math.abs(p.x) < 1.9 && p.z < 0.65) {
+        placeInPond(id, p.x);
+      } else {
+        bodies[id].body.setGravityScale(1, true);
+      }
+    },
+  });
+
+  let frameId = 0, last = performance.now(), acc = 0, clock = 0, disposed = false;
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now; acc += dt; clock += dt;
+
+    while (acc >= STEP) {
+      if (held) {
+        const b = bodies[held.id].body;
+        pullBodyToward(b, held.target, 18, 6.0);
+        dampBodyUpright(b, 0);
+      }
+      // Real Archimedes buoyancy & root-tether spring settling inside the pond!
+      for (const s of plantSpecs) {
+        const entry = bodies[s.id];
+        if (!entry.inPond || held?.id === s.id) continue;
+        const p = entry.body.translation();
+        const v = entry.body.linvel();
+        const spec = POND_PLANTS[s.id];
+        const bob = (s.id === 'hyacinth' || s.id === 'lily') ? Math.sin(clock * 2.4 + spec.index) * 0.025 : 0;
+        const driftX = s.id === 'hyacinth' ? Math.sin(clock * 0.7) * 0.14 : 0;
+        const targetY = spec.targetY + bob;
+        const targetX = clamp(p.x + driftX * STEP, -1.55, 1.55);
+        entry.body.setLinvel({
+          x: (targetX - p.x) * 4,
+          y: clamp((targetY - p.y) * 5.2 - v.y * 0.8, -1.8, 1.8),
+          z: -p.z * 4,
+        }, true);
+        dampBodyUpright(entry.body, 0);
+      }
+      world.step();
+      acc -= STEP;
+    }
+
+    for (const s of plantSpecs) syncMeshToBody(nodes[s.id], bodies[s.id].body);
+    if (bodies.lily.inPond) {
+      const lp = bodies.lily.body.translation();
+      lilyStemMesh.visible = true;
+      lilyStemMesh.position.set(lp.x, (lp.y + 0.18) * 0.5, lp.z);
+      lilyStemMesh.scale.y = Math.max(0.1, (lp.y - 0.18) / 0.86);
+    } else {
+      lilyStemMesh.visible = false;
+    }
+    if (held) {
+      const p = bodies[held.id].body.translation();
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + 0.24, z: p.z });
+    } else room.showHand(null);
+
+    const count = Object.keys(POND_PLANTS).filter((id) => Boolean(placed[id])).length;
+    paintBoard(`${count}|${lastClue}`, (c, w, h) => {
+      c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
+      c.fillText(`연못의 세 층 수생식물 관찰  (${count} / 4 완료)`, 24, 54);
+      c.fillStyle = '#205b63'; c.font = 'bold 23px sans-serif';
+      c.fillText(lastClue.slice(0, 44), 24, 128);
+      if (lastClue.length > 44) c.fillText(lastClue.slice(44, 88), 24, 166);
+    });
+    room.setHighlights(partMap, pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    dropPlant: (id) => placeInPond(id),
+    resetApparatus() {
+      held = null;
+      for (const s of plantSpecs) {
+        const entry = bodies[s.id];
+        entry.inPond = false;
+        entry.body.setGravityScale(1, true);
+        entry.body.setTranslation(s.start, true);
+        entry.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        entry.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      onHint?.('수생식물 4종을 앞쪽 받침대로 되돌렸어요.');
+    },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); world.free(); room.dispose([root, lilyStemMesh]); },
+  };
+}
+
+// ===========================================================================
+// LAB 4: g3-1-plants/desert — 물을 간직한 줄기 (사막 온실 7일 수분 비교)
+// ===========================================================================
+export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.95, -0.1, -0.9), new THREE.Vector3(2.15, 1.85, 0.9));
+  const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.1, 2.7, 7.2), fov: 33 });
+  const gltf = await loader.loadAsync('/models/g3-plants-desert.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const leftScale = root.getObjectByName('LeftScale');
+  const rightScale = root.getObjectByName('RightScale');
+  const cacPot = root.getObjectByName('CactusPot');
+  const broadPot = root.getObjectByName('BroadLeafPot');
+  const cacWater = root.getObjectByName('CactusWaterCol');
+  const broadWater = root.getObjectByName('BroadWaterCol');
+  const broadPivots = Array.from({ length: 6 }, (_, k) => broadPot.getObjectByName(`BroadLeafPivot_${k}`)).filter(Boolean);
+
+  leftScale.position.set(-1.15, 0, 0);
+  rightScale.position.set(0.95, 0, 0);
+  cacPot.position.set(-1.15, 0.175, 0);
+  broadPot.position.set(0.95, 0.175, 0);
+  cacWater.position.set(-0.51, 0.04, 0);
+  broadWater.position.set(1.59, 0.04, 0);
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(leftScale, null, targets, partMap);
+  room.preparePart(rightScale, null, targets, partMap);
+  room.preparePart(cacPot, 'cactus', targets, partMap);
+  room.preparePart(broadPot, 'broad', targets, partMap);
+  const paintBoard = room.createWallBoard(0.1, 1.56, -1.84, 3.25, 0.72);
+
+  let days = initialValue.days ?? 0;
+  let running = false;
+
+  function publish() {
+    const st = evaluateDesertWater(days);
+    onChange?.({
+      ...initialValue,
+      days: st.days,
+      cactusWaterG: st.cactusWaterG,
+      broadWaterG: st.broadWaterG,
+      ready: Boolean(initialValue.ready || days >= 6.9),
+    });
+  }
+
+  function startSim() {
+    if (days >= 7) days = 0;
+    running = true;
+    onHint?.('뜨겁고 건조한 사막 온실에서 7일 동안 두 식물이 잃는 물의 양을 비교하고 있어요!');
+  }
+
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked) {
+      if (picked.part === 'cactus') onHint?.('선인장은 두꺼운 줄기에 물을 저장하고 잎이 가시로 변해 물 손실이 아주 적어요!');
+      if (picked.part === 'broad') onHint?.('넓은 잎 식물은 잎 면적이 넓어 물이 빨리 날아가 시들기 쉬워요!');
+      return { cursor: 'hover' };
+    },
+  });
+
+  let frameId = 0, last = performance.now(), disposed = false;
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+
+    if (running) {
+      days = Math.min(7, days + dt * 1.15); // ~6 seconds for full 7 days
+      if (days >= 7) {
+        running = false;
+        publish();
+        const finalSt = evaluateDesertWater(7);
+        onHint?.(`7일 관찰 완료! 선인장 남은 물 ${finalSt.cactusWaterG} g vs 넓은 잎 식물 ${finalSt.broadWaterG} g`);
+      }
+    }
+
+    const st = evaluateDesertWater(days);
+    cacWater.scale.y = Math.max(0.03, st.cactusWaterG / 100);
+    broadWater.scale.y = Math.max(0.03, st.broadWaterG / 100);
+    // Physically droop the 6 broad leaves as water evaporates!
+    for (let k = 0; k < broadPivots.length; k++) {
+      broadPivots[k].rotation.y = (k * 2 * PI) / 6;
+      broadPivots[k].rotation.z = -st.broadWiltRatio * 0.72;
+    }
+
+    paintBoard(`${st.days}|${st.cactusWaterG}|${st.broadWaterG}`, (c, w, h) => {
+      c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
+      c.fillText(`사막 온실 ${st.days.toFixed(1)}일차  (처음 물 100 g 동일)`, 24, 54);
+      c.fillStyle = '#1d6650'; c.font = 'bold 27px sans-serif';
+      c.fillText(`선인장 남은 물 ${st.cactusWaterG} g   vs   넓은 잎 ${st.broadWaterG} g`, 24, 134);
+    });
+    room.setHighlights(partMap, pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    startSim,
+    stepDay() {
+      running = false;
+      days = Math.min(7, Math.floor(days) + 1);
+      publish();
+    },
+    resetApparatus() {
+      running = false;
+      days = 0;
+      publish();
+      onHint?.('두 화분에 물 100 g을 채워 0일차로 되돌렸어요.');
+    },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); room.dispose([root]); },
+  };
+}
+
+// ===========================================================================
+// LAB 5: g3-1-plants/design — 정원 주머니 고정장치 (도꼬마리 갈고리 5개 vs 15개 인장 시험)
+// ===========================================================================
+export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.85, -0.1, -0.95), new THREE.Vector3(1.85, 1.75, 1.05));
+  const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.8, 6.8), fov: 33 });
+  const gltf = await loader.loadAsync('/models/g3-plants-design.glb');
+  const root = gltf.scene;
+  room.scene.add(root);
+
+  const benchNode = root.getObjectByName('FastenerBench');
+  const hooks5 = root.getObjectByName('Hooks5Strip');
+  const hooks15 = root.getObjectByName('Hooks15Strip');
+  const sledNode = root.getObjectByName('FabricSled');
+  const handleNode = root.getObjectByName('PullHandle');
+
+  // Dynamic tension spring coil between FabricSled ring and PullHandle!
+  const springGeo = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.5, 0, 0)]),
+    40, 0.011, 8, false,
+  );
+  const springMat = new THREE.MeshStandardMaterial({ color: '#4c5f6b', metalness: 0.72, roughness: 0.28 });
+  const springMesh = new THREE.Mesh(springGeo, springMat);
+  room.scene.add(springMesh);
+
+  function updateSpring(x0, x1, y) {
+    const pts = [];
+    const turns = 9;
+    const steps = 48;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const x = x0 + (x1 - x0) * u;
+      const r = (i === 0 || i === steps) ? 0 : 0.038;
+      pts.push(new THREE.Vector3(x, y + Math.sin(u * turns * 2 * PI) * r, Math.cos(u * turns * 2 * PI) * r));
+    }
+    springMesh.geometry.dispose();
+    springMesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, 0.009, 6, false);
+  }
+
+  const targets = [];
+  const partMap = {};
+  room.preparePart(benchNode, null, targets, partMap);
+  room.preparePart(hooks5, 'hooks5', targets, partMap);
+  room.preparePart(hooks15, 'hooks15', targets, partMap);
+  room.preparePart(sledNode, 'sled', targets, partMap);
+  room.preparePart(handleNode, 'handle', targets, partMap);
+  const paintBoard = room.createWallBoard(0, 1.48, -1.84, 3.2, 0.72);
+
+  let activeHooks = 5;
+  let handleX = 0.55;
+  let sledX = -0.75;
+  let sledY = 0.35;
+  let sledVx = 0;
+  let detached = false;
+  let pulling = false;
+  let pullMarks = 0;
+  let records = { ...(initialValue.records ?? {}) };
+
+  function seatHooks(count) {
+    activeHooks = count;
+    detached = false;
+    sledX = -0.75;
+    sledY = 0.35;
+    sledVx = 0;
+    handleX = 0.55;
+    pullMarks = 0;
+    hooks5.position.set(-0.75, count === 5 ? 0.22 : 0.04, count === 5 ? 0 : 0.78);
+    hooks15.position.set(-0.75, count === 15 ? 0.22 : 0.04, count === 15 ? 0 : 0.78);
+    onHint?.(`갈고리 ${count}개 패드를 장착했어요. 빨간 손잡이를 오른쪽으로 당겨 떼어내는 힘을 재어 보세요!`);
+  }
+  seatHooks(5);
+
+  function publish() {
+    onChange?.({
+      ...initialValue,
+      records: { ...records },
+      ready: Boolean(initialValue.ready || (records[5] && records[15])),
+    });
+  }
+
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const pointer = bindPointerController(canvas, room.cameraRig, targets, {
+    onHandMode,
+    onCameraReset: () => onHint?.('시점을 초기화했어요.'),
+    onItemDown(picked) {
+      if (picked.part === 'hooks5') { seatHooks(5); return { cursor: 'grab' }; }
+      if (picked.part === 'hooks15') { seatHooks(15); return { cursor: 'grab' }; }
+      if (picked.part === 'handle' || picked.part === 'sled') {
+        if (detached) seatHooks(activeHooks);
+        pulling = true;
+        onHint?.('손잡이를 오른쪽으로 쭉 당겨 갈고리가 떨어지는 순간의 힘 눈금을 확인하세요!');
+        return { cursor: 'pull' };
+      }
+    },
+    onItemMove(mode, ray) {
+      if (!pulling) return 'idle';
+      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
+      if (hit) {
+        handleX = clamp(hit.x, 0.45, 1.55);
+        if (!detached) {
+          pullMarks = clamp((handleX - 0.55) * 8.2, 0, 9.0);
+          const ev = evaluateFastenerPull(activeHooks, pullMarks);
+          if (ev.detached) {
+            detached = true;
+            sledVx = 2.8;
+            records[activeHooks] = { hooks: activeHooks, limitMarks: ev.limitMarks };
+            publish();
+            onHint?.(`탁! 갈고리 ${activeHooks}개는 힘 눈금 ${ev.limitMarks}칸에서 떨어졌어요!`);
+          }
+        }
+      }
+      return 'pull';
+    },
+    onItemUp() {
+      pulling = false;
+      if (!detached) {
+        handleX = 0.55;
+        pullMarks = 0;
+      }
+    },
+  });
+
+  let frameId = 0, last = performance.now(), disposed = false;
+  function tick(now) {
+    if (disposed) return;
+    frameId = requestAnimationFrame(tick);
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+
+    if (detached) {
+      sledX = Math.min(handleX - 0.65, sledX + sledVx * dt);
+      sledVx *= Math.max(0, 1 - dt * 5.5);
+      sledY = THREE.MathUtils.lerp(sledY, 0.48, 0.15);
+    } else {
+      sledX = -0.75 + Math.min(0.14, pullMarks * 0.018);
+      sledY = 0.35;
+    }
+
+    sledNode.position.set(sledX, sledY, 0);
+    handleNode.position.set(handleX, 0.35, 0);
+    updateSpring(sledX + 0.56, handleX - 0.08, (sledY + 0.35) * 0.5);
+
+    if (pulling) {
+      room.showHand({ pose: 'pull', x: handleX + 0.14, y: 0.35, z: 0.02, yaw: PI / 2 });
+    } else {
+      room.showHand(null);
+    }
+
+    const ev = evaluateFastenerPull(activeHooks, pullMarks);
+    paintBoard(`${activeHooks}|${pullMarks.toFixed(1)}|${detached}`, (c, w, h) => {
+      c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
+      c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
+      c.fillText(`도꼬마리 갈고리 ${activeHooks}개 잠금 시험`, 24, 54);
+      c.fillStyle = detached ? '#1c7552' : '#8f4b21'; c.font = 'bold 28px sans-serif';
+      c.fillText(
+        detached ? `분리됨! 필요한 힘 ${ev.limitMarks}칸` : `당기는 힘 ${pullMarks.toFixed(1)}칸 · 결합 유지 중`,
+        24, 134,
+      );
+    });
+    room.setHighlights(partMap, pointer.getActivePart());
+    room.renderer.render(room.scene, room.camera);
+  }
+  frameId = requestAnimationFrame(tick);
+
+  return {
+    resetCamera: () => room.cameraRig.reset(),
+    selectHooks: (count) => seatHooks(count),
+    autoPull() {
+      seatHooks(activeHooks);
+      const target = evaluateFastenerPull(activeHooks, 10).limitMarks;
+      handleX = 0.55 + (target + 0.3) / 8.2;
+      pullMarks = target;
+      detached = true;
+      sledVx = 2.8;
+      records[activeHooks] = { hooks: activeHooks, limitMarks: target };
+      publish();
+      onHint?.(`탁! 갈고리 ${activeHooks}개는 힘 눈금 ${target}칸에서 떨어졌어요!`);
+    },
+    resetApparatus: () => seatHooks(activeHooks),
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); springMesh.geometry.dispose(); springMat.dispose(); room.dispose([root, springMesh]); },
+  };
+}

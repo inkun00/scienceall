@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { initializePhysics } from '../app/physics/piston3d.js';
+import {
+  LEAF_SPECIMENS,
+  POND_PLANTS,
+  evaluateDesertWater,
+  evaluateFastenerPull,
+  evaluateLeafInspection,
+  evaluatePondBuoyancy,
+  evaluateStemWindPair,
+} from '../app/physics/plantUnit3d.js';
+
+test('leaf inspection maps smooth and serrated leaves with objective real-photo metadata', () => {
+  const a = evaluateLeafInspection('A', 4);
+  const b = evaluateLeafInspection('B', 4);
+  assert.equal(a.tray, 'smooth');
+  assert.equal(b.tray, 'teeth');
+  assert.equal(a.fieldMm, 15.0);
+  assert.ok(a.photoUrl.endsWith('.jpg') && b.photoUrl.endsWith('.jpg'));
+  assert.equal(Object.keys(LEAF_SPECIMENS).length, 4);
+});
+
+test('herbaceous dandelion stem bends dramatically more than woody pine trunk in identical wind', () => {
+  const low = evaluateStemWindPair(2, 1.5);
+  const high = evaluateStemWindPair(6, 1.5);
+  assert.ok(low.dandelionBendMm > low.pineBendMm * 5, 'Herbaceous stem bends much more than woody stem');
+  assert.ok(high.dandelionBendMm > low.dandelionBendMm * 4, 'Stronger wind increases deflection quadratically');
+});
+
+test('pond plants settle into distinct biological buoyancy layers', () => {
+  const hy = evaluatePondBuoyancy('hyacinth', 6);
+  const val = evaluatePondBuoyancy('vallisneria', 6);
+  assert.ok(hy.heightCm > val.heightCm + 25, 'Air-sac water hyacinth floats near surface while vallisneria stays submerged');
+  assert.equal(Object.keys(POND_PLANTS).length, 4);
+});
+
+test('cactus retains significantly more water than broad-leaf plant over 7 dry desert days', () => {
+  const day0 = evaluateDesertWater(0);
+  const day7 = evaluateDesertWater(7);
+  assert.equal(day0.cactusWaterG, 100);
+  assert.equal(day0.broadWaterG, 100);
+  assert.ok(day7.cactusWaterG > day7.broadWaterG + 40, 'Thick spiny cactus loses far less water than broad-leaf plant');
+  assert.ok(day7.broadWiltRatio > 0.7);
+});
+
+test('burdock-inspired fastener with 15 hooks requires 3x breakaway force of 5 hooks', () => {
+  const h5 = evaluateFastenerPull(5, 2.5);
+  const h15Low = evaluateFastenerPull(15, 2.5);
+  const h15High = evaluateFastenerPull(15, 6.5);
+  assert.equal(h5.detached, true);
+  assert.equal(h15Low.detached, false);
+  assert.equal(h15High.detached, true);
+  assert.ok(h15High.limitMarks > h5.limitMarks * 2.5);
+});
+
+test('Rapier 3D 6-DOF dropped leaf lands cleanly inside sorting tray without tunneling', async () => {
+  await initializePhysics();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = 1 / 60;
+  try {
+    world.createCollider(RAPIER.ColliderDesc.cuboid(3, 0.12, 3).setTranslation(0, -0.12, 0));
+    const tray = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(-1.02, 0, -0.42));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.025, 0.525).setTranslation(0, 0.025, 0).setFriction(0.72), tray);
+    const leaf = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(-1.02, 0.55, -0.42).setCcdEnabled(true));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.14, 0.025, 0.18).setMass(0.35), leaf);
+    for (let i = 0; i < 120; i++) world.step();
+    const y = leaf.translation().y;
+    assert.ok(y >= 0.055 && y <= 0.10, `Expected leaf settled on tray felt (~0.075 m), got ${y}`);
+  } finally {
+    world.free();
+  }
+});

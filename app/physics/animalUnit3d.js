@@ -8,6 +8,7 @@ export const CLASSIFY_SPECIMENS = {
     id: 'dragonfly',
     index: 0,
     label: '잠자리',
+    photoUrl: '/art/photos/dragonfly.jpg',
     hasWings: true,
     wings: 4,
     legs: 6,
@@ -18,6 +19,7 @@ export const CLASSIFY_SPECIMENS = {
     id: 'snail',
     index: 1,
     label: '달팽이',
+    photoUrl: '/art/photos/snail.jpg',
     hasWings: false,
     wings: 0,
     legs: 0,
@@ -28,6 +30,7 @@ export const CLASSIFY_SPECIMENS = {
     id: 'frog',
     index: 2,
     label: '개구리',
+    photoUrl: '/art/photos/frog.jpg',
     hasWings: false,
     wings: 0,
     legs: 4,
@@ -50,8 +53,8 @@ export const LAND_ANIMALS = {
     index: 1,
     label: '토끼',
     part: '튼튼하고 긴 뒷다리',
-    motionText: '뒷다리로 땅을 힘껏 차올려 그루터기를 뛰어넘어요.',
-    duration: 1.4,
+    motionText: '몸을 웅크렸다 뒷다리로 힘껏 차올려 깡충깡충 뛰어 그루터기를 넘어요.',
+    duration: 2.85,
   },
   earthworm: {
     id: 'earthworm',
@@ -192,3 +195,4 @@ export function evaluateSwimGloveTrial(paddleId, gloveAreaCm2 = 250, elapsedSec 
     thrustN: raw.thrust, // SI value kept internally for Rapier impulse scaling
   };
 }
+

@@ -37,7 +37,7 @@ export default {
     if (activeRequests >= 16) return apiJson(429, { error: '분석 요청이 많아요. 잠시 뒤 다시 시도해 주세요.' });
     activeRequests += 1;
     try {
-      const model = process.env.OPENAI_MODEL?.trim() || 'gpt-5-mini';
+      const model = process.env.OPENAI_MODEL?.trim() || 'gpt-4.1-mini';
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]);
       const result = await diagnose(evidence, { apiKey, model, signal });
       if (result) return apiJson(200, result);

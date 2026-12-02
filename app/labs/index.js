@@ -19,6 +19,13 @@ import {
   LandAnimals3DLab,
   WaterAirAnimals3DLab,
 } from './AnimalUnit3DLabs.jsx';
+import {
+  PlantDesert3DLab,
+  PlantDesign3DLab,
+  PlantField3DLab,
+  PlantLeaves3DLab,
+  PlantPond3DLab,
+} from './PlantUnit3DLabs.jsx';
 
 const forceUnit3DLabs = {
   'g3-1-force/move': {
@@ -86,6 +93,39 @@ const animalUnit3DLabs = {
   },
 };
 
+const plantUnit3DLabs = {
+  'g3-1-plants/leaves': {
+    title: '물길 정원 잎 분류대',
+    prompt: '돋보기로 잎의 실제 가장자리 모양을 확대해 보고 매끈한 쪽과 톱니 모양 쪽으로 분류해 보세요.',
+    mode: '3D',
+    Component: PlantLeaves3DLab,
+  },
+  'g3-1-plants/field': {
+    title: '숲가 길 줄기·뿌리 시험대',
+    prompt: '땅속 뿌리를 확인하고 바람발생기로 소나무와 민들레 줄기가 휘어지는 정도를 비교해 보세요.',
+    mode: '3D',
+    Component: PlantField3DLab,
+  },
+  'g3-1-plants/pond': {
+    title: '정원의 세 층 연못 수조',
+    prompt: '부들·수련·부레옥잠·나사말을 유리 연못에 넣어 뿌리와 공기주머니에 따른 위치 차이를 관찰해 보세요.',
+    mode: '3D',
+    Component: PlantPond3DLab,
+  },
+  'g3-1-plants/desert': {
+    title: '모래 정원 사막 온실',
+    prompt: '같은 물 100 g에서 7일 동안 선인장과 넓은 잎 식물이 잃는 물의 양을 비교해 보세요.',
+    mode: '3D',
+    Component: PlantDesert3DLab,
+  },
+  'g3-1-plants/design': {
+    title: '정원 주머니 갈고리 시험대',
+    prompt: '도꼬마리 열매에서 힌트를 얻은 갈고리 5개와 15개 패드의 분리 힘을 직접 당겨 비교해 보세요.',
+    mode: '3D',
+    Component: PlantDesign3DLab,
+  },
+};
+
 const pilotArtwork = { 'weigh-air': 'scale', 'gas-uses': 'uses' };
 const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gasCylinderLabs, ...gasLiftLabs }).map(([key, lab]) => {
   const id = key.split('/').at(-1);
@@ -104,6 +144,7 @@ const labs = {
   ...benchLessons,
   ...forceUnit3DLabs,
   ...animalUnit3DLabs,
+  ...plantUnit3DLabs,
   ...gasPilot,
 };
 
