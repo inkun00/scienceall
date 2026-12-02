@@ -1,3 +1,5 @@
+import { projectBenchPoint } from '../physics/bench-depth.js';
+
 // All stage anchors use the same 400 × 200 coordinates as the experiment controls.
 // Individual tools are modeled in their own local frame: +Y up, +Z toward the learner.
 export function modelTools(ctx) {
@@ -66,8 +68,9 @@ export function modelTools(ctx) {
   return { ...ctx, add, stand, slab, round, oval, rod, rim, glass, tag, liquid, profile };
 }
 
-export function follow(ctx, group, positions, id, x, y, z = 8) {
-  const p = positions?.get(id);
-  ctx.at(group, p?.x ?? x, p?.y ?? y, z);
-  group.rotation.z = -(p?.angle || 0);
+export function follow(ctx, group, positions, id, x, y, z = 8, fallbackDepth = 0) {
+  const p = positions?.get(id) ?? { x, y, z: fallbackDepth };
+  const projected = projectBenchPoint(p);
+  ctx.at(group, projected.x, projected.y, z + (p.z ?? 0));
+  group.rotation.z = -(p.angle || 0);
 }

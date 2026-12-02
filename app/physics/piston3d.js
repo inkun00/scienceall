@@ -19,6 +19,11 @@ export function initializePhysics() {
   return physicsReady;
 }
 
+export async function loadRapier() {
+  await initializePhysics();
+  return RAPIER;
+}
+
 export function pistonSetting({ temp, volume: measuredVolume, weights }) {
   const totalPressure = pressure + weights * loadPressure;
   const kelvinRatio = Number.isFinite(temp) ? (temp + 273.15) / kelvin : measuredVolume * totalPressure / (pressure * volume);

@@ -4,6 +4,8 @@ import { advanceProbe, fixedProbeMedium, probeContact, probePoint, probeVessels 
 import { bowlCapacity, bowlContents } from '../app/physics/mixing-bowl.js';
 import { waterVolume } from '../app/physics/water-density.js';
 
+const plate = { x: 66, y: 125 }, rest = { x: 66, y: 43 };
+
 test('floating ice displaces its mass in water, and a dry bowl of ice has no liquid surface', () => {
   const frozen = bowlContents({ liquidMass: 100, remainingIce: 20, temperature: 0 });
   const after = bowlContents({ liquidMass: 120, remainingIce: 0, meltedMass: 20, temperature: 0 });
@@ -19,19 +21,19 @@ test('floating ice displaces its mass in water, and a dry bowl of ice has no liq
 test('the probe measures a liquid only after the tip crosses its surface', () => {
   const kettle = { waterMass: 100, waterTemperature: 45 };
   const mixture = { liquidMass: 200, temperature: 12 };
-  const vessels = probeVessels({}, kettle, mixture, 'plate');
+  const vessels = probeVessels({}, kettle, mixture, plate);
   assert.equal(probeContact({ x: 66, y: 99 }, vessels), null);
   assert.equal(probeContact(probePoint('water', vessels), vessels), 'water');
   assert.equal(probeContact(probePoint('bowl', vessels), vessels), 'bowl');
   assert.equal(probeContact({ x: 235, y: 134 }, vessels), null);
-  const dry = probeVessels({}, { ...kettle, waterMass: 0 }, mixture, 'plate');
+  const dry = probeVessels({}, { ...kettle, waterMass: 0 }, mixture, plate);
   const dryTip = { x: 66, y: 110 };
   assert.equal(probeContact(dryTip, dry, true), 'water');
   assert.equal(probeContact(dryTip, dry), null);
 });
 
 test('a clipped probe follows its vessel and responds at a medium-dependent rate', () => {
-  const vessels = probeVessels({ bowl: { x: 310, y: 115 } }, { waterMass: 0 }, { liquidMass: 150, temperature: 5 }, 'rest');
+  const vessels = probeVessels({ bowl: { x: 310, y: 115 } }, { waterMass: 0 }, { liquidMass: 150, temperature: 5 }, rest);
   assert.equal(probeContact(probePoint('bowl', vessels), vessels), 'bowl');
   const cold = advanceProbe(20, 5, 14.5);
   assert.ok(Math.abs(cold - 6.5) < 1e-12);
@@ -57,12 +59,20 @@ test('the fixed beaker probe measures air until the contents cover the tip, and 
 test('tilting the kettle lifts its clipped probe clear of a shallow pool', () => {
   const kettle = { waterMass: 40, waterTemperature: 55 };
   const emptyBowl = { liquidMass: 0, temperature: 20 };
-  const upright = probeVessels({}, kettle, emptyBowl, 'rest');
+  const upright = probeVessels({}, kettle, emptyBowl, rest);
   assert.equal(probeContact(probePoint('water', upright), upright), 'water');
-  const tipped = probeVessels({}, kettle, emptyBowl, 'rest', { kind: 'water', angle: Math.PI / 2 });
+  const tipped = probeVessels({}, kettle, emptyBowl, rest, { kind: 'water', angle: Math.PI / 2 });
   const handle = probePoint('water', tipped);
   assert.equal(probeContact(handle, tipped), null);
   assert.equal(probeContact(handle, tipped, true), 'water');
   // The low side is still wet even though the clipped probe is exposed.
   assert.equal(probeContact({ x: 66, y: 43 + 14 - 31 }, tipped), 'water');
+});
+
+test('a probe in front of a vessel reads air even when its height and x coordinate match', () => {
+  const vessels = probeVessels({}, { waterMass: 120, waterTemperature: 55 }, { liquidMass: 0 }, { x: 75, y: 64, z: -25 });
+  const clipped = probePoint('water', vessels);
+  assert.equal(probeContact(clipped, vessels), 'water');
+  assert.equal(probeContact({ ...clipped, z: 0 }, vessels), null);
+  assert.equal(probeContact({ ...clipped, z: 0 }, vessels, true), null);
 });

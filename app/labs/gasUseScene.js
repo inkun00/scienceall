@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { frameApparatus } from './frameApparatus.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { balloonHeight, balloonReading, gasNames } from '../physics/gasWorkbench2d.js';
+import { balloonFlight, balloonReading, gasNames } from '../physics/gasWorkbench2d.js';
 import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
 
 const colors = { air: '#5994b4', helium: '#e5a548', carbonDioxide: '#a76d98', oxygen: '#539d82' };
@@ -17,9 +17,8 @@ const constrain = THREE.MathUtils.clamp;
 function releasedBalloon(state, gas, now) {
   const flight = state.flights?.[gas];
   if (!flight) return { x: rack[balloonGases.indexOf(gas)], meters: .76 };
-  const seconds = constrain((now - flight.at) / 1000, 0, 2.2);
-  const { acceleration } = balloonReading({ ...state, gas });
-  return { x: flight.x, meters: balloonHeight(acceleration, seconds, flight.meters) };
+  const result = balloonFlight(balloonReading({ ...state, gas }), (now - flight.at) / 1000, flight.meters);
+  return { x: flight.x, ...result };
 }
 
 export function createGasUseScene(canvas, station, { getState, onAction, onHint }) {
@@ -144,14 +143,16 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       return { gas, model, name };
     });
     return (state, now, grip) => {
+      let flying = false;
       for (const { gas, model, name } of balloons) {
         const point = grip?.id === gas ? grip : releasedBalloon(state, gas, now);
         model.position.x = point.x;
         model.position.y = balloonY(point.meters);
         model.scale.setScalar(.72 + .28 * Math.cbrt(state.liters / 6));
         name(gasNames[gas]);
+        flying ||= Boolean(point.flying);
       }
-      return balloonGases.some(gas => now - state.flights?.[gas]?.at < 2250);
+      return flying;
     };
   }
 
@@ -253,7 +254,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     const ratio = Math.max(rect.width, 1) / Math.max(rect.height, 1);
     frameApparatus(camera, envelope, direction, ratio);
     renderer.setSize(rect.width, rect.height, false);
-    redraw = true;
+    requestDraw();
   }
 
   function setRay(event) {
@@ -302,7 +303,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     if (station === 'bottle') onHint(state.cap ? '뚜껑을 병 입구에 돌려놓을 수 있어요.' : '뚜껑을 잡고 오른쪽으로 밀어 돌린 뒤, 위로 들어 보세요.');
     if (station === 'balloon') onHint('풍선을 들어 올리고 손을 놓으면 어떻게 움직일까요?');
     canvas.style.cursor = 'grabbing';
-    redraw = true;
+    requestDraw();
   }
 
   function move(event) {
@@ -329,7 +330,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       grip.meters = constrain(balloonMeters(grip.y), .23, 1.46);
       if (station === 'balloon') grip.y = balloonY(grip.meters);
     }
-    redraw = true;
+    requestDraw();
   }
 
   function release(event) {
@@ -351,10 +352,16 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       const installed = Math.hypot(x - socket.x, y - socket.y) < .47 && (!state.installed || state.installed === id);
       onAction({ type: 'sample', id, x, installed });
     }
+    requestDraw();
+  }
+
+  function requestDraw() {
     redraw = true;
+    if (!frame) frame = requestAnimationFrame(draw);
   }
 
   function draw(now) {
+    frame = 0;
     const state = getState();
     if (redraw || state !== lastState || now - lastDraw >= 32 && animated) {
       redraw = false;
@@ -363,7 +370,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       animated = update(state, Date.now(), grip);
       renderer.render(scene, camera);
     }
-    frame = requestAnimationFrame(draw);
+    if (animated) frame = requestAnimationFrame(draw);
   }
   let lastDraw = 0, animated = false;
   const events = { pointerdown: down, pointermove: move, pointerup: release, pointercancel: release, lostpointercapture: release };
@@ -371,8 +378,8 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
-  frame = requestAnimationFrame(draw);
   return {
+    invalidate: requestDraw,
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();

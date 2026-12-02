@@ -57,6 +57,7 @@ GPT 연결 전에도 실험하고 답을 저장할 수 있습니다. 퀘스트�
 - **4-1 물의 상태 변화 · 얼리고 녹이기**에서는 급수 손잡이로 비커에 물을 받고, 비커를 냉각판 또는 온열판에 올립니다. 플러그를 꽂고 스위치와 출력 손잡이를 조작하면 판, 유리 비커, 시료 사이에서 열이 이동합니다. 고정 온도계의 끝이 잠기면 눈금이 시료 온도를 따라갑니다. 얼거나 녹는 동안에는 상태 변화에 쓰이는 열과 고체·액체의 질량을 계산합니다. 물과 기체의 열 실험은 화면이 열려 있는 동안 실제 경과 시간으로 진행합니다. [상태 변화와 잠열](https://openstax.org/books/college-physics-2e/pages/14-3-phase-change-and-latent-heat), [물의 밀도와 비열](https://openstax.org/books/chemistry-atoms-first/pages/e-water-properties)
 - **물과 열 자유 실험대**에서는 빈 주전자에 수도꼭지로 물을 받고 가열판으로 옮깁니다. 플러그를 꽂고 스위치를 올린 뒤 출력 손잡이를 돌리면 가열판에서 주전자로 열이 전달됩니다. 장치 앞면에서 저온 또는 끓임을 선택할 수 있습니다. 1기압의 끓임 실험에서는 물이 100 °C에 도달한 뒤 증발한 만큼 주전자 속 물의 질량이 줄어듭니다. 판이 과열되면 전원이 차단되고 남은 열로 한동안 열전달이 이어집니다.
 - 주전자 주둥이를 그릇 위에서 기울여 물을 붓고, 얼음 통에서 조각을 더해 섞습니다. 물줄기의 경로와 유량은 붓는 위치, 기울기, 남은 양으로 계산합니다. 그릇을 빗나가거나 넘친 물은 흘림받이에 모입니다. 얼음 통은 보충기에서 다시 채우고, 그릇은 배수대에 기울여 비웁니다. 단열 그릇에서는 물이 얼음에 열을 주면서 얼음이 점차 녹습니다. 혼합 중에는 물과 얼음의 총질량과 에너지가 보존됩니다.
+- 실험대의 **앞뒤 이동**을 켜면 주전자, 얼음 통, 탐침을 깊이 방향으로 옮길 수 있습니다. 키보드는 Page Up·Page Down을 사용합니다. 주전자 바닥과 가열판 윗면이 접촉할 때 열이 전달됩니다. 물줄기의 낙하 위치와 탐침 끝은 높이와 좌우 위치, 깊이가 모두 맞아야 그릇 안에 닿습니다.
 - 주전자 가열판은 IKA 실험용 가열판의 정격 600 W와 지름 135 mm를 참고했습니다. 판의 유효 두께와 주전자 질량, 접촉 열전달 계수는 모형에 설정한 값입니다. 계기판의 누적 가열 시간은 실제로 전력이 공급된 시간을 표시합니다. 물을 받은 뒤 탐침으로 주전자와 그릇의 온도를 번갈아 측정할 수 있습니다. 탐침은 Vernier WRT-BTA의 사양에 맞춰, 일정한 온도의 잔잔한 물에서는 14.5초, 정지 공기에서는 420초에 처음 온도 차이의 90%를 따라갑니다. [가열판 사양](https://www.ika.com/en/Products-LabEq/Magnetic-Stirrers-pg188/IKA-Plate-Package-10003302/Technical-Data-cptd.html), [온도계 사양](https://www.vernier.com/files/manuals/wrt-bta.pdf)
 
 가열 시간을 비교할 때는 물의 양, 시작 온도, 뚜껑, 출력을 함께 기록합니다. 예를 들어 실온·가열판·주전자와 물이 모두 20 °C에서 시작하고, 뚜껑을 닫은 채 끓임 모드 600 W로 가열하면 모형은 다음과 같이 예측합니다. 아래 온도는 물 전체의 평균이며 탐침 눈금에는 응답 지연이 있습니다.
@@ -82,13 +83,15 @@ MIT 수업에서 측정한 별도 실험은 물 300 g, 가열판 750 W, 약 17 �
 
 실험 선택 목록의 저울·펌프, 물 욕조, 피스톤, 기체 전시대와 운반대 삽화는 `public/art/gas-pilot/`에 있습니다. 실험을 열면 입체 장치를 직접 조작할 수 있습니다.
 
-경사면과 자석 레일을 따라 움직이는 물체의 운동 계산에는 **Matter.js**를 사용합니다. 경사로는 경사면 방향의 중력과 학생이 가한 힘, 양 끝 막이와의 충돌을 계산합니다. 자석은 극에 따라 힘의 방향이 바뀌고 거리가 멀어지면 상호작용이 약해지는 모형입니다. 공기 실린더는 안팎의 압력 차이와 피스톤·추의 질량, 마찰로 운동을 계산합니다. 같은 시간 단계에서 압축·팽창에 따른 공기의 내부 에너지 변화와 가열판·주변 사이의 열 교환을 반영합니다. 3D 장치는 **Three.js**로 표시하며 작업대의 자유로운 추 이동에는 **Rapier**를 사용합니다. [Matter.js](https://brm.io/matter-js/docs/), [Rapier JavaScript](https://rapier.rs/docs/user_guides/javascript/getting_started_js/)
+공용 실험대는 **Rapier 3D**에서 기구의 질량과 중력, 마찰, 충돌을 계산하며 **Three.js**로 결과를 표시합니다. 손으로 잡을 때는 기구에 힘을 가하고, 고정 받침이나 가이드가 있으면 그 구조를 반영합니다. 경사로 수레는 경사면 방향의 중력과 학생이 가한 힘, 양 끝 막이와의 충돌을 계산합니다. 공기 실린더는 압력 차이와 피스톤·추의 질량, 마찰에 따라 움직이며, 압축·팽창에 따른 내부 에너지와 주변으로 이동하는 열을 계산합니다. [Rapier 충돌체](https://rapier.rs/docs/user_guides/javascript/colliders/)
 
-관에 갇힌 공기로 짐을 올리는 퀘스트에는 일정 온도에서의 압력과 부피 관계, 받침대에 작용하는 힘을 적용했습니다. 풍선은 밀어낸 공기와 풍선 전체의 무게 차이, 공기 저항에 따라 움직입니다. 달의 위상에는 조명 방향과 보이는 밝은 면의 관계를, 해수면 모형에는 수면과 지점의 높이 비교를 적용합니다. 고정한 자의 높낮이 실험은 자유 구간 길이의 제곱에 반비례하는 진동수로 소리를 냅니다. 강 실험은 물을 붓는 위치에 따라 흙 입자에 흐름의 힘을 가하고, Matter.js로 중력과 충돌을 계산합니다. 물길과 조석의 수면은 초등 수준으로 단순화한 모형입니다. [MIT 진동 실험 자료](https://ocw.mit.edu/courses/2-002-mechanics-and-materials-ii-spring-2004/9aebe9fc6669d928aa716a5033cc9c9f_lab_1_s04.pdf)
+자석과 나침반에서는 막대자석을 좌우와 앞뒤로 옮기고, 오른쪽 자석을 들어 떨어뜨릴 수 있습니다. 등가 극쌍의 거리와 방향으로 자기력을 계산하고 바닥, 벽, 다른 자석과의 충돌을 반영합니다. 나침반은 자석의 높이까지 고려해 지구 자기장과 합성된 자기장의 수평 성분을 따라 움직입니다. [MIT 자기 쌍극자 실험](https://ocw.mit.edu/courses/8-02-physics-ii-electricity-and-magnetism-spring-2007/c67532f2fd929f8bae57bd7099e83f79_experiment4.pdf)
+
+관에 갇힌 공기로 짐을 올리는 퀘스트에는 일정 온도에서의 압력과 부피 관계, 받침대에 작용하는 힘을 적용했습니다. 풍선은 밀어낸 공기와 풍선 전체의 무게 차이, 속도의 제곱에 비례하는 항력에 따라 상하로 움직입니다. 용수철저울은 추에 작용하는 중력과 용수철의 복원력, 감쇠를 계산합니다. 달의 위상에는 조명 방향과 보이는 밝은 면의 관계를, 해수면 모형에는 수면과 지점의 높이 비교를 적용합니다. 고정한 자의 높낮이 실험은 자유 구간 길이의 제곱에 반비례하는 진동수로 소리를 냅니다. 강 실험에서는 물을 붓는 쪽에 따라 흐르는 물의 속도와 깊이가 달라지고, 흙 입자는 항력과 부력, 중력과 바닥·벽 충돌에 따라 세 방향으로 이동합니다. 흐르는 물과 조석의 수면은 수업용 근사 모형입니다. [NASA 항력식](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/), [MIT 진동 실험 자료](https://ocw.mit.edu/courses/2-002-mechanics-and-materials-ii-spring-2004/9aebe9fc6669d928aa716a5033cc9c9f_lab_1_s04.pdf)
 
 ### 엔진 선정 근거
 
-2D에서는 Matter.js, Rapier 2D, Box2D 계열 Planck.js를 검토했습니다. 3D에서는 Rapier, cannon-es, Babylon.js의 Havok을 검토했습니다. 현재 앱의 규모에 맞춰 Matter.js와 Rapier 2D를, 기존 Three.js에 붙이기 쉬운 Rapier 3D와 cannon-es를 각각 같은 차원 내에서 실행해 비교했습니다. [Planck.js](https://piqnt.com/planck.js/docs/), [cannon-es](https://pmndrs.github.io/cannon-es/), [Babylon.js Havok](https://doc.babylonjs.com/features/featuresDeepDive/physics/havokPlugin/)
+2D에서는 Matter.js, Rapier 2D, Box2D 계열 Planck.js를 검토했습니다. 3D에서는 Rapier, cannon-es, Babylon.js의 Havok을 검토했습니다. 아래는 처음 엔진을 선정할 때 수행한 비교입니다. 현재 공용 실험대와 입체 물체의 물리 계산에는 Rapier 3D를 사용합니다. [Planck.js](https://piqnt.com/planck.js/docs/), [cannon-es](https://pmndrs.github.io/cannon-es/), [Babylon.js Havok](https://doc.babylonjs.com/features/featuresDeepDive/physics/havokPlugin/)
 
 | 엔진 | 8개 물체 | 60개 물체 |
 | --- | ---: | ---: |

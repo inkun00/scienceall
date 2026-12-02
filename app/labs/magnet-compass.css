@@ -1,7 +1,12 @@
-.magnet-rail.compass-desk { width: 100%; aspect-ratio: 2; min-height: 0; background: radial-gradient(ellipse at center,#f8faf8,#e7eef0); }
+.magnet-rail.compass-desk { width: 100%; aspect-ratio: 2; min-height: 0; isolation: isolate; background: radial-gradient(ellipse at center,#f8faf8,#e7eef0); }
 .rail-compass, .magnet-rail.compass-desk .movable-magnet { position: absolute; background: transparent; border: 0; box-shadow: none; padding: 0; cursor: grab; touch-action: none; }
-.rail-compass { translate: -50% -50%; width: 12%; aspect-ratio: 1; border-radius: 50%; }
-.magnet-rail.compass-desk .movable-magnet { height: 12%; }
+.rail-compass { translate: -50% -50%; width: max(11%, 38px); aspect-ratio: 1; border-radius: 50%; }
+.magnet-rail.compass-desk .movable-magnet { width: max(var(--magnet-width), 38px); height: max(var(--magnet-height), 34px); border-radius: .35rem; }
+.magnet-stage-actions { position: absolute; z-index: 1; top: 3px; right: 4px; display: flex; gap: 4px; }
+.magnet-stage-actions button { padding: .22rem .45rem; min-height: 34px; border: 1px solid #8eacb5; border-radius: .45rem; background: #fff; color: #23495b; font: 700 .74rem/1.2 system-ui, sans-serif; }
+.magnet-stage-actions button[aria-pressed="true"] { background: #dce9f7; border-color: #4b749e; }
+.magnet-stage-actions button:disabled { opacity: .55; }
+.magnet-stage-actions button:focus-visible { outline: 3px solid #5846a3; }
 .rail-compass:active, .movable-magnet:active { cursor: grabbing; }
 .rail-compass:focus-visible, .movable-magnet:focus-visible { outline: 3px solid #5846a3; }
 .compass-readout { display: block; margin-block: .35rem; font-weight: 750; color: #263d59; }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
-import { balloonReading, freshBottle, gasNames } from '../physics/gasWorkbench2d.js';
+import { balloonFlight, balloonReading, freshBottle, gasNames } from '../physics/gasWorkbench2d.js';
 import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
 import { SceneRetry } from './SceneRetry.jsx';
 import './gas-exhibit.css';
@@ -56,7 +56,9 @@ function dispatch(station, state, action, now) {
     }
     if (action.type !== 'observe') return state;
     const pairKey = conditions(state);
-    const pair = { ...state.observations[pairKey], [action.id]: balloonReading({ ...state, gas: action.id }).floats };
+    const reading = balloonReading({ ...state, gas: action.id });
+    const direction = Math.abs(reading.acceleration) < 1e-9 ? 'neutral' : reading.floats;
+    const pair = { ...state.observations[pairKey], [action.id]: direction };
     const flight = { ...state.flights[action.id], observed: true };
     return { ...state, observations: { ...state.observations, [pairKey]: pair },
       flights: { ...state.flights, [action.id]: flight } };
@@ -90,8 +92,10 @@ function StationReadings({ station, state, now }) {
     return <dl className="gas-observation-log" aria-label="풍선 관찰 기록">
       {balloonGases.map((gas) => {
         const { gasMass } = balloonReading({ ...state, gas });
+        const direction = sameConditions[gas];
+        const motion = direction === 'neutral' ? '높이 유지' : direction ? '떠오름' : '내려감';
         return <div key={gas}><dt>{gasNames[gas]} 풍선 · {state.liters} L</dt>
-          <dd>{Object.hasOwn(sameConditions, gas) ? `${sameConditions[gas] ? '떠오름' : '내려감'} · 기체 ${massText(gasMass)}` : '미관찰'}</dd>
+          <dd>{Object.hasOwn(sameConditions, gas) ? `${motion} · 기체 ${massText(gasMass)}` : '미관찰'}</dd>
         </div>;
       })}
     </dl>;
@@ -120,6 +124,7 @@ function GasStation({ station, state, commit }) {
   const config = stations[station];
   const [failed, setFailed] = useState(false);
   const canvas = useRef(null);
+  const scene = useRef(null);
   const latest = useRef({ state, commit });
   latest.current = { state, commit };
   const [hint, setHint] = useState('');
@@ -133,11 +138,13 @@ function GasStation({ station, state, commit }) {
     const next = dispatch(station, current.state, action, time);
     if (next === current.state) return;
     latest.current = { ...current, state: next };
+    scene.current?.invalidate();
     setNow(time);
     current.commit(next, isComplete(station, next));
   }
   const act = useRef(handle);
   act.current = handle;
+  useEffect(() => { scene.current?.invalidate(); }, [state]);
 
   useEffect(() => {
     if (failed) return;
@@ -150,6 +157,7 @@ function GasStation({ station, state, commit }) {
       event.preventDefault();
       bench?.dispose();
       bench = null;
+      scene.current = null;
       setFailed(true);
     }
     surface.addEventListener('webglcontextlost', onContextLost);
@@ -160,6 +168,7 @@ function GasStation({ station, state, commit }) {
         bench = createGasUseScene(surface, station, {
           getState: () => latest.current.state, onAction: (action) => act.current(action), onHint: setHint,
         });
+        scene.current = bench;
         setPhase('ready');
       } catch {
         if (!active) return;
@@ -171,6 +180,7 @@ function GasStation({ station, state, commit }) {
       active = false;
       surface.removeEventListener('webglcontextlost', onContextLost);
       bench?.dispose();
+      scene.current = null;
     };
   }, [station, failed]);
 
@@ -181,7 +191,10 @@ function GasStation({ station, state, commit }) {
       const current = latest.current.state;
       if (station === 'balloon') {
         for (const [id, flight] of Object.entries(current.flights)) {
-          if (time - flight.at >= 850 && !flight.observed) act.current({ type: 'observe', id });
+          const seconds = (time - flight.at) / 1000;
+          if (flight.observed || seconds < .85) continue;
+          const reading = balloonFlight(balloonReading({ ...current, gas: id }), seconds, flight.meters);
+          if (!reading.flying || Math.abs(reading.meters - flight.meters) >= .02) act.current({ type: 'observe', id });
         }
       }
       if (station === 'bottle' && current.opening) {

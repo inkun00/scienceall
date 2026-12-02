@@ -7,9 +7,8 @@ import { floodedAt, lunarIllumination, pneumaticLift, rulerFrequency } from '../
 import { chamberFloor, chamberSpan, createPiston, initializePhysics, pistonSetting } from '../app/physics/piston3d.js';
 import { createRampSimulation } from '../app/physics/ramp.js';
 import { magnetMotion, startGap } from '../app/physics/magnets.js';
-import { balloonHeight, balloonReading, carbonationReading, createBalloonMotion, freshBottle, tankReading } from '../app/physics/gasWorkbench2d.js';
+import { balloonFlight, balloonReading, carbonationReading, freshBottle, tankReading } from '../app/physics/gasWorkbench2d.js';
 import { createWorkbench, dropZone } from '../app/physics/workbench.js';
-import { loadMatter } from '../app/physics/matter.js';
 import { createSedimentFlow } from '../app/physics/river-sediment.js';
 import { createSpringScale } from '../app/physics/spring-scale.js';
 import { createPressureWeights, reconcileWeightStack } from '../app/physics/pressure-weights.js';
@@ -52,7 +51,7 @@ test('gas experiments isolate the changed condition', () => {
   assert.ok(!hasGasComparison([warm, heavy], 'pressure'));
 });
 
-test('Matter.js cart needs more force on the steeper ramp at the same rise', async () => {
+test('the guided Rapier cart needs more force on the steeper ramp at the same rise', async () => {
   async function travel(length, strength) {
     const sim = await createRampSimulation({ length, start: 0, strength });
     try {
@@ -95,7 +94,7 @@ test('other models use illumination, relative height and a sealed pressure path'
   assert.ok(Math.abs(rulerFrequency(6) / rulerFrequency(12) - 4) < 1e-9);
 });
 
-test('the Matter.js magnets move in the direction defined by the facing poles', async () => {
+test('the guided magnets move in the direction defined by the facing poles', async () => {
   const [repel, attract, farAttract] = await Promise.all([
     magnetMotion({ samePoles: true }), magnetMotion({ samePoles: false }), magnetMotion({ samePoles: false, far: true }),
   ]);
@@ -113,7 +112,7 @@ test('the gas pilot scale, balloon and open bottle respond to the physical chang
   const air = balloonReading({ gas: 'air', liters: 6, payload: 1 });
   const helium = balloonReading({ gas: 'helium', liters: 6, payload: 1 });
   assert.ok(air.acceleration < 0 && helium.acceleration > 0);
-  assert.ok(balloonHeight(helium.acceleration, 1) > balloonHeight(air.acceleration, 1));
+  assert.ok(balloonFlight(helium, 1).meters > balloonFlight(air, 1).meters);
   const sealed = carbonationReading(freshBottle, 0, 1);
   const opened = carbonationReading(freshBottle, 1, 1);
   assert.ok(opened.pressure < sealed.pressure && opened.dissolved < sealed.dissolved && opened.bubbleRate > 0);
@@ -181,16 +180,15 @@ test('a seated sample follows its support and can be lifted through an open vess
 });
 
 test('buoyancy trajectories reach opposite boundaries and the six grains deposit in the basin', async () => {
-  const matter = await loadMatter();
   for (const gas of ['air', 'helium']) {
-    const { acceleration } = balloonReading({ gas, liters: 6, payload: 1 });
-    const motion = createBalloonMotion(matter, acceleration, 6);
-    try {
-      let height;
-      for (let i = 0; i < 180; i++) height = motion.step();
-      assert.ok(gas === 'air' ? height < .22 : height > 1.5);
-    } finally { motion.free(); }
+    const reading = balloonReading({ gas, liters: 6, payload: 1 });
+    const stopped = balloonFlight(reading, 3);
+    assert.deepEqual(stopped, { meters: gas === 'air' ? .18 : 1.56, velocity: 0, flying: false });
   }
+  const slow = { acceleration: .04, dragPerMass: 5 };
+  assert.ok(balloonFlight(slow, 3).meters > balloonFlight(slow, 2.2).meters);
+  assert.ok(balloonFlight(slow, 3).velocity < Math.sqrt(slow.acceleration / slow.dragPerMass));
+  assert.deepEqual(balloonFlight({ ...slow, acceleration: 0 }, 100), { meters: .55, velocity: 0, flying: false });
   const river = await createSedimentFlow(40);
   try {
     let result;

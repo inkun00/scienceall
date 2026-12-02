@@ -20,15 +20,15 @@ export function probePoint(dock, vessels) {
   const v = vessels[dock];
   const x = dock === 'bowl' ? 15 : 6, y = v.floor - 1 - probeLength;
   const angle = v.angle ?? 0, sin = Math.sin(angle), cos = Math.cos(angle);
-  return { x: v.x + cos * x + sin * y, y: v.y - sin * x + cos * y, angle };
+  return { x: v.x + cos * x + sin * y, y: v.y - sin * x + cos * y, z: v.z ?? 0, angle };
 }
 
-export function probeVessels(poses, kettle, mixture, seat, held) {
+export function probeVessels(poses, kettle, mixture, kettlePosition, held) {
   const waterAngle = held?.kind === 'water' ? held.angle : 0;
   const bowlAngle = held?.kind === 'bowl' ? held.angle : 0;
   const bowl = bowlContents(mixture);
   return {
-    water: { ...(poses.water ?? { x: 66, y: seat === 'plate' ? 125 : 43 }),
+    water: { ...(poses.water ?? kettlePosition),
       angle: waterAngle, surface: tiltedSurface('water', waterAngle, waterVolume(kettle.waterMass, kettle.waterTemperature ?? air)),
       floor: 16, rim: -12, radius: 16, temperature: kettle.waterTemperature },
     bowl: { ...(poses.bowl ?? { x: 200, y: 149 }), floor: 21,
@@ -44,7 +44,8 @@ export function probeContact(point, vessels, atRim = false) {
     const dx = tipX - v.x, dy = tipY - v.y;
     const cos = Math.cos(v.angle), sin = Math.sin(v.angle);
     const localX = cos * dx - sin * dy, localY = sin * dx + cos * dy;
-    if (Math.abs(localX) > v.radius || localY < v.rim - 3 || localY > v.floor + (atRim ? 5 : 0)) continue;
+    if (Math.hypot(localX, (point.z ?? 0) - (v.z ?? 0)) > v.radius ||
+      localY < v.rim - 3 || localY > v.floor + (atRim ? 5 : 0)) continue;
     if (atRim || dy >= -v.surface) return id;
   }
   return null;

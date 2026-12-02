@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { mixWaterAndIce, readWaterMixture, stepWaterMixture } from '../physics/water-ice-mixture.js';
-import { addKettleWater, createKettle, kettleCutout, kettleHighCutout, kettleRating, kettleVaporRate, stepKettle } from '../physics/kettle.js';
+import { planarDistance } from '../physics/bench-depth.js';
+import { addKettleWater, createKettle, emptyKettleMass, kettleCutout, kettleHighCutout, kettleRating, kettleVaporRate, stepKettle } from '../physics/kettle.js';
 import { kettleRangePosition } from './kettle-boil-control.js';
 import { advanceMixPour, cubeMass, iceBinCapacity, mixInputs as inputFor } from '../physics/mix-pouring.js';
 import { PowerControls } from './PowerControls.jsx';
@@ -15,10 +16,16 @@ import './water-ice-mix.css';
 
 const pourZone = { id: 'pour', label: '그릇 위', x: 200, y: 66, w: 105, h: 60 };
 const seats = {
-  plate: { id: 'plate', label: '가열판', x: 66, y: 125, w: 92, h: 64 },
-  rest: { id: 'rest', label: '주전자 받침', x: 66, y: 43, w: 92, h: 64 },
+  plate: { id: 'plate', label: '가열판', x: 66, y: 125, z: 0, w: 57, h: 38, depth: 36 },
+  rest: { id: 'rest', label: '주전자 받침', x: 66, y: 43, z: 0, w: 57, h: 38, depth: 36 },
 };
+const fixtures = [
+  ...Object.values(seats).map(({ id, label, x, y }) => ({ id: id + '-support', label, x, y: y + 20, w: 70, h: 8, depth: 38 })),
+  { id: 'ice-shelf', label: '얼음 통 선반', x: 330, y: 77.5, w: 65, h: 8, depth: 34 },
+  { id: 'tabletop', label: '실험대 상판', x: 200, y: 182, w: 400, h: 20, depth: 138 },
+].map(item => ({ ...item, locked: true, physicsOnly: true }));
 const mixZones = [pourZone, ...Object.values(seats), { id: 'drain', label: '배수대', x: 328, y: 153, w: 110, h: 74 }];
+const parkingObstacles = [{ x: 66, clearance: 41 }, { x: 200, clearance: 52 }, { x: 328, clearance: 41 }];
 const grams = (mass) => mass > 0 && mass < .05 ? '0.1 g 미만' : Number(mass.toFixed(1)) + ' g';
 const degrees = (celsius) => celsius.toFixed(1) + ' °C';
 const iceDispenser = { x: 375, y: 32, label: '얼음 보충기' };
@@ -27,17 +34,27 @@ function kettleLidOpen(tap, probeDock, probeDrag, pot) {
   if (tap === 'fresh' || tap === 'chilled') return true;
   if (!probeDrag) return probeDock === 'water';
   const tip = probeDrag.y + probeLength;
-  return Math.abs(probeDrag.x - pot.x) < 18 && tip >= pot.y - 19 && probeDrag.y < pot.y - 8;
+  return planarDistance(probeDrag, pot) < 18 && tip >= pot.y - 19 && probeDrag.y < pot.y - 8;
+}
+
+function kettlePosition(state) {
+  const { x, y, z } = seats[state.seat] ?? state.kettlePose ?? seats.rest;
+  return { x, y, z };
+}
+
+function supportedBy(point, seat) {
+  return planarDistance(point, seat) <= 18 && point.y >= seat.y - 19 && point.y <= seat.y + 3;
 }
 
 function initialState(value) {
   const existing = value.kettle || value.before || value.placed;
+  const savedBench = value.seat === 'bench' && ['x', 'y', 'z'].every(axis => Number.isFinite(value.kettlePose?.[axis]));
   return { ...value, kettle: existing ? createKettle(value.kettle, value.before?.waterTemperature) : createKettle({waterMass: 0}, 20),
     probeDock: ['water', 'bowl'].includes(value.probeDock) ? value.probeDock : 'rack',
     probeTemperature: Number.isFinite(value.probeTemperature) ? value.probeTemperature : 20,
     kettleConnected: value.kettleConnected ?? (value.kettle?.heaterOn === true),
     speed: 1, // Normalize previously saved accelerated sessions on the next write.
-    seat: value.seat === 'plate' || value.seat === 'rest' ? value.seat : (existing ? 'plate' : 'rest'),
+    seat: Object.hasOwn(seats, value.seat) || savedBench ? value.seat : (existing ? 'plate' : 'rest'),
     iceStock: Math.max(0, Math.min(iceBinCapacity, value.iceStock ?? (iceBinCapacity - (value.placed?.ice?.mass ?? 0)))),
     drainedMass: value.drainedMass ?? 0, spilledMass: value.spilledMass ?? 0,
     placed: value.placed ?? {}, trials: value.trials ?? [],
@@ -58,12 +75,13 @@ export function WaterIceMixLab({ value = {}, change }) {
   const [pouring, setPouring] = useState(null);
   const [plugPose, setPlugPose] = useState(null);
   const [probeDrag, setProbeDrag] = useState(null);
+  const [depthMode, setDepthMode] = useState(false);
   const movingProbe = useRef(null);
   const poses = useRef({});
   const [valve, setValve] = useState(null);
   const supply = useRef(null);
   const dispenser = useRef(0);
-  const [onBase, setOnBase] = useState(state.seat === 'plate');
+  const [onBase, setOnBase] = useState(false);
   const contact = useRef(onBase);
   const live = useRef(state);
   const write = useRef(change);
@@ -97,7 +115,7 @@ export function WaterIceMixLab({ value = {}, change }) {
       const dt = (now - previous) / 1000;
       previous = now;
       if (document.hidden) return;
-      const lidOpen = kettleLidOpen(supply.current, s.probeDock, movingProbe.current, poses.current.water ?? seats[s.seat]);
+      const lidOpen = kettleLidOpen(supply.current, s.probeDock, movingProbe.current, poses.current.water ?? kettlePosition(s));
       let kettle = stepKettle(s.kettle, contact.current, dt, s.kettleConnected, lidOpen);
       let iceStock = s.iceStock;
       if (supply.current === 'cubes' && !gesture.current) {
@@ -118,7 +136,7 @@ export function WaterIceMixLab({ value = {}, change }) {
         tilt = transfer.visual;
       }
       const mixture = readWaterMixture(inputFor(patch?.placed ?? s.placed), patch?.meltedMass ?? meltedMass);
-      const vessels = probeVessels(poses.current, patch?.kettle ?? kettle, mixture, s.seat, tilt);
+      const vessels = probeVessels(poses.current, patch?.kettle ?? kettle, mixture, kettlePosition(s), tilt);
       const touch = probeContact(movingProbe.current ?? probePoint(s.probeDock, vessels), vessels);
       const probeTemperature = advanceProbe(s.probeTemperature, vessels[touch]?.temperature, dt);
       if (patch || iceStock !== s.iceStock || kettle.waterMass !== s.kettle.waterMass || Math.abs(kettle.waterTemperature - s.kettle.waterTemperature) > 1e-8 ||
@@ -145,12 +163,11 @@ export function WaterIceMixLab({ value = {}, change }) {
     };
   }, []);
 
-  function move(kind, point) {
+  function move(_, point) {
     const held = gesture.current;
     if (!held || held.released) return;
     held.point = point;
     held.maxY = Math.max(held.maxY ?? point.startY ?? point.y, point.y);
-    if (kind === 'water') setContact(held.origin === 'plate' && Math.abs(point.x - seats.plate.x) < 4 && Math.abs(point.y - seats.plate.y) < 2);
   }
   function liftHand(event) {
     const held = gesture.current;
@@ -167,12 +184,16 @@ export function WaterIceMixLab({ value = {}, change }) {
       held.adjustment = Math.min(90, Math.max(-90, held.adjustment + (key === 'e' ? 5 : -5)));
     } else if (key === 'enter' || key === ' ' || key === 'escape') liftHand(event);
   }
-  function end(kind, zone) {
+  function end(kind, zone, point) {
     const held = gesture.current;
     if (kind === 'water') {
-      const seat = zone === 'plate' || zone === 'rest' ? zone : zone === 'pour' || zone === 'drain' ? 'rest' : held?.origin ?? 'rest';
-      setContact(seat === 'plate');
-      update({ seat });
+      const support = Object.values(seats).find(seat => supportedBy(point, seat));
+      const x = Math.max(49, Math.min(351, point.x)), z = point.z ?? 0;
+      // Keep an off-axis placement on the counter, clear of fixed supports.
+      const outsideFixture = parkingObstacles.every(obstacle => Math.abs(x - obstacle.x) >= 62 || Math.abs(z) >= obstacle.clearance);
+      const seat = support?.id ?? (outsideFixture ? 'bench' : zone === 'pour' || zone === 'drain' ? 'rest' : held?.origin ?? 'rest');
+      const kettlePose = seat === 'bench' && outsideFixture ? { x, y: 156, z } : live.current.kettlePose;
+      update({ seat, kettlePose });
     }
     gesture.current = null;
     setPouring(null);
@@ -186,7 +207,7 @@ export function WaterIceMixLab({ value = {}, change }) {
   const duplicate = trials.some((t) => t.waterMass === input.waterMass && t.iceMass === input.iceMass
     && Math.abs(t.waterTemperature - input.waterTemperature) < .05);
   const electric = { connected: state.kettleConnected, on: kettle.heaterOn, power: kettle.power, plugPose, restPose: state.kettlePlugRest };
-  const vessels = probeVessels(poses.current, kettle, result, seat, pouring);
+  const vessels = probeVessels(poses.current, kettle, result, kettlePosition(state), pouring);
   const point = probeDrag ?? probePoint(state.probeDock, vessels);
   const source = probeContact(point, vessels);
   const mediumName = { water: '주전자 속 물', bowl: '그릇 속 물' }[source] ?? '공기';
@@ -213,30 +234,36 @@ export function WaterIceMixLab({ value = {}, change }) {
     <p className="mix-model"><Icon name="lab" size={17} /> 실험실은 1기압, 20 °C, 상대습도 50%예요. 얼음은 0 °C에서 시작하고 그릇은 단열되어 있어요. 가열판의 선택기를 ‘끓임’으로 옮기면 물이 끓을 때 온도와 질량을 관찰할 수 있어요.</p>
     <div className="grade4-apparatus mix-apparatus"
       onPointerUpCapture={liftHand} onPointerCancelCapture={liftHand} onKeyDownCapture={adjustTilt}>
-      <PhysicsBench label="주전자, 가열판, 얼음 통, 단열 그릇과 배수대가 있는 실험대" zones={mixZones} resetKey={revision} scene3d={mixingScene}
-        sceneState={{ seat, lidOpen, kettleMass: kettle.waterMass, kettleTemperature: kettle.waterTemperature, heatMode:kettle.heatMode, vaporRate:kettleVaporRate(kettle), electric,
+      <PhysicsBench label="주전자, 가열판, 얼음 통, 단열 그릇과 배수대가 있는 실험대" zones={mixZones} resetKey={revision} scene3d={mixingScene} gravity={1} depthMode={depthMode}
+        sceneState={{ kettlePosition: kettlePosition(state), lidOpen, kettleMass: kettle.waterMass, kettleTemperature: kettle.waterTemperature, heatMode:kettle.heatMode, vaporRate:kettleVaporRate(kettle), electric,
           liquidMass: result.liquidMass, iceMass: result.remainingIce, iceStock: state.iceStock, bowlTemperature: result.temperature,
           meltedMass: result.meltedMass, spilledMass: state.spilledMass, pouring, valve, probe }}
         items={[
-          { id: 'water', label: '물 주전자', x: seats[seat].x, y: seats[seat].y, w: 76, h: 63 },
-          { id: 'ice', label: '얼음 통', x: 330, y: 61, w: 65, h: 47, seated: true },
-          { id: 'bowl', label: '단열 그릇', x: 200, y: 149, w: 77, h: 49, seated: true },
+          { id: 'water', label: '물 주전자', ...kettlePosition(state), w: 76, h: 63, colliderWidth: 52, colliderHeight: 32, depth: 39,
+            liveMass: emptyKettleMass + kettle.waterMass / 1000, freeDepth: true },
+          { id: 'ice', label: '얼음 통', x: 330, y: 61, w: 65, h: 47, colliderWidth: 45, colliderHeight: 25, depth: 28,
+            liveMass: .1 + state.iceStock / 1000, freeDepth: true, seated: true },
+          { id: 'bowl', label: '단열 그릇', x: 200, y: 149, w: 77, h: 49, colliderWidth: 68, colliderHeight: 46, depth: 60,
+            liveMass: .2 + result.totalMass / 1000, seated: true },
+          ...fixtures,
         ]}
-        onBodyPosition={(id, position) => { if (id === 'water' || id === 'bowl') poses.current[id] = { x: position.x, y: position.y }; }}
+        onBodyPosition={(id, position, held, touching) => {
+          if (id === 'water' || id === 'bowl') poses.current[id] = position;
+          if (id === 'water') setContact((held || live.current.seat === 'plate') && Math.abs(position.y - seats.plate.y) < 2 && touching('plate-support'));
+        }}
         onGrab={(id) => {
           gesture.current = { kind: id, origin: live.current.seat, point: null, cube: 0, adjustment: 0, released: false };
           if (id === 'water') { useValve(null); setContact(false); }
         }}
         onMove={move} onDrop={end} onCancel={() => {
           gesture.current = null;
-          setContact(live.current.seat === 'plate');
           setPouring(null);
         }}>
         <PowerControls layout={kettleControls} state={electric} onChange={adjust} onPreview={setPlugPose} />
         <button type="button" className="appliance-part kettle-range" aria-label="가열판 끓이기 선택기" title="85도 차단과 끓이기 전환"
           aria-pressed={kettle.heatMode === 'boil'} style={{ left: kettleRangePosition.x / 4 + '%', top: kettleRangePosition.y / 2 + '%' }}
           onClick={() => { const pot = live.current.kettle; update({kettle:{...pot,heatMode:pot.heatMode === 'boil' ? 'low' : 'boil'}}); }} />
-        <ProbeGrip point={point} onMove={moveProbe} onCancel={() => moveProbe(null)} onPlace={p => {
+        <ProbeGrip point={point} depthMode={depthMode} onMove={moveProbe} onCancel={() => moveProbe(null)} onPlace={p => {
           update({ probeDock: probeContact(p, vessels, true) ?? 'rack' });
           moveProbe(null);
         }} />
@@ -244,6 +271,10 @@ export function WaterIceMixLab({ value = {}, change }) {
           onOpen={() => useValve(id)} onClose={() => useValve(null)} />)}
         <WaterValve tap={iceDispenser} disabled={state.iceStock >= iceBinCapacity || !!gesture.current}
           onOpen={() => useValve('cubes')} onClose={() => useValve(null)} />
+        <button type="button" className="mix-depth-toggle" aria-pressed={depthMode} onClick={() => setDepthMode(value => !value)}
+          title="앞뒤 이동을 켜고 기구를 위로 밀면 안쪽, 아래로 당기면 앞쪽으로 움직여요.">
+          {depthMode ? '앞뒤 이동 켜짐' : '앞뒤 이동'}
+        </button>
       </PhysicsBench>
     </div>
     <div className="mix-heat-panel" role="group" aria-label="주전자 가열판">
@@ -258,7 +289,8 @@ export function WaterIceMixLab({ value = {}, change }) {
       <span>받침에 흘린 양 <strong>{grams(state.spilledMass)}</strong></span>
       <span>증발한 물 <strong>{grams(kettle.evaporatedMass)}</strong></span>
       {kettle.waterMass === 0 && kettle.potTemperature > 25 && <span>빈 주전자 금속 <strong>{degrees(kettle.potTemperature)}</strong></span>}</div>
-    <p className="mix-instructions">{onBase ? '주전자가 가열판에 닿아 있어요.' : '주전자가 가열판에서 떨어져 있어요.'} 받침대에서 급수 손잡이를 눌러 물을 받아요. 가열판에 주전자를 놓고 플러그·스위치·출력 손잡이를 조작해요. 주둥이가 그릇 안을 향하도록 들어 올리면 더 기울어져요. 키보드로 잡은 뒤 E와 Q로 기울기를 바꿀 수 있어요. 배수대 위에서 그릇을 기울여 비우고, 얼음 통은 보충기에서 다시 채워요.</p>
+    <p className="mix-instructions">{onBase ? '주전자가 가열판에 닿아 있어요.' : '주전자가 가열판에서 떨어져 있어요.'} 받침대에서 물을 받은 뒤 주전자를 옆으로 빼서 가열판 위에 놓아요. 주둥이가 그릇 안을 향하도록 들어 올리면 더 기울어져요. 키보드로 잡은 뒤 E와 Q로 기울기를 바꿀 수 있어요. 배수대 위에서 그릇을 기울여 비우고, 얼음 통은 보충기에서 다시 채워요.</p>
+    <p className="quiet-text">앞뒤 이동을 켜면 주전자, 얼음 통, 온도계를 위로 밀어 안쪽으로, 아래로 당겨 앞쪽으로 옮길 수 있어요. 다시 누르면 좌우·높이 조작으로 돌아와요. 키보드로는 Page Up과 Page Down으로 깊이를 바꿔요.</p>
     <dl className="mix-readings" aria-label="현재 그릇 속 측정값">
       <div><dt>전체 양</dt><dd>{grams(result.totalMass)}</dd></div>
       <div><dt>물</dt><dd>{grams(result.liquidMass)}</dd></div>

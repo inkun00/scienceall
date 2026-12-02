@@ -12,7 +12,8 @@ export const waterVaporizationHeat = 2257; // J/g
 // heated thickness, vessel mass and conductances below are apparatus assumptions.
 // Manufacturer: https://www.ika.com/en/Products-LabEq/Magnetic-Stirrers-pg188/IKA-Plate-Package-10003302/Technical-Data-cptd.html
 export const plateHeatCapacity = Math.PI * .0675 ** 2 * .018 * 2700 * 900; // J/K
-export const potHeatCapacity = .14 * 500; // J/K, 140 g stainless steel
+export const emptyKettleMass = .14; // kg of stainless steel
+export const potHeatCapacity = emptyKettleMass * 500; // J/K
 const plateToPot = 17; // W/K, flat metal-to-metal contact
 const baseRadius = .037; // m, interior of the 250 mL pot
 const baseArea = Math.PI * baseRadius ** 2;

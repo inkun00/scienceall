@@ -1,33 +1,39 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { benchHeight, benchWidth, createWorkbench, dropZone, tickMs } from '../physics/workbench.js';
+import { projectBenchPoint, shiftBenchPoint, toolDepthLimit } from '../physics/bench-depth.js';
 import { LabScene3D } from './LabScene3D.jsx';
 import './physics-bench.css';
 
 const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-const layout = ({ x, y, w = 58, h = 42 }) => ({
-  left: `${100 * x / benchWidth}%`, top: `${100 * y / benchHeight}%`,
-  width: `${100 * w / benchWidth}%`, height: `${100 * h / benchHeight}%`,
-});
+const layout = (bounds) => {
+  const { x, y } = projectBenchPoint(bounds);
+  const { w = 58, h = 42 } = bounds;
+  return { left: `${100 * x / benchWidth}%`, top: `${100 * y / benchHeight}%`,
+    width: `${100 * w / benchWidth}%`, height: `${100 * h / benchHeight}%` };
+};
 // An anchored zone's x and y are offsets from the named body's center.
 const positionZone = (zone, anchor) => anchor
-  ? { ...zone, x: anchor.x + zone.x, y: anchor.y + zone.y }
+  ? { ...zone, x: anchor.x + zone.x, y: anchor.y + zone.y, z: (anchor.z ?? 0) + (zone.z ?? 0) }
   : zone;
 
-export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, onMove, onCancel, onBodyPosition, gravity = 0, resetKey, scene3d, sceneState, children }) {
+export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, onMove, onCancel, onBodyPosition, gravity = 0, resetKey, scene3d, sceneState, depthMode = false, children }) {
   const field = useRef(null);
   const motion = useRef({ positions: new Map(), invalidate: null });
   const elements = useRef(new Map());
   const zoneElements = useRef(new Map());
   const controller = useRef(null);
   const latest = useRef();
-  latest.current = { items, zones, onGrab, onDrop, onMove, onCancel, onBodyPosition };
+  latest.current = { items, zones, onGrab, onDrop, onMove, onCancel, onBodyPosition, depthMode };
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const hintId = useId();
   // A lesson may update labels or observations while a tool is held.
-  const topology = JSON.stringify(items.map((i) => [i.id, i.w, i.h, i.mass, i.shape, !!i.locked, i.collisionFilter]));
+  const topology = JSON.stringify(items.map((i) => [i.id, i.w, i.h, i.depth, i.colliderWidth, i.colliderHeight, i.mass, i.shape, !!i.locked, !!i.freeDepth, i.collisionFilter]));
   useLayoutEffect(() => {
-    for (const item of items) if (item.seated) controller.current?.seat(item);
+    for (const item of items) {
+      if (item.liveMass !== undefined) controller.current?.setMass(item.id, item.liveMass);
+      if (item.seated) controller.current?.seat(item);
+    }
   }, [items]);
 
   useEffect(() => {
@@ -44,11 +50,15 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
       for (const [id, body] of world.bodies) {
         const node = elements.current.get(id);
         if (!node) continue;
-        node.style.left = `${body.position.x / 4}%`;
-        node.style.top = `${body.position.y / 2}%`;
+        const position = body.position;
+        const projected = projectBenchPoint(position);
+        node.style.left = `${projected.x / 4}%`;
+        node.style.top = `${projected.y / 2}%`;
+        node.dataset.depth = (position.z ?? 0).toFixed(1);
+        node.toggleAttribute('data-in-front', position.z > .5);
         node.style.setProperty('--body-angle', `${body.angle}rad`);
-        motion.current.positions.set(id, { x: body.position.x, y: body.position.y, angle: body.angle, held: held?.id === id });
-        if (!body.isStatic) latest.current.onBodyPosition?.(id, body.position, held?.id === id);
+        motion.current.positions.set(id, { ...position, angle: body.angle, held: held?.id === id });
+        if (!body.isStatic) latest.current.onBodyPosition?.(id, position, held?.id === id, (support) => world.touching(id, support, true));
       }
       motion.current.invalidate?.();
     }
@@ -77,24 +87,25 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         const positioned = positionZone(zone, world.bodies.get(zone.anchor)?.position);
         const node = zoneElements.current.get(zone.id);
         if (node) {
-          node.style.left = `${100 * positioned.x / benchWidth}%`;
-          node.style.top = `${100 * positioned.y / benchHeight}%`;
+          const projected = projectBenchPoint(positioned);
+          node.style.left = `${100 * projected.x / benchWidth}%`;
+          node.style.top = `${100 * projected.y / benchHeight}%`;
         }
         return positioned;
       });
       if (held) {
         const { id, last, target } = held;
         const body = world.bodies.get(id);
-        const point = { ...body.position, angle: body.angle, startX: held.start.x, startY: held.start.y };
+        const point = { ...body.position, angle: body.angle, startX: held.start.x, startY: held.start.y, startZ: held.start.z };
         const zoneId = dropZone(activeZones.filter((zone) => zone.anchor !== id), point);
         const zone = activeZones.find((candidate) => candidate.id === zoneId);
         markZone(zoneId);
-        if (held.zoneId !== zoneId || Math.hypot(point.x - last.x, point.y - last.y) > .35) {
+        if (held.zoneId !== zoneId || Math.hypot(point.x - last.x, point.y - last.y, (point.z ?? 0) - (last.z ?? 0)) > .35) {
           held.zoneId = zoneId;
           held.last = point;
           latest.current.onMove?.(id, point, zone);
         }
-        if (held.placing && (Math.hypot(point.x - target.x, point.y - target.y) < 1 || held.frames >= 45)) {
+        if (held.placing && (Math.hypot(point.x - target.x, point.y - target.y, (point.z ?? 0) - (target.z ?? 0)) < 1 || held.frames >= 45)) {
           const result = world.release();
           clearHeld();
           latest.current.onDrop?.(id, zoneId, result, zone);
@@ -109,24 +120,26 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
       world = engine;
       controller.current = {
         get held() { return held; },
+        setMass: world.setMass,
         seat(item) {
-          if (held?.id === item.id || !world.seat(item.id, item.x, item.y)) return;
+          if (held?.id === item.id || !world.seat(item.id, item.x, item.y, item.z)) return;
           draw();
         },
         grab(id, pointerId, point) {
           if (held || !world.grab(id)) return false;
           const start = { ...world.bodies.get(id).position };
+          const freeDepth = latest.current.items.find(item => item.id === id)?.freeDepth;
           held = { id, pointerId, start, target: { ...start }, last: start, frames: 0, zoneId: null,
-            offset: point ? { x: start.x - point.x, y: start.y - point.y } : { x: 0, y: 0 } };
+            pointerStart: point, freeDepth, depthOnly: freeDepth && latest.current.depthMode };
           elements.current.get(id)?.setAttribute('data-held', '');
           latest.current.onGrab?.(id);
           wake();
           return true;
         },
-        move(x, y) {
+        move(x, y, z = held?.target.z) {
           if (!held || held.placing) return;
-          held.target = { x: Math.min(400, Math.max(0, x)), y: Math.min(200, Math.max(0, y)) };
-          world.move(held.target.x, held.target.y);
+          held.target = { x: Math.min(benchWidth, Math.max(0, x)), y: Math.min(benchHeight, Math.max(0, y)), z };
+          world.move(held.target.x, held.target.y, z);
           wake();
         },
         place() { if (held) { held.placing = true; wake(); } },
@@ -139,7 +152,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
           latest.current.onCancel?.(id);
         },
       };
-      board.dataset.engine = 'matter';
+      board.dataset.engine = 'rapier';
       wake();
     }).catch(() => { if (!closed) setUnavailable(true); });
     return () => {
@@ -160,19 +173,23 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
   function movePointer(event) {
     const api = controller.current;
     if (api?.held?.pointerId !== event.pointerId) return;
-    const p = point(event);
-    api.move(p.x + api.held.offset.x, p.y + api.held.offset.y);
+    const { start, pointerStart, depthOnly } = api.held;
+    const p = shiftBenchPoint(start, pointerStart, point(event), depthOnly);
+    api.move(p.x, p.y, p.z);
   }
   function key(event, id) {
     const api = controller.current;
     if (!api || event.altKey || event.ctrlKey || event.metaKey) return;
     const direction = directions[event.key];
-    if (direction) {
+    const depthKey = (event.key === 'PageUp' || event.key === 'PageDown') && latest.current.items.find(item => item.id === id)?.freeDepth;
+    if (direction || depthKey) {
       event.preventDefault();
       if (!api.held) api.grab(id, 'keyboard');
       if (api.held?.id !== id || api.held.pointerId !== 'keyboard') return;
       const step = event.shiftKey ? 2 : 10;
-      api.move(api.held.target.x + direction[0] * step, api.held.target.y + direction[1] * step);
+      const { x, y, z = 0 } = api.held.target;
+      if (depthKey) api.move(x, y, Math.max(-toolDepthLimit, Math.min(toolDepthLimit, z + (event.key === 'PageDown' ? step : -step))));
+      else api.move(x + direction[0] * step, y + direction[1] * step);
     } else if (['Enter', ' ', 'Escape'].includes(event.key)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -189,7 +206,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         ref={(node) => { if (node) zoneElements.current.set(zone.id, node); else zoneElements.current.delete(zone.id); }}>
         {!zone.hideLabel && <span>{zone.label}</span>}
       </div>)}
-      {items.map((item) => <button type="button" key={item.id} disabled={!!item.locked} aria-label={item.label}
+      {items.filter((item) => !item.physicsOnly).map((item) => <button type="button" key={item.id} disabled={!!item.locked} aria-label={item.label}
         className="physics-bench-body" data-body-id={item.id} data-shape={item.shape}
         style={layout(item)}
         ref={(node) => { if (node) elements.current.set(item.id, node); else elements.current.delete(item.id); }}

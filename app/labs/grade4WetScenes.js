@@ -1,6 +1,7 @@
 import { follow, modelTools } from './grade4Model.js';
 import { cubeMass, iceBinCapacity, streamPoint } from '../physics/mix-pouring.js';
 import { makeImmersionProbe, makeProbeInstrument } from './immersion-probe-scene.js';
+import { projectBenchPoint } from '../physics/bench-depth.js';
 import { fixedProbeBeaker } from '../physics/immersion-probe.js';
 import { waterVolume } from '../physics/water-density.js';
 import { vesselLiquid } from './vessel-liquid.js';
@@ -8,6 +9,7 @@ import { makeKettleRange } from './kettle-boil-control.js';
 import { bowlCapacity, bowlContents, insideRadius, cubesPerLayer, bowlDepth } from '../physics/mixing-bowl.js';
 import { makePowerControls } from './power-appliance.js';
 import { coldControls, warmControls, kettleControls, sampleTaps, kettleTaps } from './water-equipment.js';
+import { riverBanks, riverBed, riverFloor, riverJugVolume, riverPourSeconds, riverSource, riverView, riverWater } from '../physics/river-sediment.js';
 
 const navy = '#334f60';
 const steel = '#a7bdc3';
@@ -161,10 +163,10 @@ export function mixingScene(ctx) {
   m.tag(tray, '흘림받이', 28, 6, -90, -1.6, 23.5);
   const pooled = m.oval(tray, 1, .45, 1, '#63aec2', -89, 1.2, 6);
   const overflow = m.round(m.root, 1, 1, 1, water);
-  const rest = m.stand(66, 70, -4, .28);
+  const rest = m.stand(66, 62, -4, .18);
   m.slab(rest, 72, 5, 32, steel); m.tag(rest, '받침', 24, 7, 0, -2, 17);
   for (const x of [-28, 28]) m.slab(rest, 3.5, 96, 3.5, steel, x, -50, -14);
-  const iceShelf = m.stand(330, 81, -3, .23);
+  const iceShelf = m.stand(330, 76, -3, .18);
   m.slab(iceShelf, 65, 4, 33, '#94adb3');
   for (const x of [-25, 25]) m.slab(iceShelf, 4, 88, 4, steel, x, -46, -13);
   const plate = m.stand(66, 150, 0, .24);
@@ -205,7 +207,7 @@ export function mixingScene(ctx) {
   const shard = m.slab(stream, 7.2, 7.2, 7.2, ice);
   const delta = new m.THREE.Vector3(), up = new m.THREE.Vector3(0, 1, 0);
   return (s, positions) => {
-    follow(ctx, pot, positions, 'water', 66, s.seat === 'plate' ? 125 : 43);
+    follow(ctx, pot, positions, 'water', s.kettlePosition.x, s.kettlePosition.y, 8, s.kettlePosition.z);
     follow(ctx, box, positions, 'ice', 330, 61);
     follow(ctx, bowl, positions, 'bowl', 200, 149, 8);
     const pose = s.pouring;
@@ -248,16 +250,18 @@ export function mixingScene(ctx) {
     shard.visible = pose.solid;
     if (pose.solid) {
       const p = streamPoint(pose, pose.duration * pose.progress);
-      ctx.at(shard, p.x, p.y, 15);
+      const projected = projectBenchPoint(p);
+      ctx.at(shard, projected.x, projected.y, 15 + p.z);
       shard.rotation.z = pose.progress * 2.2;
     }
     jet.forEach((segment, i) => {
       segment.visible = !pose.solid;
       if (!segment.visible) return;
-      const a = streamPoint(pose, pose.duration * i / jet.length);
-      const b = streamPoint(pose, pose.duration * (i + 1) / jet.length);
-      ctx.at(segment, (a.x + b.x) / 2, (a.y + b.y) / 2, 15);
-      delta.set(b.x - a.x, a.y - b.y, 0);
+      const start = streamPoint(pose, pose.duration * i / jet.length);
+      const end = streamPoint(pose, pose.duration * (i + 1) / jet.length);
+      const a = projectBenchPoint(start), b = projectBenchPoint(end);
+      ctx.at(segment, (a.x + b.x) / 2, (a.y + b.y) / 2, 15 + (start.z + end.z) / 2);
+      delta.set(b.x - a.x, a.y - b.y, end.z - start.z);
       const thickness = Math.max(.45, Math.min(2.3, Math.sqrt(pose.rate / 14))) * (1 - .22 * i / jet.length);
       segment.scale.set(thickness, Math.max(.05, delta.length() + .2), thickness);
       segment.quaternion.setFromUnitVectors(up, delta.normalize());
@@ -267,33 +271,106 @@ export function mixingScene(ctx) {
 
 export function riverScene(ctx) {
   const m = modelTools(ctx);
-  const land = m.stand(0, 200, -15, .16);
-  m.profile(land, [[5, 19], [5, 145], [25, 147], [249, 70], [281, 32], [390, 30], [390, 17]], 53, '#b69364');
-  m.profile(land, [[8, 146], [28, 150], [247, 74], [250, 69], [28, 145], [8, 141]], 54, '#758e51');
-  m.slab(land, 147, 6, 54, '#81b8be', 321, 30);
-  m.slab(land, 7, 32, 55, '#aa9c7b', 392, 42);
-  m.slab(land, 390, 5, 56, navy, 200, 15);
-  const channel = m.rod(land, [[27, 149, 12], [92, 128, 11], [156, 108, 8], [211, 89, 15], [251, 74, 15], [275, 36, 16], [332, 34, 16]], 3.2, water);
-  const reservoir = m.round(land, 20, 22, 1, water, 330, 34, 8);
-  reservoir.scale.z = .72;
-  const grains = Array.from({ length: 6 }, (_, i) => m.oval(land, 3.8, 3.2, 3.1, ['#805a34', '#a66939', '#b88954'][i % 3]));
+  const { THREE } = m;
+  const { pivot, tilt } = riverView;
+  const land = m.stand(0, pivot, -5, tilt);
+  const bed = riverBed.map(({ x, y }) => [x, pivot - y]);
+  const [head, , basin, outlet] = riverBed;
+  m.profile(land, [[head.x, pivot - 177], ...bed, [outlet.x, pivot - 177]], riverBanks * 2, '#b69364');
+  m.profile(land, [...bed.map(([x, y]) => [x, y - 3]), ...[...bed].reverse()], riverBanks * 2 + .2, '#829552');
+  const nearRail = new THREE.MeshStandardMaterial({ color: '#4e8791', transparent: true, depthWrite: false, opacity: .19 });
+  const banks = [...bed, ...[...bed].reverse().map(([x, y]) => [x, y + 18])];
+  m.profile(land, banks, 6, '#72949d', 0, 0, -riverBanks - 3);
+  const front = m.profile(land, banks, 6, nearRail, 0, 0, riverBanks + 3);
+  front.renderOrder = 2;
+  m.slab(land, 8, 38, riverBanks * 2 + 12, nearRail, outlet.x + 4, pivot - outlet.y + 15);
+  m.slab(land, outlet.x - head.x + 8, 5, riverBanks * 2 + 12, navy, (outlet.x + head.x) / 2, pivot - 179);
+  for (let i = 0; i < 18; i++) {
+    const x = 20 + i * 11, z = ((i * 19) % 55) - 27;
+    m.oval(land, 2.6, .45, 1.7, '#a57f51', x, pivot - riverFloor(x).y + .3, z);
+  }
+  const grains = Array.from({ length: 6 }, (_, i) => m.oval(land, 1, 1, 1, ['#65432a', '#9b5c32', '#bb8150'][i % 3]));
+  const segmentLength = 6; // mm
+  const segmentCount = Math.ceil((outlet.x - head.x) / segmentLength) + 1;
+  const plane = new THREE.BufferGeometry();
+  const coordinates = new THREE.Float32BufferAttribute(new Float32Array(segmentCount * 36), 3);
+  coordinates.setUsage(THREE.DynamicDrawUsage);
+  plane.setAttribute('position', coordinates);
+  const stream = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({
+    color: '#399fc0', transparent: true, opacity: .49, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  stream.frustumCulled = false;
+  stream.renderOrder = 1;
+  land.add(stream);
+
+  function drawStream(source, elapsed) {
+    let count = 0;
+    for (let i = 0; i < segmentCount; i++) {
+      const x = Math.min(outlet.x, head.x + i * segmentLength);
+      if (x === outlet.x) break;
+      const endX = Math.min(outlet.x, x + segmentLength);
+      const a = riverWater(x, elapsed, source), b = riverWater(endX, elapsed, source);
+      if (a.depth === 0 && b.depth === 0) continue;
+      const halfWidth = (center, width, edge) => Math.max(-riverBanks, Math.min(riverBanks, center + width * edge));
+      const crossPoint = (u, sample, side) => {
+        const z = u >= basin.x ? riverBanks * side : halfWidth(sample.center, sample.width, side);
+        const depth = u >= basin.x || side === 0 ? sample.depth : .08 * sample.depth;
+        coordinates.setXYZ(count++, u, pivot - riverFloor(u).y + Math.max(.1, depth), z);
+      };
+      for (const side of [-1, 1]) {
+        crossPoint(x, a, 0); crossPoint(endX, b, 0); crossPoint(x, a, side);
+        crossPoint(x, a, side); crossPoint(endX, b, 0); crossPoint(endX, b, side);
+      }
+    }
+    plane.setDrawRange(0, count);
+    coordinates.needsUpdate = true;
+  }
+
   const rack = m.stand(178, 56, -1, .2);
   m.slab(rack, 54, 3, 26, steel);
   m.slab(rack, 3.5, 47, 4, steel, -22, -24, -9);
   m.slab(rack, 3.5, 60, 4, steel, 22, -30, -9);
-  const jug = m.stand(178, 36, 7, .15); kettle(m, jug);
-  const pour = m.round(jug, 1.3, 1.8, 32, water, -30, -12);
+  const jug = m.stand(178, 36, 7, .15);
+  const fillJug = kettle(m, jug);
+  const pour = Array.from({ length: 8 }, () => m.round(m.root, 1.55, 1.7, 1, water));
+  const mouth = new THREE.Vector3(), landing = new THREE.Vector3();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), delta = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   return (s, pos) => {
     follow(ctx, jug, pos, 'water-tank', 178, 36);
-    if (s.pour && s.step < 3) jug.rotation.z = .62;
-    pour.visible = !!s.pour && s.step < 3;
-    channel.visible = s.step > 0;
-    reservoir.visible = s.step > 0 || s.pour === 'basin';
+    const active = s.source && s.elapsed < riverPourSeconds;
+    const flowSource = s.source ?? riverSource(44);
+    stream.visible = Boolean(s.source || s.step === 3);
+    if (stream.visible) drawStream(flowSource, s.elapsed);
+    fillJug(Math.max(0, riverJugVolume * (1 - s.elapsed / riverPourSeconds)), active ? .67 : 0, false);
+    if (active) {
+      const { x, z } = flowSource;
+      const touchY = pivot - riverFloor(x).y + riverWater(x, s.elapsed, flowSource).depth;
+      land.localToWorld(landing.set(x, touchY, z));
+      jug.position.set(x + 30, Math.min(181, landing.y + 27), landing.z);
+      jug.rotation.z = .67;
+      jug.localToWorld(mouth.set(-29.5, 11, 0));
+    }
+    for (let i = 0; i < pour.length; i++) {
+      const segment = pour[i];
+      segment.visible = active && mouth.y > landing.y;
+      if (!segment.visible) continue;
+      const streamPoint = (out, t) => out.lerpVectors(mouth, landing, t)
+        .setY(mouth.y - (mouth.y - landing.y) * t * t);
+      streamPoint(a, i / pour.length);
+      streamPoint(b, (i + 1) / pour.length);
+      segment.position.lerpVectors(a, b, .5);
+      delta.subVectors(b, a);
+      segment.scale.y = delta.length() + .16;
+      segment.quaternion.setFromUnitVectors(up, delta.normalize());
+    }
     grains.forEach((grain, i) => {
-      const p = s.particles[i] ?? { x: 39 + i * 17, y: 45 + i * 6, radius: 3.3 };
-      grain.position.set(p.x, 200 - p.y, 20);
-      const r = p.radius * (s.magnify ? 1.65 : 1.1);
-      grain.scale.set(r, r * .89, r * .83);
+      const p = s.particles[i];
+      grain.visible = Boolean(p && p.released !== false);
+      if (!grain.visible) return;
+      const savedDepth = (i % 2 ? -1 : 1) * (4 + i * 2);
+      grain.position.set(p.x, pivot - p.y, p.z ?? savedDepth);
+      const r = p.radius * (s.magnify ? 1.2 : 1);
+      grain.scale.setScalar(r);
     });
   };
 }

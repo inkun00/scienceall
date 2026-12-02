@@ -1,3 +1,5 @@
+import { compassTilt, compassScreenOrigin, magnetSize, magnetTray } from '../physics/magnets.js';
+
 // Apparatus use the same projected coordinates as their accessible handles.
 export function attach(parent, object, x = 0, y = 0, z = 0) {
   object.position.set(x, y, z);
@@ -165,37 +167,57 @@ export function leverScene(ctx) {
 
 export function magnetRailScene(ctx) {
   const {root, group, box, cylinder, at} = ctx;
-  const rail = at(group(),200,108,-12);
-  root.add(rail);
-  rail.rotation.x = .23;
-  attach(rail,box(392,9,50,'#a8b9c1'));
-  for (const z of [-18,17]) attach(rail,box(392,5,3,'#496374'),0,7,z);
-  for (let i=0;i<=38;i++) attach(rail,box(1, i%5===0?5:2,1,'#405363'),-190+i*10,-2,26);
-  const bars = [barMagnet(ctx,60,19), barMagnet(ctx,60,19)];
-  root.add(...bars);
-  const compass = group();
-  root.add(compass);
-  const body = attach(compass,cylinder(21,20,6,'#536b77'));
-  body.rotation.x = Math.PI/2;
-  const dial = attach(compass,cylinder(18.5,18.5,1,'#f4f0d9'),0,0,3.4);
-  dial.rotation.x = Math.PI/2;
+  const table = at(group(), 200, compassScreenOrigin, -12);
+  root.add(table);
+  table.rotation.x = compassTilt;
+  const { x, z } = magnetTray;
+  attach(table, box(2 * x + 7, 6, 2 * z + 7, '#bacad0'), 0, -3);
+  for (const side of [-1, 1]) {
+    attach(table, box(4, 24, 2 * z + 8, '#526a77'), side * (x + 2), 12);
+    attach(table, box(2 * x, 24, 4, '#526a77'), 0, 12, side * (z + 2));
+  }
+  for (let mark = -x + 10; mark < x; mark += 20) {
+    attach(table, box(.5, .35, 2 * z, '#90a8af'), mark, .17);
+  }
+  for (let mark = -60; mark <= 60; mark += 20) {
+    attach(table, box(2 * x, .35, .5, '#90a8af'), 0, .18, mark);
+  }
+  const guide = attach(table, box(2 * x, .6, 21, '#a1b4ce'), 0, .2);
+  const bars = Array.from({ length: 2 }, () => {
+    const bar = attach(table, group());
+    for (const [side, pole, color] of [[-1, 'S', '#326c9e'], [1, 'N', '#bc5149']]) {
+      attach(bar, box(magnetSize.x / 2, magnetSize.y, magnetSize.z, color), side * magnetSize.x / 4);
+      attach(bar, ctx.label(pole, {size: 9, color: '#fff'}), side * magnetSize.x / 3, magnetSize.y / 2 + 1);
+    }
+    return bar;
+  });
+  const shadows = bars.map(() => attach(table, box(magnetSize.x, .2, magnetSize.z, '#849ba0'), 0, .4));
+  const compass = attach(table, group());
+  attach(compass, cylinder(21,20,6,'#536b77'));
+  attach(compass, cylinder(18.5,18.5,1,'#f4f0d9'), 0, 3.4);
   for(let i=0;i<12;i++) {
     const a=i*Math.PI/6;
-    const mark=attach(compass,box(1,3,.8,'#647378'),15*Math.sin(a),15*Math.cos(a),4.5);
-    mark.rotation.z=-a;
+    const mark=attach(compass,box(1,.8,3,'#647378'),15*Math.sin(a),4.5,-15*Math.cos(a));
+    mark.rotation.y=-a;
   }
-  const needle=attach(compass,group(),0,0,6);
+  const needle=attach(compass,group(),0,5);
   for (const sign of [-1,1]) {
-    const tip=attach(needle,cylinder(0,3.5,14,sign>0?'#b74143':'#426fa1',4),0,sign*7,0);
-    if(sign<0) tip.rotation.z=Math.PI;
+    const tip=attach(needle,cylinder(0,3.5,14,sign>0?'#b74143':'#426fa1',4),0,0,-sign*7);
+    tip.rotation.x=-sign*Math.PI/2;
   }
-  root.add(at(ctx.label('↑ 북쪽',{size:8}),28,17));
-  return ({positions,pole,raised,compass:point,bearing,magnetsPresent})=>{
-    bars.forEach((bar,i)=>{bar.visible=magnetsPresent;at(bar,200+(i?positions.right:positions.left),96-(i?(raised?.lift??0)*200:0),4);});
-    bars[1].rotation.y = (pole==='N'?Math.PI:0) + Math.PI*(raised?.turn??0);
-    // Keep pole lettering readable when the bar has been turned over.
-    bars[1].children.filter((part)=>part.isSprite).forEach(part=>{part.position.z=Math.cos(bars[1].rotation.y)>=0?9:-9;});
-    at(compass,point.x,point.y,30);
-    needle.rotation.z=-bearing*Math.PI/180;
+  attach(table,ctx.label('↑ 북쪽',{size:8}),-163,1,-55);
+  return ({bars: poses,guided,compass:point,bearing,magnetsPresent}) => {
+    guide.visible = guided;
+    bars.forEach((bar, i) => {
+      const pose = poses[i];
+      bar.visible = magnetsPresent;
+      bar.position.set(pose.x, pose.y, pose.z);
+      bar.rotation.y = -pose.northAngle;
+      shadows[i].visible = magnetsPresent && pose.y > magnetSize.y / 2 + 1;
+      shadows[i].position.set(pose.x, .4, pose.z);
+      shadows[i].rotation.y = bar.rotation.y;
+    });
+    compass.position.set(point.x,point.y,point.z);
+    needle.rotation.y=-bearing*Math.PI/180;
   };
 }

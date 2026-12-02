@@ -1,4 +1,5 @@
 import { probeLength, probePoint, probeRack } from '../physics/immersion-probe.js';
+import { projectBenchPoint } from '../physics/bench-depth.js';
 
 export function makeImmersionProbe(ctx) {
   const { root, at, box, cylinder, group } = ctx;
@@ -27,7 +28,8 @@ export function makeImmersionProbe(ctx) {
     const dock = probe.dock;
     const host = positions?.get(dock);
     const p = probe.drag ?? (host ? probePoint(dock, { [dock]: { ...host, angle: probe.point.angle, floor: dock === 'water' ? 16 : 21 } }) : probe.point);
-    at(instrument, p.x, p.y, 27);
+    const projected = projectBenchPoint(p);
+    at(instrument, projected.x, projected.y, 27 + (p.z ?? 0));
     instrument.rotation.z = p.angle ?? 0;
     displayTemperature(probe.temperature);
   };

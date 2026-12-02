@@ -24,41 +24,30 @@ export function balloonReading({ gas, liters, payload }) {
   const gasMass = idealGasMass(gas, airPressure, liters);
   const envelopeMass = 2;
   const netMass = displacedAir - gasMass - envelopeMass - payload;
-  const acceleration = 9.81 * netMass / (gasMass + envelopeMass + payload + displacedAir * 0.5);
-  return { displacedAir, gasMass, envelopeMass, netMass, acceleration, floats: netMass > 0 };
+  const effectiveMass = (gasMass + envelopeMass + payload + .5 * displacedAir) / 1000; // kg, includes displaced-air inertia
+  const acceleration = 9.81 * (netMass / 1000) / effectiveMass;
+  const radius = Math.cbrt(3 * liters / (4000 * Math.PI)); // m, sphere with the measured volume
+  const density = displacedAir / liters; // kg/m³
+  // D = ½ ρ Cd A v², with Cd ≈ 0.47 for this spherical balloon model.
+  // https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/
+  const dragPerMass = .5 * density * .47 * Math.PI * radius ** 2 / effectiveMass;
+  return { displacedAir, gasMass, envelopeMass, netMass, acceleration, dragPerMass, floats: netMass > 0 };
 }
 
-export function balloonHeight(acceleration, seconds, startHeight = .55) {
-  const drag = 2.5;
-  const displacement = acceleration / drag * (seconds - (1 - Math.exp(-drag * seconds)) / drag);
-  return Math.max(0.18, Math.min(1.56, startHeight + displacement));
-}
-
-export const balloonTimestep = 1000 / 60;
-
-export function createBalloonMotion(Matter, acceleration, liters, startHeight = .55) {
-  const pixelsPerMeter = 68;
-  const ceilingHeight = 1.56;
-  const floorHeight = .18;
-  const radius = 15 + 8 * Math.cbrt(liters / 8);
-  const ceiling = Matter.Bodies.rectangle(100, -(ceilingHeight + .15) * pixelsPerMeter - radius, 180, .3 * pixelsPerMeter, { isStatic: true });
-  const floor = Matter.Bodies.rectangle(100, -(floorHeight - .15) * pixelsPerMeter + radius, 180, .3 * pixelsPerMeter, { isStatic: true });
-  const balloon = Matter.Bodies.circle(100, -startHeight * pixelsPerMeter, radius, { frictionAir: .042, restitution: 0 });
-  const engine = Matter.Engine.create({ gravity: { x: 0, y: 0 } });
-  Matter.Composite.add(engine.world, [floor, ceiling, balloon]);
-
-  return {
-    step() {
-      const force = -balloon.mass * acceleration * pixelsPerMeter / 1e6;
-      Matter.Body.applyForce(balloon, balloon.position, { x: 0, y: force });
-      Matter.Engine.update(engine, balloonTimestep);
-      return Math.max(floorHeight, Math.min(ceilingHeight, -balloon.position.y / pixelsPerMeter));
-    },
-    free() {
-      Matter.Composite.clear(engine.world, false);
-      Matter.Engine.clear(engine);
-    },
-  };
+export function balloonFlight({ acceleration, dragPerMass }, seconds, startHeight = .55) {
+  const floor = .18, ceiling = 1.56;
+  const initial = Math.max(floor, Math.min(ceiling, startHeight));
+  const magnitude = Math.abs(acceleration);
+  if (magnitude < 1e-9) return { meters: initial, velocity: 0, flying: false };
+  const direction = Math.sign(acceleration);
+  const phase = Math.max(0, seconds) * Math.sqrt(magnitude * dragPerMass);
+  // From rest under constant buoyancy and quadratic drag: v = vt tanh(phase).
+  // Stable evaluation of log(cosh(phase)) avoids overflow after a saved flight.
+  const logCosh = phase > 20 ? phase - Math.LN2 : Math.log1p(2 * Math.sinh(phase / 2) ** 2);
+  const height = initial + direction * logCosh / dragPerMass;
+  const stopped = direction > 0 ? height >= ceiling : height <= floor;
+  return { meters: Math.max(floor, Math.min(ceiling, height)), flying: !stopped,
+    velocity: stopped ? 0 : direction * Math.sqrt(magnitude / dragPerMass) * Math.tanh(phase) };
 }
 
 const co2InAir = airPressure * 0.0004;

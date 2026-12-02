@@ -48,3 +48,21 @@
 .probe-log { padding-left: 1.5rem; font-size: .86rem; }
 .mix-apparatus .physics-bench-zone:not([data-over]) > span { visibility: hidden; }
 .mix-apparatus .kettle-range { z-index: 3; width: max(5.5%, 22px); }
+.mix-apparatus .physics-bench-field > .physics-bench-body[data-in-front] { z-index: 2; }
+.mix-depth-toggle {
+  position: absolute;
+  z-index: 3;
+  inset: 2px 19% auto auto;
+  min-height: 44px;
+  padding: 0 .55rem;
+  border: 1px solid #8aa3ad;
+  border-radius: 8px;
+  background: #f4fafb;
+  color: #223f50;
+  font-family: inherit;
+  font-size: .75rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mix-depth-toggle[aria-pressed="true"] { color: #fff; border-color: #214c5f; background: #214c5f; }

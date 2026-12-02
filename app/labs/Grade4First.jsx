@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
-import { createSedimentFlow, sedimentStepMs } from '../physics/river-sediment.js';
+import { createSedimentFlow, riverProjectedFloor, riverSource, riverView, sedimentStepMs } from '../physics/river-sediment.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import { InstrumentDial } from './InstrumentDial.jsx';
 import { WaterIceMixLab } from './WaterIceMixLab.jsx';
@@ -133,11 +133,11 @@ function FreezingExercise({ value, commit, toolIds = [] }) {
     checkpoint();
   }
 
-  function locate(_, point, held) {
+  function locate(_, point, held, touching) {
     pose.current = { x: point.x, y: point.y };
     if (held) return;
     const station = Math.abs(point.y - restingY) <= 1
-      && temperatureStations.find((s) => Math.abs(point.x - s.x) <= s.w / 2);
+      && temperatureStations.find((s) => touching('stand-' + s.id));
     changeDock(station?.id ?? null);
   }
 
@@ -214,26 +214,29 @@ function FreezingLab({ value = {}, change, toolIds = [] }) {
 }
 
 const riverSteps = [
-  '손잡이가 달린 물통을 들어 비탈 위나 물받이에 부어요.',
+  '물통을 비탈 위에 놓으면 물이 흘러요. 비탈의 앞쪽과 뒤쪽에 부어 흙이 어디로 가는지 비교해요.',
   '비탈을 타고 내려온 물이 언덕에서 흙 알갱이를 떼어 냈어요.',
   '떨어져 나온 흙 알갱이가 물과 함께 아래로 이동해요.',
   '넓은 물받이에서 흐름이 느려지자 흙 알갱이가 바닥에 쌓였어요.',
 ];
 const riverZones = [
-  { id: 'headwater', label: '비탈 위', x: 56, y: 40, w: 82, h: 69 },
-  { id: 'basin', label: '물받이', x: 329, y: 115, w: 111, h: 68 },
+  { id: 'headwater', label: '비탈 위', x: 56, y: 57, w: 82, h: 72 },
+  { id: 'basin', label: '물받이', x: 329, y: 147, w: 111, h: 80 },
 ];
 const settledSediment = Array.from({ length: 6 }, (_, index) => ({ x: 278 + index * 8, y: 165, radius: 3.4 + index % 2 * .6 }));
 
 function RiverLab({ value = {}, change, toolIds = [] }) {
   const [snapshot, setSnapshot] = useState(null);
-  const [pourLocation, setPourLocation] = useState(null);
+  const [source, setSource] = useState(null);
   const [notice, setNotice] = useState('');
   const [benchReset, resetBench] = useState(0);
   const latest = useRef(value);
   const job = useRef(null);
   const step = snapshot?.phase ?? value.step ?? 0;
   const particles = snapshot?.coordinates ?? value.sediment ?? (step === 3 ? settledSediment : []);
+  const pouring = Boolean(source && snapshot && !snapshot.finished);
+  const deposit = step === 3 && particles.every(({ z }) => Number.isFinite(z));
+  const nearBank = deposit ? particles.filter(({ z }) => z >= 0).length : 0;
 
   useLayoutEffect(() => { latest.current = value; }, [value]);
   useEffect(() => () => {
@@ -245,21 +248,19 @@ function RiverLab({ value = {}, change, toolIds = [] }) {
 
   async function release(id, zone, where) {
     if (id !== 'water-tank' || job.current || step === 3) return;
-    if (zone === 'basin') {
-      setPourLocation('basin');
-      setNotice('물받이에 바로 부으면 물이 비탈을 지나지 않아요. 비탈 위에 물을 흘려 흙 알갱이를 관찰해요.');
-      return;
-    }
-    if (zone !== 'headwater') return;
+    if (zone !== 'headwater' && zone !== 'basin') return;
+    const basinOnly = zone === 'basin';
+    const inlet = riverSource(where.x, (where.y - riverProjectedFloor(where.x)) / Math.sin(riverView.tilt), basinOnly);
     const active = { frame: 0, simulation: null };
     job.current = active;
-    setPourLocation('headwater');
-    setNotice('');
+    setSource(inlet);
+    setSnapshot({ phase: basinOnly ? 0 : 1, coordinates: [], elapsed: 0, finished: false });
+    setNotice(basinOnly ? '물받이에 바로 부으면 물이 흙 언덕을 지나지 않아요.' : '');
     try {
-      const simulation = await createSedimentFlow(where.x);
+      const simulation = await createSedimentFlow(inlet.x, inlet.z, basinOnly);
       if (job.current !== active) { simulation.free(); return; }
       active.simulation = simulation;
-      setSnapshot({ phase: 1, coordinates: simulation.positions() });
+      setSnapshot({ phase: basinOnly ? 0 : 1, coordinates: simulation.positions(), elapsed: 0, finished: false });
       let previous = 0;
       let lag = 0;
       function draw(now) {
@@ -275,11 +276,13 @@ function RiverLab({ value = {}, change, toolIds = [] }) {
         job.current = null;
         simulation.free();
         if (next.phase === 3) change({ ...latest.current, step: 3, sediment: next.coordinates, ready: true });
-        else setNotice('흙 알갱이가 아직 모이지 않았어요. 다시 물을 부어 관찰해요.');
+        else if (!basinOnly) setNotice('흙 알갱이가 아직 모이지 않았어요. 다시 물을 부어 관찰해요.');
       }
       active.frame = requestAnimationFrame(draw);
     } catch {
       job.current = null;
+      setSnapshot(null);
+      setSource(null);
       setNotice('물길을 열지 못했어요. 물통을 비탈 위에 다시 놓아 보세요.');
     }
   }
@@ -287,23 +290,25 @@ function RiverLab({ value = {}, change, toolIds = [] }) {
   return <div className="g4-lab">
     <div className="grade4-apparatus river-apparatus">
       <PhysicsBench label="흙 언덕과 넓은 물받이 모형" scene3d={riverScene}
-        sceneState={{ step, pour: pourLocation, particles, magnify: toolIds.includes('magnifier') }}
-        items={[{ id: 'water-tank', label: '물통', x: 178, y: 36, w: 64, h: 55, locked: step === 3 }]}
+        sceneState={{ step, source, elapsed: snapshot?.elapsed ?? (step === 3 ? 7 : 0), particles, magnify: toolIds.includes('magnifier') }}
+        items={[{ id: 'water-tank', label: '물통', x: 178, y: 36, w: 64, h: 55, locked: pouring || step === 3 }]}
         zones={riverZones} resetKey={`${benchReset}/${step === 3}`} onDrop={release}
         onGrab={() => {
           if (job.current) return;
-          setPourLocation(null);
+          setSource(null);
+          setSnapshot(null);
           setNotice('');
         }} />
     </div>
     {step === 3 && <div className="lab-actions g4-record"><button type="button" className="button light" onClick={() => {
       setSnapshot(null);
-      setPourLocation(null);
+      setSource(null);
       setNotice('');
       resetBench((count) => count + 1);
       change({ ...value, step: 0, sediment: null, ready: false });
     }}><Icon name="reset" size={17} /> 다시 관찰</button></div>}
-    <p className="g4-observation" role="status">{notice || riverSteps[step]}</p>
+    <p className="g4-observation" role="status">{notice || riverSteps[step]}
+      {deposit && ` 앞쪽 ${nearBank}개 · 뒤쪽 ${particles.length - nearBank}개`}</p>
   </div>;
 }
 

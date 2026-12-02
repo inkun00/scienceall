@@ -1,6 +1,7 @@
 import { bowlContents, bowlCapacity, bowlDepth, bowlRimHeight, iceCubeMass, insideRadius } from './mixing-bowl.js';
 import { readWaterMixture } from './water-ice-mixture.js';
 import { waterDensity } from './water-density.js';
+import { planarDistance } from './bench-depth.js';
 
 // Geometry is in board units, with positive y downward. Hydraulic head is
 // converted to cm using each vessel's measured capacity (1 g water ≈ 1 cm³).
@@ -53,9 +54,9 @@ export function advanceMixPour(s, grip, bowlPosition, dt) {
   if (!point || grip.released) return { visual: null };
   const input = mixInputs(s.placed);
   const mix = readWaterMixture(input, s.meltedMass);
-  const drain = { id: 'drain', x: 328, rim: 163, radius: 35, surface: 166 };
+  const drain = { id: 'drain', x: 328, z: 0, rim: 163, radius: 35, surface: 166 };
   const target = kind === 'bowl' || (point.y >= 82 || grip.armed === 'drain') && Math.abs(point.x - drain.x) < Math.abs(point.x - bowlPosition.x)
-    ? drain : { id: 'bowl', x: bowlPosition.x, radius: insideRadius, rim: bowlPosition.y - 22,
+    ? drain : { id: 'bowl', x: bowlPosition.x, z: bowlPosition.z ?? 0, radius: insideRadius, rim: bowlPosition.y - 22,
       surface: bowlPosition.y + 21 - bowlDepth * bowlContents(mix).level };
   const looseIce = kind === 'ice' || kind === 'bowl' && mix.liquidMass < .001 && mix.remainingIce > 0;
   const source = kind === 'water' ? s.kettle.waterMass : kind === 'ice' ? s.iceStock : looseIce ? mix.remainingIce : mix.liquidMass;
@@ -125,7 +126,8 @@ export function advanceMixPour(s, grip, bowlPosition, dt) {
 
 export function streamPoint(stream, seconds) {
   return { x: stream.lip.x + stream.vx * seconds,
-    y: stream.lip.y + stream.vy * seconds + .5 * stream.gravity * seconds * seconds };
+    y: stream.lip.y + stream.vy * seconds + .5 * stream.gravity * seconds * seconds,
+    z: (stream.lip.z ?? 0) + (stream.vz ?? 0) * seconds };
 }
 
 export function pouringPose(kind, point, target, amount, adjustment = 0, solid = false) {
@@ -137,7 +139,7 @@ export function pouringPose(kind, point, target, amount, adjustment = 0, solid =
   const shape = kind === 'bowl' ? bowl : kettle;
   const [x, y] = kind === 'ice' ? [-22, 9] : shape.lip;
   const lipHeight = x * sin + y * cos;
-  const lip = { x: point.x + x * cos - y * sin, y: point.y - lipHeight };
+  const lip = { x: point.x + x * cos - y * sin, y: point.y - lipHeight, z: point.z ?? 0 };
   const scale = Math.cbrt(Math.PI * (shape.top - shape.bottom) * (shape.r0 ** 2 + shape.r0 * shape.r1 + shape.r1 ** 2) / (3 * shape.capacity));
   const head = amount > 0 && !ice ? Math.max(0, tiltedSurface(kind, angle, amount) - lipHeight) / scale : 0;
   const speed = ice ? Math.sqrt(2 * g * Math.max(0, sin - .58) * 2.4) : Math.sqrt(2 * g * head);
@@ -145,10 +147,14 @@ export function pouringPose(kind, point, target, amount, adjustment = 0, solid =
   const stream = { lip, vx: -Math.sin(direction) * speed * scale, vy: -Math.cos(direction) * speed * scale, gravity: g * scale };
   const flightTime = (toY) => (Math.sqrt(stream.vy ** 2 + 2 * stream.gravity * Math.max(0, toY - lip.y)) - stream.vy) / stream.gravity;
   const atRim = streamPoint(stream, flightTime(target.rim));
-  const enters = lip.y < target.rim - 1 && Math.abs(atRim.x - target.x) < target.radius - (ice ? 3 : 1);
+  const enters = lip.y < target.rim - 1 && planarDistance(atRim, target) < target.radius - (ice ? 3 : 1);
   const rate = amount > 0 ? (ice ? (degrees > 42 ? 8 + 18 * sin : 0) : .64 * shape.area * speed) : 0;
   // Clip the falling stream to the inside of the vessel or to its liquid surface.
   let duration = flightTime(enters ? Math.max(target.rim, target.surface) : catchHeight);
-  if (enters && stream.vx < 0) duration = Math.min(duration, Math.max(0, (target.x - target.radius - lip.x) / stream.vx));
+  if (enters && stream.vx < 0) {
+    const dz = lip.z - (target.z ?? 0);
+    const side = Math.sqrt(target.radius ** 2 - dz ** 2);
+    duration = Math.min(duration, Math.max(0, (target.x - side - lip.x) / stream.vx));
+  }
   return { kind, angle, target: enters ? target.id : 'spill', enters, rate, duration, ...stream };
 }

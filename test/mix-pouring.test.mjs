@@ -24,6 +24,20 @@ test('a kettle flows according to its head, spout angle and intersection with th
   assert.ok(Math.abs(end.x - rim.x) <= rim.radius + 1e-7 && end.y >= rim.rim && end.y <= rim.surface + 1e-7);
 });
 
+test('a radial depth offset can divert the same pour into the spill tray', () => {
+  const origin = starting();
+  const matching = advanceMixPour(origin, hand('water', 218, 66), bowl, .3);
+  const displaced = hand('water', 218, 66);
+  displaced.point.z = 47;
+  const missing = advanceMixPour(origin, displaced, bowl, .3);
+  assert.equal(matching.visual.target, 'bowl');
+  assert.equal(missing.visual.target, 'spill');
+  assert.ok(missing.patch.spilledMass > 0);
+  assert.ok(Math.abs(mass({ ...origin, ...missing.patch }) - mass(origin)) < 1e-8);
+  assert.equal(streamPoint(missing.visual, missing.visual.duration).z, 47);
+  assert.equal(advanceMixPour(origin, displaced, { ...bowl, z: 47 }, .3).visual.target, 'bowl');
+});
+
 test('only a raised or intentionally tipped vessel pours, and a moving stream can miss the bowl', () => {
   const s = starting(), grip = { ...hand('water', 218, 66), maxY: 66 };
   assert.equal(advanceMixPour(s, grip, bowl, .1).visual, null);
