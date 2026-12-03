@@ -467,6 +467,7 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
   let held = null;
   let sorted = { ...(initialValue.leavesSorted ?? {}) };
   let activeInspectId = null;
+  let placedInspection = null;
   let magScale = initialValue.setting ?? 3;
   let lastWrong = '';
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.40);
@@ -482,19 +483,51 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
     });
   }
 
+  function inspectionUnderLens() {
+    const mp = bodies.magnifier.body.translation();
+    const lensX = mp.x, lensZ = mp.z - 0.12;
+    let nearest = null;
+    let nearestDistance = 0.42;
+    for (const id of Object.keys(LEAF_SPECIMENS)) {
+      const leaf = bodies[id].body.translation();
+      const dx = lensX - leaf.x, dz = lensZ - leaf.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = { id, offsetX: clamp(dx / 0.30, -1, 1), offsetY: clamp(dz / 0.30, -1, 1) };
+      }
+    }
+    return nearest;
+  }
+
+  function updateInspection() {
+    const sample = held?.id === 'magnifier' ? inspectionUnderLens() : placedInspection;
+    if (sample) {
+      onInspect?.({ ...evaluateLeafInspection(sample.id, magScale), offsetX: sample.offsetX, offsetY: sample.offsetY });
+      if (sample.id !== activeInspectId) {
+        activeInspectId = sample.id;
+        onHint?.(`돋보기 관찰 · ${LEAF_SPECIMENS[sample.id].label}: ${LEAF_SPECIMENS[sample.id].clue}`);
+      }
+    } else if (activeInspectId !== null) {
+      activeInspectId = null;
+      onInspect?.(null);
+    }
+  }
+
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked, ray) {
       const entry = bodies[picked.part];
       if (!entry) return;
+      if (picked.part === 'magnifier' || placedInspection?.id === picked.part) placedInspection = null;
       entry.body.setGravityScale(0, true);
       const liftY = picked.part === 'magnifier' ? 0.38 : 0.44;
       dragPlane.constant = -liftY;
       const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
       held = { id: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.9, 1.9), liftY, clamp(hit.z, -1.0, 1.0)) };
       onHint?.(picked.part === 'magnifier'
-        ? '돋보기를 잎 위에 올리면 실제 잎 사진이 가운데에 확대되어 보여요!'
+        ? '돋보기를 잎 위에 놓고 다이얼을 돌려 보세요!'
         : `${LEAF_SPECIMENS[picked.part].label}을 들어 가장자리에 맞는 상자에 넣어 보세요.`);
       return { cursor: 'grab' };
     },
@@ -506,6 +539,7 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
     },
     onItemUp() {
       if (!held) return;
+      if (held.id === 'magnifier') placedInspection = inspectionUnderLens();
       bodies[held.id].body.setGravityScale(1, true);
       held = null;
     },
@@ -558,27 +592,7 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
     }
     for (const s of specs) syncMeshToBody(s.node, bodies[s.id].body);
 
-    const mp = bodies.magnifier.body.translation();
-    const lensX = mp.x, lensZ = mp.z - 0.12;
-    let found = null, off = { x: 0, y: 0 };
-    for (const id of ['A', 'B', 'C', 'D']) {
-      const sp = bodies[id].body.translation();
-      if (Math.hypot(lensX - sp.x, lensZ - sp.z) < 0.42 && (held?.id === 'magnifier' || mp.y > 0.10)) {
-        found = id;
-        off = { x: clamp((lensX - sp.x) / 0.30, -1, 1), y: clamp((lensZ - sp.z) / 0.30, -1, 1) };
-        break;
-      }
-    }
-    if (found) {
-      onInspect?.({ ...evaluateLeafInspection(found, magScale), offsetX: off.x, offsetY: off.y });
-      if (found !== activeInspectId) {
-        activeInspectId = found;
-        onHint?.(`돋보기 관찰 · ${LEAF_SPECIMENS[found].label}: ${LEAF_SPECIMENS[found].clue}`);
-      }
-    } else if (activeInspectId !== null) {
-      activeInspectId = null;
-      onInspect?.(null);
-    }
+    updateInspection();
 
     checkTrays();
     if (held) {
@@ -602,9 +616,10 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
 
   return {
     resetCamera: () => room.cameraRig.reset(),
-    setMagnification(scale) { magScale = clamp(scale, 2, 5); },
+    setMagnification(scale) { magScale = clamp(scale, 2, 5); updateInspection(); },
     resetApparatus() {
-      held = null; sorted = {}; lastWrong = ''; onInspect?.(null);
+      held = null; sorted = {}; lastWrong = '';
+      placedInspection = null; activeInspectId = null; onInspect?.(null);
       for (const s of specs) {
         const b = bodies[s.id].body;
         b.setGravityScale(1, true);

@@ -2,7 +2,7 @@ import { InstrumentDial } from './InstrumentDial.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
-import { LEAF_SPECIMENS, POND_PLANTS } from '../physics/plantUnit3d.js';
+import { LEAF_SPECIMENS, POND_PLANTS, leafPhotoPosition } from '../physics/plantUnit3d.js';
 import './air-scale-lab.css';
 
 function Plant3DShell({
@@ -138,12 +138,6 @@ function Plant3DShell({
   );
 }
 
-function leafPhotoPosition(info) {
-  // Keep C's photographed margin in view while the magnifier pans.
-  const pan = info.id === 'C' ? 12 : 36;
-  return `${(50 + info.offsetX * pan).toFixed(1)}% ${(50 + info.offsetY * pan).toFixed(1)}%`;
-}
-
 export function PlantLeaves3DLab({ value = {}, change }) {
   const sorted = value.leavesSorted ?? {};
   const [mag, setMag] = useState(value.setting ?? 3);
@@ -205,7 +199,7 @@ export function PlantLeaves3DLab({ value = {}, change }) {
           </div>
         </div>
       )}
-      defaultHint="돋보기를 들어 잎 위에 올리면 실제 잎 사진이 가운데에 확대되어 보여요. 가장자리 모양에 따라 분류해 보세요."
+      defaultHint="돋보기를 잎 위에 놓은 뒤 다이얼을 돌려 같은 곳을 확대하거나 축소해 보세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
@@ -226,7 +220,7 @@ export function PlantLeaves3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '3D 돋보기를 잎 위로 가져가면 실제 식물 잎 사진이 배율과 렌즈 위치에 따라 화면 가운데에 확대돼요.',
+        '돋보기를 잎 위에 놓아도 관찰창이 열려 있어요. 다이얼을 돌려 같은 부분을 2~5배로 비교하고, 돋보기를 다시 들어 옮겨 보세요.',
         '각 잎을 직접 집어 왼쪽(매끈한 가장자리) 또는 오른쪽(톱니 모양 가장자리) 상자에 넣어 보세요.',
       ]}
       logItems={Object.values(LEAF_SPECIMENS).map((leaf) => ({

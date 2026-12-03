@@ -9,6 +9,7 @@ import {
   evaluateDesertWater,
   evaluateFastenerPull,
   evaluateLeafInspection,
+  leafPhotoPosition,
   evaluatePondBuoyancy,
   evaluateStemWindPair,
 } from '../app/physics/plantUnit3d.js';
@@ -34,6 +35,22 @@ test('camellia inspection and scoring identify a finely toothed margin', () => {
   assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
   assert.deepEqual(Object.values(LEAF_SPECIMENS).map(({ tray }) => tray),
     ['smooth', 'teeth', 'teeth', 'teeth']);
+});
+
+test('leaf loupe zoom keeps the same source-image point under the crosshair', () => {
+  for (const id of ['A', 'B', 'C', 'D']) {
+    for (const offsetX of [-1, -0.4, 0, 0.35, 1]) {
+      const offsetY = -offsetX;
+      const fixedPoint = (magnification) => leafPhotoPosition({ id, magnification, offsetX, offsetY })
+        .split(' ').map((v) => {
+          const percent = parseFloat(v) / 100;
+          assert.ok(percent >= 0 && percent <= 1, 'the photo still covers the lens');
+          return (0.5 + (magnification - 1) * percent) / magnification;
+        });
+      const low = fixedPoint(2), high = fixedPoint(5);
+      low.forEach((point, axis) => assert.ok(Math.abs(point - high[axis]) < 0.001));
+    }
+  }
 });
 
 test('shipped camellia blade has a finer, denser perimeter mesh than other leaves', () => {

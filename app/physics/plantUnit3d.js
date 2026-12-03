@@ -91,6 +91,17 @@ export function evaluateLeafInspection(leafId, magnification = 3) {
   };
 }
 
+// The percentages describe CSS alignment, not source-image coordinates.
+// Compensate for the scale so the source point under the crosshair stays fixed.
+export function leafPhotoPosition({ id, magnification, offsetX, offsetY }) {
+  const pan = id === 'C' ? 0.12 : 0.24;
+  const at = (offset) => {
+    const point = 0.5 + clamp(offset, -1, 1) * pan;
+    return `${(100 * (point * magnification - 0.5) / (magnification - 1)).toFixed(1)}%`;
+  };
+  return `${at(offsetX)} ${at(offsetY)}`;
+}
+
 // Approximate round jet. Direction is the unit vector normal to the fan.
 export function windAtStem(speed, fan, direction, x) {
   const dx = x - fan.x, dy = .89 - fan.y, dz = -fan.z;
