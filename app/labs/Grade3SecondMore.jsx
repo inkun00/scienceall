@@ -6,6 +6,8 @@ import { materials, materialTest, couponDepth, surfaceScan, landCells, areaCount
 import { heatDish, meterIntensity, scanGrid, slideBox } from '../physics/grade3-observations.js';
 import { MATERIAL_CLAMP, MATERIAL_SCALE, materialFixture, materialStrike, insideMaterialArea,
   magnetCloseToStrip, labelMaterialSample, specimenEvidence } from '../physics/material-inspection.js';
+import { PROPERTY_CLAMP, PROPERTY_LIGHT, PROPERTY_LOAD, PROPERTY_WATERLINE, PROPERTY_SCRATCH_LENGTH,
+  propertyClamped, propertyOptics, propertyLoad, propertyScratchSegment, propertyTankRelease } from '../physics/material-protocol.js';
 
 const names = materials.map(m=>m.name);
 const colors = ['#ab7848','#a6dbe0','#575967','#8395a2'];
@@ -15,9 +17,6 @@ const example='같은 크기의 시편에 재료별 대표 물성값을 적용�
 const rect=(x,y,w,h,fill)=><rect x={x} y={y} width={w} height={h} fill={fill} stroke="#466062" rx="3"/>;
 const hit=(a,b,w,h)=>Math.abs(a.x-b.x)<=w && Math.abs(a.y-b.y)<=h;
 const marked=(flags,offset=0)=>flags.flatMap((flag,i)=>flag?[offset+i]:[]);
-const anchor={x:158,y:100};
-const inTank=p=>p.x>=275 && p.y>=68;
-const strip=part('시편','',158,100);
 const samples=(names,tests)=>names.flatMap(n=>tests.map(t=>n+' · '+t));
 function boxPosition(s) {
   const cos=Math.cos(s.angle),sin=Math.sin(s.angle), d=170-180*s.x;
@@ -32,6 +31,14 @@ const inspectParts={
 const sampleOrigins=['주걱 몸통','병 몸통','지우개 몸통','집게 몸통'];
 const freshPartPositions=()=>Object.fromEntries(Object.entries(inspectParts).map(([id,p])=>[id,{...p}]));
 const materialMeasurements=(s)=>s.measured[s.sample] ?? (s.measured[s.sample]={});
+
+const propertyTests=['빛 통과','굽힘','뜨고 가라앉기','긁힘'];
+const propertyParts={
+  strip:part('시편','',152,143),lamp:part('손전등','🔦',47,44),
+  load:part('추','⚓',107,41),nail:part('못','🔩',215,43),
+};
+const resetPropertyParts=()=>Object.fromEntries(Object.entries(propertyParts).map(([id,p])=>[id,{...p}]));
+const shownBend=tip=>tip<.00005?'거의 안 휨':(tip*1000).toFixed(1)+' mm';
 
 const matter = {
   materials:{title:'부품 분해대',prompt:'시편을 저울에 놓고 자석을 가까이 대어 재료 단서를 얻으세요. 알맞다고 생각한 재료표를 시편 위로 끌어 붙이세요.',
@@ -132,44 +139,111 @@ const matter = {
       </>;
     }
   },
-  properties:{title:'재료 시험대',prompt:'시편에 빛을 비추고 못 끝으로 문질러요. 물림대에 놓고 오른쪽 끝에 추를 올려요. 수조 안에서 놓고 관찰해요.',
-    note:example+' 물속에서는 중력·부력과 속도에 비례하는 저항을 적용해요.',
-    samples:names,trials:samples(names,['빛 통과','굽힘','뜨고 가라앉기','긁힘']),
-    parts:{strip,lamp:part('손전등','🔦',47,43),load:part('추','⚓',126,43),nail:part('못','🔩',201,43)},
-    replace(s){s.released=null; s.scratch=false; s.parts.strip={...strip};},
-    move(s,id,before){const p=s.parts;
+  properties:{title:'네 가지 재료 비교',prompt:'시편을 물림대에 고정해 빛·굽힘·긁힘을 관찰하고, 수조에 놓아 뜨는지 확인하세요. 시편마다 같은 자리에서 비교해요.',
+    note:'같은 길이·두께의 모형 시편을 써요. 굽힘은 추의 힘 0.05 N을 같게 두며, 그림은 작은 휨이 보이도록 확대했어요. 수조는 물의 부력과 저항을 계산해요. 수치와 못 자국은 이 모형의 대표값이에요.',
+    samples:names,trials:samples(names,propertyTests),parts:propertyParts,
+    initial:{propertyVersion:2,released:null,stroke:0,scratch:false,hint:''},
+    restore(previous){return previous?.propertyVersion===2?previous:undefined;},
+    freezeRecords:true,
+    replace(s){s.released=null;s.scratch=false;s.committedScratch=false;s.stroke=0;s.hint='';s.parts=resetPropertyParts();},
+    move(s,id,before){
+      const p=s.parts;
       if(id==='strip')s.released=null;
-      if(id==='nail' && hit(p.nail,p.strip,36,12) && hit(before,p.strip,36,12)
-        && p.nail.x!==before.x)s.scratch=true;
+      if(id==='nail'){
+        const segment=propertyScratchSegment(p.strip,before,p.nail);
+        s.stroke=segment>0?s.stroke+segment:0;
+        if(s.stroke>=PROPERTY_SCRATCH_LENGTH)s.scratch=true;
+      }
     },
-    release(s,id){const p=s.parts.strip;
-      if(id==='strip' && inTank(p)){
-        p.x=clamp(p.x,302,351); s.released=s.t;
-        s.depth=clamp((p.y-68)/500,.006,.22);
-        p.y=68+s.depth*500;
+    release(s,id,{cancelled}){
+      if(cancelled){if(id==='nail'){s.stroke=0;s.scratch=Boolean(s.committedScratch);}return;}
+      const p=s.parts;
+      if(id==='strip'){
+        if(insideMaterialArea(p.strip,PROPERTY_CLAMP,12,11)){
+          Object.assign(p.strip,PROPERTY_CLAMP);
+          s.hint='시편을 고정했어요. 손전등이나 추를 표시된 자리에 놓거나 못으로 표면을 그어 보세요.';
+        }else{
+          const depth=propertyTankRelease(p.strip);
+          if(depth!==null){
+            s.depth=depth;s.released=s.t;p.strip.y=PROPERTY_WATERLINE+500*depth;
+            s.hint='';
+          }else if(p.strip.x>=265 && p.strip.y>=PROPERTY_WATERLINE){
+            s.hint='시편이 수조의 벽에 걸렸어요. 시편 전체가 수조 안에 들어오게 놓아 주세요.';
+          }
+        }
+      }
+      if(id==='lamp' && propertyOptics(p.strip,p.lamp,s.sample)!==null)Object.assign(p.lamp,PROPERTY_LIGHT);
+      if(id==='load' && propertyClamped(p.strip)){
+        if(insideMaterialArea(p.load,PROPERTY_LOAD,5,10)){
+          Object.assign(p.load,PROPERTY_LOAD);
+          s.hint='표시된 기준점에 추를 놓았어요. 이 위치에서 다른 재료와 비교할 수 있어요.';
+        }else if(propertyLoad(p.strip,p.load,s.sample)){
+          s.hint='추를 놓는 위치에 따라 휨이 달라져요. 비교 기록은 초록색 기준점에 놓을 때 남아요.';
+        }
+      }
+      if(id==='nail'){
+        s.committedScratch=s.scratch;
+        if(s.scratch)s.hint='못으로 그은 자리의 자국을 확인해 보세요.';
+        s.stroke=0;
+        if(insideMaterialArea(p.nail,p.strip,54,24))p.nail={...propertyParts.nail};
       }
     },
     advance(s,dt,held){if(s.released!=null && held!=='strip')
-      s.parts.strip.y=68+500*couponDepth(s.sample,s.t+dt-s.released,s.depth);},
-    read(s){
-      const p=s.parts,a=p.strip,m=materialTest(s.sample,4);
-      const light=distance(p.lamp,a.x,a.y)<45;
-      const load=hit(a,anchor,10,10) && hit(p.load,a,36,16);
-      const arm=clamp((p.load.x-a.x+36)/72,0,1);
-      const bend=load ? m.bend*arm**2*(3-arm)/2 : 0;
+      s.parts.strip.y=PROPERTY_WATERLINE+500*couponDepth(s.sample,s.t+dt-s.released,s.depth);},
+    read(s,held){
+      const p=s.parts,m=materialTest(s.sample,0);
+      const light=propertyOptics(p.strip,p.lamp,s.sample);
+      const load=propertyLoad(p.strip,p.load,s.sample);
       const wet=s.released!=null;
-      const settled=wet && Math.abs(couponDepth(s.sample,100)-((a.y-68)/500))<.0001;
-      return {bend,light,keys:marked([light,load&&arm>.5,settled,s.scratch],4*s.sample),
-        readings:[r('시편',m.name),r('빛 통과',light?m.light+' %':'—'),
-          r('끝의 휨',bend*1e3,' mm',5),r('못 자국',s.scratch?(m.scratch?'있음':'없음'):'—'),
-          ...(wet?[r('깊이',(a.y-68)/5,' cm'),r('물속 움직임',settled?(m.buoyancy>0?'뜸':'가라앉음'):'이동 중')]:[])]};
+      const depth=(p.strip.y-PROPERTY_WATERLINE)/500;
+      const settled=wet && Math.abs(couponDepth(s.sample,100)-depth)<.0001;
+      const floating=m.buoyancy>0?'뜸':'가라앉음';
+      const scratch=m.scratch?'자국 있음':'자국 없음';
+      const offset=4*s.sample;
+      return {load,light,wet,settled,floating,keys:marked([!held && light!==null,!held && load?.reference,!held && settled,!held && s.committedScratch],offset),
+        trialReadings:{
+          [offset]:[r('빛 통과',light==null?'—':light+' %')],
+          [offset+1]:[r('기준점의 끝 휨',load?shownBend(load.tip):'—')],
+          [offset+2]:[r('물속에서',floating)],
+          [offset+3]:[r('못으로 그은 뒤',scratch)],
+        },
+        readings:[r('시편',m.name),r('빛 통과',light==null?'—':light+' %'),
+          r('추의 위치',load?(load.reference?'기준점':`고정점에서 ${Math.round(load.arm*100)}%`):'—'),
+          r('끝의 휨',load?shownBend(load.tip):'—'),r('못 자국',s.scratch?scratch:'—'),
+          r('물속 움직임',wet?(settled?floating:'이동 중'):'—')]};
     },
-    draw(s,{bend,light}){const p=s.parts.strip;
-      return <>{rect(264,68,125,116,water)}{label(327,46,'수조')}{label(158,148,'물림대 · 추 0.05 N')}
-        {rect(111,84,20,45,'#638793')}
-        {light && <circle cx={p.x} cy={p.y} r="43" fill="#ffe37a88"/>}
-        <path d={`M${p.x-36} ${p.y}q36 0 72 ${720*bend}`} stroke={colors[s.sample]} strokeWidth="10" fill="none"/>
-        {s.scratch && materialTest(s.sample,0).scratch && <path d={`M${p.x-19} ${p.y}h16`} stroke="white"/>}</>;}
+    evidence({light,wet,settled,floating},s){
+      const message=wet ? (settled ? `물속 관찰을 기록했어요: ${floating}.` : '시편이 멈출 때까지 기다려 보세요.') : s.hint;
+      return <section className="material-evidence" aria-label="재료 비교 기록">
+        {message&&<p role="status">{message}</p>}
+        {light!==null && <div className="property-optics" aria-label="시편 뒤 무늬 보기">
+          <div><span>원래 무늬</span><strong>가 ▤</strong></div>
+          <div><span>시편 뒤 무늬</span><strong className={light>0?'is-clear':'is-opaque'}>{light>0?'가 ▤':'보이지 않음'}</strong></div>
+        </div>}
+        <details><summary>같은 조건 비교표</summary>
+          <ul>{names.map((name,i)=><li key={name}><strong>{name}</strong> · {propertyTests.map((test,n)=>
+            `${test}: ${s.records[4*i+n]?.readings[0]?.value??'미기록'}`).join(' / ')}</li>)}</ul>
+        </details>
+      </section>;
+    },
+    draw(s,{load,light}){
+      const p=s.parts.strip;
+      const displacement=load?1.75*Math.log1p(load.tip*1000*260):0;
+      return <>
+        {rect(264,68,125,116,water)}{label(327,46,'수조')}
+        <path d="M264 68h125" stroke="#388f9d" strokeWidth="2"/>
+        {rect(111,84,20,45,'#638793')}{label(151,120,'물림대')}
+        <circle cx={PROPERTY_LIGHT.x} cy={PROPERTY_LIGHT.y} r="11" fill="none" stroke="#bb9c52" strokeDasharray="3 3"/>
+        {label(153,44,'손전등 자리')}
+        <circle cx={PROPERTY_LOAD.x} cy={PROPERTY_LOAD.y} r="7" fill="#e9f9dd" stroke="#4e855e" strokeWidth="2"/>
+        <path d={`M${PROPERTY_LOAD.x} ${PROPERTY_LOAD.y+8}v25`} stroke="#4e855e" strokeDasharray="3 2"/>
+        {label(PROPERTY_LOAD.x+16,136,'추 기준점')}
+        {light!==null && <path d={`M${PROPERTY_LIGHT.x} ${PROPERTY_LIGHT.y+6}l-20 29h40z`} fill="#fee9a1" opacity=".65"/>}
+        <path d={`M${p.x-36} ${p.y}q36 0 72 ${displacement}`} stroke={colors[s.sample]} strokeWidth="12" fill="none"/>
+        {light>0 && label(p.x,p.y,'가 ▤')}
+        {s.scratch && materialTest(s.sample,0).scratch && <path d={`M${p.x-19} ${p.y}h16`} stroke="#fff6e4" strokeWidth="1.8"/>}
+      </>;
+    }
   },
   design:{title:'표본 상자 조립과 경사 시험',prompt:'유리와 나무 조각을 창과 틀 자리에 놓아요. 판 왼쪽 끝을 들고 상자를 판 위로 끌어 놓아요. 같은 경사에서 받침을 바꾸어 보세요.',
     note:example+' 판을 천천히 기울이는 조건이에요. 판을 따라 중력과 마찰이 작용해요.',

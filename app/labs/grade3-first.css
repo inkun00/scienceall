@@ -195,3 +195,14 @@
   word-break: keep-all;
 }
 .material-evidence > p { margin: 2px 0 7px; }
+
+.property-optics {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.property-optics > div { display: grid; gap: 4px; text-align: center; }
+.property-optics strong { padding: 8px 4px; border-radius: 5px; background: #fff6d8; color: #2d3439; }
+.property-optics strong.is-clear { background: #d3ebef; }
+.property-optics strong.is-opaque { background: #475961; color: #fff; }
