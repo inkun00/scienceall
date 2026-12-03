@@ -373,7 +373,7 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
     lastY = e.clientY;
 
     if (mode === 'orbit') {
-      cameraRig.orbitBy(-dx * 0.0065, -dy * 0.0055);
+      cameraRig.orbitBy(dx, dy);
     } else if (mode === 'pan') {
       cameraRig.panBy(dx, dy);
     } else if (mode === 'item') {

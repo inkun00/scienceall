@@ -235,6 +235,8 @@ async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     direction: camOptions.direction ?? new THREE.Vector3(0.15, 3.6, 7.2),
     fov: camOptions.fov ?? 34,
     padding: camOptions.padding ?? 1.10,
+    maxPolar: camOptions.maxPolar ?? 1.565,
+    minZoom: camOptions.minZoom ?? 0.35,
   });
   const camera = cameraRig.camera;
 
@@ -503,7 +505,7 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
     lastX = e.clientX;
     lastY = e.clientY;
     if (mode === 'orbit') {
-      cameraRig.orbitBy(-dx * 0.0065, -dy * 0.0055);
+      cameraRig.orbitBy(dx, dy);
     } else if (mode === 'pan') {
       cameraRig.panBy(dx, dy);
     } else if (mode === 'item') {
@@ -2714,6 +2716,17 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       cubeBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
       cubeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
       emitState('물을 넓은 그릇(150 mL)에 다시 채우고 고체 블록을 처음 자리로 두었어요.');
+    },
+    setCameraView(preset) {
+      if (preset === 'front') {
+        room.cameraRig.setView({ azimuth: 0, polar: 1.56, distanceRatio: 0.56, targetWorld: new THREE.Vector3(0, 0.30, -0.04) });
+      } else if (preset === 'wide') {
+        room.cameraRig.setView({ azimuth: 0, polar: 1.56, distanceRatio: 0.38, targetWorld: new THREE.Vector3(-0.50, 0.24, -0.04) });
+      } else if (preset === 'narrow') {
+        room.cameraRig.setView({ azimuth: 0, polar: 1.56, distanceRatio: 0.38, targetWorld: new THREE.Vector3(0.50, 0.32, -0.04) });
+      } else {
+        room.cameraRig.reset();
+      }
     },
     resetCamera() { room.cameraRig.reset(); },
     dispose() {

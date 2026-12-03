@@ -253,9 +253,26 @@ export function SolidLiquid3DLab({ value = {}, change }) {
       loadingText="3D 고체·액체 실험대를 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="넓은 그릇을 들어 좁은 그릇 입구 위로 가져가 기울여 물을 부어 보고, 단단한 고체 블록도 두 그릇에 직접 넣어 비교해 보세요."
+      defaultHint="넓은 그릇을 들어 좁은 그릇 입구 위로 가져가 기울여 물을 부어 보고, 빈 곳을 드래그하거나 눈금 정면 보기를 눌러 눈높이에서 눈금을 확인해 보세요."
+      toolbar={(controlsRef) => (
+        <div className="story-controls-row" style={{ gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="button small" onClick={() => controlsRef.current?.setCameraView?.('front')}>
+            눈금 정면 보기 (눈높이)
+          </button>
+          <button type="button" className="button light small" onClick={() => controlsRef.current?.setCameraView?.('wide')}>
+            넓은 그릇 눈금
+          </button>
+          <button type="button" className="button light small" onClick={() => controlsRef.current?.setCameraView?.('narrow')}>
+            좁은 그릇 눈금
+          </button>
+          <button type="button" className="button light small" onClick={() => controlsRef.current?.setCameraView?.('home')}>
+            기본 시점
+          </button>
+        </div>
+      )}
       guideItems={[
         '넓은 그릇(또는 좁은 그릇)을 3D 손으로 잡고 들어 올려 다른 그릇 입구 쪽으로 가까이 가져가면 기울어지며 실제 물줄기가 쏟아져요.',
+        '빈 곳을 왼쪽 드래그해 카메라를 아래로 내리거나 "눈금 정면 보기" 버튼을 누르면 그릇 눈금을 눈높이 정면에서 정확히 읽을 수 있어요.',
         '입구 위치가 어긋나면 물이 나무 받침 위로 실제로 흘러 웅덩이가 생겨요.',
         '앞쪽의 단단한 고체 블록을 들어 두 그릇에 넣어 보면 고체는 모양이 변하지 않고 수면 높이를 밀어 올려요.',
       ]}

@@ -13,12 +13,12 @@ export function createLabCameraRig(canvas, envelope, {
   fov = 34,
   padding = 1.1,
   minPolar = 0.24,
-  maxPolar = 1.42,
+  maxPolar = 1.565,
   minAzimuth = -1.25,
   maxAzimuth = 1.25,
-  minZoom = 0.58,
+  minZoom = 0.35,
   maxZoom = 1.65,
-  panLimits = { x: 2.2, y: 1.1, z: 1.5 },
+  panLimits = { x: 2.2, y: 1.2, z: 1.5 },
 } = {}) {
   const camera = new THREE.PerspectiveCamera(fov, 1.6, 0.1, 80);
   const homeCenter = envelope.getCenter(new THREE.Vector3());
@@ -88,6 +88,28 @@ export function createLabCameraRig(canvas, envelope, {
     apply();
   }
 
+  function setView({ azimuth, polar, distance, distanceRatio, targetWorld } = {}) {
+    if (azimuth !== undefined) {
+      state.azimuth = clamp(azimuth, state.homeAzimuth + minAzimuth, state.homeAzimuth + maxAzimuth);
+    }
+    if (polar !== undefined) {
+      state.polar = clamp(polar, minPolar, maxPolar);
+    }
+    if (distance !== undefined) {
+      state.distance = clamp(distance, state.homeDistance * minZoom, state.homeDistance * maxZoom);
+    } else if (distanceRatio !== undefined) {
+      state.distance = clamp(state.homeDistance * distanceRatio, state.homeDistance * minZoom, state.homeDistance * maxZoom);
+    }
+    if (targetWorld) {
+      state.panOffset.set(
+        clamp(targetWorld.x - homeCenter.x, -panLimits.x, panLimits.x),
+        clamp(targetWorld.y - homeCenter.y, -panLimits.y, panLimits.y),
+        clamp(targetWorld.z - homeCenter.z, -panLimits.z, panLimits.z),
+      );
+    }
+    apply();
+  }
+
   function reset() {
     state.azimuth = state.homeAzimuth;
     state.polar = state.homePolar;
@@ -104,6 +126,7 @@ export function createLabCameraRig(canvas, envelope, {
     orbitBy,
     panBy,
     zoomBy,
+    setView,
     reset,
   };
 }
