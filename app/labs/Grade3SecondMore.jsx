@@ -4,6 +4,8 @@ import { DAY, clamp } from '../physics/biology-motion.js';
 import { materials, materialTest, couponDepth, surfaceScan, landCells, areaCount, saltDish, coastProfile,
   mudflat, soundPulse, washTimes } from '../physics/materials-earth-sound.js';
 import { heatDish, meterIntensity, scanGrid, slideBox } from '../physics/grade3-observations.js';
+import { MATERIAL_CLAMP, MATERIAL_SCALE, materialFixture, materialStrike, insideMaterialArea,
+  magnetCloseToStrip, labelMaterialSample, specimenEvidence } from '../physics/material-inspection.js';
 
 const names = materials.map(m=>m.name);
 const colors = ['#ab7848','#a6dbe0','#575967','#8395a2'];
@@ -22,36 +24,113 @@ function boxPosition(s) {
   Object.assign(s.parts.tip,{x:355-195*cos,y:172-195*sin});
   Object.assign(s.parts.box,{x:355-d*cos+16*sin,y:172-d*sin-16*cos});
 }
+const materialTags=names.map((name,i)=>part(name+' 재료표','',53+i*98,178));
+const inspectParts={
+  strip:part('재료 시편','',155,129),magnet:part('자석','🧲',48,47),hammer:part('망치','🔨',237,42),
+  ...Object.fromEntries(materialTags.map((p,i)=>['tag'+i,p])),
+};
+const sampleOrigins=['주걱 몸통','병 몸통','지우개 몸통','집게 몸통'];
+const freshPartPositions=()=>Object.fromEntries(Object.entries(inspectParts).map(([id,p])=>[id,{...p}]));
+const materialMeasurements=(s)=>s.measured[s.sample] ?? (s.measured[s.sample]={});
+
 const matter = {
-  materials:{title:'부품 분해대',prompt:'시편을 저울에 올려 밀도를 재고 자석을 대 보세요. 물림대에 시편을 놓고 망치로 두드려요.',
-    note:example+' 한쪽 끝을 고정한 막대의 진동수와 감쇠를 계산해요.',
-    samples:objects,trials:samples(objects,['자석','밀도','두드림']),
-    parts:{strip,magnet:part('자석','🧲',47,48),hammer:part('망치','🔨',234,48)},
+  materials:{title:'부품 분해대',prompt:'시편을 저울에 놓고 자석을 가까이 대어 재료 단서를 얻으세요. 알맞다고 생각한 재료표를 시편 위로 끌어 붙이세요.',
+    note:'물체는 주걱이나 병 같은 물건이고, 물질은 그 물건을 이루는 재료예요. 이 시험대는 몸통에서 떼어 낸 같은 크기의 모형 시편을 비교해요. 질량과 자석 반응은 대표값이에요.',
+    samples:sampleOrigins,trials:sampleOrigins.map(x=>x+'의 재료 확인'),parts:inspectParts,
+    initial:{materialInspectionVersion:2,measured:{},labels:{},fixture:null,attached:false,struck:null,hint:''},
+    restore(previous){return previous?.materialInspectionVersion===2?previous:undefined;},
+    freezeRecords:true,
     replace(s){
-      s.struck=null; s.parts.strip={...strip};
-      s.attached=s.sample===3 && hit(s.parts.magnet,strip,44,16);
+      s.parts=freshPartPositions();s.struck=null;s.fixture=null;s.attached=false;s.hint='';
     },
     move(s,id,before){
-      const p=s.parts,attached=p.magnet;
-      if(id==='magnet' && s.attached) {
-        p.strip.x+=attached.x-before.x; p.strip.y+=attached.y-before.y;
-        p.strip.x=clamp(p.strip.x,36,364);p.strip.y=clamp(p.strip.y,10,190);
+      const p=s.parts;
+      if(id==='strip'){s.fixture=null;s.attached=false;s.struck=null;}
+      if(id==='magnet'){
+        if(s.attached && !s.fixture){
+          p.strip.x=clamp(p.strip.x+p.magnet.x-before.x,36,364);
+          p.strip.y=clamp(p.strip.y+p.magnet.y-before.y,20,158);
+        }
+        s.attached=s.sample===3 && !s.fixture && magnetCloseToStrip(p.strip,p.magnet);
       }
-      s.attached=s.sample===3 && hit(attached,p.strip,44,16);
-      if(id==='hammer' && hit(p.strip,anchor,10,10) && hit(p.hammer,p.strip,44,16)
-         && !hit(before,p.strip,44,16)) s.struck=s.t;
+      if(id==='hammer' && s.fixture==='clamp' && materialStrike(p.strip,before,p.hammer)){
+        s.struck=s.t;
+        materialMeasurements(s).frequency=specimenEvidence(s.sample).frequency;
+        s.hint='고정한 끝은 그대로 있고, 자유로운 끝이 잠깐 흔들렸어요.';
+      }
+    },
+    release(s,id,{cancelled}){
+      if(cancelled)return;
+      const p=s.parts;
+      if(id==='strip'){
+        s.fixture=materialFixture(p.strip);
+        if(s.fixture==='clamp'){
+          Object.assign(p.strip,MATERIAL_CLAMP);s.hint='시편 한쪽 끝을 고정했어요. 망치를 위에서 아래로 내려 시편을 두드려 보세요.';
+        }else if(s.fixture==='scale'){
+          Object.assign(p.strip,MATERIAL_SCALE);
+          materialMeasurements(s).mass=specimenEvidence(s.sample).mass;
+          s.hint='같은 크기의 시편이 얼마나 무거운지 기록했어요.';
+        }
+      }
+      if(id==='magnet' && magnetCloseToStrip(p.strip,p.magnet)){
+        const sample=specimenEvidence(s.sample);
+        materialMeasurements(s).magnet=sample.magnet;
+        s.hint=sample.magnet==='붙음'?'이 시편은 자석에 끌렸어요.':'이 시편은 자석에 붙지 않았어요. 다른 단서도 확인해 보세요.';
+        if(!s.attached)p.magnet={...inspectParts.magnet};
+      }
+      if(id==='hammer' && insideMaterialArea(p.hammer,p.strip,53,26))p.hammer={...inspectParts.hammer};
+      if(!id?.startsWith('tag'))return;
+      const idx=Number(id.slice(3));
+      const placed=insideMaterialArea(p[id],p.strip,39,19);
+      p[id]={...materialTags[idx]};
+      if(!placed){s.hint='재료표를 시편 바로 위에 놓아 보세요.';return;}
+      const verdict=labelMaterialSample(s.sample,idx,s.measured[s.sample]);
+      if(verdict==='need-evidence'){s.hint='먼저 저울로 재고 자석을 대어 단서 두 가지를 모아 보세요.';return;}
+      if(verdict==='incorrect'){s.hint='그 재료표는 관찰 결과와 달라요. 단서표와 다시 비교해 보세요.';return;}
+      s.labels[s.sample]=idx;
+      s.hint=`${sampleOrigins[s.sample]}의 재료표를 붙였어요. 물체의 이름과 재료의 이름은 달라요.`;
     },
     read(s,held){
-      const p=s.parts,m=materialTest(s.sample,0);
-      const weigh=held!=='strip' && !s.attached && hit(p.strip,{x:316,y:117},27,14);
-      const ring=s.struck!=null,mag=hit(p.strip,p.magnet,44,16);
-      return {keys:marked([mag,weigh,ring],3*s.sample),readings:[r('재료',m.name),
-        r('자석',mag?(m.magnetic?'붙음':'붙지 않음'):'멀리 있음'),
-        ...(weigh?[r('시편 15 cm³',m.massG,' g',2),r('밀도',m.density/1000,' g/cm³',2)]:[]),
-        ...(ring?[r('진동수',m.frequency,' Hz',0),r('진폭',100*Math.exp(-m.damping*(s.t-s.struck)),' %')]:[])]};},
-    draw(s){const p=s.parts.strip; return <>{rect(111,84,20,46,'#638793')}{label(158,146,'물림대')}
-      {rect(269,124,94,28,'#dbcfb5')}{label(316,138,'저울')}
-      {rect(p.x-36,p.y-8,72,16,colors[s.sample])}</>;}
+      const p=s.parts,e=s.measured[s.sample]??{},picked=s.labels[s.sample];
+      const nowMag=magnetCloseToStrip(p.strip,p.magnet);
+      return {keys:picked!==undefined&&!held?[s.sample]:[],e, nowMag,
+        readings:[r('물체의 부분',sampleOrigins[s.sample]),r('붙인 재료표',picked===undefined?'아직 없음':names[picked]),
+          r('같은 크기의 질량',e.mass??'저울에 놓기',e.mass==null?'':' g',1),
+          r('자석 관찰 기록',e.magnet??'가까이 대고 놓기'),
+          r('두드림 기록',e.frequency??'원하면 두드려 보기',e.frequency==null?'':' Hz',0)]};
+    },
+    evidence({e},s){
+      return <section className="material-evidence" aria-label="시편의 관찰 단서">
+        {s.hint&&<p role="status">{s.hint}</p>}
+        <details><summary>재료 단서표</summary>
+          <p>같은 크기의 모형 시편을 비교해요. 자석에 붙지 않는다는 것만으로 재료를 정할 수는 없어요.</p>
+          <ul>{names.map((name,i)=>{
+            const clue=specimenEvidence(i);
+            return <li key={name}>{name} · {clue.mass.toFixed(1)} g · 자석에 {clue.magnet}</li>;
+          })}</ul>
+        </details>
+      </section>;
+    },
+    draw(s,{nowMag}){
+      const p=s.parts.strip;
+      const age=s.struck==null?Infinity:s.t-s.struck;
+      const vibration=age<1.2?(7*Math.exp(-3*age)*Math.sin(age*37)):0;
+      const bound=s.fixture==='clamp';
+      return <>
+        {rect(269,125,94,26,'#dbcfb5')}{label(316,140,'저울')}
+        {rect(111,83,18,42,'#638793')}{label(145,114,'물림대')}
+        {nowMag && <circle cx={s.parts.magnet.x} cy={s.parts.magnet.y} r="17" fill="none" stroke="#b45d4b" strokeDasharray="4 3"/>}
+        {bound && vibration!==0 ?
+          <path d={`M${p.x-36} ${p.y-8}Q${p.x} ${p.y-8} ${p.x+36} ${p.y-8+vibration}v16Q${p.x} ${p.y+8} ${p.x-36} ${p.y+8}Z`}
+            fill={colors[s.sample]} stroke="#466062"/> : rect(p.x-36,p.y-8,72,16,colors[s.sample])}
+        {bound && age<1.2 && label(203,81,'흔들림 확대')}
+        {s.labels[s.sample]!==undefined && label(p.x,p.y-14,names[s.labels[s.sample]])}
+        {materialTags.map((_,i)=>{
+          const tag=s.parts['tag'+i];
+          return <g key={i}>{rect(tag.x-28,tag.y-11,56,22,'#f4ead4')}{label(tag.x,tag.y,names[i])}</g>;
+        })}
+      </>;
+    }
   },
   properties:{title:'재료 시험대',prompt:'시편에 빛을 비추고 못 끝으로 문질러요. 물림대에 놓고 오른쪽 끝에 추를 올려요. 수조 안에서 놓고 관찰해요.',
     note:example+' 물속에서는 중력·부력과 속도에 비례하는 저항을 적용해요.',

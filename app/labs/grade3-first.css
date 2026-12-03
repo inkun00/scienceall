@@ -184,3 +184,14 @@
 .calendar-date-buttons button[aria-pressed="true"] { background: #286445; color: #fff; }
 .calendar-replay { display: flex; align-items: center; gap: 8px; }
 .calendar-replay svg { width: 72px; height: 70px; flex: none; }
+
+.material-evidence {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid #c8d3c4;
+  border-radius: 9px;
+  background: #f3f6ec;
+  color: #304635;
+  word-break: keep-all;
+}
+.material-evidence > p { margin: 2px 0 7px; }

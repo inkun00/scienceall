@@ -76,7 +76,7 @@ export function makeLab(unitId, spec) {
       advance();
       if (spec.startOnRelease && !cancelled) s.active=true;
       clock.held=null;
-      spec.release?.(s,id);
+      spec.release?.(s,id,{cancelled});
       refresh(true);
     }
     const grip = useApparatusGrip(stage, id=>{
