@@ -3,7 +3,7 @@ import './lab-scene-3d.css';
 
 // The shared workbench uses millimetre-like board units: (0, 0) is the
 // top-left of its 400 × 200 interaction surface. Depth is free for each model.
-function createSceneTools(THREE, root, invalidate) {
+function createSceneTools(THREE, root, invalidate, renderer) {
   const palette = new Map();
   function material(color) {
     if (color?.isMaterial) return color;
@@ -33,6 +33,7 @@ function createSceneTools(THREE, root, invalidate) {
   }
   return {
     THREE, root, invalidate, material, label,
+    enableClipping() { renderer.localClippingEnabled = true; },
     at(object, x, y, z = 0) { object.position.set(x, 200 - y, z); return object; },
     box: (w, h, d, color) => mesh(new THREE.BoxGeometry(w, h, d), color),
     cylinder: (a, b, h, color, segments = 32) => mesh(new THREE.CylinderGeometry(a, b, h, segments), color),
@@ -117,7 +118,7 @@ export function LabScene3D({ factory, state, label, items = [], zones = [], moti
       scene.add(fill);
       const root = new THREE.Group();
       scene.add(root);
-      model = factory(createSceneTools(THREE, root, schedule));
+      model = factory(createSceneTools(THREE, root, schedule, renderer));
       draw.current = schedule;
       if (motion) motion.current.invalidate = schedule;
       observer = new ResizeObserver(size);

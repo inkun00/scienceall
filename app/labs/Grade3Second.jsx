@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { rulerFrequency } from '../physics/phenomena.js';
+import { advanceAirCup, clampCupAgainstRim, createAirCup, cupProfile,
+  CUP_REST, CUP_WATERLINE } from '../physics/inverted-cup.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import { SoundSensor, useSoundSensor } from './SoundSensor.jsx';
 import { limit, useApparatusGrip } from './grade3Apparatus.js';
@@ -16,86 +18,125 @@ function Observation({ children, checked }) {
   </li>;
 }
 
-const restCup = { x: 50, y: 22, angle: 0 };
 const sparePaper = { x: 86, y: 20 };
-const submergedCup = ({ x, y }) => x >= 24 && x <= 76 && y >= 55;
 
-function AirInCup({ value = {}, change, toolIds = [] }) {
-  const stage = useRef(null);
-  const [preview, setPreview] = useState(null);
-  const [paperPreview, setPaperPreview] = useState(null);
-  const dipped = useRef(null);
-  const seen = value.cupObservations ?? [];
-  const legacy = value.cupPosition;
-  const cup = value.cupPose ?? (legacy === 'upright' || legacy === 'tilted'
-    ? { x: 50, y: 63, angle: legacy === 'tilted' ? -32 : 0 } : restCup);
-  const wet = Boolean(value.cupWet ?? (legacy === 'tilted'));
-  const pose = preview?.pose ?? cup;
-  const showingWet = preview?.wet ?? wet;
-  const submerged = submergedCup(pose);
-  const paper = paperPreview ?? sparePaper;
+function AirInCup({ value = {}, change }) {
+  const stage=useRef(null);
+  const [shown,setShown]=useState(()=>advanceAirCup(createAirCup(value.cupAir??{}),value.cupAir?.pose??CUP_REST,0));
+  const [paperPreview,setPaperPreview]=useState(null);
+  const [note,setNote]=useState('');
+  const simulation=useRef(shown);
+  const dragging=useRef(null);
+  const last=useRef(null);
+  const recent=useRef({air:shown.air,at:0});
+  const latest=useRef();
+  latest.current={value,change};
+  const {pose,wet,seen}=shown;
+  const paper=paperPreview??sparePaper;
 
-  const grip = useApparatusGrip(stage, (part) => {
-    dipped.current = { wet, upright: false, previous: cup };
-    return part === 'paper' ? sparePaper : cup;
-  }, (part, from, dx, dy) => {
-    if (part === 'paper') {
-      const next = { x: limit(from.x + dx, 7, 93), y: limit(from.y + dy, 7, 92) };
+  function publish(){
+    const {value:saved,change:write}=latest.current;
+    const {pose,wet,seen,air,trial}=simulation.current;
+    recent.current={air,at:performance.now()};
+    write({...saved,cupAir:{pose,wet,seen,air,trial},cupObservations:seen,
+      ready:Boolean(saved.ready||(seen.includes('upright')&&seen.includes('tilted')))});
+  }
+  function update(nextPose=null){
+    const now=performance.now();
+    const previous=simulation.current;
+    const dt=last.current===null||document.hidden?0:Math.min(.15,Math.max(0,(now-last.current)/1000));
+    last.current=document.hidden?null:now;
+    let model=advanceAirCup(previous,previous.pose,dt);
+    if(nextPose)model=advanceAirCup(model,nextPose,0);
+    simulation.current=model;
+    if(nextPose||Math.abs(model.airFraction-previous.airFraction)>.00005||model.wet!==previous.wet
+      ||model.bubbles.length>0||previous.bubbles.length>0||model.seen!==previous.seen)setShown(model);
+    if(!dragging.current && (model.wet!==previous.wet||model.seen!==previous.seen
+      ||(now-recent.current.at>500&&Math.abs(model.air-recent.current.air)>.04)))publish();
+  }
+  const ticking=useRef(update);
+  ticking.current=update;
+  useEffect(()=>{
+    const timer=setInterval(()=>ticking.current(),32);
+    const visibility=()=>{last.current=null;};
+    document.addEventListener('visibilitychange',visibility);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
+  },[]);
+
+  const grip=useApparatusGrip(stage,part=>{
+    update();
+    dragging.current={before:simulation.current,part};
+    setNote('');
+    return part==='paper'?sparePaper:simulation.current.pose;
+  },(part,from,dx,dy)=>{
+    if(part==='paper'){
+      const next={x:limit(from.x+dx,7,93),y:limit(from.y+dy,7,92)};
       setPaperPreview(next);
       return next;
     }
-    const next = part === 'rim'
-      ? { ...from, angle: limit(from.angle + dx * 3.3 - dy * .5, -62, 62) }
-      : { ...from, x: limit(from.x + dx, 15, 85), y: limit(from.y + dy, 16, 71) };
-    const condition = dipped.current;
-    if (next.y >= 39 && (next.x < 24 || next.x > 76)) {
-      if (condition.previous.y >= 39) next.x = limit(next.x, 24, 76);
-      else next.y = 38;
-    }
-    condition.previous = next;
-    if (submergedCup(next)) {
-      if (Math.abs(next.angle) > 23) condition.wet = true;
-      if (Math.abs(next.angle) < 10 && !condition.wet) condition.upright = true;
-    }
-    setPreview({ pose: next, wet: condition.wet });
+    const raw=part==='rim'
+      ? {...from,angle:limit(from.angle+dx*3.3-dy*.5,-86,86)}
+      : {...from,x:limit(from.x+dx,15,85),y:limit(from.y+dy,16,72)};
+    const next=clampCupAgainstRim(simulation.current.pose,raw);
+    update(next);
     return next;
-  }, (part, next) => {
-    setPreview(null);
-    if (part === 'paper') {
+  },(part,next)=>{
+    dragging.current=null;
+    if(part==='paper'){
       setPaperPreview(null);
-      if (cup.y < 38 && Math.abs(next.x - cup.x) < 14 && Math.abs(next.y - cup.y) < 17) {
-        change({ ...value, cupWet: false, cupNote: '컵 안에 새 종이를 끼웠어요.' });
-      }
+      const current=simulation.current;
+      if(cupProfile(current.pose).low<CUP_WATERLINE && Math.abs(next.x-current.pose.x)<14 && Math.abs(next.y-current.pose.y)<17){
+        simulation.current={...current,wet:false};
+        setShown(simulation.current);
+        setNote('컵 안에 새 마른 종이를 끼웠어요.');
+        publish();
+      }else setNote('컵을 물 밖으로 완전히 들어 올린 뒤 새 종이를 안쪽에 놓으세요.');
       return;
     }
-    const condition = dipped.current;
-    const observations = new Set(seen);
-    if (condition.upright) observations.add('upright');
-    if (condition.wet && !wet) observations.add('tilted');
-    change({ ...value, cupPose: next, cupWet: condition.wet, cupNote: '',
-      cupPosition: submergedCup(next) ? (Math.abs(next.angle) > 23 ? 'tilted' : 'upright') : 'above',
-      cupObservations: [...observations], ready: observations.has('upright') && observations.has('tilted') });
-  }, () => { setPreview(null); setPaperPreview(null); });
+    update();
+    publish();
+  },()=>{
+    if(dragging.current){
+      simulation.current=dragging.current.before;
+      setShown(simulation.current);
+    }
+    dragging.current=null;
+    setPaperPreview(null);
+  });
 
-  return <div className="grade3-observation">
+  const out=cupProfile(pose).low<=CUP_WATERLINE;
+  const status=note||(out
+    ? wet?'컵을 들어 올렸어요. 젖은 종이를 확인하고, 다시 비교하려면 옆의 새 종이로 바꾸세요.'
+      : seen.includes('upright')?'마른 종이를 확인했어요. 다음에는 다시 물에 넣고 입구를 크게 기울여 보세요.'
+        :'컵 몸통을 잡고 똑바로 물속에 내려 보세요. 입구가 물 밖으로 완전히 나오면 종이를 확인해요.'
+    : wet?'물이 종이에 닿았어요. 컵을 다시 세워도 종이는 젖은 채예요. 들어 올려 기록하세요.'
+      : shown.bubbles.length?'컵에서 공기 방울이 빠져나가고 있어요. 컵 안으로 물이 올라오는지 보세요.'
+        : shown.fullyIn?'컵 속 공기가 자리를 차지해 종이는 아직 말라 있어요. 입구 가장자리를 옆으로 더 기울여 보세요.'
+          :'입구를 물속으로 더 내려 보세요.');
+
+  return <div className="grade3-observation air-cup-observation">
     <div ref={stage} className="g3-stage">
-      <LabScene3D factory={airCupScene} state={{pose,wet:showingWet,submerged,paper,spare:wet}} label="뒤집은 컵과 물이 든 수조" />
+      <LabScene3D factory={airCupScene}
+        state={{pose,wet,airFraction:shown.airFraction,waterline:shown.waterline,paper,spare:wet&&out,particles:shown.bubbles}}
+        label="뒤집은 컵과 물이 든 수조" />
       <button type="button" className="g3-control-target" aria-label="컵 몸통, 화살표로 움직이고 Enter로 놓기"
         style={{left:pose.x+'%',top:pose.y+'%',width:'11%',height:'17%'}} {...grip('body')} />
-      <button type="button" className="g3-control-target" aria-label="컵 가장자리, 좌우 화살표로 기울이고 Enter로 놓기"
-        style={{left:(pose.x-Math.sin(pose.angle*Math.PI/180)*5)+'%',top:(pose.y+Math.cos(pose.angle*Math.PI/180)*9)+'%',width:'12%',height:'6%'}} {...grip('rim')} />
-      {wet && <button type="button" className="g3-control-target" aria-label="새 종이, 물 밖의 컵으로 옮기기"
+      <button type="button" className="g3-control-target" aria-label="컵 입구, 좌우 화살표로 기울이고 Enter로 놓기"
+        style={{left:(pose.x-Math.sin(pose.angle*Math.PI/180)*6)+'%',top:(pose.y+Math.cos(pose.angle*Math.PI/180)*12)+'%',width:'9%',height:'6%'}} {...grip('rim')} />
+      {wet&&out&&<button type="button" className="g3-control-target" aria-label="새 종이, 물 밖의 컵으로 옮기기"
         style={{left:paper.x+'%',top:paper.y+'%',width:'9%',height:'10%'}} {...grip('paper')} />}
-      <span className="observation-label">{showingWet ? '젖은 종이' : '마른 종이'}</span>
+      <span className="observation-label">{wet?'젖은 종이':'마른 종이'}</span>
     </div>
-    <p className="observation-result" role="status">{value.cupNote || (showingWet
-      ? submerged ? '공기 방울이 나오고, 물이 컵 안으로 들어가 종이가 젖었어요.' : '다시 관찰하려면 컵을 물 위로 들어 올리고, 옆의 새 종이를 컵으로 옮기세요.'
-      : submerged ? '물에 잠겼지만 컵 속 종이는 아직 말라 있어요. 입구 가장자리를 잡아 옆으로 기울여 보세요.'
-        : '컵 몸통을 잡아 곧게 물속에 내려 보세요.')}</p>
+    <dl className="air-cup-readings" aria-label="컵 속 관찰값">
+      <div><dt>컵 속 공기가 차지한 공간</dt><dd>{Math.round(shown.airFraction*100)}%</dd></div>
+      <div><dt>컵의 기울기</dt><dd>{Math.round(Math.abs(pose.angle))}°</dd></div>
+    </dl>
+    <p className="observation-result" role="status">{status}</p>
     <ul className="observation-checks" aria-label="컵 관찰 기록">
-      <Observation checked={seen.includes('upright')}>곧게 넣었을 때</Observation>
-      <Observation checked={seen.includes('tilted')}>물속에서 기울였을 때</Observation>
+      <Observation checked={seen.includes('upright')}>곧게 넣었다 꺼냄 · 종이 마름</Observation>
+      <Observation checked={seen.includes('tilted')}>기울여 공기를 빼고 꺼냄 · 종이 젖음</Observation>
     </ul>
+    <p className="physics-bench-hint">컵 속 공기의 양과 물이 올라오는 속도는 모형으로 계산해요.</p>
   </div>;
 }
 

@@ -1,6 +1,8 @@
 import { meshTools } from './grade3Meshes.js';
+import { cupWaterSurfaceSpan } from '../physics/inverted-cup.js';
 
 export function airCupScene(ctx) {
+  ctx.enableClipping();
   const h = meshTools(ctx), { T, group, place, box, ell, cyl, mesh, glass } = h;
   const vessel = place(group(), 200, 174, -17);
   const aqua = glass('#62becd', .32), walls = glass('#a1c6da', .18);
@@ -14,7 +16,7 @@ export function airCupScene(ctx) {
   box(vessel, 240, 2, 2, '#859fa9', 0, 102, -31);
   box(vessel, 240, 101, 1, walls, 0, 51, 32);
   const cup = group(), tilted = group(cup);
-  tilted.rotation.x = .22;
+
   const shell = mesh(tilted, new T.CylinderGeometry(20, 25, 38, 40, 1, true), glass('#89bac8', .32));
   shell.renderOrder = 3;
   cyl(tilted, 20, 20, 2.4, glass('#99bfc7', .8), 0, 20);
@@ -22,26 +24,45 @@ export function airCupScene(ctx) {
   ring.rotation.x = Math.PI / 2;
   const tissue = ell(tilted, 11, 6, 7, '#faf0d4', 0, 11, 2);
   const wetTissue = ell(tilted, 11, 4.5, 7, '#7eacb5', 0, 11, 2);
-  const pocket = cyl(tilted, 19.4, 23.8, 31, glass('#f5faff', .35), 0, 0);
+  const below = new T.Plane(new T.Vector3(0,-1,0),0);
+  const above = new T.Plane(new T.Vector3(0,1,0),0);
+  const wetMat=glass('#248aa8',.58), airMat=glass('#f5faff',.42);
+  wetMat.clippingPlanes=[below];
+  airMat.clippingPlanes=[above];
+  const insideGeometry=new T.CylinderGeometry(19,24,37,40);
+  const pocket = mesh(tilted,insideGeometry,airMat);
   pocket.renderOrder = 2;
-  const wetInside = cyl(tilted, 20, 24, 31, glass('#398fa2', .31), 0, -1);
+  const wetInside = mesh(tilted,insideGeometry,wetMat);
+  wetInside.renderOrder = 1;
+  const meniscus=box(ctx.root,1,1.25,1.2,'#306f86');
   const refill = group();
   const paper = box(refill, 21, 2, 16, '#efe2c2');
   paper.rotation.x = .65;
   paper.rotation.z = .22;
-  const bubbles = Array.from({ length: 4 }, (_, i) => ell(ctx.root, 1.8 + i * .35, 1.6 + i * .35, 1.8 + i * .35, glass('#c6f3ff', .72)));
-  return ({ pose, wet, submerged, paper, spare }) => {
-    place(cup, pose.x * 4, pose.y * 2, 8);
-    cup.rotation.z = -pose.angle * Math.PI / 180;
-    tissue.visible = !wet;
-    wetTissue.visible = wet;
-    pocket.visible = submerged && !wet;
-    wetInside.visible = submerged && wet;
-    refill.visible = spare;
-    place(refill, paper.x * 4, paper.y * 2, 12);
-    bubbles.forEach((b, i) => {
-      b.visible = submerged && wet && Math.abs(pose.angle) > 20;
-      place(b, pose.x * 4 + Math.sign(-pose.angle) * (20 + i * 2), pose.y * 2 - 3 - i * 6, 23);
+  const bubbles = Array.from({length:12},(_,i)=>ell(ctx.root,1.6+i%4*.36,1.6+i%4*.36,1.6+i%4*.36,glass('#e6f9ff',.9)));
+  return ({pose,wet,airFraction,waterline,paper,spare,particles}) => {
+    place(cup,pose.x*4,pose.y*2,8);
+    cup.rotation.z=-pose.angle*Math.PI/180;
+    tissue.visible=!wet;
+    wetTissue.visible=wet;
+    pocket.visible=waterline!==null && airFraction>.005;
+    wetInside.visible=waterline!==null && airFraction<.998;
+    const span=waterline!==null && wetInside.visible ? cupWaterSurfaceSpan(pose,waterline) : null;
+    meniscus.visible=Boolean(span);
+    if(waterline!==null){
+      below.constant=200-waterline;
+      above.constant=-(200-waterline);
+      if(span){
+        place(meniscus,(span[0]+span[1])/2,waterline,32);
+        meniscus.scale.x=Math.max(.1,span[1]-span[0]-2);
+      }
+    }
+    refill.visible=spare;
+    place(refill,paper.x*4,paper.y*2,12);
+    bubbles.forEach((bubble,i)=>{
+      const sample=particles[i];
+      bubble.visible=Boolean(sample);
+      if(sample)place(bubble,sample.x+Math.sin(sample.age*10)*2,sample.y-45*sample.age,25);
     });
   };
 }
