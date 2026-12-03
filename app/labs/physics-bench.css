@@ -33,3 +33,7 @@
 .comparison-log strong { color: #284d54; }
 .experiment-select { display: grid; gap: 5px; margin-bottom: 14px; font-size: .88rem; font-weight: 750; }
 .experiment-select select { min-width: 0; width: 100%; padding: 10px; border: 1px solid #c9cddb; border-radius: 9px; color: var(--ink); background: #fff; }
+
+.transfer-readings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; word-break: keep-all; }
+.transfer-readings dt { color: #3c575b; }
+.transfer-readings dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; font-weight: 700; }

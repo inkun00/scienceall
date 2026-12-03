@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PhysicsBench } from './PhysicsBench.jsx';
 import { springScene, transferScene, clipScene } from './comparison-scenes.js';
 import { createSpringScale } from '../physics/spring-scale.js';
+import { TRANSFER_CUPS, transferWaterDepth, transferStoneCup, transferPourPose,
+  advanceTransferPour, transferReadingComplete } from '../physics/water-transfer.js';
 
 function recordSample(value, index, patch) {
   const selected = index == null ? value.selected ?? [] : [...new Set([...(value.selected ?? []), index])];
@@ -78,131 +80,118 @@ function SpringScale({ activity, value, change }) {
   </>;
 }
 
-const transferCups = [
-  { id: 'wide', label: '넓은 그릇', x: 90, w: 104, h: 74, radius: 46, baseArea: 20 },
-  { id: 'narrow', label: '좁은 그릇', x: 310, w: 66, h: 96, radius: 30, baseArea: 10 },
-];
-
-function waterDepth(volume, baseArea, hasStone) {
-  if (!hasStone) return volume / baseArea;
-  return volume < 2 * (baseArea - 5) ? volume / (baseArea - 5) : (volume + 10) / baseArea;
-}
-
-// Integrate upright columns of the circular vessel up to its lowest tilted rim.
-function retainedWater(cup, degrees) {
-  if (degrees >= 90) return 0;
-  const slope = Math.tan(degrees * Math.PI / 180);
-  const radiusCm = 10 * cup.radius / (cup.h - 5);
-  let area = 0, volume = 0;
-  for (let i = 0; i < 24; i++) {
-    const x = (i + .5) / 12 - 1;
-    const width = Math.sqrt(1 - x * x);
-    volume += width * Math.max(0, 10 - (1 - x) * radiusCm * slope);
-    area += width;
-  }
-  return cup.baseArea * volume / area;
-}
-
 function WaterTransfer({ activity, value, change }) {
-  const total = activity.values[0];
-  const narrow = Math.min(total, Math.max(0, Number(value.narrow) || 0));
-  const stone = value.stone ?? null;
-  const [tilted, setTilted] = useState(null);
-  const [placement, setPlacement] = useState(0);
-  const hand = useRef(null);
-  const latest = useRef(null);
-  latest.current = { value, change };
-  const amounts = [Number((total - narrow).toFixed(1)), Number(narrow.toFixed(1))];
+  const total=activity.values[0];
+  const oldNarrow=Math.min(total,Math.max(0,Number(value.narrow)||0));
+  const water=value.transferWater ?? {wide:total-oldNarrow,narrow:oldNarrow,spilled:0};
+  const stone=value.stone??null;
+  const visits=value.transferStoneVisits??[];
+  const comparison=value.transferComparison ?? null;
+  const [tilted,setTilted]=useState(null);
+  const [placement,setPlacement]=useState(0);
+  const [note,setNote]=useState('');
+  const hands=useRef(null);
+  const positions=useRef({});
+  const latest=useRef(null);
+  latest.current={value,change,water};
+  const round=n=>Number(n.toFixed(1));
 
-  function save(grip) {
-    const rounded = Math.round(grip.volume * 10) / 10;
-    const next = grip.volume > 0 && grip.volume < total ? Math.max(.1, Math.min(total - .1, rounded)) : rounded;
-    if (next === grip.savedVolume) return;
-    const { value: saved, change: write } = latest.current;
-    const initial = grip.savedVolume === 0 ? recordSample(saved, 0, {}) : saved;
-    grip.savedVolume = next;
-    write(recordSample(initial, next === total ? 1 : next === 0 ? 0 : null, { narrow: next }));
+  function record(nextWater, nextStone, nextVisits) {
+    const {value:saved,change:write}=latest.current;
+    const compared=saved.transferComparison ??
+      (transferReadingComplete(nextWater,total)?{before:total,after:round(nextWater.narrow)}:null);
+    const next={...saved,transferWater:nextWater,stone:nextStone,transferStoneVisits:nextVisits,
+      transferComparison:compared,ready:Boolean(saved.ready || (compared && nextVisits.length===2))};
+    latest.current={...latest.current,value:next,water:nextWater};
+    write(next);
   }
-  function stop() {
-    const grip = hand.current;
-    if (!grip) return;
-    hand.current = null;
+  function save(grip) {
+    if(grip.water===grip.saved)return;
+    const saved=latest.current.value;
+    const oldSpill=grip.saved.spilled;
+    grip.saved=grip.water;
+    record(grip.water,saved.stone??null,saved.transferStoneVisits??[]);
+    if(oldSpill<1e-8 && grip.water.spilled>=1e-8)setNote('물이 그릇 밖으로 흘렀어요. 받침대로 흘린 양도 따로 표시해요.');
+    else if(transferReadingComplete(grip.water,total))setNote('물을 하나도 흘리지 않아 두 그릇 사이에서 옮긴 양이 같아요.');
+  }
+  function stop(){
+    const grip=hands.current;
+    if(!grip)return;
+    hands.current=null;
     cancelAnimationFrame(grip.frame);
     save(grip);
     setTilted(null);
   }
-  useEffect(() => () => {
-    if (hand.current) cancelAnimationFrame(hand.current.frame);
-    hand.current = null;
-  }, []);
-  function grab(id) {
-    if (id === 'stone') return;
-    const now = performance.now();
-    const grip = { id, volume: narrow, savedVolume: narrow, retained: total, last: now, nextSave: now, frame: 0 };
-    hand.current = grip;
-    function advance(now) {
-      if (hand.current !== grip) return;
-      const dt = Math.min(.12, (now - grip.last) / 1000);
-      grip.last = now;
-      const wide = id === 'wide';
-      const cup = transferCups[wide ? 0 : 1];
-      const available = wide ? total - grip.volume : grip.volume;
-      const overflow = Math.max(0, available - grip.retained);
-      if (overflow > 0) {
-        const head = overflow / cup.baseArea;
-        // Torricelli flow with an effective spout area of 0.46 cm².
-        const flow = .62 * .46 * Math.sqrt(2 * 981 * head);
-        const delta = Math.min(overflow, flow * dt);
-        grip.volume = Math.min(total, Math.max(0, grip.volume + (wide ? delta : -delta)));
-        if (now >= grip.nextSave || delta === overflow) {
-          save(grip);
-          grip.nextSave = now + 80;
-        }
-      }
-      grip.frame = requestAnimationFrame(advance);
+  useEffect(()=>()=>{
+    if(hands.current)cancelAnimationFrame(hands.current.frame);
+    hands.current=null;
+  },[]);
+
+  function grab(id){
+    if(id==='stone')return;
+    if(latest.current.value.stone===id)setNote('돌을 꺼낸 뒤 물을 따라 보세요. 돌과 물은 따로 비교해요.');
+    const now=performance.now(), initial=latest.current.water;
+    const grip={id,water:initial,saved:initial,pose:null,last:now,nextSave:now,frame:0};
+    hands.current=grip;
+    function advance(now){
+      if(hands.current!==grip)return;
+      const dt=Math.min(.12,Math.max(0,(now-grip.last)/1000));
+      grip.last=now;
+      grip.water=advanceTransferPour(grip.water,grip.pose,dt);
+      if(now>=grip.nextSave){save(grip);grip.nextSave=now+65;}
+      grip.frame=requestAnimationFrame(advance);
     }
-    grip.frame = requestAnimationFrame(advance);
+    grip.frame=requestAnimationFrame(advance);
   }
-  function move(id, point, opening) {
-    const grip = hand.current;
-    if (!grip || grip.id !== id) return;
-    const cup = transferCups[id === 'wide' ? 0 : 1];
-    const destination = transferCups[id === 'wide' ? 1 : 0];
-    const lift = opening ? Math.min(1, Math.max(0, (opening.y + opening.h / 2 - point.y) / 40)) : 0;
-    const inset = opening ? Math.max(0, 1 - Math.abs(point.x - opening.x) / (opening.w / 2)) : 0;
-    const angle = 91 * lift * Math.min(1, 2.3 * inset);
-    const direction = id === 'wide' ? 1 : -1;
-    const radians = angle * Math.PI / 180;
-    const rimOffset = direction * (cup.radius * Math.cos(radians) + (cup.h - 5) / 2 * Math.sin(radians));
-    // Support the tilted rim over the mouth, even when the handle crosses its centre.
-    const lipX = point.x + rimOffset;
-    const mouthX = Math.max(destination.x - destination.radius * .74, Math.min(destination.x + destination.radius * .74, lipX));
-    const offset = (mouthX - lipX) * Math.min(1, angle / 50);
-    const lipY = point.y + cup.radius * Math.sin(radians) - (cup.h - 5) / 2 * Math.cos(radians);
-    const receivingRim = 186 - destination.h;
-    const rise = Math.max(0, Math.min(10, lipY - receivingRim + 2)) * Math.min(1, angle / 60);
-    const aligned = Math.abs(lipX + offset - destination.x) < destination.radius && lipY - rise < receivingRim;
-    const capacity = retainedWater(cup, angle);
-    const displacement = stone === id ? Math.min(10, capacity * 5 / cup.baseArea) : 0;
-    grip.retained = aligned ? Math.max(0, capacity - displacement) : total;
-    setTilted({ id, angle: direction * angle, offset, rise, retained: grip.retained });
+  function move(id,point){
+    const grip=hands.current;
+    if(!grip || id!==grip.id)return;
+    grip.pose=transferPourPose(id,point,positions.current[id==='wide'?'narrow':'wide'],latest.current.value.stone);
+    setTilted(grip.pose);
   }
+  function drop(id,zone,point){
+    stop();
+    if(id==='stone'){
+      const saved=latest.current.value;
+      const destination=point?transferStoneCup(point,positions.current):null;
+      const observed=saved.transferStoneVisits??[];
+      const nextVisits=destination?[...new Set([...observed,destination])]:observed;
+      record(latest.current.water,destination,nextVisits);
+      setNote(destination?'돌은 그릇을 바꿔도 모양과 부피가 그대로예요. 물이 있으면 돌이 밀어낸 만큼 수면이 높아져요.'
+        :'돌을 받침대로 돌려놓았어요. 그릇에 넣으려면 입구 안쪽에서 놓으세요.');
+    }
+    setPlacement(n=>n+1);
+  }
+  const items=TRANSFER_CUPS.map(cup=>({
+    id:cup.id,label:cup.label+', 물 '+round(water[cup.id])+' 밀리리터',x:cup.x,y:cup.y,w:cup.w,h:cup.h,
+    collisionFilter:{category:2,mask:3},fill:transferWaterDepth(water[cup.id],cup,stone===cup.id)/cup.heightCm,
+    volume:water[cup.id],seated:true,
+  }));
+  const stoneCup=TRANSFER_CUPS.find(cup=>cup.id===stone);
+  items.push({id:'stone',label:'돌',x:stoneCup?.x??200,y:stoneCup?174:154,w:28,h:19,seated:true,
+    collisionFilter:{category:4,mask:1}});
+
   return <div className="transfer-bench" onPointerUpCapture={stop} onPointerCancelCapture={stop}
-    onKeyDownCapture={(event) => { if (['Enter', ' ', 'Escape'].includes(event.key) && !event.repeat) stop(); }}>
-    <PhysicsBench scene3d={transferScene} sceneState={{ tilted, stone }} label="돌과 물을 옮기는 실험대"
-      hint="그릇을 들어 다른 그릇의 입구 위로 옮기고 잡고 있어 보세요. 더 높이 들면 더 기울어지고, 손을 떼면 물줄기가 멈춰요."
-      resetKey={placement}
-      items={[...transferCups.map(({ id, label, x, w, h, baseArea }, i) => ({
-        id, label: label + ', 물 ' + amounts[i] + ' 밀리리터', x, y: 186 - h / 2, w, h, collisionFilter: { category: 2, mask: 3 },
-        fill: waterDepth(amounts[i], baseArea, stone === id) / 10, volume: amounts[i], seated: true,
-      })), { id: 'stone', label: '돌', x: transferCups.find((cup) => cup.id === stone)?.x ?? 200, y: stone ? 174 : 154, w: 28, h: 19, seated: true, collisionFilter: { category: 4, mask: 1 } }]}
-      zones={transferCups.map(({ id, label, w, h }) => ({ id, label: label + ' 입구', anchor: id, x: 0, y: -h / 2 - 42, w, h: 84 }))}
-      onGrab={grab} onMove={move} onCancel={stop} onDrop={(id, zone) => {
-        stop();
-        if (id === 'stone') change({ ...value, stone: zone });
-        setPlacement((previous) => previous + 1);
-      }} />
-    <p className="apparatus-reading">넓은 그릇 {amounts[0]} mL · 좁은 그릇 {amounts[1]} mL</p>
+    onKeyDownCapture={event=>{if(['Enter',' ','Escape'].includes(event.key)&&!event.repeat)stop();}}>
+    <PhysicsBench scene3d={transferScene} sceneState={{tilted,stone,water}} label="돌과 물을 옮기는 실험대"
+      hint="물 든 그릇을 높게 들어 다른 그릇 입구 가까이 옮겨 기울여요. 물줄기가 입구 안에 오는 위치를 찾으세요. 돌은 두 그릇에 따로 넣어 보세요."
+      resetKey={placement} items={items}
+      zones={TRANSFER_CUPS.map(cup=>({id:cup.id,label:cup.label+' 입구',anchor:cup.id,x:0,y:-cup.height/2-30,w:cup.radius*2,h:60}))}
+      onBodyPosition={(id,point)=>{positions.current[id]=point;}}
+      onGrab={grab} onMove={move} onCancel={stop} onDrop={drop} />
+    <dl className="comparison-log transfer-readings" aria-label="그릇별 물과 높이">
+      {TRANSFER_CUPS.map(cup=><div key={cup.id}><dt>{cup.label}</dt>
+        <dd>{round(water[cup.id])} mL · 물 높이 {round(transferWaterDepth(water[cup.id],cup,stone===cup.id))} cm</dd></div>)}
+      <div><dt>흘린 물</dt><dd>{water.spilled>=1e-6 && water.spilled<.05 ? '0.1 mL 미만' : `${round(water.spilled)} mL`}</dd></div>
+      <div><dt>두 그릇과 받침대의 물 합계</dt><dd>{round(water.wide+water.narrow+water.spilled)} mL</dd></div>
+    </dl>
+    {note&&<p role="status">{note}</p>}
+    <ul className="comparison-log" aria-label="모양과 물의 양 관찰 기록">
+      <li>돌 옮기기 <strong>{visits.length}/2 그릇</strong></li>
+      <li>흘리지 않고 물 옮기기 <strong>{comparison?`${comparison.before} → ${comparison.after} mL`:'관찰 전'}</strong></li>
+      {comparison&&<li>같은 양의 물 높이 <strong>{round(transferWaterDepth(comparison.before,TRANSFER_CUPS[0],false))} → {round(transferWaterDepth(comparison.after,TRANSFER_CUPS[1],false))} cm</strong></li>}
+    </ul>
+    <p>같은 양이라도 좁은 그릇의 수면이 더 높아요. 돌을 넣어 수면이 올라가도 물의 양은 그대로예요.</p>
   </div>;
 }
 
@@ -242,6 +231,7 @@ export function EquipmentComparison(props) {
   const { activity, value, toolIds } = props;
   const Model = { spring: SpringScale, transfer: WaterTransfer, clips: ClipProbe }[activity.apparatus];
   const combined = value.combinedExtension;
+  if (activity.apparatus === 'transfer') return <WaterTransfer {...props} />;
   return <><Model {...props} /><ul className="comparison-log" aria-label="비교 관찰 기록" aria-live="polite">
     {activity.labels.map((label, index) => <li key={label}>{label} <strong>{value.selected?.includes(index) ? `${activity.values[index]} ${activity.unit}` : '관찰 전'}</strong></li>)}
     {activity.apparatus === 'spring' && <li>두 꾸러미 함께 <strong>{combined == null ? '관찰 전' : `${combined} ${activity.unit}`}</strong></li>}

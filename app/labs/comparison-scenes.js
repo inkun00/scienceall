@@ -1,3 +1,4 @@
+import { TRANSFER_CUPS } from '../physics/water-transfer.js';
 import { attach, barMagnet, tabletop } from './mechanics-scenes.js';
 
 export function springScene(ctx) {
@@ -123,7 +124,7 @@ export function transferScene(ctx) {
     return { mesh, shape };
   }
 
-  const cups = [[46, 69], [30, 91]].map(([radius, height]) => {
+  const cups = TRANSFER_CUPS.map(({radius,height}) => {
     const mount = group(), shell = group();
     root.add(mount);
     mount.add(shell);
@@ -145,15 +146,18 @@ export function transferScene(ctx) {
   stone.scale.set(1.1, .71, .82);
   stone.rotation.set(.12, .2, .09);
   root.add(stone);
+  const puddle = new THREE.Mesh(new THREE.SphereGeometry(1,28,12),
+    new THREE.MeshStandardMaterial({color:'#60b4cb',roughness:.25,transparent:true,opacity:.65}));
+  root.add(puddle);
   const stream = cylinder(1.65, 1.35, 1, '#54b4cc', 14);
   root.add(stream);
   const from = new THREE.Vector3(), to = new THREE.Vector3(), delta = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  return ({ tilted, stone: seatedStone }, positions, items) => {
+  return ({ tilted, stone: seatedStone, water: currentWater }, positions, items) => {
     items.slice(0, 2).forEach((item, i) => {
       const { mount, shell, water } = cups[i], pos = positions.get(item.id) ?? item;
       const held = tilted?.id === item.id;
-      at(mount, pos.x + (held ? tilted.offset : 0), pos.y - (held ? tilted.rise : 0), 0);
-      const angle = held ? Math.max(-88.5, Math.min(88.5, tilted.angle)) * Math.PI / 180 : 0;
+      at(mount, pos.x, pos.y, 0);
+      const angle = held ? Math.max(-89.8, Math.min(89.8, tilted.angle)) * Math.PI / 180 : 0;
       shell.rotation.z = -angle;
       water.shape(item.fill, angle);
     });
@@ -163,15 +167,27 @@ export function transferScene(ctx) {
       stone.position.set(0, -height / 2 + 8, 5);
       shell.localToWorld(stone.position);
     } else at(stone, stonePos.x, stonePos.y, 7);
+    puddle.visible=currentWater.spilled>.01;
+    if(puddle.visible){
+      at(puddle,currentWater.spillX??200,190,8);
+      const spread=7+Math.sqrt(currentWater.spilled)*2.2;
+      puddle.scale.set(spread,1.4,spread*.52);
+    }
     stream.visible = false;
-    if (!tilted) return;
+    if (!tilted || !tilted.angle) return;
     const i = tilted.id === 'wide' ? 0 : 1;
     if (items[i].volume <= tilted.retained + .01) return;
     const source = cups[i], target = cups[1 - i];
     from.set((i === 0 ? 1 : -1) * source.radius, source.height / 2, 0);
     source.shell.localToWorld(from);
-    to.set(0, -target.height / 2 + items[1 - i].fill * (target.height - 2) + 1, 0);
-    target.shell.localToWorld(to);
+    if(tilted.target){
+      to.set(0, -target.height / 2 + items[1 - i].fill * (target.height - 2) + 1, 0);
+      target.shell.localToWorld(to);
+    }else{
+      at(puddle,tilted.lip.x,190,8);
+      to.copy(puddle.position);
+      if(puddle.visible)at(puddle,currentWater.spillX??200,190,8);
+    }
     to.x = from.x;
     if (from.y <= to.y) return;
     delta.subVectors(from, to);
