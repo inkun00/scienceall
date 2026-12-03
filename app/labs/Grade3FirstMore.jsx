@@ -3,7 +3,8 @@ import { StoryLabShell, formatSimTime } from './StoryStage.jsx';
 import { limit, useApparatusGrip } from './grade3Apparatus.js';
 import './grade3-first.css';
 import { DAY, nursery, seasons } from '../physics/biology-motion.js';
-import { butterflyChambers, warmButterflyPair, growPair } from '../physics/grade3-observations.js';
+import { butterflyChambers, warmButterflyPair } from '../physics/grade3-observations.js';
+import { advanceSeedlingTrial, createSeedlingTrial, seedlingComparison, seedlingLight, GROWTH_POT_X } from '../physics/seedling-light.js';
 
 export const reading = (label, value, unit = '', digits = 1) =>
   ({ label, value: (typeof value === 'number' ? value.toFixed(digits) : value) + unit });
@@ -273,12 +274,59 @@ const cycles={
       </g>;
     })}</>;}
   },
-  growth:{title:'빛과 생장',prompt:'두 화분에 같은 양의 물을 공급해요. 전구를 옮겨 어떤 화분이 더 많이 자라는지 일주일간 비교해요.',
-    note:estimate+' 22 °C에서 물이 충분한 조건이에요.',parts:{lamp:part('전구','💡',120,40)},
-    trials:['7일 비교'],fast:DAY,end:7*DAY,initial:{heights:[3,3]},
-    advance(s,dt){growPair(s,dt,beds.map(x=>450/(1+(distance(s.parts.lamp,x,98)/70)**2)));},
-    read(s){return {keys:s.t>=7*DAY?[0]:[],readings:s.heights.map((h,i)=>r(i?'오른쪽':'왼쪽',h,' cm',2))};},
-    draw(s){return <>{ground}{beds.map((x,i)=>plant(x,s.heights[i]*9))}</>;}
+  growth:{title:'빛과 생장',prompt:'전구를 한 화분 가까이 옮겨 놓고 일주일 동안 비교해요. 키뿐 아니라 잎의 넓이와 줄기의 굵기도 살펴보세요.',
+    note:'모형에서는 두 화분 모두 처음 크기·물·흙·온도(22 °C)와 빛을 받는 시간(하루 12시간)을 같게 정했어요. 전구는 빛만 바꾸며, 밝기는 비교용 0~100 눈금이에요. 크기는 관찰 모형의 예시예요.',
+    parts:{lamp:part('전구','💡',200,40)},trials:['빛만 다르게 한 7일 비교'],fast:DAY,end:7*DAY,
+    initial:{growthTrial:createSeedlingTrial()},startOnRelease:true,freezeRecords:true,
+    restore(previous){return previous?.growthTrial ? previous : undefined;},
+    move(s){s.parts.lamp.y=limit(s.parts.lamp.y,18,72);},
+    advance(s,dt){s.growthTrial=advanceSeedlingTrial(s.growthTrial,s.t,dt,s.parts.lamp);},
+    read(s){
+      const light=seedlingLight(s.parts.lamp);
+      const stats=seedlingComparison(s.growthTrial,s.t/DAY);
+      const completed=s.t>=7*DAY;
+      const readings=s.growthTrial.pots.flatMap((p,i)=>{
+        const side=i?'오른쪽':'왼쪽';
+        return [r(side+' 현재 밝기',light[i],' / 100',0),r(side+' 키',p.height,' cm'),
+          r(side+' 잎 넓이',p.area,' cm²'),r(side+' 줄기 굵기',p.thickness,' mm')];
+      });
+      const record=s.growthTrial.pots.flatMap((p,i)=>{
+        const side=i?'오른쪽':'왼쪽';
+        return [r(side+' 평균 밝기',stats.averages[i],' / 100',0),r(side+' 키',p.height,' cm'),
+          r(side+' 잎 넓이',p.area,' cm²'),r(side+' 줄기 굵기',p.thickness,' mm')];
+      });
+      return {light,stats,completed,readings,keys:completed && stats.result==='contrast'?[0]:[],trialReadings:[record]};
+    },
+    evidence({stats,completed},s){
+      const rows=s.growthTrial.snapshots;
+      return <section className="growth-evidence" aria-label="두 화분 날짜별 기록">
+        {completed && <p role="status">{stats.result==='changed'
+          ? '관찰 중 전구 위치가 바뀌었어요. 빛 조건을 일정하게 비교하려면 초기화하고 전구를 처음 위치에 둔 채 다시 관찰하세요.'
+          : stats.result==='similar'
+            ? '두 화분이 받은 평균 밝기가 비슷했어요. 한쪽에 전구를 더 가까이 두고 다시 비교해 보세요.'
+            : '7일 비교를 기록했어요. 키가 큰 것만으로 더 잘 자랐다고 볼 수 없어요. 잎의 넓이와 줄기의 굵기도 비교해 보세요.'}</p>}
+        <details><summary>날짜별 생장 기록</summary>
+          <p>숫자는 차례로 키(cm), 잎 넓이(cm²), 줄기 굵기(mm)예요.</p>
+          <ul>{rows.map(({day,pots})=><li key={day}><strong>{day}일</strong> · {pots.map((p,i)=>
+            `${i?'오른쪽':'왼쪽'} ${p.height.toFixed(1)} / ${p.area.toFixed(1)} / ${p.thickness.toFixed(1)}`).join(' · ')}</li>)}</ul>
+        </details>
+      </section>;
+    },
+    draw(s,{light}){
+      return <>{ground}{GROWTH_POT_X.map((x,i)=>{
+        const p=s.growthTrial.pots[i],y=147-p.height*7.3,leaf=3+Math.sqrt(p.area)*2.9;
+        const exposure=s.t>0?p.lightSum/(s.t/DAY):light[i];
+        const color=exposure<35?'#92a85b':'#3f8a52';
+        return <g key={x}>
+          <ellipse cx={x} cy="135" rx="41" ry="25" fill="#ffe98e" opacity={light[i]/185}/>
+          <path d={`M${x} 147V${y}`} stroke={color} strokeWidth={1.2+p.thickness}/>
+          <ellipse cx={x-leaf*.73} cy={y+1} rx={leaf} ry={leaf*.51} transform={`rotate(23 ${x-leaf*.73} ${y+1})`} fill={color}/>
+          <ellipse cx={x+leaf*.73} cy={y-3} rx={leaf} ry={leaf*.51} transform={`rotate(-26 ${x+leaf*.73} ${y-3})`} fill={color}/>
+          <path d={`M${x-21} 144h42l-5 23h-32z`} fill="#ab6239"/>
+          {label(x,181,i?'오른쪽 화분':'왼쪽 화분')}
+        </g>;
+      })}</>;
+    },
   },
   'plant-cycles':{title:'온실 달력',prompt:'화분에 관찰경을 대고 콩과 나무를 비교해요. 두 번째 겨울 뒤 각각 다시 살펴요.',
     note:estimate,trials:['콩','나무'],parts:{lens},fast:20*DAY,end:730*DAY,

@@ -159,3 +159,14 @@
 .seed-dishes > span { line-height: 1.55; word-break: keep-all; }
 .seed-notebook { margin: 8px 0; }
 .seed-notebook li { padding-bottom: 3px; word-break: keep-all; }
+
+.growth-evidence {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid #bed7c6;
+  border-radius: 9px;
+  background: #f1f8f0;
+  color: #21483a;
+  word-break: keep-all;
+}
+.growth-evidence > p { margin: 2px 0 8px; }
