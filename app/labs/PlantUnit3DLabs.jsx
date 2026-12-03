@@ -314,19 +314,24 @@ export function PlantPond3DLab({ value = {}, change }) {
       loadingText="정원의 세 층 연못 수조를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="앞쪽 식물을 유리 벽보다 높이 들어 연못 안에 놓아 보세요. 뿌리와 공기주머니에 따라 자라는 층이 달라져요."
+      defaultHint="앞쪽 식물을 위로 끌어 유리 벽보다 높이 들어 보세요. 수조 안으로 옮겨지면 놓고 잎과 뿌리를 관찰하세요."
       toolbar={(controlsRef) => (
-        <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          {Object.values(POND_PLANTS).map((p) => (
-            <button key={p.id} type="button" className="button light small" onClick={() => controlsRef.current?.dropPlant?.(p.id)}>
-              {p.label} 넣기{records[p.id] ? ' ✓' : ''}
-            </button>
-          ))}
-        </div>
+        <details className="air-scale-guide">
+          <summary>끌기 대신 누르기</summary>
+          <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+            {Object.values(POND_PLANTS).map((p) => (
+              <button key={p.id} type="button" className="button light small" onClick={() => controlsRef.current?.dropPlant?.(p.id)}>
+                {p.label} 넣기{records[p.id] ? ' ✓' : ''}
+              </button>
+            ))}
+          </div>
+        </details>
       )}
       guideItems={[
-        '식물을 유리 벽보다 높이 들어 물 위에 놓으세요. 가라앉는 식물은 뿌리 쪽에 흙이 붙어 있는 모형이에요.',
-        '부레옥잠은 볼록한 공기주머니 덕분에 뿌리까지 물 위에 뜨고, 수련은 바닥에 뿌리를 둔 채 잎만 수면에 떠요.',
+        '앞쪽 모형은 벽 위까지 들어 수조 안으로 옮기세요. 안쪽 모형을 다시 들어 올리면 앞쪽으로 꺼낼 수 있어요.',
+        '부들·나사말은 바닥 흙에 뿌리내린 모습을 보여 주는 모형이에요. 수련의 긴 잎자루는 수면의 잎과 바닥 뿌리를 이어요.',
+        '부레옥잠은 잎이 물 위에 뜨고 뿌리는 물속에 늘어져요. 바닥 흙에는 붙어 있지 않아요.',
+        '뜨거나 가라앉는 건 모형의 움직임이에요. 실제 식물이 자라거나 뿌리내리는 시간을 재현한 것은 아니에요.',
       ]}
       logItems={Object.values(POND_PLANTS).map((p) => ({
         label: p.label,

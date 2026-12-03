@@ -111,7 +111,7 @@ const plantUnit3DLabs = {
   },
   'g3-1-plants/pond': {
     title: '정원의 세 층 연못 수조',
-    prompt: '부들·수련·부레옥잠·나사말을 유리 연못에 넣어 뿌리와 공기주머니에 따른 위치 차이를 관찰해 보세요.',
+    prompt: '부들·수련·부레옥잠·나사말을 유리 연못에 넣어 수면과 바닥을 기준으로 잎과 뿌리의 위치를 비교해 보세요.',
     mode: '3D',
     Component: PlantPond3DLab,
   },

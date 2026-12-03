@@ -13,7 +13,7 @@ import {
   evaluateDesertWater,
   evaluateFastenerPull,
   evaluateLeafInspection,
-  pondLift,
+  pondLift, POND_LEVELS, pondCarryTarget,
   evaluateStemWindPair, stemWindMatch, windAtStem,
 } from '../physics/plantUnit3d.js';
 import { createLabCameraRig } from './labCamera3d.js';
@@ -908,18 +908,58 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
     vallisneria: root.getObjectByName('VallisneriaModel'),
   };
 
-  // Flexible underwater tether stem for Water Lily connecting pad to bottom mud when inside pond!
+  // The model leaf can drift a little, but its root stays pinned to the mud.
   const lilyStemMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.011, 0.013, 0.86, 10),
+    new THREE.CylinderGeometry(0.012, 0.014, 1, 10),
     new THREE.MeshStandardMaterial({ color: '#397338', roughness: 0.65 }),
   );
   lilyStemMesh.visible = false;
-  room.scene.add(lilyStemMesh);
+  const lilyRoots = new THREE.Group();
+  lilyRoots.visible = false;
+  const rootMaterial = new THREE.MeshStandardMaterial({ color: '#76513a', roughness: .85 });
+  const rootGeometry = new THREE.CylinderGeometry(.011, .016, 1, 8);
+  const up = new THREE.Vector3(0, 1, 0);
+  function connectRod(mesh, from, to) {
+    const offset = to.clone().sub(from);
+    mesh.position.copy(from).addScaledVector(offset, .5);
+    mesh.scale.y = Math.max(.001, offset.length());
+    mesh.quaternion.setFromUnitVectors(up, offset.normalize());
+  }
+  for (let i = 0; i < 5; i++) {
+    const angle = i * PI * 2 / 5;
+    const root = new THREE.Mesh(rootGeometry, rootMaterial);
+    connectRod(root, new THREE.Vector3(0, .055, 0),
+      new THREE.Vector3(.13 * Math.cos(angle), 0, .10 * Math.sin(angle)));
+    lilyRoots.add(root);
+  }
+  const waterLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-1.95, POND_LEVELS.water, .535),
+      new THREE.Vector3(1.95, POND_LEVELS.water, .535),
+    ]),
+    new THREE.LineBasicMaterial({ color: '#297e89', transparent: true, opacity: .65 }),
+  );
+  room.scene.add(lilyStemMesh, lilyRoots, waterLine);
 
   const targets = [];
   const partMap = {};
   room.preparePart(tankNode, null, targets, partMap);
   for (const id of Object.keys(nodes)) room.preparePart(nodes[id], id, targets, partMap);
+  // Include gaps between thin leaves in the touch target without changing the collider.
+  const pickMaterial = new THREE.MeshBasicMaterial();
+  for (const [id, width, low, high, depth] of [
+    ['cattail', .26, -.25, .67, .19],
+    ['lily', .49, -.20, .17, .45],
+    ['hyacinth', .46, -.20, .25, .42],
+    ['vallisneria', .42, -.24, .33, .22],
+  ]) {
+    const touchTarget = new THREE.Mesh(new THREE.BoxGeometry(width, high - low, depth), pickMaterial);
+    touchTarget.position.y = (low + high) / 2;
+    touchTarget.visible = false;
+    touchTarget.userData.part = id;
+    nodes[id].add(touchTarget);
+    targets.push(touchTarget);
+  }
   const paintBoard = room.createWallBoard(0, 1.82, -1.84, 3.25, 0.72);
 
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -978,18 +1018,29 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
     onItemDown(picked, ray) {
       const entry = bodies[picked.part];
       if (!entry) return;
+      const pos = entry.body.translation();
+      const fromPond = entry.inPond || (Math.abs(pos.x) < 1.97 && Math.abs(pos.z) < .56);
       entry.inPond = false;
+      entry.anchor = null;
       entry.body.setGravityScale(0, true);
-      const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -pos.z);
       const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
-      held = { id: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.8, 1.8), clamp(hit.y, 0.35, 1.65), 0.15), plane };
-      onHint?.(`${POND_PLANTS[picked.part].label}을 잡았어요. 유리 벽보다 높게 들어 수조 안에서 놓으세요.`);
+      held = {
+        id: picked.part, plane, dx: pos.x - hit.x, dy: pos.y - hit.y,
+        x: pos.x, y: pos.y, z: pos.z, transferred: false,
+        destinationZ: fromPond ? POND_LEVELS.frontTrayZ : POND_LEVELS.pondCarryZ,
+      };
+      const label = POND_PLANTS[picked.part].label;
+      onHint?.(`${label} 모형을 잡았어요. 유리 벽보다 높게 들어 ${fromPond ? '앞쪽으로 꺼내' : '수조 안으로 옮겨'} 보세요.`);
       return { cursor: 'grab' };
     },
     onItemMove(mode, ray) {
       if (!held) return 'grab';
       const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
-      if (hit) held.target.set(clamp(hit.x, -2.32, 2.32), clamp(hit.y, .28, 1.76), 0.05);
+      if (hit) {
+        held.x = clamp(hit.x + held.dx, -1.83, 1.83);
+        held.y = clamp(hit.y + held.dy, .20, 2.03);
+      }
       return 'grab';
     },
     onItemUp() {
@@ -1009,42 +1060,50 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
 
     while (acc >= STEP) {
       if (held) {
-        const b = bodies[held.id].body;
-        pullBodyToward(b, held.target, 18, 6.0);
-        dampBodyUpright(b, 0);
+        const { body, spec } = bodies[held.id];
+        const carry = pondCarryTarget(held.y, body.translation(), spec.hy, held.destinationZ, held.transferred);
+        if (carry.transferred && !held.transferred) {
+          onHint?.('유리 벽을 넘고 있어요. 안쪽 또는 받침대 위에 도착하면 놓으세요.');
+        }
+        held.transferred = carry.transferred;
+        pullBodyToward(body, { x: held.x, y: carry.y, z: held.transferred ? held.destinationZ : held.z }, 18, 6.0);
+        dampBodyUpright(body, 0);
       }
       for (const s of plantSpecs) {
         const entry = bodies[s.id], b = entry.body;
         b.resetForces(false);
         if (held?.id === s.id) continue;
         const p = b.translation(), v = b.linvel();
-        if (Math.abs(p.x) >= 1.97 || Math.abs(p.z) >= .56 || p.y > 1.22) {
+        if (Math.abs(p.x) >= 1.97 || Math.abs(p.z) >= .56 || p.y > POND_LEVELS.rim) {
           entry.inPond = false;
           continue;
         }
         if (!entry.inPond) {
           entry.inPond = true;
-          entry.origin = p;
+          entry.anchor = null;
           entry.rested = 0;
           entry.recorded = false;
         }
         const { submerged, lift } = pondLift(s.id, p.y, b.mass());
+        if (s.id === 'lily' && submerged > 0 && !entry.anchor) {
+          entry.anchor = new THREE.Vector3(p.x, POND_LEVELS.mud, p.z);
+        }
         const floating = s.id === 'lily' || s.id === 'hyacinth';
         const drag = submerged * b.mass() * ((floating ? 14 : 1.5) + Math.hypot(v.x, v.y, v.z) * 4);
-        const tether = s.id === 'lily' ? 8 : 0;
+        const tether = entry.anchor ? 8 : 0;
         b.addForce({
-          x: -drag * v.x + tether * (entry.origin.x - p.x),
+          x: -drag * v.x + tether * ((entry.anchor?.x ?? p.x) - p.x),
           y: lift - drag * v.y,
-          z: -drag * v.z + tether * (entry.origin.z - p.z),
+          z: -drag * v.z + tether * ((entry.anchor?.z ?? p.z) - p.z),
         }, true);
         dampBodyUpright(b, 0);
         const balanced = floating ? Math.abs(lift / (9.81 * b.mass()) - 1) < .08
-          : p.y - s.hy < .21;
-        entry.rested = balanced && Math.abs(v.y) < .10 ? entry.rested + STEP : 0;
+          : p.y - s.hy < POND_LEVELS.mud + .03;
+        entry.rested = balanced && Math.hypot(v.x, v.y, v.z) < .10 ? entry.rested + STEP : 0;
         if (entry.rested >= .3 && !entry.recorded) {
           const spec = POND_PLANTS[s.id];
           entry.recorded = true;
-          placed[s.id] = { ...spec, heightCm: Number(((p.y - .18) * 100).toFixed(1)),
+          placed[s.id] = { ...spec, heightCm: Number(((p.y - POND_LEVELS.mud) * 100).toFixed(1)),
             floatsAboveWeight: floating };
           lastClue = `${spec.label}: ${spec.clue}`;
           publish();
@@ -1056,13 +1115,13 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
     }
 
     for (const s of plantSpecs) syncMeshToBody(nodes[s.id], bodies[s.id].body);
-    if (bodies.lily.inPond) {
-      const lp = bodies.lily.body.translation();
-      lilyStemMesh.visible = true;
-      lilyStemMesh.position.set(lp.x, (lp.y + 0.18) * 0.5, lp.z);
-      lilyStemMesh.scale.y = Math.max(0.1, (lp.y - 0.18) / 0.86);
-    } else {
-      lilyStemMesh.visible = false;
+    const lily = bodies.lily;
+    const rootAnchor = lily.inPond ? lily.anchor : null;
+    lilyStemMesh.visible = lilyRoots.visible = Boolean(rootAnchor);
+    if (rootAnchor) {
+      const leaf = nodes.lily.localToWorld(new THREE.Vector3(0, -.06, 0));
+      lilyRoots.position.copy(rootAnchor);
+      connectRod(lilyStemMesh, rootAnchor.clone().add(new THREE.Vector3(0, .05, 0)), leaf);
     }
     if (held) {
       const p = bodies[held.id].body.translation();
@@ -1099,7 +1158,7 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
       }
       onHint?.('수생식물 4종을 앞쪽 받침대로 되돌렸어요.');
     },
-    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); world.free(); room.dispose([root, lilyStemMesh]); },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); world.free(); room.dispose([root, lilyStemMesh, lilyRoots, waterLine]); },
   };
 }
 

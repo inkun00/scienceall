@@ -56,8 +56,8 @@ export const POND_PLANTS = {
     index: 1,
     label: '수련',
     zone: 'floating-leaf',
-    zoneLabel: '뿌리는 바닥에 두고 잎만 수면에 뜸',
-    clue: '긴 줄기가 바닥 뿌리와 이어져 있고 넓은 잎과 꽃이 수면에 떠요.',
+    zoneLabel: '뿌리는 바닥에, 잎은 수면에 뜸',
+    clue: '긴 잎자루가 바닥에 뿌리내린 부분과 이어져 있고, 넓은 잎은 수면에 떠요.',
     targetY: 1.02,
   },
   hyacinth: {
@@ -65,8 +65,8 @@ export const POND_PLANTS = {
     index: 2,
     label: '부레옥잠',
     zone: 'free-floating',
-    zoneLabel: '공기주머니로 식물 전체가 물 위에 떠다님',
-    clue: '볼록한 잎자루 속 공기주머니 덕분에 뿌리까지 물 위에 둥둥 떠요.',
+    zoneLabel: '잎은 물 위에 뜨고 뿌리는 물속에 늘어짐',
+    clue: '잎자루 속 공기가 뜨는 데 도움을 줘요. 뿌리는 바닥에 닿지 않고 물속에 늘어져요.',
     targetY: 1.04,
   },
   vallisneria: {
@@ -133,6 +133,20 @@ export function evaluateStemWindPair(windSpeedMs, elapsedSec = 1.5) {
   };
 }
 
+export const POND_LEVELS = { mud: .18, water: 1.08, rim: 1.22, frontTrayZ: .98, pondCarryZ: .14 };
+
+// Keep the lower edge of the held model above the glass until the whole body crosses.
+export function pondCarryTarget(requestedY, body, halfHeight, destinationZ, transferred) {
+  const clearance = POND_LEVELS.rim + halfHeight + .045;
+  const needsCrossing = Math.abs(body.z - destinationZ) > .07;
+  const canCross = transferred || (requestedY >= clearance && body.y >= clearance - .015);
+  return {
+    transferred: canCross,
+    y: canCross && needsCrossing ? Math.max(requestedY, clearance) : requestedY,
+    cross: canCross && needsCrossing,
+  };
+}
+
 // Equivalent displaced volumes for a pad, air sacs, or rooted specimen
 // including its weighted root ball. Elevations use the tank model's datum.
 const pondSections = {
@@ -142,7 +156,7 @@ const pondSections = {
 
 export function pondLift(id, y, mass) {
   const [bottom, height, density] = pondSections[id];
-  const submerged = clamp((1.08 - y - bottom) / height, 0, 1);
+  const submerged = clamp((POND_LEVELS.water - y - bottom) / height, 0, 1);
   const displaced = submerged * mass / density;
   return { submerged, lift: 1000 * 9.81 * displaced };
 }

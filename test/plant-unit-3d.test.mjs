@@ -6,6 +6,9 @@ import { initializePhysics } from '../app/physics/piston3d.js';
 import {
   LEAF_SPECIMENS,
   POND_PLANTS,
+  POND_LEVELS,
+  pondCarryTarget,
+  pondLift,
   evaluateDesertWater,
   evaluateFastenerPull,
   evaluateLeafInspection,
@@ -96,6 +99,38 @@ test('pond plants settle into distinct biological buoyancy layers', () => {
   const val = evaluatePondBuoyancy('vallisneria', 6);
   assert.ok(hy.heightCm > val.heightCm + 25, 'Air-sac water hyacinth floats near surface while vallisneria stays submerged');
   assert.equal(Object.keys(POND_PLANTS).length, 4);
+});
+
+test('3D pond models use the visible water level and only the floating leaf and free floater balance at the surface', () => {
+  for (const id of ['lily', 'hyacinth']) {
+    let lo = POND_LEVELS.mud, hi = POND_LEVELS.rim;
+    for (let i = 0; i < 40; i++) {
+      const mid = (hi + lo) / 2;
+      if (pondLift(id, mid, .7).lift > .7 * 9.81) lo = mid;
+      else hi = mid;
+    }
+    const y = (lo + hi) / 2;
+    assert.ok(Math.abs(y - POND_LEVELS.water) < .08);
+    if (id === 'lily') assert.ok(Math.abs(y + .06 - POND_LEVELS.water) < .02);
+    else {
+      assert.ok(y + .10 > POND_LEVELS.water, 'Hyacinth leaves sit above water');
+      assert.ok(y - .18 < POND_LEVELS.water && y - .18 > POND_LEVELS.mud, 'Roots hang in water above the mud');
+    }
+  }
+  for (const id of ['cattail', 'vallisneria']) {
+    assert.ok(pondLift(id, POND_LEVELS.mud, .7).lift < .7 * 9.81, 'Weighted root models settle on the mud');
+  }
+});
+
+test('pond carry will not move into or out of the tank through the glass', () => {
+  const half = .2;
+  for (const [from, to] of [[.98, .14], [.14, .98]]) {
+    assert.equal(pondCarryTarget(1.3, {y: 1.3, z: from}, half, to, false).transferred, false);
+    assert.equal(pondCarryTarget(1.7, {y: 1.4, z: from}, half, to, false).transferred, false);
+    assert.equal(pondCarryTarget(1.7, {y: 1.6, z: from}, half, to, false).transferred, true);
+    assert.ok(pondCarryTarget(.8, {y: 1.6, z: .57}, half, to, true).y > POND_LEVELS.rim + half);
+    assert.equal(pondCarryTarget(.8, {y: 1.6, z: to}, half, to, true).y, .8);
+  }
 });
 
 test('cactus retains significantly more water than broad-leaf plant over 7 dry desert days', () => {
