@@ -39,7 +39,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // Web Audio synthesizer for realistic material tap sound (wood / glass / rubber / iron)
 let sharedAudioCtx = null;
-function playMaterialTapSound(freqHz, materialIndex) {
+function playMaterialTapSound(freqHz, materialIndex, clamped = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -50,16 +50,56 @@ function playMaterialTapSound(freqHz, materialIndex) {
     const gain = sharedAudioCtx.createGain();
     // Map physical frequency to pleasant audible range while preserving distinct timbres
     const baseF = [240, 1480, 115, 2150][materialIndex] ?? clamp(freqHz, 120, 2600);
-    const decay = [0.16, 0.55, 0.08, 0.65][materialIndex] ?? 0.25;
+    const baseDecay = [0.18, 0.58, 0.09, 0.72][materialIndex] ?? 0.25;
+    const decay = clamped ? baseDecay * 1.45 : baseDecay;
+    const peakGain = clamped ? 0.28 : 0.20;
     osc.type = materialIndex === 2 ? 'sine' : materialIndex === 0 ? 'triangle' : 'sine';
     osc.frequency.setValueAtTime(baseF, now);
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + 0.008);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + decay);
     osc.connect(gain);
     gain.connect(sharedAudioCtx.destination);
     osc.start(now);
-    osc.stop(now + decay + 0.02);
+    osc.stop(now + decay + 0.03);
+    // Add metallic / glass harmonic overtone for brighter resonance
+    if (materialIndex === 1 || materialIndex === 3) {
+      const over = sharedAudioCtx.createOscillator();
+      const og = sharedAudioCtx.createGain();
+      over.type = 'sine';
+      over.frequency.setValueAtTime(baseF * (materialIndex === 3 ? 2.756 : 2.12), now);
+      og.gain.setValueAtTime(0.001, now);
+      og.gain.linearRampToValueAtTime(peakGain * 0.42, now + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0005, now + decay * 0.65);
+      over.connect(og);
+      og.connect(sharedAudioCtx.destination);
+      over.start(now);
+      over.stop(now + decay * 0.7);
+    }
+  } catch {
+    // Ignore audio errors in headless/restricted contexts
+  }
+}
+
+function playMagnetSnapSound() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const now = sharedAudioCtx.currentTime;
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.045);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.20, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
   } catch {
     // Ignore audio errors in headless/restricted contexts
   }
@@ -557,6 +597,23 @@ export async function mountMaterials3D(canvas, options = {}) {
     const node = root.getObjectByName(`Strip_${key}`);
     specNodes[key] = node;
     room.preparePart(node, `strip:${key}`, targets, partMap);
+    // Ensure Iron reads clearly as bright metallic silver and Rubber as matte dark charcoal under direct lights
+    if (key === 'Iron' || key === 'Rubber') {
+      node.traverse((c) => {
+        if (c.isMesh && c.material && !c.userData?.isHitbox) {
+          if (key === 'Iron') {
+            c.material.color.setHex(0xc8d2dc);
+            c.material.metalness = 0.42;
+            c.material.roughness = 0.26;
+          } else {
+            c.material.color.setHex(0x1f2228);
+            c.material.metalness = 0.02;
+            c.material.roughness = 0.92;
+          }
+          c.material.needsUpdate = true;
+        }
+      });
+    }
     room.addGrabHitbox(node, 0.38, 0.11, 0.16, `strip:${key}`, targets);
     const home = new THREE.Vector3(-0.66 + i * 0.44, 0.025, 0.36);
     specHomes[key] = home;
@@ -579,10 +636,88 @@ export async function mountMaterials3D(canvas, options = {}) {
 
   const magNode = root.getObjectByName('BarMagnet');
   const hamNode = root.getObjectByName('TapHammer');
+  const clampViseNode = root.getObjectByName('ClampVise');
+  const clampJawUpper = root.getObjectByName('ClampJawUpper');
+  const clampScrew = root.getObjectByName('ClampScrew');
+  const clampKnob = root.getObjectByName('ClampKnob');
+  const clampJawBaseY = clampJawUpper ? clampJawUpper.position.y : 0.265;
+  const clampScrewBaseY = clampScrew ? clampScrew.position.y : 0.32;
+  const clampKnobBaseY = clampKnob ? clampKnob.position.y : 0.385;
+
+  if (clampViseNode) {
+    room.preparePart(clampViseNode, 'clamp', targets, partMap);
+  }
   room.preparePart(magNode, 'magnet', targets, partMap);
   room.preparePart(hamNode, 'hammer', targets, partMap);
   room.addGrabHitbox(magNode, 0.38, 0.12, 0.15, 'magnet', targets);
   room.addGrabHitbox(hamNode, 0.42, 0.12, 0.20, 'hammer', targets);
+
+  // Glowing snap guide inside ClampVise (left end gripped in jaws [-0.81..-0.59], right end cantilevered to -0.40)
+  const CLAMP_SLOT = new THREE.Vector3(-0.57, 0.228, -0.16);
+  const CLAMP_TARGET_XZ = new THREE.Vector2(-0.64, -0.16);
+  const clampGuideMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.0,
+    wireframe: false,
+    depthWrite: false,
+  });
+  const clampGuideMesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.042, 0.108), clampGuideMat);
+  clampGuideMesh.position.copy(CLAMP_SLOT);
+  const clampGuideEdge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(0.352, 0.044, 0.110)),
+    new THREE.LineBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0 }),
+  );
+  clampGuideMesh.add(clampGuideEdge);
+  clampGuideMesh.visible = false;
+  room.scene.add(clampGuideMesh);
+  room.owned.push(clampGuideMesh);
+
+  // 3D expanding acoustic wave rings spawned on hammer impact
+  const SOUND_WAVE_COLORS = [0xd97706, 0x06b6d4, 0x64748b, 0xf59e0b];
+  const soundWavePool = [0, 1, 2].map(() => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.014, 12, 36), mat);
+    mesh.rotation.x = PI / 2;
+    mesh.visible = false;
+    room.scene.add(mesh);
+    room.owned.push(mesh);
+    return { mesh, mat, t: 0, dur: 0.65, active: false, baseY: 0.25 };
+  });
+
+  // Subtle magnetic snap glow ring
+  const magGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const magGlowRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.009, 10, 32), magGlowMat);
+  magGlowRing.rotation.x = PI / 2;
+  magGlowRing.visible = false;
+  room.scene.add(magGlowRing);
+  room.owned.push(magGlowRing);
+
+  function spawnSoundWaves(x, y, z, matIdx, clamped) {
+    const col = SOUND_WAVE_COLORS[matIdx] ?? 0x38bdf8;
+    soundWavePool.forEach((w, i) => {
+      w.active = true;
+      w.t = -i * 0.075;
+      w.dur = clamped ? 0.62 : 0.45;
+      w.baseY = y + 0.015;
+      w.mat.color.setHex(col);
+      w.mesh.position.set(x, w.baseY, z);
+      w.mesh.scale.setScalar(0.4);
+      w.mesh.visible = false;
+    });
+  }
 
   const magHome = new THREE.Vector3(-0.34, 0.03, 0.72);
   const magBody = world.createRigidBody(
@@ -605,9 +740,28 @@ export async function mountMaterials3D(canvas, options = {}) {
   let evidence = { ...(init.evidence || {}) }; // { Wood: { mass: 9.3, magnet: false, sound: true }, ... }
   let classified = { ...(init.classified || {}) }; // { Wood: 'Wood', ... }
   let selectedSpec = init.selectedSpec || 'Wood';
+  let clampedKey = null;
+  let clampTight = 0; // 0 = open, 1 = clamped down
+  let ironClung = false;
+  let magnetDetachCooldown = 0;
+  let magGlowTimer = 0;
   let draggingPart = null;
   let hammerCooldown = 0;
+  let hammerHoverKey = null;
+  let hammerHoverTime = 0;
   let ringTimers = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
+  const CLING_GAP = 0.0425; // halfH(mag=0.0225) + halfH(iron=0.018) + 0.002 clearance
+  const HAMMER_GRIP_X = 0.15;
+  const hammerSwing = {
+    active: false,
+    t: 0,
+    duration: 0.44,
+    hitFired: false,
+    targetKey: null,
+    autoAim: false,
+    strikePos: new THREE.Vector3(),
+    baseY: 0.34,
+  };
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.32);
   const dragTarget = new THREE.Vector3();
   const dragOffset = new THREE.Vector3();
@@ -622,12 +776,49 @@ export async function mountMaterials3D(canvas, options = {}) {
     const doneCount = SPEC_KEYS.filter((k) => classified[k] === k).length;
     options.onChange?.({
       selectedSpec,
+      clampedKey,
+      ironClung,
       evidence: JSON.parse(JSON.stringify(evidence)),
       classified: { ...classified },
       doneCount,
       ready: doneCount === 4,
     });
     if (hintMsg) options.onHint?.(hintMsg);
+  }
+
+  function getStrikePoint(key) {
+    const sp = specBodies[key].translation();
+    const isClamped = key === clampedKey;
+    return {
+      x: isClamped ? CLAMP_SLOT.x + 0.10 : sp.x,
+      topY: (isClamped ? CLAMP_SLOT.y : sp.y) + 0.018,
+      z: isClamped ? CLAMP_SLOT.z : sp.z,
+      isClamped,
+    };
+  }
+
+  function startHammerSwing(targetKey, autoAim = false) {
+    if (!SPEC_KEYS.includes(targetKey)) return;
+    const pt = getStrikePoint(targetKey);
+    hammerSwing.active = true;
+    hammerSwing.t = 0;
+    hammerSwing.hitFired = false;
+    hammerSwing.targetKey = targetKey;
+    hammerSwing.autoAim = autoAim;
+    hammerSwing.strikePos.set(pt.x, pt.topY, pt.z);
+    if (autoAim) {
+      const aimX = pt.x + 0.11;
+      const aimY = pt.topY + 0.17;
+      const aimZ = pt.z;
+      hamBody.wakeUp();
+      hamBody.setTranslation({ x: aimX, y: aimY, z: aimZ }, true);
+      hamBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      hamBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      hamBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      hammerSwing.baseY = aimY;
+    } else {
+      hammerSwing.baseY = hamBody.translation().y;
+    }
   }
 
   function getBodyForPart(part) {
@@ -641,21 +832,57 @@ export async function mountMaterials3D(canvas, options = {}) {
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
-      if (part === 'magnet') options.onHint?.('막대자석을 들어 시편 가까이에 대어 보세요. 철 시편만 강하게 끌려와 붙어요!');
-      else if (part === 'hammer') options.onHint?.('망치를 들어 시편 위에서 두드리면 재료마다 다른 소리를 들을 수 있어요.');
-      else if (part?.startsWith('strip:')) {
+      if (part === 'magnet') options.onHint?.('막대자석을 들어 시편 가까이에 대어 보세요. 철 시편만 부드럽게 끌려와 착 달라붙어요!');
+      else if (part === 'hammer') options.onHint?.('망치를 들어 고정·소리 시험대나 시편 위로 가져가면 아래로 내리쳐 소리를 확인할 수 있어요.');
+      else if (part === 'clamp') {
+        options.onHint?.(
+          clampedKey
+            ? `고정·소리 시험대에 표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(clampedKey)]}이(가) 고정되어 있어요. 망치로 내리쳐 소리를 듣거나 시편을 잡아 빼낼 수 있어요.`
+            : '시편을 끌어다 고정·소리 시험대에 놓으면 나사가 조여지며 단단히 고정돼요!',
+        );
+      } else if (part?.startsWith('strip:')) {
         const k = part.slice(6);
         const idx = SPEC_KEYS.indexOf(k);
-        options.onHint?.(`표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 들어 전자저울 위에 올려 무게를 재거나 자석·망치로 조사해 보세요.`);
+        options.onHint?.(`표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 들어 전자저울·고정 시험대에 올리거나 자석·망치로 조사해 보세요.`);
       }
     },
     onItemDown(picked, raycaster) {
+      if (picked.part === 'clamp') {
+        if (clampedKey) {
+          const prev = clampedKey;
+          clampedKey = null;
+          const b = specBodies[prev];
+          b.wakeUp();
+          b.setTranslation({ x: CLAMP_SLOT.x + 0.16, y: 0.16, z: 0.12 }, true);
+          b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          emitState(`고정·소리 시험대 나사를 풀어 표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(prev)]}을(를) 꺼냈어요.`);
+          return { mode: 'orbit', cursor: 'orbit' };
+        }
+        options.onHint?.('시편(A~D) 중 하나를 끌어다 고정·소리 시험대 턱 사이에 놓아 보세요!');
+        return { mode: 'orbit', cursor: 'orbit' };
+      }
       const b = getBodyForPart(picked.part);
       if (!b) return { mode: 'orbit', cursor: 'orbit' };
       draggingPart = picked.part;
-      if (picked.part.startsWith('strip:')) selectedSpec = picked.part.slice(6);
+      if (picked.part === 'hammer') {
+        hammerSwing.active = false;
+        hammerSwing.autoAim = false;
+      }
+      if (picked.part.startsWith('strip:')) {
+        const key = picked.part.slice(6);
+        selectedSpec = key;
+        if (clampedKey === key) {
+          clampedKey = null;
+          emitState(`표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(key)]}을(를) 고정·소리 시험대에서 빼냈어요.`);
+        }
+        if (key === 'Iron' && ironClung) {
+          ironClung = false;
+          magnetDetachCooldown = 0.6;
+          emitState('표본 D(철)를 막대자석에서 떼어냈어요.');
+        }
+      }
       b.wakeUp();
-      const liftY = picked.part === 'hammer' ? 0.26 : 0.28;
+      const liftY = picked.part === 'hammer' ? 0.36 : picked.part === 'magnet' && ironClung ? 0.34 : 0.28;
       dragPlane.constant = -liftY;
       const bp = b.translation();
       dragTarget.set(bp.x, liftY, bp.z);
@@ -671,12 +898,62 @@ export async function mountMaterials3D(canvas, options = {}) {
       if (raycaster.ray.intersectPlane(dragPlane, dragHitTmp)) {
         dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -1.35, 1.35);
         dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.58, 0.85);
-        dragTarget.y = draggingPart === 'hammer' ? 0.26 : 0.28;
+        if (draggingPart === 'hammer') {
+          dragTarget.y = 0.36;
+        } else if (draggingPart === 'magnet') {
+          dragTarget.y = ironClung ? 0.34 : 0.26;
+        } else {
+          // Lift slightly higher over ClampVise so specimens slide smoothly between the jaws
+          const overClamp = dragTarget.x < -0.22 && dragTarget.z < 0.20;
+          dragTarget.y = overClamp ? 0.29 : 0.28;
+        }
       }
     },
     onItemUp() {
+      const released = draggingPart;
       draggingPart = null;
       room.showHand(null);
+
+      // Snap specimen cleanly into ClampVise when released near it
+      if (released?.startsWith('strip:')) {
+        const key = released.slice(6);
+        const sb = specBodies[key];
+        const p = sb.translation();
+        const distClamp = Math.hypot(p.x - CLAMP_TARGET_XZ.x, p.z - CLAMP_TARGET_XZ.y);
+        if (distClamp < 0.44) {
+          if (clampedKey && clampedKey !== key) {
+            const prev = clampedKey;
+            const pb = specBodies[prev];
+            pb.setTranslation(specHomes[prev], true);
+            pb.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+            pb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+            pb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          }
+          if (key === 'Iron') ironClung = false;
+          clampedKey = key;
+          selectedSpec = key;
+          sb.setTranslation(CLAMP_SLOT, true);
+          sb.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+          sb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          sb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          const idx = SPEC_KEYS.indexOf(key);
+          emitState(`표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 고정·소리 시험대에 단단히 고정했어요! 망치로 끝부분을 내리쳐 소리를 확인해 보세요.`);
+          return;
+        }
+      }
+      // If TapHammer is released over a specimen, execute a crisp downward strike!
+      if (released === 'hammer' && !hammerSwing.active) {
+        const hpUp = hamBody.translation();
+        const checkOrder = clampedKey ? [clampedKey, ...SPEC_KEYS.filter((k) => k !== clampedKey)] : SPEC_KEYS;
+        for (const key of checkOrder) {
+          const pt = getStrikePoint(key);
+          const d = Math.min(Math.hypot((hpUp.x - 0.11) - pt.x, hpUp.z - pt.z), Math.hypot(hpUp.x - pt.x, hpUp.z - pt.z));
+          if (d < (pt.isClamped ? 0.50 : 0.28)) {
+            startHammerSwing(key, true);
+            break;
+          }
+        }
+      }
       emitState();
     },
   });
@@ -686,13 +963,7 @@ export async function mountMaterials3D(canvas, options = {}) {
   let accum = 0;
   let lastScaleGrams = 0;
 
-  function animate(now) {
-    raf = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
-    lastNow = now;
-    hammerCooldown = Math.max(0, hammerCooldown - dt);
-
-    // Always clear accumulated Rapier user forces/torques every frame before applying new forces!
+  function applyStepForces() {
     SPEC_KEYS.forEach((k) => {
       specBodies[k].resetForces(true);
       specBodies[k].resetTorques(true);
@@ -702,91 +973,330 @@ export async function mountMaterials3D(canvas, options = {}) {
     hamBody.resetForces(true);
     hamBody.resetTorques(true);
 
-    // Drag active dynamic body with spring force + show 3D hand
+    // Keep clamped specimen rigidly held in ClampVise jaws
+    if (clampedKey && draggingPart !== `strip:${clampedKey}`) {
+      const cb = specBodies[clampedKey];
+      cb.setTranslation(CLAMP_SLOT, true);
+      cb.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      cb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      cb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
+
+    // Drag active dynamic body with smooth spring force
     if (draggingPart) {
       const b = getBodyForPart(draggingPart);
       if (b) {
         pullBodyToward(b, dragTarget, 18, 6.2);
         dampBodyUpright(b, 0);
-        const bp = b.translation();
-        room.showHand({ pose: 'grab', x: bp.x + 0.06, y: bp.y + 0.09, z: bp.z + 0.14, pitch: -0.35, yaw: 0.15 });
       }
+    } else if (hammerSwing.active && hammerSwing.autoAim) {
+      // Hold hammer suspended cleanly at auto-aim strike height during swing
+      const aimX = hammerSwing.strikePos.x + 0.11;
+      const aimY = hammerSwing.baseY;
+      const aimZ = hammerSwing.strikePos.z;
+      hamBody.setTranslation({ x: aimX, y: aimY, z: aimZ }, true);
+      hamBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      hamBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      hamBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
 
-    // Real 1/r^2 magnetic physics between BarMagnet and all 4 specimens!
+    // Real 1/r^2 mass-scaled magnetic physics & clean cling between BarMagnet and Strip_Iron
+    const mp = magBody.translation();
+    const ironBody = specBodies.Iron;
+    const ip = ironBody.translation();
+
+    if (ironClung) {
+      if (draggingPart === 'strip:Iron' || clampedKey === 'Iron') {
+        ironClung = false;
+      } else if (draggingPart === 'magnet') {
+        // Carry Strip_Iron cleanly flush underneath BarMagnet (zero jitter, zero interpenetration)
+        const clampedMagY = Math.max(0.0625, mp.y);
+        if (mp.y < 0.0625) {
+          magBody.setTranslation({ x: mp.x, y: clampedMagY, z: mp.z }, true);
+        }
+        ironBody.setTranslation({ x: mp.x, y: clampedMagY - CLING_GAP, z: mp.z }, true);
+        ironBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        ironBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        ironBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      } else {
+        // Magnet released while Iron is clung: Iron rests under gravity, Magnet rides flush on top
+        dampBodyUpright(ironBody, 0);
+        const lv = ironBody.linvel();
+        ironBody.setLinvel({ x: lv.x * 0.9, y: lv.y, z: lv.z * 0.9 }, true);
+        magBody.setTranslation({ x: ip.x, y: ip.y + CLING_GAP, z: ip.z }, true);
+        magBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        magBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        magBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+    } else if (clampedKey !== 'Iron' && draggingPart !== 'strip:Iron' && magnetDetachCooldown <= 0) {
+      const dx = mp.x - ip.x;
+      const dy = mp.y - ip.y;
+      const dz = mp.z - ip.z;
+      const dist = Math.hypot(dx, dy, dz);
+      const distXZ = Math.hypot(dx, dz);
+      const pullRadius = draggingPart === 'magnet' ? 0.36 : 0.26;
+      if (dist < 0.145 || (distXZ < 0.12 && Math.abs(dy) < 0.14)) {
+        // Clean magnetic contact snap!
+        ironClung = true;
+        magGlowTimer = 0.52;
+        playMagnetSnapSound();
+        const ev = ensureEv('Iron');
+        ev.magnet = true;
+        selectedSpec = 'Iron';
+        emitState('표본 D(철)가 막대자석에 착 달라붙었어요! 자석을 들어 올려 확인해 보세요. (철 시편을 잡으면 떼어낼 수 있어요)');
+      } else if (dist < pullRadius) {
+        // Mass-scaled smooth 1/r^2 attraction so Iron glides & lifts smoothly without exploding
+        const f = magneticAttractionForce(dist, true);
+        const acc = clamp(f * 5.2, 0, 22.0);
+        const mass = ironBody.mass();
+        const nx = dx / Math.max(0.04, dist);
+        const ny = dy / Math.max(0.04, dist);
+        const nz = dz / Math.max(0.04, dist);
+        ironBody.wakeUp();
+        ironBody.addForce({ x: nx * acc * mass, y: ny * acc * mass, z: nz * acc * mass }, true);
+        dampBodyUpright(ironBody, 0);
+        // Clamp approach speed for smooth magnetic slide/lift
+        const v = ironBody.linvel();
+        const spd = Math.hypot(v.x, v.y, v.z);
+        if (spd > 1.8) {
+          const s = 1.8 / spd;
+          ironBody.setLinvel({ x: v.x * s, y: v.y * s, z: v.z * s }, true);
+        }
+      }
+    }
+  }
+
+  function animate(now) {
+    raf = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+    hammerCooldown = Math.max(0, hammerCooldown - dt);
+    magnetDetachCooldown = Math.max(0, magnetDetachCooldown - dt);
+
+    // Step Rapier physics with fresh per-substep forces
+    accum += dt;
+    while (accum >= STEP) {
+      applyStepForces();
+      world.step();
+      accum -= STEP;
+    }
+
+    // Record magnet evidence for non-magnetic specimens (and clamped Iron)
     const mp = magBody.translation();
     SPEC_KEYS.forEach((key, idx) => {
-      const sb = specBodies[key];
-      const sp = sb.translation();
-      const dx = mp.x - sp.x;
-      const dy = mp.y - sp.y;
-      const dz = mp.z - sp.z;
-      const dist = Math.hypot(dx, dy, dz);
+      const sp = specBodies[key].translation();
+      const dist = Math.hypot(mp.x - sp.x, mp.y - sp.y, mp.z - sp.z);
       const isIron = key === 'Iron';
-      if (dist < 0.28 && draggingPart !== null) {
+      if (dist < 0.28 && (draggingPart === 'magnet' || draggingPart === `strip:${key}`)) {
         const ev = ensureEv(key);
         if (ev.magnet == null) {
           ev.magnet = isIron;
           selectedSpec = key;
           emitState(
             isIron
-              ? `표본 ${['A', 'B', 'C', 'D'][idx]}이(가) 자석에 강하게 끌려 붙었어요! (철의 성질)`
+              ? (clampedKey === 'Iron'
+                  ? `고정된 표본 ${['A', 'B', 'C', 'D'][idx]}이(가) 자석에 강하게 끌려요! 시험대에서 꺼내면 자석에 착 붙어요.`
+                  : `표본 ${['A', 'B', 'C', 'D'][idx]}이(가) 자석에 강하게 끌려 붙었어요! (철의 성질)`)
               : `표본 ${['A', 'B', 'C', 'D'][idx]}은(는) 자석에 붙지 않았어요.`,
           );
         }
-      }
-      if (isIron && dist < 0.48 && draggingPart !== 'strip:Iron') {
-        const f = magneticAttractionForce(dist, true);
-        const nx = dx / Math.max(0.03, dist);
-        const ny = dy / Math.max(0.03, dist);
-        const nz = dz / Math.max(0.03, dist);
-        sb.wakeUp();
-        const pull = Math.min(f * 0.28, 3.2);
-        sb.addForce({ x: nx * pull, y: ny * pull + 0.15, z: nz * pull }, true);
+        if (isIron && clampedKey === 'Iron' && dist < 0.24 && ringTimers.Iron <= 0.05) {
+          ringTimers.Iron = 0.25;
+        }
       }
     });
 
-    // Real Hammer Tap detection + Web Audio resonance!
+    // Trigger real downward hammer swing when slowed/aimed over a specimen (never misfires in fast transit!)
     const hp = hamBody.translation();
-    if (draggingPart === 'hammer' && hammerCooldown <= 0) {
-      SPEC_KEYS.forEach((key, idx) => {
-        const sp = specBodies[key].translation();
-        const distXZ = Math.hypot(hp.x - sp.x, hp.z - sp.z);
-        if (distXZ < 0.24 && Math.abs(hp.y - sp.y) < 0.32) {
-          hammerCooldown = 0.55;
-          ringTimers[key] = 0.5;
-          const info = evaluateSpecimenMaterial(idx);
-          playMaterialTapSound(info.frequencyHz, idx);
-          const ev = ensureEv(key);
-          ev.sound = true;
-          selectedSpec = key;
-          specBodies[key].applyImpulse({ x: 0, y: -0.02, z: 0 }, true);
-          emitState(`표본 ${['A', 'B', 'C', 'D'][idx]} 두드림 소리 확인! (${['탁한 나무 소리', '맑은 유리 소리', '둔한 고무 소리', '날카로운 금속 소리'][idx]})`);
+    const hv = hamBody.linvel();
+    const hamSpeedXZ = Math.hypot(hv.x, hv.z);
+    if (draggingPart === 'hammer' && !hammerSwing.active) {
+      const checkOrder = clampedKey
+        ? [clampedKey, ...SPEC_KEYS.filter((k) => k !== clampedKey)]
+        : SPEC_KEYS;
+      let nearestKey = null;
+      let nearestDist = Infinity;
+      for (const key of checkOrder) {
+        const pt = getStrikePoint(key);
+        const headDistXZ = Math.hypot((hp.x - 0.11) - pt.x, hp.z - pt.z);
+        const centerDistXZ = Math.hypot(hp.x - pt.x, hp.z - pt.z);
+        const d = Math.min(headDistXZ, centerDistXZ);
+        const radius = pt.isClamped ? 0.48 : 0.24;
+        if (d < radius && Math.abs(hp.y - pt.topY) < 0.48 && d < nearestDist) {
+          nearestDist = d;
+          nearestKey = key;
         }
-      });
+      }
+      if (nearestKey && hamSpeedXZ < 0.95) {
+        if (nearestKey === hammerHoverKey) hammerHoverTime += dt;
+        else { hammerHoverKey = nearestKey; hammerHoverTime = dt; }
+        const dwellReq = nearestKey === clampedKey ? 0.06 : 0.16;
+        if (hammerHoverTime >= dwellReq && (hammerCooldown <= 0 || (nearestKey === clampedKey && hammerCooldown < 0.45))) {
+          hammerHoverTime = 0;
+          startHammerSwing(nearestKey, false);
+        }
+      } else {
+        hammerHoverKey = null;
+        hammerHoverTime = 0;
+      }
+    } else if (draggingPart !== 'hammer') {
+      hammerHoverKey = null;
+      hammerHoverTime = 0;
     }
 
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
+    // Advance downward hammer strike animation + fire impact sound & 3D sound waves at exact contact!
+    let hammerAngle = 0;
+    let hammerDropY = 0;
+    if (hammerSwing.active) {
+      hammerSwing.t += dt;
+      const u = clamp(hammerSwing.t / hammerSwing.duration, 0, 1);
+      // Keep strike point live in case specimen shifted
+      const livePt = getStrikePoint(hammerSwing.targetKey);
+      hammerSwing.strikePos.set(livePt.x, livePt.topY, livePt.z);
+      if (u < 0.34) {
+        // Phase 1: Wind-up backswing (-0.34 -> -0.92 rad)
+        const p = u / 0.34;
+        const e = 1 - (1 - p) * (1 - p);
+        hammerAngle = -0.34 + (-0.92 - (-0.34)) * e;
+        hammerDropY = 0.03 * e;
+      } else if (u < 0.52) {
+        // Phase 2: Fast accelerating downward strike (-0.92 -> +0.38 rad)
+        const p = (u - 0.34) / 0.18;
+        const e = p * p;
+        hammerAngle = -0.92 + (0.38 - (-0.92)) * e;
+        const impactBaseY = livePt.topY + 0.034 + 0.26 * Math.sin(0.38);
+        hammerDropY = 0.03 * (1 - e) + (impactBaseY - hp.y) * e;
+      } else {
+        // Impact fires once at exact head-to-specimen contact!
+        if (!hammerSwing.hitFired) {
+          hammerSwing.hitFired = true;
+          const tKey = hammerSwing.targetKey;
+          const idx = SPEC_KEYS.indexOf(tKey);
+          const info = evaluateSpecimenMaterial(idx);
+          const isClamped = tKey === clampedKey;
+          playMaterialTapSound(info.frequencyHz, idx, isClamped);
+          spawnSoundWaves(livePt.x, livePt.topY, livePt.z, idx, isClamped);
+          ringTimers[tKey] = isClamped ? 0.95 : 0.55;
+          const ev = ensureEv(tKey);
+          ev.sound = true;
+          selectedSpec = tKey;
+          if (!isClamped) {
+            const sb = specBodies[tKey];
+            sb.wakeUp();
+            sb.applyImpulse({ x: 0, y: -Math.max(0.008, sb.mass() * 0.75), z: 0 }, true);
+          }
+          const soundDesc = ['탁하고 울림이 짧은 나무 소리', '맑고 높게 울리는 유리 소리', '둔하고 금방 멈추는 고무 소리', '날카롭고 길게 울리는 금속 소리'][idx];
+          emitState(
+            isClamped
+              ? `고정·소리 시험대에 고정된 표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 망치로 내리쳤어요! (${soundDesc})`
+              : `표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 망치로 내리쳤어요! (${soundDesc})`,
+          );
+        }
+        // Phase 3: Elastic recoil (+0.38 -> -0.34 rad)
+        const p = (u - 0.52) / 0.48;
+        const e = 1 - Math.pow(1 - p, 2.2);
+        hammerAngle = 0.38 + (-0.34 - 0.38) * e;
+        const impactBaseY = livePt.topY + 0.034 + 0.26 * Math.sin(0.38);
+        hammerDropY = (impactBaseY - hp.y) * Math.max(0, 1 - p * 1.45);
+      }
+
+      if (u >= 1) {
+        const wasAuto = hammerSwing.autoAim;
+        hammerSwing.active = false;
+        hammerSwing.autoAim = false;
+        hammerCooldown = 0.75;
+        if (wasAuto && !draggingPart) {
+          room.showHand(null);
+          hamBody.setTranslation(hamHome, true);
+          hamBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+          hamBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          hamBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        }
+      }
+    } else if (draggingPart === 'hammer') {
+      // Cocked ready-to-strike pose while carrying hammer
+      hammerAngle = -0.34;
+    }
+
+    // Animate ClampVise upper jaw, brass screw, and rotating knob smoothly
+    const targetTight = clampedKey ? 1 : 0;
+    clampTight += (targetTight - clampTight) * Math.min(1, dt * 10);
+    const jawLift = (1 - clampTight) * 0.024;
+    if (clampJawUpper) clampJawUpper.position.y = clampJawBaseY + jawLift;
+    if (clampScrew) {
+      clampScrew.position.y = clampScrewBaseY + jawLift;
+      clampScrew.rotation.y = clampTight * PI * 4;
+    }
+    if (clampKnob) {
+      clampKnob.position.y = clampKnobBaseY + jawLift;
+      clampKnob.rotation.y = clampTight * PI * 4;
+    }
+
+    // Show glowing ClampVise snap guide whenever dragging a specimen
+    if (draggingPart?.startsWith('strip:')) {
+      const dp = getBodyForPart(draggingPart).translation();
+      const near = Math.hypot(dp.x - CLAMP_TARGET_XZ.x, dp.z - CLAMP_TARGET_XZ.y) < 0.44;
+      clampGuideMesh.visible = true;
+      clampGuideMat.opacity = near ? 0.36 + 0.12 * Math.sin(now * 0.012) : 0.16;
+      clampGuideEdge.material.opacity = near ? 0.95 : 0.48;
+    } else {
+      clampGuideMesh.visible = false;
+    }
+
+    // Update 3D sound wave rings
+    soundWavePool.forEach((w) => {
+      if (!w.active) return;
+      w.t += dt;
+      if (w.t < 0) return;
+      const frac = w.t / w.dur;
+      if (frac >= 1) {
+        w.active = false;
+        w.mesh.visible = false;
+        return;
+      }
+      w.mesh.visible = true;
+      w.mesh.scale.setScalar(0.45 + frac * 3.1);
+      w.mesh.position.y = w.baseY + frac * 0.16;
+      w.mat.opacity = (1 - frac) * 0.78;
+    });
+
+    // Update magnetic snap glow ring
+    if (magGlowTimer > 0) {
+      magGlowTimer = Math.max(0, magGlowTimer - dt);
+      const frac = 1 - magGlowTimer / 0.52;
+      magGlowRing.visible = true;
+      magGlowRing.position.set(mp.x, mp.y - 0.02, mp.z);
+      magGlowRing.scale.setScalar(0.5 + frac * 2.2);
+      magGlowMat.opacity = (1 - frac) * 0.75;
+    } else {
+      magGlowRing.visible = false;
     }
 
     // Measure total mass resting on Digital Scale pan (x in [0.40, 0.96], z in [-0.36, 0.08], y < 0.22)
     let scaleGrams = 0;
-    const onPan = [];
     SPEC_KEYS.forEach((key, idx) => {
       const sb = specBodies[key];
       syncMeshToBody(specNodes[key], sb);
       if (ringTimers[key] > 0) {
         ringTimers[key] = Math.max(0, ringTimers[key] - dt);
-        specNodes[key].position.y += Math.sin(ringTimers[key] * 70) * 0.005 * ringTimers[key];
+        const freq = [34, 82, 22, 95][idx];
+        const amp = key === clampedKey ? (key === 'Rubber' ? 0.048 : 0.028) : 0.006;
+        const vib = Math.sin(ringTimers[key] * freq) * amp * ringTimers[key];
+        if (key === clampedKey) {
+          // Realistic cantilever flexural vibration anchored at the vise jaw!
+          specNodes[key].rotation.z = vib * 2.1;
+          specNodes[key].position.y += vib * 0.22;
+        } else {
+          specNodes[key].position.y += vib;
+        }
       }
       const p = sb.translation();
-      if (p.x > 0.38 && p.x < 0.98 && p.z > -0.38 && p.z < 0.10 && p.y > 0.07 && p.y < 0.26 && draggingPart !== `strip:${key}`) {
+      if (
+        p.x > 0.38 && p.x < 0.98 && p.z > -0.38 && p.z < 0.10 && p.y > 0.07 && p.y < 0.26
+        && draggingPart !== `strip:${key}` && key !== clampedKey && !(key === 'Iron' && ironClung && draggingPart === 'magnet')
+      ) {
         const info = evaluateSpecimenMaterial(idx);
         scaleGrams += info.massG;
-        onPan.push(key);
         const ev = ensureEv(key);
         if (ev.mass == null) {
           ev.mass = info.massG;
@@ -797,15 +1307,50 @@ export async function mountMaterials3D(canvas, options = {}) {
     });
 
     syncMeshToBody(magNode, magBody);
-    syncMeshToBody(hamNode, hamBody);
+    if (draggingPart === 'hammer' || hammerSwing.active) {
+      // Grip-pivoted hammer swing kinematics so the handle stays in the 3D hand while the head arcs dramatically!
+      let visX = hp.x;
+      let visZ = hp.z;
+      if (hammerSwing.active) {
+        const uSwing = clamp(hammerSwing.t / hammerSwing.duration, 0, 1);
+        const alignBlend = uSwing < 0.52 ? clamp(uSwing / 0.34, 0, 1) : clamp(1 - (uSwing - 0.52) / 0.48, 0, 1);
+        visX = hp.x + ((hammerSwing.strikePos.x + 0.11) - hp.x) * alignBlend;
+        visZ = hp.z + (hammerSwing.strikePos.z - hp.z) * alignBlend;
+      }
+      hamNode.rotation.set(0, 0, hammerAngle);
+      hamNode.position.set(
+        visX + HAMMER_GRIP_X * (1 - Math.cos(hammerAngle)),
+        hp.y - HAMMER_GRIP_X * Math.sin(hammerAngle) + hammerDropY,
+        visZ,
+      );
+      room.showHand({
+        pose: 'grab',
+        x: visX + HAMMER_GRIP_X + 0.02,
+        y: hp.y + hammerDropY + 0.04,
+        z: visZ + 0.12,
+        pitch: -0.30 + hammerAngle * 0.32,
+        yaw: 0.12,
+      });
+    } else {
+      syncMeshToBody(hamNode, hamBody);
+      if (draggingPart) {
+        const b = getBodyForPart(draggingPart);
+        if (b) {
+          const bp = b.translation();
+          room.showHand({ pose: 'grab', x: bp.x + 0.06, y: bp.y + 0.09, z: bp.z + 0.14, pitch: -0.35, yaw: 0.15 });
+        }
+      }
+    }
+
     paintLcd(scaleGrams);
     if (Math.abs(scaleGrams - lastScaleGrams) > 0.5) lastScaleGrams = scaleGrams;
 
     const doneCount = SPEC_KEYS.filter((k) => classified[k] === k).length;
     const selIdx = SPEC_KEYS.indexOf(selectedSpec);
     const selEv = evidence[selectedSpec] || {};
+    const clampLabel = clampedKey ? `표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(clampedKey)]} 고정` : '비어 있음';
     paintBoard(
-      `${doneCount}|${selectedSpec}|${scaleGrams.toFixed(1)}|${selEv.magnet}|${selEv.mass}|${selEv.sound}`,
+      `${doneCount}|${selectedSpec}|${clampedKey}|${ironClung}|${scaleGrams.toFixed(1)}|${selEv.magnet}|${selEv.mass}|${selEv.sound}`,
       (ctx, w, h) => {
         drawBoard(
           ctx,
@@ -813,7 +1358,7 @@ export async function mountMaterials3D(canvas, options = {}) {
           h,
           `물체와 물질 조사대 (${doneCount}/4 재료 판별 완료)`,
           [
-            `전자저울: ${scaleGrams.toFixed(1)} g  |  선택 표본 ${['A', 'B', 'C', 'D'][selIdx]}`,
+            `전자저울: ${scaleGrams.toFixed(1)} g  |  고정 시험대: ${clampLabel}  |  선택: 표본 ${['A', 'B', 'C', 'D'][selIdx]}`,
             `증거 — 무게: ${selEv.mass != null ? `${selEv.mass} g` : '미측정'} · 자석: ${selEv.magnet == null ? '미측정' : selEv.magnet ? '붙음' : '안 붙음'} · 소리: ${selEv.sound ? '확인' : '미측정'}`,
           ],
           '#1f646d',
@@ -831,7 +1376,25 @@ export async function mountMaterials3D(canvas, options = {}) {
     selectSpecimen(key) {
       if (SPEC_KEYS.includes(key)) {
         selectedSpec = key;
-        emitState(`표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(key)]}을(를) 선택했어요. 저울·자석·망치로 직접 조사한 뒤 재료를 판별해 보세요.`);
+        emitState(`표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(key)]}을(를) 선택했어요. 저울·고정 시험대·자석·망치로 직접 조사한 뒤 재료를 판별해 보세요.`);
+      }
+    },
+    strikeHammer() {
+      const target = clampedKey || selectedSpec || 'Wood';
+      if (!hammerSwing.active) {
+        startHammerSwing(target, true);
+      }
+    },
+    detachMagnet() {
+      if (ironClung) {
+        ironClung = false;
+        magnetDetachCooldown = 0.6;
+        const mp2 = magBody.translation();
+        const ib = specBodies.Iron;
+        ib.wakeUp();
+        ib.setTranslation({ x: clamp(mp2.x + 0.24, -1.1, 1.1), y: 0.06, z: clamp(mp2.z + 0.14, -0.4, 0.72) }, true);
+        ib.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        emitState('막대자석에서 표본 D(철)를 떼어냈어요.');
       }
     },
     classifySpecimen(key, guessKey) {
@@ -851,7 +1414,14 @@ export async function mountMaterials3D(canvas, options = {}) {
     resetApparatus() {
       evidence = {};
       classified = {};
+      clampedKey = null;
+      clampTight = 0;
+      ironClung = false;
+      magnetDetachCooldown = 0;
+      hammerSwing.active = false;
+      hammerSwing.autoAim = false;
       draggingPart = null;
+      room.showHand(null);
       SPEC_KEYS.forEach((k) => {
         const b = specBodies[k];
         b.setTranslation(specHomes[k], true);

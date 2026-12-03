@@ -93,6 +93,9 @@ function Matter3DShell({
               if (e.key === 'r' || e.key === 'R') {
                 e.preventDefault();
                 controlsRef.current?.resetCamera?.();
+              } else if (e.key === ' ' && controlsRef.current?.strikeHammer) {
+                e.preventDefault();
+                controlsRef.current.strikeHammer();
               }
             }}
           />
@@ -134,11 +137,14 @@ function Matter3DShell({
 // 1. 물건 이름과 재료 이름 (g3-2-matter/materials)
 export function MatterMaterials3DLab({ value = {}, change }) {
   const selected = value.selectedSpec || 'Wood';
+  const clampedKey = value.clampedKey || null;
+  const ironClung = Boolean(value.ironClung);
   const evidence = value.evidence || {};
   const classified = value.classified || {};
   const doneCount = value.doneCount ?? 0;
   const specCodes = ['A', 'B', 'C', 'D'];
   const selIdx = Math.max(0, MATTER_SPECIMENS.findIndex((m) => m.id === selected));
+  const clampIdx = clampedKey ? MATTER_SPECIMENS.findIndex((m) => m.id === clampedKey) : -1;
   const selEv = evidence[selected] || {};
 
   return (
@@ -148,7 +154,7 @@ export function MatterMaterials3DLab({ value = {}, change }) {
       loadingText="3D 물질 조사 실험대를 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="시편 4종을 직접 들어 전자저울에 올리고 막대자석과 망치로 조사한 뒤 알맞은 재료 이름표를 붙여 보세요."
+      defaultHint="시편 4종을 직접 들어 전자저울·고정 시험대에 올리고 막대자석과 망치로 조사한 뒤 알맞은 재료 이름표를 붙여 보세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {MATTER_SPECIMENS.map((m, idx) => (
@@ -172,16 +178,34 @@ export function MatterMaterials3DLab({ value = {}, change }) {
               {m.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="button small"
+            onClick={() => controlsRef.current?.strikeHammer?.()}
+          >
+            망치로 내리치기
+          </button>
+          {ironClung && (
+            <button
+              type="button"
+              className="button light small"
+              onClick={() => controlsRef.current?.detachMagnet?.()}
+            >
+              자석 떼기
+            </button>
+          )}
         </div>
       )}
       guideItems={[
-        '시편(A~D)을 직접 3D 손으로 들어 오른쪽 전자저울 접시에 올려놓으면 무게(g)가 표시돼요.',
-        '막대자석을 들어 시편 가까이에 가져가면 철 시편만 실제로 자석에 끌려와 붙어요.',
-        '망치를 들어 시편 위에서 두드리면 재료마다 다른 울림 소리가 나요.',
+        '시편(A~D)을 직접 3D 손으로 들어 왼쪽 고정·소리 시험대에 놓으면 나사가 조여지며 단단히 고정돼요.',
+        '망치를 들어 고정된 시편(또는 책상 위 시편) 위로 가져가거나 "망치로 내리치기"를 누르면 망치가 아래로 힘차게 내리치며 재료마다 다른 소리와 울림이 나타나요.',
+        '시편을 오른쪽 전자저울 접시에 올려놓으면 무게(g)가 표시돼요.',
+        '막대자석을 들어 시편 가까이에 가져가면 철 시편만 부드럽게 끌려와 자석 아래에 착 달라붙어 함께 들어 올려져요. (철 시편을 직접 잡거나 "자석 떼기"로 떼어낼 수 있어요)',
         '전자저울과 자석 증거를 모두 모은 뒤 위쪽 재료 버튼으로 표본의 물질 이름을 판별하세요.',
       ]}
       logItems={[
         { label: '판별 완료', value: `${doneCount} / 4종` },
+        { label: '고정·소리 시험대', value: clampIdx >= 0 ? `표본 ${specCodes[clampIdx]} 고정됨` : '비어 있음' },
         { label: `표본 ${specCodes[selIdx]} 무게`, value: selEv.mass != null ? `${selEv.mass} g` : '저울 측정 필요' },
         { label: `표본 ${specCodes[selIdx]} 자석`, value: selEv.magnet == null ? '자석 검사 필요' : selEv.magnet ? '붙음 (철)' : '안 붙음' },
         { label: `표본 ${specCodes[selIdx]} 소리`, value: selEv.sound ? '두드림 확인 완료' : '망치로 두드려 보기' },

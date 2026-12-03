@@ -169,3 +169,59 @@ test('3D parabolic water pouring fills narrow cup when aligned and spills onto t
   assert.equal(missed.hitsTarget, false);
   assert.equal(missed.impactY, 0.04);
 });
+
+test('Rapier 3D magnetic attraction pulls iron smoothly into cling range without exploding while wood stays still', async () => {
+  await initializePhysics();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2.0, 0.05, 2.0).setTranslation(0, -0.05, 0).setFriction(0.6));
+
+  const ironInfo = evaluateSpecimenMaterial(3);
+  const woodInfo = evaluateSpecimenMaterial(0);
+
+  const iron = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(0.28, 0.02, 0).setLinearDamping(2.0).setAngularDamping(3.0),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.17, 0.018, 0.05).setDensity(ironInfo.density / 1000).setFriction(ironInfo.mu), iron);
+
+  const wood = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(-0.28, 0.02, 0).setLinearDamping(2.0).setAngularDamping(3.0),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.17, 0.018, 0.05).setDensity(woodInfo.density / 1000).setFriction(woodInfo.mu), wood);
+
+  const magPos = { x: 0.24, y: 0.26, z: 0 };
+  let clung = false;
+  let maxSpeed = 0;
+
+  for (let step = 0; step < 120; step++) {
+    iron.resetForces(true);
+    iron.resetTorques(true);
+    wood.resetForces(true);
+    wood.resetTorques(true);
+    const ip = iron.translation();
+    const dx = magPos.x - ip.x;
+    const dy = magPos.y - ip.y;
+    const dz = magPos.z - ip.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.145) {
+      clung = true;
+      break;
+    }
+    const f = magneticAttractionForce(dist, true);
+    const acc = Math.min(22.0, Math.max(0, f * 5.2));
+    const mass = iron.mass();
+    iron.addForce({ x: (dx / dist) * acc * mass, y: (dy / dist) * acc * mass, z: (dz / dist) * acc * mass }, true);
+    const v = iron.linvel();
+    const spd = Math.hypot(v.x, v.y, v.z);
+    maxSpeed = Math.max(maxSpeed, spd);
+    if (spd > 1.8) {
+      const s = 1.8 / spd;
+      iron.setLinvel({ x: v.x * s, y: v.y * s, z: v.z * s }, true);
+    }
+    world.step();
+  }
+
+  assert.equal(clung, true, 'Iron should lift smoothly off the bench and reach magnetic cling range (< 0.145 m)');
+  assert.ok(maxSpeed <= 1.9, `Iron should accelerate smoothly without exploding, maxSpeed=${maxSpeed}`);
+  assert.ok(Math.abs(wood.translation().x - (-0.28)) < 0.002, 'Wood must remain unaffected by the magnet');
+  world.free();
+});
