@@ -14,7 +14,7 @@ import {
   evaluateFastenerPull,
   evaluateLeafInspection,
   pondLift,
-  evaluateStemWindPair, windAtStem,
+  evaluateStemWindPair, stemWindMatch, windAtStem,
 } from '../physics/plantUnit3d.js';
 import { createLabCameraRig } from './labCamera3d.js';
 import { applyHandCursor } from './handCursor3d.js';
@@ -637,7 +637,7 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
 // ===========================================================================
 // LAB 2: g3-1-plants/field — 숲가 길의 두 줄기 (소나무 목질 vs 민들레 초본 + 바람발생기)
 // ===========================================================================
-export async function mountField3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
+export async function mountField3D(canvas, { initialValue = {}, onChange, onHint, onHandMode, onWindReadout }) {
   await initializePhysics();
   const envelope = new THREE.Box3(new THREE.Vector3(-2.15, -0.1, -1.05), new THREE.Vector3(2.15, 2.05, 1.25));
   const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.7, 7.6), fov: 33 });
@@ -697,21 +697,43 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
   const stems = ['pine', 'dandelion'];
   const bends = { pine: 0, dandelion: 0 };
   const angles = { pine: 0, dandelion: 0 };
+  const sampleSeconds = 1.5;
   let sampleTime = 0;
+  let sampled = false;
+  let verifiedComparison = Boolean(initialValue.verifiedComparison);
+  let lastReadout = '';
+  let lastReadoutAt = -Infinity;
+
+  function publishReadout(now, speeds, status) {
+    const pine = speeds.pine.toFixed(2);
+    const dandelion = speeds.dandelion.toFixed(2);
+    const key = `${pine}|${dandelion}|${status}`;
+    if (key === lastReadout || now - lastReadoutAt < 120) return;
+    lastReadout = key;
+    lastReadoutAt = now;
+    onWindReadout?.({ pine, dandelion, status });
+  }
+
+  function clearSample() {
+    sampleTime = 0;
+    sampled = false;
+  }
 
   function publish() {
     onChange?.({
       ...initialValue,
       setting: windSpeed,
       records: { ...records },
+      verifiedComparison,
       ready: Boolean(initialValue.ready || (records.pine && records.dandelion)),
     });
   }
 
   function startWindTest() {
     blowing = true;
-    blowElapsed = sampleTime = 0;
-    onHint?.(`풍속 ${windSpeed} m/s로 바람을 불어 소나무와 민들레 줄기가 휘어지는 정도를 비교하고 있어요!`);
+    blowElapsed = 0;
+    clearSample();
+    onHint?.('두 줄기에 닿는 풍속을 보면서 바람발생기의 위치를 맞춰 보세요.');
   }
 
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
@@ -724,11 +746,12 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), pos.y - .95 - picked.point.y);
         heldBlower = { target: new THREE.Vector3(pos.x, .95, pos.z), plane,
           dx: pos.x - picked.point.x, dz: pos.z - picked.point.z };
-        onHint?.('바람발생기를 화단 왼쪽에 놓으면 바람 시험을 시작해요!');
+        clearSample();
+        onHint?.('두 줄기에 비슷한 세기로 바람이 닿는 자리를 찾아 보세요.');
         return { cursor: 'grab' };
       }
       if (picked.part === 'pine' || picked.part === 'dandelion') {
-        onHint?.('화단 왼쪽에서 바람발생기를 줄기와 나란히 놓아 보세요.');
+        onHint?.('두 식물 모두 땅에 뿌리를 내려요. 단면에서 뿌리를 살펴보세요.');
         return { cursor: 'hover' };
       }
     },
@@ -742,7 +765,6 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
       if (!heldBlower) return;
       blowerBody.setGravityScale(1, true);
       heldBlower = null;
-      sampleTime = 0;
       startWindTest();
     },
   });
@@ -754,6 +776,7 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
     const dt = elapsedSeconds(now, last);
     last = now; acc += dt;
 
+    let readout;
     while (acc >= STEP) {
       if (heldBlower) {
         pullBodyToward(blowerBody, heldBlower.target, 16, 5.5);
@@ -773,21 +796,34 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
         bends[stem] += gain * (response[stem + 'BendMm'] - bends[stem]);
         angles[stem] += gain * (response[stem + 'AngleRad'] - angles[stem]);
       }
-      if (blowing && !heldBlower && sampleTime < 1.5) {
-        sampleTime += STEP;
-        if (sampleTime >= 1.5) {
-          if (speeds.pine >= .5 && speeds.dandelion >= .5) {
+      let status = 'off';
+      if (blowing) {
+        const linear = blowerBody.linvel();
+        const angular = blowerBody.angvel();
+        const moving = heldBlower || Math.hypot(linear.x, linear.y, linear.z) > .06
+          || Math.hypot(angular.x, angular.y, angular.z) > .35;
+        const match = stemWindMatch(speeds.pine, speeds.dandelion);
+        if (moving || match !== 'matched') {
+          clearSample();
+          status = moving ? 'moving' : match;
+        } else {
+          sampleTime += STEP;
+          if (!sampled && sampleTime + 1e-9 >= sampleSeconds) {
             for (const stem of stems) records[stem] = {
-              speed: Number(speeds[stem].toFixed(1)), bendMm: Number(bends[stem].toFixed(2)),
+              speed: Number(speeds[stem].toFixed(2)), bendMm: Number(bends[stem].toFixed(2)),
             };
+            sampled = verifiedComparison = true;
             publish();
-            onHint?.('두 줄기에 도달한 풍속과 휘어진 길이를 기록했어요. 바람을 끄고 줄기가 되돌아오는 모습도 살펴보세요.');
-          } else onHint?.('바람이 두 줄기에 닿도록 바람발생기를 소나무 왼쪽 화단 위에 놓아 보세요.');
+            onHint?.('풍속이 비슷할 때의 기록이에요. 두 줄기가 얼마나 휘었는지 비교해 보세요.');
+          }
+          status = sampled ? 'recorded' : 'matched';
         }
       }
+      readout = { speeds, status };
       acc -= STEP;
     }
 
+    if (readout) publishReadout(now, readout.speeds, readout.status);
     syncMeshToBody(blowerNode, blowerBody);
     const windRes = { pineBendMm: bends.pine.toFixed(2), dandelionBendMm: bends.dandelion.toFixed(1) };
     for (const [pivot, angle] of [[pineStem, angles.pine], [dandSeg1, angles.dandelion * .38],
@@ -831,14 +867,18 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
 
   return {
     resetCamera: () => room.cameraRig.reset(),
-    setWindSpeed(s) { windSpeed = clamp(s, 1, 6); sampleTime = 0; publish(); },
-    stopWind() { blowing = false; sampleTime = 0; },
+    setWindSpeed(s) { windSpeed = clamp(s, 1, 6); clearSample(); publish(); },
+    stopWind() {
+      blowing = false;
+      clearSample();
+      onHint?.('바람을 껐어요. 줄기가 원래 모습으로 돌아오는지 살펴보세요.');
+    },
     startWindTest,
     resetApparatus() {
       blowing = false;
       blowerBody.setGravityScale(1, true);
       heldBlower = null;
-      sampleTime = 0;
+      clearSample();
       blowerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
       blowerBody.setTranslation(blowerStart, true);
       blowerBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);

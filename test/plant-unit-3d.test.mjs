@@ -12,6 +12,8 @@ import {
   leafPhotoPosition,
   evaluatePondBuoyancy,
   evaluateStemWindPair,
+  stemWindMatch,
+  windAtStem,
 } from '../app/physics/plantUnit3d.js';
 
 test('leaf inspection maps smooth and serrated leaves with objective real-photo metadata', () => {
@@ -69,6 +71,24 @@ test('herbaceous dandelion stem bends dramatically more than woody pine trunk in
   const high = evaluateStemWindPair(6, 1.5);
   assert.ok(low.dandelionBendMm > low.pineBendMm * 5, 'Herbaceous stem bends much more than woody stem');
   assert.ok(high.dandelionBendMm > low.dandelionBendMm * 4, 'Stronger wind increases deflection quadratically');
+});
+
+test('stem wind comparison requires both plants to have a minimum and closely matched local wind', () => {
+  assert.equal(stemWindMatch(0, 0), 'weak');
+  assert.equal(stemWindMatch(4, .499), 'weak');
+  assert.equal(stemWindMatch(.5, .5), 'matched');
+  assert.equal(stemWindMatch(3.4, 3.7), 'uneven');
+  assert.equal(stemWindMatch(3.8, 4), 'matched');
+  assert.equal(stemWindMatch(4, 3.8), 'matched');
+  assert.equal(stemWindMatch(3.799, 4), 'uneven', 'Display rounding must not admit an unequal sample');
+  for (const [z, status] of [[0, 'matched'], [.16, 'uneven'], [.78, 'weak']]) {
+    const fan = { x: -1.24, y: .89, z };
+    const direction = { x: 1, y: 0, z: 0 };
+    assert.equal(stemWindMatch(
+      windAtStem(4, fan, direction, -.55),
+      windAtStem(4, fan, direction, .75),
+    ), status);
+  }
 });
 
 test('pond plants settle into distinct biological buoyancy layers', () => {

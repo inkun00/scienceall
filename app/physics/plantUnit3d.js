@@ -112,6 +112,14 @@ export function windAtStem(speed, fan, direction, x) {
   return speed * Math.min(1, 2 / along) * Math.exp(-radialSq / radius ** 2);
 }
 
+// Use the unrounded local speeds so the dial setting never substitutes for a measurement.
+export function stemWindMatch(pine, dandelion) {
+  const stronger = Math.max(pine, dandelion);
+  const weaker = Math.min(pine, dandelion);
+  if (weaker < 0.5) return 'weak';
+  return (stronger - weaker) / stronger <= 0.05 + Number.EPSILON ? 'matched' : 'uneven';
+}
+
 export function evaluateStemWindPair(windSpeedMs, elapsedSec = 1.5) {
   const speed = clamp(windSpeedMs, 0, 6);
   const pine = stemWind(0, speed, elapsedSec);

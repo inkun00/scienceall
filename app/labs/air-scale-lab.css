@@ -167,3 +167,36 @@
   pointer-events: auto;
   color: inherit;
 }
+
+.field-wind-readout {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid #bed2c3;
+  border-radius: 10px;
+  color: #204333;
+  background: #eef5ef;
+}
+
+.field-wind-readout dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+
+.field-wind-readout dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.field-wind-readout dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-wind-readout p {
+  margin: 4px 0 0;
+  font-size: .875rem;
+}

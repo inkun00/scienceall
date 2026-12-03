@@ -233,9 +233,24 @@ export function PlantLeaves3DLab({ value = {}, change }) {
   );
 }
 
+const fieldWindHints = {
+  off: '바람이 꺼져 있어요. 바람발생기를 옮겨 놓거나 바람을 켜 보세요.',
+  moving: '바람발생기가 움직이고 있어요. 두 풍속이 비슷한 곳에 내려놓으세요.',
+  weak: '한쪽 또는 양쪽 바람이 너무 약해요. 화단 위 소나무 왼쪽에서 두 줄기 쪽으로 바람을 보내 보세요.',
+  uneven: '두 풍속의 차이가 커요. 숫자가 비슷해지도록 바람발생기 위치를 조금씩 바꿔 보세요.',
+  matched: '두 풍속이 비슷해요. 잠깐 그대로 두면 기록돼요.',
+  recorded: '두 줄기의 휘어짐을 비교할 수 있게 기록했어요.',
+};
+
 export function PlantField3DLab({ value = {}, change }) {
   const records = value.records ?? {};
   const [speed, setSpeed] = useState(value.setting ?? 4);
+  const [readout, setReadout] = useState({ pine: '0.00', dandelion: '0.00', status: 'off' });
+  const recordText = (record) => {
+    if (!record) return '관찰 전';
+    const label = value.verifiedComparison ? '마지막 비교 기록' : '이전 기록 (풍속 조건 미확인)';
+    return `${record.speed} m/s · ${record.bendMm} mm · ${label}`;
+  };
   return (
     <Plant3DShell
       mountName="mountField3D"
@@ -243,37 +258,48 @@ export function PlantField3DLab({ value = {}, change }) {
       loadingText="숲가 길 줄기·뿌리 시험대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="소나무 왼쪽 화단에 바람발생기를 놓으면 켜져요. 두 줄기에 바람이 닿도록 위치를 바꿔 보세요."
+      defaultHint="화단 위 소나무 왼쪽에 바람발생기를 놓아 보세요. 두 줄기에 닿는 풍속을 비교해요."
+      extraOptions={{ onWindReadout: setReadout }}
       toolbar={(controlsRef) => (
-        <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
-            <span>바람 세기 · 돌리기</span>
-            <InstrumentDial
-              label="바람 세기 조절" valueText={`${speed} m/s`}
-              min={1}
-              max={6}
-              step={1}
-              value={speed}
-              onChange={(next) => {
-                setSpeed(next);
-                controlsRef.current?.setWindSpeed?.(next);
-              }}
-            />
-            <strong>{speed} m/s</strong>
-          </label>
-          <button type="button" className="button primary small" onClick={() => controlsRef.current?.startWindTest?.()}>
-            바람 켜기
-          </button>
-          <button type="button" className="button light small" onClick={() => controlsRef.current?.stopWind?.()}>바람 끄기</button>
-        </div>
+        <>
+          <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
+              <span>바람 세기 · 돌리기</span>
+              <InstrumentDial
+                label="바람 세기 조절" valueText={`${speed} m/s`}
+                min={1}
+                max={6}
+                step={1}
+                value={speed}
+                onChange={(next) => {
+                  setSpeed(next);
+                  controlsRef.current?.setWindSpeed?.(next);
+                }}
+              />
+              <strong>{speed} m/s</strong>
+            </label>
+            <button type="button" className="button primary small" onClick={() => controlsRef.current?.startWindTest?.()}>
+              바람 켜기
+            </button>
+            <button type="button" className="button light small" onClick={() => controlsRef.current?.stopWind?.()}>바람 끄기</button>
+          </div>
+          <div className="field-wind-readout" aria-label="줄기에 닿는 실시간 풍속">
+            <dl>
+              <div><dt>소나무</dt><dd>{readout.pine} m/s</dd></div>
+              <div><dt>민들레</dt><dd>{readout.dandelion} m/s</dd></div>
+            </dl>
+            <p role="status">{fieldWindHints[readout.status]}</p>
+          </div>
+        </>
       )}
       guideItems={[
         '앞쪽 유리 단면에서 소나무와 민들레 모두 땅속에 뿌리를 내리고 있음을 먼저 확인해 보세요.',
-        '줄기마다 도달하는 풍속이 달라요. 풍속이 비슷할 때 두 줄기의 휘어짐을 비교해 보세요.',
+        '두 줄기에 모두 0.5 m/s 이상의 바람이 닿고, 약한 쪽 풍속이 강한 쪽의 95% 이상이면 비교할 수 있어요.',
+        '휘어진 길이와 돌아오는 시간은 모형에서 계산한 값이에요. 실제 식물은 크기나 줄기 두께에 따라 다르게 휘어질 수 있어요.',
       ]}
       logItems={[
-        { label: '소나무 (목질 줄기)', val: records.pine ? `${records.pine.speed} m/s · ${records.pine.bendMm} mm ✓` : '관찰 전' },
-        { label: '민들레 (초본 줄기)', val: records.dandelion ? `${records.dandelion.speed} m/s · ${records.dandelion.bendMm} mm ✓` : '관찰 전' },
+        { label: '소나무 (목질 줄기)', val: recordText(records.pine) },
+        { label: '민들레 (초본 줄기)', val: recordText(records.dandelion) },
       ]}
     />
   );
