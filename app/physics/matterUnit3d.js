@@ -1,0 +1,106 @@
+import { G, clamp } from './biology-motion.js';
+import { couponDepth, incline, materialTest, materials } from './materials-earth-sound.js';
+import {
+  TRANSFER_CUPS,
+  advanceTransferPour,
+  transferPourPose,
+  transferWaterDepth,
+} from './water-transfer.js';
+import {
+  CUP_WATERLINE,
+  advanceAirCup,
+  clampCupAgainstRim,
+  createAirCup,
+  cupProfile,
+} from './inverted-cup.js';
+
+export const MATTER_SPECIMENS = [
+  { id: 'Wood', index: 0, label: '나무', massG: 9.3, magnetic: false, floats: true, lightPct: 0, scratchable: true, bendMm: 0.4, mu: 0.42 },
+  { id: 'Glass', index: 1, label: '유리', massG: 37.5, magnetic: false, floats: false, lightPct: 90, scratchable: false, bendMm: 0.05, mu: 0.30 },
+  { id: 'Rubber', index: 2, label: '고무', massG: 16.8, magnetic: false, floats: false, lightPct: 0, scratchable: true, bendMm: 22.0, mu: 0.86 },
+  { id: 'Iron', index: 3, label: '철', massG: 118.1, magnetic: true, floats: false, lightPct: 0, scratchable: true, bendMm: 0.02, mu: 0.38 },
+];
+
+export function evaluateSpecimenMaterial(index) {
+  const meta = MATTER_SPECIMENS[clamp(index, 0, 3)];
+  const phys = materialTest(meta.index, 4, 0.05);
+  return {
+    ...meta,
+    density: phys.density,
+    massG: Number(phys.massG.toFixed(1)),
+    frequencyHz: Math.round(phys.frequency),
+    magnetic: phys.magnetic,
+    lightPct: Math.round(phys.light),
+    scratchable: phys.scratch,
+    floats: phys.buoyancy > 0,
+    bendMm: Number((phys.bend * 1000).toFixed(1)),
+    hardness: phys.hardness,
+    mu: phys.friction,
+  };
+}
+
+// Realistic inverse-square magnetic attraction force (N) between bar magnet and iron specimen
+export function magneticAttractionForce(distanceM, isMagnetic) {
+  if (!isMagnetic) return 0;
+  const d = Math.max(0.06, distanceM);
+  if (d > 0.55) return 0;
+  return clamp(0.18 / (d * d), 0, 14);
+}
+
+// 3D Buoyancy & quadratic drag vertical acceleration for specimen dropped into water tank
+export function tankBuoyancyAcceleration(materialIndex, yCenter, waterSurfaceY, tankFloorY, vy = 0) {
+  const halfH = 0.018;
+  const submergedFrac = clamp((waterSurfaceY - (yCenter - halfH)) / (2 * halfH), 0, 1);
+  if (submergedFrac <= 0) return -G;
+  const density = materials[clamp(materialIndex, 0, 3)].density;
+  const buoyAcc = (1000 / density) * G * submergedFrac;
+  const dragAcc = -(3.4 + 4.0 * submergedFrac) * vy;
+  const net = buoyAcc - G + dragAcc;
+  if (yCenter <= tankFloorY + halfH && net < 0) return 0;
+  return net;
+}
+
+// Re-export real water transfer & inverted-cup engines + 3D world helpers
+export {
+  TRANSFER_CUPS,
+  advanceTransferPour,
+  transferPourPose,
+  transferWaterDepth,
+  CUP_WATERLINE,
+  advanceAirCup,
+  clampCupAgainstRim,
+  createAirCup,
+  cupProfile,
+  couponDepth,
+  incline,
+};
+
+export const DESIGN_WINDOWS = [
+  { id: 'Plastic', label: '투명 플라스틱 판', transparent: true, visibilityText: '안쪽 표본이 선명하게 보여요' },
+  { id: 'Wood', label: '두꺼운 나무 판', transparent: false, visibilityText: '빛이 막혀 안이 보이지 않아요' },
+  { id: 'Rubber', label: '불투명 고무 판', transparent: false, visibilityText: '빛이 막혀 안이 보이지 않아요' },
+];
+
+export const DESIGN_FEET = [
+  { id: 'Rubber', label: '고무 받침', materialIndex: 2, mu: 0.86 },
+  { id: 'Wood', label: '나무 받침', materialIndex: 0, mu: 0.42 },
+  { id: 'Glass', label: '매끈한 유리 받침', materialIndex: 1, mu: 0.30 },
+];
+
+export function evaluateDesignBox({ windowId = null, footId = null, rampDeg = 0 } = {}) {
+  const win = DESIGN_WINDOWS.find((w) => w.id === windowId) || null;
+  const foot = DESIGN_FEET.find((f) => f.id === footId) || null;
+  const mu = foot ? foot.mu : 0.42;
+  const criticalDeg = (Math.atan(mu) * 180) / Math.PI;
+  const slidesAtRamp = rampDeg > criticalDeg;
+  const ideal = Boolean(win?.transparent && foot?.id === 'Rubber');
+  return {
+    window: win,
+    foot,
+    mu,
+    criticalDeg: Number(criticalDeg.toFixed(1)),
+    slidesAtRamp,
+    transparent: Boolean(win?.transparent),
+    ideal,
+  };
+}

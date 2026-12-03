@@ -36,6 +36,13 @@ import {
   PlantSeasons3DLab,
   SeedsGermination3DLab,
 } from './LifeCycles3DLabs.jsx';
+import {
+  AirCup3DLab,
+  MatterDesign3DLab,
+  MatterMaterials3DLab,
+  MatterProperties3DLab,
+  SolidLiquid3DLab,
+} from './MatterUnit3DLabs.jsx';
 
 const forceUnit3DLabs = {
   'g3-1-force/move': {
@@ -169,6 +176,39 @@ const lifeCyclesUnit3DLabs = {
   },
 };
 
+const matterUnit3DLabs = {
+  'g3-2-matter/materials': {
+    title: '물건과 재료 3D 조사대',
+    prompt: '시편을 전자저울·막대자석·망치로 직접 조사해 물체를 이루는 물질을 판별해 보세요.',
+    mode: '3D',
+    Component: MatterMaterials3DLab,
+  },
+  'g3-2-matter/properties': {
+    title: '재료 성질 3D 시험대',
+    prompt: '손전등·황동 추·쇠못·물 수조를 직접 사용해 나무·유리·고무·철의 성질을 비교해 보세요.',
+    mode: '3D',
+    Component: MatterProperties3DLab,
+  },
+  'g3-2-matter/solid-liquid': {
+    title: '고체·액체 3D 용기 실험대',
+    prompt: '넓은 그릇의 물을 좁은 그릇으로 직접 기울여 붓고 고체 블록도 옮겨 모양과 높이 변화를 비교해 보세요.',
+    mode: '3D',
+    Component: SolidLiquid3DLab,
+  },
+  'g3-2-matter/air': {
+    title: '거꾸로 세운 컵 3D 수조',
+    prompt: '거꾸로 세운 컵을 수직으로 물속에 넣었다가 기울여 보며 보이지 않는 공기가 차지하는 자리를 확인해 보세요.',
+    mode: '3D',
+    Component: AirCup3DLab,
+  },
+  'g3-2-matter/design': {
+    title: '표본 관찰 상자 3D 설계 시험대',
+    prompt: '투명한 창문과 미끄러지지 않는 받침을 직접 상자에 조립하고 30° 경사에서 시험해 보세요.',
+    mode: '3D',
+    Component: MatterDesign3DLab,
+  },
+};
+
 const pilotArtwork = { 'weigh-air': 'scale', 'gas-uses': 'uses' };
 const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gasCylinderLabs, ...gasLiftLabs }).map(([key, lab]) => {
   const id = key.split('/').at(-1);
@@ -204,6 +244,7 @@ const labs = {
   ...animalUnit3DLabs,
   ...plantUnit3DLabs,
   ...lifeCyclesUnit3DLabs,
+  ...matterUnit3DLabs,
   ...gasPilot,
   ...upperLabs,
 };
