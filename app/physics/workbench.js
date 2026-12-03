@@ -16,6 +16,7 @@ const collisionGroups = ({ category = 1, mask = 0xffff } = {}) => (((category & 
 export function dropZone(zones, point) {
   return zones.find((zone) => Math.abs(point.x - zone.x) <= zone.w / 2
     && Math.abs(point.y - zone.y) <= zone.h / 2
+    && (zone.shape !== 'ellipse' || ((point.x-zone.x)/(zone.w/2))**2 + ((point.y-zone.y)/(zone.h/2))**2 <= 1)
     && (zone.depth === undefined || Math.abs((point.z ?? 0) - (zone.z ?? 0)) <= zone.depth / 2))?.id ?? null;
 }
 

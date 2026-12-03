@@ -99,7 +99,9 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         const { id, last, target } = held;
         const body = world.bodies.get(id);
         const point = { ...body.position, angle: body.angle, startX: held.start.x, startY: held.start.y, startZ: held.start.z };
-        const zoneId = dropZone(activeZones.filter((zone) => zone.anchor !== id), point);
+        const dropOffset = latest.current.items.find(item => item.id === id)?.dropOffset;
+        const dropPoint = dropOffset ? { ...point, x: point.x + dropOffset.x, y: point.y + dropOffset.y } : point;
+        const zoneId = dropZone(activeZones.filter((zone) => zone.anchor !== id), dropPoint);
         const zone = activeZones.find((candidate) => candidate.id === zoneId);
         markZone(zoneId);
         if (held.zoneId !== zoneId || Math.hypot(point.x - last.x, point.y - last.y, (point.z ?? 0) - (last.z ?? 0)) > .35) {
@@ -215,7 +217,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
   return <div className="physics-bench">
     <div className="physics-bench-field" ref={field} data-scene={scene3d ? '3d' : undefined} role="group" aria-label={label} aria-describedby={hintId}>
       {scene3d && <LabScene3D factory={scene3d} state={sceneState} motion={motion} items={items} zones={zones} label={label} />}
-      {zones.map((zone) => <div key={zone.id} className="physics-bench-zone" data-zone-id={zone.id}
+      {zones.map((zone) => <div key={zone.id} className="physics-bench-zone" data-zone-id={zone.id} data-zone-shape={zone.shape}
         style={layout(positionZone(zone, items.find((item) => item.id === zone.anchor)))}
         ref={(node) => { if (node) zoneElements.current.set(zone.id, node); else zoneElements.current.delete(zone.id); }}>
         {!zone.hideLabel && <span>{zone.label}</span>}

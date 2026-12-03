@@ -154,3 +154,8 @@
 @media (max-width: 540px) {
   .nursery-milestones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.g31-seed-lab .physics-bench-zone[data-zone-shape="ellipse"] { border-radius: 50%; }
+.seed-dishes > span { line-height: 1.55; word-break: keep-all; }
+.seed-notebook { margin: 8px 0; }
+.seed-notebook li { padding-bottom: 3px; word-break: keep-all; }
