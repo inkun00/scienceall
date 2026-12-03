@@ -23,10 +23,13 @@ export const LEAF_SPECIMENS = {
   C: {
     id: 'C',
     label: 'C 잎 (동백나무)',
-    serrated: false,
-    tray: 'smooth',
-    photoUrl: '/art/photos/leaf-smooth-c.jpg',
-    clue: '가장자리가 둥글고 매끈하며 잎이 두꺼워요.',
+    serrated: true,
+    tray: 'teeth',
+    photoUrl: '/art/photos/leaf-camellia-c.jpg',
+    photoCredit: '사진: Forest & Kim Starr (CC BY 3.0, 발췌)',
+    photoSource: 'https://commons.wikimedia.org/wiki/File:Starr_070906-8731_Camellia_japonica.jpg',
+    photoLicense: 'https://creativecommons.org/licenses/by/3.0/',
+    clue: '잎 가장자리를 자세히 보면 물결처럼 이어지는 잔톱니가 보여요.',
   },
   D: {
     id: 'D',

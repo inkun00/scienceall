@@ -146,3 +146,24 @@
   color: #a9e5d1;
   font-weight: 600;
 }
+
+
+.plant-photo-loupe-credited {
+  width: min(310px, 72vw);
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 8px;
+  row-gap: 3px;
+  border-radius: 12px;
+  white-space: normal;
+  text-align: center;
+}
+
+.plant-photo-loupe-credited small {
+  flex: 1 0 100%;
+}
+
+.plant-photo-credit-link {
+  pointer-events: auto;
+  color: inherit;
+}

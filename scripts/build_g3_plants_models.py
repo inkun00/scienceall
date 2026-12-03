@@ -205,7 +205,7 @@ def save_and_export(stem):
 
 # ---------------------------------------------------------------------------
 # 1. g3-plants-leaves.glb (잎 도감의 빈 칸)
-#    2 sorting trays + 4 botanical 3D leaves (2 smooth, 2 serrated) + 3D Magnifier
+#    2 sorting trays + 4 botanical 3D leaves (1 smooth, 3 serrated) + 3D Magnifier
 # ---------------------------------------------------------------------------
 def build_leaves():
     reset_scene()
@@ -239,7 +239,7 @@ def build_leaves():
     smooth_tray = make_tray("SmoothTray", felt_s)
     teeth_tray = make_tray("SerratedTray", felt_t)
 
-    def make_leaf_mesh(name, mat, serrated=False, width=0.22, length=0.34):
+    def make_leaf_mesh(name, mat, serrated=False, width=0.22, length=0.34, steps=28, tooth_depth=0.022):
         node = empty_node(name, root)
         # Sculpted botanical leaf blade via bmesh polygon with either crisp smooth or serrated toothed margin!
         import bmesh
@@ -247,7 +247,6 @@ def build_leaves():
         obj = bpy.data.objects.new(name + "_Blade", mesh)
         bpy.context.collection.objects.link(obj)
         bm = bmesh.new()
-        steps = 28
         ring = []
         for i in range(steps):
             theta = (i / steps) * 2 * pi
@@ -257,7 +256,7 @@ def build_leaves():
             taper = (1.0 - 0.35 * max(0.0, v)) * (0.95 if v < 0 else (1.0 - 0.55 * v * v))
             tooth = 0.0
             if serrated and abs(u) > 0.12 and -0.82 < v < 0.88:
-                tooth = 0.022 * ((i % 2) * 2 - 1)
+                tooth = tooth_depth * ((i % 2) * 2 - 1)
             lx = (u * (width * 0.5) * max(0.25, taper)) + (tooth if u > 0 else -tooth)
             ly = v * (length * 0.5)
             lz = 0.008 * (1.0 - abs(u))
@@ -281,7 +280,7 @@ def build_leaves():
 
     leaf_a = make_leaf_mesh("LeafA", leaf_mats[0], serrated=False, width=0.25, length=0.33)
     leaf_b = make_leaf_mesh("LeafB", leaf_mats[1], serrated=True, width=0.23, length=0.36)
-    leaf_c = make_leaf_mesh("LeafC", leaf_mats[2], serrated=False, width=0.28, length=0.30)
+    leaf_c = make_leaf_mesh("LeafC", leaf_mats[2], serrated=True, width=0.28, length=0.30, steps=56, tooth_depth=0.006)
     leaf_d = make_leaf_mesh("LeafD", leaf_mats[3], serrated=True, width=0.26, length=0.35)
 
     # 3D Magnifying glass

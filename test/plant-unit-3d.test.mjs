@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initializePhysics } from '../app/physics/piston3d.js';
 import {
@@ -20,6 +21,30 @@ test('leaf inspection maps smooth and serrated leaves with objective real-photo 
   assert.equal(a.fieldMm, 15.0);
   assert.ok(a.photoUrl.endsWith('.jpg') && b.photoUrl.endsWith('.jpg'));
   assert.equal(Object.keys(LEAF_SPECIMENS).length, 4);
+});
+
+test('camellia inspection and scoring identify a finely toothed margin', () => {
+  const c = evaluateLeafInspection('C');
+  assert.match(c.label, /동백나무/);
+  assert.equal(c.serrated, true);
+  assert.equal(c.tray, 'teeth');
+  assert.match(c.clue, /잔톱니/);
+  assert.match(c.photoSource, /Camellia_japonica/);
+  const jpeg = readFileSync(new URL(`../public${c.photoUrl}`, import.meta.url));
+  assert.deepEqual([...jpeg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  assert.deepEqual(Object.values(LEAF_SPECIMENS).map(({ tray }) => tray),
+    ['smooth', 'teeth', 'teeth', 'teeth']);
+});
+
+test('shipped camellia blade has a finer, denser perimeter mesh than other leaves', () => {
+  const glb = readFileSync(new URL('../public/models/g3-plants-leaves.glb', import.meta.url));
+  const model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+  function bladeVertices(id) {
+    const meshIdx = model.nodes.find((node) => node.name === `Leaf${id}_Blade`).mesh;
+    const positionIdx = model.meshes[meshIdx].primitives[0].attributes.POSITION;
+    return model.accessors[positionIdx].count;
+  }
+  assert.ok(bladeVertices('C') > 1.5 * Math.max(...['A', 'B', 'D'].map(bladeVertices)));
 });
 
 test('herbaceous dandelion stem bends dramatically more than woody pine trunk in identical wind', () => {

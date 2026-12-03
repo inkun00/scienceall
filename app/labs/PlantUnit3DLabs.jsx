@@ -138,6 +138,12 @@ function Plant3DShell({
   );
 }
 
+function leafPhotoPosition(info) {
+  // Keep C's photographed margin in view while the magnifier pans.
+  const pan = info.id === 'C' ? 12 : 36;
+  return `${(50 + info.offsetX * pan).toFixed(1)}% ${(50 + info.offsetY * pan).toFixed(1)}%`;
+}
+
 export function PlantLeaves3DLab({ value = {}, change }) {
   const sorted = value.leavesSorted ?? {};
   const [mag, setMag] = useState(value.setting ?? 3);
@@ -156,7 +162,7 @@ export function PlantLeaves3DLab({ value = {}, change }) {
     }
     if (loupeLensRef.current) {
       loupeLensRef.current.style.backgroundSize = `${info.magnification * 100}%`;
-      loupeLensRef.current.style.backgroundPosition = `${(50 + info.offsetX * 36).toFixed(1)}% ${(50 + info.offsetY * 36).toFixed(1)}%`;
+      loupeLensRef.current.style.backgroundPosition = leafPhotoPosition(info);
     }
     if (info.id !== lastIdRef.current || info.magnification !== lastMagRef.current) {
       lastIdRef.current = info.id;
@@ -181,14 +187,21 @@ export function PlantLeaves3DLab({ value = {}, change }) {
             style={{
               backgroundImage: `url('${inspect.photoUrl}')`,
               backgroundSize: `${inspect.magnification * 100}%`,
-              backgroundPosition: `${(50 + inspect.offsetX * 36).toFixed(1)}% ${(50 + inspect.offsetY * 36).toFixed(1)}%`,
+              backgroundPosition: leafPhotoPosition(inspect),
             }}
           >
             <span className="animal-photo-loupe-cross" aria-hidden="true" />
           </div>
-          <div className="animal-photo-loupe-tag">
+          <div className={`animal-photo-loupe-tag${inspect.photoCredit ? ' plant-photo-loupe-credited' : ''}`}>
             <strong>🔍 {inspect.label} 실제 사진 ({inspect.magnification}배)</strong>
             <span>{inspect.serrated ? '톱니 모양 가장자리' : '매끈한 가장자리'}</span>
+            {inspect.photoCredit && (
+              <small>
+                <a href={inspect.photoSource} target="_blank" rel="noreferrer" className="plant-photo-credit-link">{inspect.photoCredit}</a>
+                {' · '}
+                <a href={inspect.photoLicense} target="_blank" rel="noreferrer" className="plant-photo-credit-link">이용 조건</a>
+              </small>
+            )}
           </div>
         </div>
       )}
