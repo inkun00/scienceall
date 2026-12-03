@@ -172,6 +172,29 @@ export function evaluatePondBuoyancy(plantId, elapsedSec = 6) {
   };
 }
 
+export const DESERT_DRY_MASS_G = 300;
+export const DESERT_SCALE_TOP = .175;
+
+export function desertObservationClock(nowMs, startedAt, previewDay = null) {
+  const liveDays = Number.isFinite(startedAt) ? clamp((nowMs - startedAt) / (DAY * 1000), 0, 7) : 0;
+  return { liveDays, days: Number.isFinite(previewDay) ? clamp(previewDay, 0, 7) : liveDays };
+}
+
+export function desertScaleUnderPot(position, speed, upright, scaleCenters) {
+  if (speed > .10 || upright < .96 || Math.abs(position.y - DESERT_SCALE_TOP) > .025) return -1;
+  return scaleCenters.findIndex((x) => Math.abs(position.x - x) <= .395 && Math.abs(position.z) <= .345);
+}
+
+export function desertScaleReadings(placements, waterGrams) {
+  return [0, 1].map((scale) => {
+    const samples = waterGrams.filter((_, i) => placements[i] === scale);
+    return {
+      mass: samples.length ? samples.reduce((sum, water) => sum + DESERT_DRY_MASS_G + water, 0) : null,
+      water: samples.length === 1 ? samples[0] : null,
+    };
+  });
+}
+
 export function evaluateDesertWater(dayCount) {
   const days = clamp(dayCount, 0, 7);
   const t = days * DAY;

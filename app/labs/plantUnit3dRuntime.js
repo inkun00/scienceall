@@ -1,4 +1,4 @@
-import { elapsedSeconds, formatDays, observationDays } from './frameTime.js';
+import { elapsedSeconds, formatDays } from './frameTime.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 3 (`g3-1-plants`, 식물의 생활).
 // Uses verified createLabCameraRig(canvas, envelope, ...) framing, Blender 3D hand contact,
 // real-photo leaf magnifier loupe, cantilever stem bending, buoyancy pond layers, 7-day desert transpiration,
@@ -10,7 +10,7 @@ import { initializePhysics } from '../physics/piston3d.js';
 import {
   LEAF_SPECIMENS,
   POND_PLANTS,
-  evaluateDesertWater,
+  evaluateDesertWater, desertObservationClock, desertScaleUnderPot, desertScaleReadings, DESERT_DRY_MASS_G, DESERT_SCALE_TOP,
   evaluateFastenerPull,
   evaluateLeafInspection,
   pondLift, POND_LEVELS, pondCarryTarget,
@@ -1165,8 +1165,9 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
 // ===========================================================================
 // LAB 4: g3-1-plants/desert — 물을 간직한 줄기 (사막 온실 7일 수분 비교)
 // ===========================================================================
-export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.95, -0.1, -0.9), new THREE.Vector3(2.15, 1.85, 0.9));
+export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHint, onHandMode, onScaleReadout }) {
+  await initializePhysics();
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.95, -0.1, -0.9), new THREE.Vector3(2.15, 1.85, 1.18));
   const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.1, 2.7, 7.2), fov: 33 });
   const gltf = await loader.loadAsync('/models/g3-plants-desert.glb');
   const root = gltf.scene;
@@ -1182,8 +1183,6 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
 
   leftScale.position.set(-1.15, 0, 0);
   rightScale.position.set(0.95, 0, 0);
-  cacPot.position.set(-1.15, 0.175, 0);
-  broadPot.position.set(0.95, 0.175, 0);
   cacWater.position.set(-0.51, 0.04, 0);
   broadWater.position.set(1.59, 0.04, 0);
 
@@ -1195,73 +1194,169 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
   room.preparePart(broadPot, 'broad', targets, partMap);
   const paintBoard = room.createWallBoard(0.1, 1.56, -1.84, 3.25, 0.72);
 
-  let started = initialValue.desertStartedAt ?? null;
-  let offset = initialValue.desertOffset ?? initialValue.days ?? 0;
-  let days = initialValue.days ?? 0;
-  let savedMinute = -1;
-  const currentDays = () => Math.min(7, observationDays(Date.now(), started, offset));
-
-  function publish() {
-    const st = evaluateDesertWater(days);
-    onChange?.({
-      ...initialValue,
-      days, desertStartedAt: started, desertOffset: offset,
-      cactusWaterG: st.cactusWaterG,
-      broadWaterG: st.broadWaterG,
-      ready: days >= 7,
-    });
+  let started = Number.isFinite(initialValue.desertStartedAt) ? initialValue.desertStartedAt : null;
+  let previewDay = Object.hasOwn(initialValue, 'desertPreviewDay') ? initialValue.desertPreviewDay
+    : (initialValue.desertOffset > 0 ? clamp(Math.floor(initialValue.days ?? initialValue.desertOffset), 0, 7) : null);
+  let observedSeven = Boolean(initialValue.ready);
+  let lastPublished = '';
+  let lastReadout = '';
+  let bothStable = 0;
+  const scaleCenters = [-1.15, .95];
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = STEP;
+  addTableBounds(world, 2.4, 1.43);
+  for (const x of scaleCenters) {
+    world.createCollider(RAPIER.ColliderDesc.cuboid(.46, .07, .41).setTranslation(x, .07, 0));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(.40, .0175, .35).setTranslation(x, DESERT_SCALE_TOP - .0175, 0).setFriction(.85));
+    world.createCollider(RAPIER.ColliderDesc.cylinder(.34, .095).setTranslation(x + .64, .36, 0));
   }
 
-  function startSim() {
-    if (started !== null || days >= 7) return;
-    started = Date.now();
-    publish();
-    onHint?.('25 °C, 습도 35%인 사막 온실에서 7일 동안 두 식물이 잃는 물의 양을 비교하고 있어요!');
+  const pots = [
+    { id: 'cactus', label: '선인장', mesh: cacPot, water: cacWater, key: 'cactusWaterG', x: scaleCenters[0] },
+    { id: 'broad', label: '넓은 잎 식물', mesh: broadPot, water: broadWater, key: 'broadWaterG', x: scaleCenters[1] },
+  ];
+  const pickMaterial = new THREE.MeshBasicMaterial();
+  for (const pot of pots) {
+    const restored = started !== null || previewDay !== null;
+    const position = { x: pot.x, y: restored ? DESERT_SCALE_TOP : .005, z: restored ? 0 : .89 };
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(position.x, position.y, position.z).setLinearDamping(1).setAngularDamping(1.8).setCcdEnabled(true));
+    const collider = world.createCollider(RAPIER.ColliderDesc.cylinder(.17, .21).setTranslation(0, .17, 0)
+      .setMass((DESERT_DRY_MASS_G + 100) / 1000).setFriction(.85), body);
+    Object.assign(pot, { body, collider, lastWeight: null });
+    syncMeshToBody(pot.mesh, body);
+    const touchTarget = new THREE.Mesh(new THREE.BoxGeometry(.55, .42, .52), pickMaterial);
+    touchTarget.position.y = .18;
+    touchTarget.visible = false;
+    touchTarget.userData.part = pot.id;
+    pot.mesh.add(touchTarget);
+    targets.push(touchTarget);
+  }
+  let held = null;
+
+  function publish(clock, st) {
+    const key = `${started}|${previewDay}|${Math.floor(clock.days * 1440)}|${observedSeven}`;
+    if (key === lastPublished) return;
+    lastPublished = key;
+    onChange?.({
+      ...initialValue,
+      days: clock.days, desertStartedAt: started, desertOffset: 0, desertPreviewDay: previewDay,
+      cactusWaterG: st.cactusWaterG, broadWaterG: st.broadWaterG,
+      ready: observedSeven,
+    });
   }
 
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
-    onItemDown(picked) {
-      startSim();
-      if (picked.part === 'cactus') onHint?.('선인장은 두꺼운 줄기에 물을 저장하고 잎이 가시로 변해 물 손실이 아주 적어요!');
-      if (picked.part === 'broad') onHint?.('넓은 잎 식물은 잎 면적이 넓어 물이 빨리 날아가 시들기 쉬워요!');
-      return { cursor: 'hover' };
+    onItemDown(picked, ray) {
+      const pot = pots.find(p => p.id === picked.part);
+      if (!pot) return;
+      const body = pot.body;
+      const pos = body.translation();
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -picked.point.y);
+      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+      held = { pot, plane, dx: pos.x - hit.x, dz: pos.z - hit.z, x: pos.x, z: pos.z };
+      body.setGravityScale(0, true);
+      onHint?.(`${pot.label} 화분을 들었어요. 저울 가운데로 옮겨 놓으세요.`);
+      return { cursor: 'grab' };
+    },
+    onItemMove(mode, ray) {
+      if (!held) return 'grab';
+      const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
+      if (hit) {
+        held.x = clamp(hit.x + held.dx, -2.12, 2.11);
+        held.z = clamp(hit.z + held.dz, -1.10, 1.13);
+      }
+      return 'grab';
+    },
+    onItemUp() {
+      if (!held) return;
+      const { body } = held.pot;
+      held = null;
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setGravityScale(1, true);
     },
   });
 
-  let frameId = 0, disposed = false;
-  function tick() {
+  function onScales() {
+    return pots.map(({ body, id }) => {
+      if (held?.pot.id === id) return -1;
+      const v = body.linvel(), a = body.angvel(), q = body.rotation();
+      if (Math.hypot(a.x, a.y, a.z) > .32) return -1;
+      return desertScaleUnderPot(body.translation(), Math.hypot(v.x, v.y, v.z),
+        1 - 2 * (q.x ** 2 + q.z ** 2), scaleCenters);
+    });
+  }
+
+  let frameId = 0, disposed = false, last = performance.now(), acc = 0;
+  function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    if (started !== null) {
-      days = currentDays();
-      const minute = Math.floor(days * 1440);
-      if (minute !== savedMinute) {
-        savedMinute = minute;
-        publish();
+    acc += elapsedSeconds(now, last);
+    last = now;
+    while (acc >= STEP) {
+      if (held) {
+        const body = held.pot.body;
+        const pos = body.translation();
+        // Lift before moving sideways so the pot does not scrape through the scale.
+        const clear = pos.y >= .29;
+        pullBodyToward(body, { x: clear ? held.x : pos.x, y: .43, z: clear ? held.z : pos.z }, 18, 4);
+        dampBodyUpright(body);
       }
-      if (days >= 7) {
-        started = null;
-        const finalSt = evaluateDesertWater(7);
-        onHint?.(`7일 관찰 완료! 선인장 남은 물 ${finalSt.cactusWaterG} g vs 넓은 잎 식물 ${finalSt.broadWaterG} g`);
+      world.step();
+      if (started === null) {
+        const [first, second] = onScales();
+        bothStable = first >= 0 && second >= 0 && first !== second ? bothStable + STEP : 0;
+        if (bothStable > .25) {
+          started = Date.now();
+          onHint?.('두 화분을 저울에 올렸어요. 같은 조건에서 실시간 관찰을 시작했어요.');
+        }
       }
+      acc -= STEP;
     }
 
+    const clock = desertObservationClock(Date.now(), started, previewDay);
+    const { days } = clock;
     const st = evaluateDesertWater(days);
-    cacWater.scale.y = Math.max(0.03, st.cactusWaterG / 100);
-    broadWater.scale.y = Math.max(0.03, st.broadWaterG / 100);
-    // Physically droop the 6 broad leaves as water evaporates!
+    if (days >= 7 && !observedSeven) {
+      observedSeven = true;
+      onHint?.('7일째예요. 어느 모형에 물이 더 많이 남았는지 비교해 보세요.');
+    }
+    publish(clock, st);
+
+    const readings = desertScaleReadings(onScales(), pots.map(pot => st[pot.key]));
+    for (const [idx, pot] of pots.entries()) {
+      const water = st[pot.key], weight = DESERT_DRY_MASS_G + water;
+      if (weight !== pot.lastWeight) {
+        pot.collider.setMass(weight / 1000);
+        pot.lastWeight = weight;
+      }
+      syncMeshToBody(pot.mesh, pot.body);
+      const tubeWater = readings[idx].water ?? 0;
+      pot.water.visible = tubeWater > 0;
+      pot.water.scale.y = Math.max(.001, tubeWater / 100);
+    }
+    const weights = readings.map(reading => reading.mass);
+    const readoutKey = weights.join('|');
+    if (readoutKey !== lastReadout) {
+      lastReadout = readoutKey;
+      onScaleReadout?.(weights);
+    }
+    if (held) {
+      const p = held.pot.body.translation();
+      room.showHand({ pose: 'grab', x: p.x, y: p.y + .30, z: p.z });
+    } else room.showHand(null);
     for (let k = 0; k < broadPivots.length; k++) {
       broadPivots[k].rotation.y = (k * 2 * PI) / 6;
-      broadPivots[k].rotation.z = -st.broadWiltRatio * 0.72;
+      broadPivots[k].rotation.z = -st.broadWiltRatio * .72;
     }
 
-    paintBoard(`${Math.floor(days * 86400)}|${st.cactusWaterG}|${st.broadWaterG}`, (c, w, h) => {
+    paintBoard(`${Math.floor(days * 86400)}|${previewDay}|${st.cactusWaterG}|${st.broadWaterG}`, (c, w, h) => {
       c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
       c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
-      c.fillText(`사막 온실 ${formatDays(days)}  (처음 물 100 g 동일)`, 24, 54);
+      c.fillText(`${previewDay === null ? '실시간' : '모형 미리 보기'} ${formatDays(days)} · 처음 물 100 g`, 24, 54);
       c.fillStyle = '#1d6650'; c.font = 'bold 27px sans-serif';
       c.fillText(`선인장 남은 물 ${st.cactusWaterG} g   vs   넓은 잎 ${st.broadWaterG} g`, 24, 134);
     });
@@ -1272,23 +1367,42 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
 
   return {
     resetCamera: () => room.cameraRig.reset(),
-    startSim,
+    placePotOnScale(id) {
+      const pot = pots.find(p => p.id === id);
+      if (!pot || held?.pot.id === id) return;
+      const body = pot.body;
+      body.setTranslation({ x: pot.x, y: .43, z: 0 }, true);
+      body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    },
     stepDay() {
-      if (days >= 7) return;
-      started ??= Date.now();
-      offset += 1;
-      days = currentDays();
-      publish();
+      if (started === null) {
+        onHint?.('먼저 두 화분을 서로 다른 저울에 올려 관찰을 시작하세요.');
+        return;
+      }
+      const clock = desertObservationClock(Date.now(), started, previewDay);
+      previewDay = Math.min(7, Math.floor(clock.days) + 1);
+      onHint?.('모형의 날짜만 앞당겼어요. 실시간 관찰은 그대로 이어져요.');
+    },
+    backToLive() {
+      if (previewDay === null) return;
+      previewDay = null;
+      onHint?.('실시간 관찰로 돌아왔어요. 미리 보기 날짜는 실제 시간에 더하지 않아요.');
     },
     resetApparatus() {
-      started = null;
-      offset = 0;
-      savedMinute = -1;
-      days = 0;
-      publish();
-      onHint?.('두 화분에 물 100 g을 채워 0일차로 되돌렸어요.');
+      held = null;
+      bothStable = 0;
+      for (const { x, body } of pots) {
+        body.setGravityScale(1, true);
+        body.setTranslation({ x, y: .005, z: .89 }, true);
+        body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      onHint?.('화분을 받침대로 옮겼어요. 관찰 시간을 지우려면 실험 초기화를 누르세요.');
     },
-    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); room.dispose([root]); },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); world.free(); room.dispose([root]); },
   };
 }
 

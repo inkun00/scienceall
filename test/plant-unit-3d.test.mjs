@@ -10,6 +10,10 @@ import {
   pondCarryTarget,
   pondLift,
   evaluateDesertWater,
+  desertObservationClock,
+  desertScaleUnderPot,
+  desertScaleReadings,
+  DESERT_SCALE_TOP,
   evaluateFastenerPull,
   evaluateLeafInspection,
   leafPhotoPosition,
@@ -140,6 +144,31 @@ test('cactus retains significantly more water than broad-leaf plant over 7 dry d
   assert.equal(day0.broadWaterG, 100);
   assert.ok(day7.cactusWaterG > day7.broadWaterG + 40, 'Thick spiny cactus loses far less water than broad-leaf plant');
   assert.ok(day7.broadWiltRatio > 0.7);
+});
+
+test('desert model preview never advances the real observation clock', () => {
+  const dayMs = 86400000;
+  const started = 8 * dayMs;
+  assert.deepEqual(desertObservationClock(started, null), {liveDays: 0, days: 0});
+  assert.deepEqual(desertObservationClock(started + dayMs, started, 7), {liveDays: 1, days: 7});
+  assert.deepEqual(desertObservationClock(started + 2 * dayMs, started, null), {liveDays: 2, days: 2});
+  assert.deepEqual(desertObservationClock(started + 9 * dayMs, started), {liveDays: 7, days: 7});
+  assert.deepEqual(desertObservationClock(started - dayMs, started), {liveDays: 0, days: 0});
+});
+
+test('desert scales read only supported stationary upright pots and distinguish total from water', () => {
+  const centers = [-1.15, .95];
+  const left = {x: centers[0], y: DESERT_SCALE_TOP, z: 0};
+  assert.equal(desertScaleUnderPot(left, 0, 1, centers), 0);
+  assert.equal(desertScaleUnderPot({...left, x: centers[1]}, 0, 1, centers), 1);
+  assert.equal(desertScaleUnderPot({...left, z: .89, y: 0}, 0, 1, centers), -1);
+  assert.equal(desertScaleUnderPot({...left, y: .43}, 0, 1, centers), -1);
+  assert.equal(desertScaleUnderPot(left, .25, 1, centers), -1);
+  assert.equal(desertScaleUnderPot(left, 0, .7, centers), -1);
+  assert.deepEqual(desertScaleReadings([1, 0], [96.7, 48.1]),
+    [{mass: 348.1, water: 48.1}, {mass: 396.7, water: 96.7}]);
+  assert.deepEqual(desertScaleReadings([0, 0], [100, 100]),
+    [{mass: 800, water: null}, {mass: null, water: null}]);
 });
 
 test('burdock-inspired fastener with 15 hooks requires 3x breakaway force of 5 hooks', () => {

@@ -200,3 +200,11 @@
   margin: 4px 0 0;
   font-size: .875rem;
 }
+
+.desert-scale-readout {
+  margin: 0 0 8px;
+}
+
+.desert-scale-readout dd {
+  font-variant-numeric: tabular-nums;
+}

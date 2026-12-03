@@ -342,32 +342,61 @@ export function PlantPond3DLab({ value = {}, change }) {
 }
 
 export function PlantDesert3DLab({ value = {}, change }) {
+  const [scales, setScales] = useState([null, null]);
+  const preview = value.desertPreviewDay != null;
+  const showMass = (mass) => mass == null ? '비어 있음' : `${mass.toFixed(1)} g`;
+  const observed = value.desertStartedAt != null;
+  const mode = preview ? '미리 보기' : observed ? '실시간 관찰' : '관찰 준비';
+  const minutes = Math.floor((value.days ?? 0) * 1440);
+  const time = `${Math.floor(minutes / 1440)}일 ${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
   return (
     <Plant3DShell
       mountName="mountDesert3D"
-      ariaLabel="사막 온실 속 저울 위 선인장과 넓은 잎 식물, 수분 눈금 실린더 3차원 비교대"
+      ariaLabel="사막 온실 속 이동할 수 있는 선인장과 넓은 잎 식물 모형, 저울 두 대와 수분 눈금"
       loadingText="모래 정원 사막 온실을 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="화분을 눌러 관찰을 시작하세요. 같은 물 100 g에서 선인장과 넓은 잎 식물이 잃는 물의 양과 잎 시듦을 비교해 보세요."
+      defaultHint="앞쪽의 두 화분을 뒤쪽의 서로 다른 저울에 끌어 놓으면 실시간 관찰이 시작돼요."
+      extraOptions={{ onScaleReadout: setScales }}
+      resetLabel="화분 제자리로"
       toolbar={(controlsRef) => (
-        <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          <button type="button" className="button primary small" onClick={() => controlsRef.current?.startSim?.()}>
-            실시간 관찰 시작
-          </button>
-          <button type="button" className="button light small" onClick={() => controlsRef.current?.stepDay?.()}>
-            하루 앞당겨 보기 (+24시간)
-          </button>
-        </div>
+        <>
+          <dl className="air-scale-log desert-scale-readout" aria-label="저울 표시">
+            <div><dt>왼쪽 저울 · 전체 질량</dt><dd>{showMass(scales[0])}</dd></div>
+            <div><dt>오른쪽 저울 · 전체 질량</dt><dd>{showMass(scales[1])}</dd></div>
+          </dl>
+          <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+            <button type="button" className="button light small"
+              disabled={!observed || (preview && value.days >= 7)} onClick={() => controlsRef.current?.stepDay?.()}>
+              모형 하루 앞당겨 보기
+            </button>
+            {preview && <button type="button" className="button light small" onClick={() => controlsRef.current?.backToLive?.()}>
+              실시간 관찰로 돌아가기
+            </button>}
+          </div>
+          <details className="air-scale-guide">
+            <summary>끌기 대신 누르기</summary>
+            <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <button type="button" className="button light small" onClick={() => controlsRef.current?.placePotOnScale?.('cactus')}>
+                선인장 저울에 올리기
+              </button>
+              <button type="button" className="button light small" onClick={() => controlsRef.current?.placePotOnScale?.('broad')}>
+                넓은 잎 식물 저울에 올리기
+              </button>
+            </div>
+          </details>
+        </>
       )}
       guideItems={[
-        '닫아도 시간이 흘러요. 이 모형은 25 °C, 습도 35%, 처음 물 100 g으로 계산해요. 실제 수분 손실은 식물과 환경마다 달라요.',
-        '날짜가 지남에 따라 유리관의 남은 물 높이와 넓은 잎 식물의 잎이 처지는 모습을 선인장과 비교해 보세요.',
+        '화분을 잡고 저울 가운데로 옮겨 놓으세요. 저울은 화분과 식물의 전체 질량을 보여 줘요. 옆의 유리관은 화분 하나를 올렸을 때 그 모형에 남은 물의 양을 보여 줘요.',
+        '두 모형 모두 처음 물은 100 g이고, 물을 뺀 질량은 300 g으로 같게 정했어요. 온도 25 °C, 습도 35%에서 물을 주지 않는 조건이에요.',
+        '실시간 관찰은 화면을 닫아도 이어져요. 미리 보기는 모형의 날짜만 바꾸며 실제 시간을 앞당기지 않아요.',
+        '수분이 줄어드는 양과 시드는 모습은 모형의 계산 결과예요. 실제 손실 속도는 식물과 환경에 따라 달라요.',
       ]}
       logItems={[
-        { label: value.desertOffset ? `미리 보기 +${value.desertOffset}일` : '실시간 관찰', val: `${Number(value.days ?? 0).toFixed(1)} / 7.0일` },
-        { label: '선인장 남은 물', val: value.cactusWaterG != null ? `${value.cactusWaterG} g` : '100.0 g' },
-        { label: '넓은 잎 남은 물', val: value.broadWaterG != null ? `${value.broadWaterG} g` : '100.0 g' },
+        { label: '관찰 시간', val: `${mode} · ${time} / 7일` },
+        { label: '선인장 모형 · 남은 물', val: `${Number(value.cactusWaterG ?? 100).toFixed(1)} g` },
+        { label: '넓은 잎 모형 · 남은 물', val: `${Number(value.broadWaterG ?? 100).toFixed(1)} g` },
       ]}
     />
   );
