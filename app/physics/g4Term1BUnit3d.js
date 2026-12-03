@@ -1,0 +1,63 @@
+const clamp01 = x => Math.max(0, Math.min(1, x));
+export const bedHeight = x => .078 + Math.max(0,.6-x)*.25;
+export const currentSpeed = x => 1.15*clamp01((1.02-x)/.60);
+export const grainAcceleration = (x,v) => 5*(currentSpeed(x)-v);
+export function sedimentStage(x,v) {
+  if (x < -.55) return 'erosion';
+  return x > .77 && Math.abs(v)<.09 ? 'deposit' : 'transport';
+}
+export function eruption(time, viscosity=2) {
+  const volume=1-Math.exp(-Math.max(0,time)/1.4);
+  return { volume, runout:volume*(1-Math.exp(-Math.max(0,time)/viscosity)) };
+}
+export const classifyRock = (light,grain) => light<.4 && grain<1 ? 'Basalt'
+  : light>.55 && grain>1 ? 'Granite' : null;
+export const samples={ A:[.23,.3], B:[.71,3], C:[.64,2], D:[.19,.5] };
+export const shake=(time,strength)=>.072*clamp01(strength)*Math.sin(time*28);
+export const fungalGrowth=(humidity,temp)=>clamp01((humidity-40)/50)*clamp01(1-Math.abs(temp-22)/22);
+export function microscope(id,focus) {
+  const clarity=clamp01(1-Math.abs(focus-({Algae:.32,Ciliate:.72}[id]))*3)||0;
+  return {clarity, sharp:clarity>=.85, magnification:id==='Ciliate'?100:40};
+}
+export const stations={
+  'volcano-model':{Lava:'용암 흐름',Ash:'화산재',Gas:'화산 기체'},
+  'rock-samples':{Basalt:'현무암',Granite:'화강암'},
+  'ground-alert':{Desk:'흔들릴 때',Exit:'흔들림이 멎은 뒤',Ashfall:'화산재가 날릴 때'},
+  'fungi-cabinet':{Forest:'습한 숲',MushroomBin:'버섯',MoldBin:'곰팡이'},
+  'bacteria-cards':{Food:'요구르트·김치',Soil:'낙엽이 쌓인 흙',Sink:'손 씻는 곳'},
+  'microbe-impacts':{Bakery:'빵집',Sea:'바다 먹이사슬',Dairy:'유제품 가게'},
+  'science-exhibit':{Bread:'빵 만들기',Filter:'물 정화',Hygiene:'질병 예방'},
+};
+export const pieces={
+  'volcano-model':{Melt:['흐르는 붉은 띠','Lava'],Dust:['흩날리는 재','Ash'],Steam:['솟아나는 기체','Gas']},
+  'rock-samples':Object.fromEntries(Object.entries(samples).map(([id,traits])=>[id,['표본 '+id,classifyRock(...traits)]])),
+  'ground-alert':{Cover:['책상 아래 머리 보호','Desk'],Leave:['안내에 따라 대피','Exit'],Shelter:['실내로 이동','Ashfall']},
+  'fungi-cabinet':{Cap:['갓과 대','MushroomBin'],BreadMold:['빵 위의 솜털','MoldBin'],Damp:['습하고 온화한 곳','Forest']},
+  'bacteria-cards':{Decay:['낙엽 분해','Soil'],Wash:['병원성 세균 줄이기','Sink'],Ferment:['식품 발효','Food']},
+  'microbe-impacts':{Milk:['세균','Dairy'],Yeast:['균류인 효모','Bakery'],Plankton:['원생생물','Sea']},
+  'science-exhibit':{Breakdown:['오염 물질 분해','Filter'],Bubbles:['효모가 만든 기체','Bread'],Study:['손 씻기 연구','Hygiene'],
+    Soap:['비누 모형','Hygiene'],Loaf:['빵 모형','Bread'],Tank:['정화조 모형','Filter']},
+};
+export const matches=(quest,id,zone)=>Boolean(zone && pieces[quest]?.[id]?.[1]===zone);
+export const lessons={
+  'river-trail':['흙 언덕의 물길','물뿌리개를 언덕 꼭대기로 옮겨 물을 뿌리고 모래를 따라가요.',{erosion:'깎이는 상류',transport:'이동하는 모래',deposit:'쌓이는 하류'}],
+  'pond-slide':['연못 물 현미경','프레파라트를 재물대에 놓고 초점을 조절해 두 생물을 관찰해요.',{Algae:'해캄',Ciliate:'짚신벌레'}],
+};
+for(const [quest,title,guide] of [
+  ['volcano-model','분출 흔적 복원','분출 버튼을 누르고 세 표지를 관찰한 물질에 놓아요.'],
+  ['rock-samples','암석 보관함','돋보기를 표본 위로 옮겨 밝기와 결정 크기를 보고 각 표본을 보관함에 놓아요.'],
+  ['ground-alert','흔들리는 교실','흔들림 강도를 높여 교실을 관찰하고 세 상황에 알맞은 안전 표지를 놓아요.'],
+  ['fungi-cabinet','균류 관찰 전시대','돋보기로 버섯과 곰팡이를 보고 분류해요. 환경 카드는 습한 숲에 놓아요.'],
+  ['bacteria-cards','세균이 하는 일','역할 블록을 들어 그 일이 일어나는 장소에 놓아요.'],
+  ['microbe-impacts','생활 속 미생물','세 장면을 살펴보고 표본 핀을 해당 생물이 활동하는 곳에 놓아요.'],
+  ['science-exhibit','생명과학 전시관','각 부스에 생물 특성 자료판과 활용 모형을 하나씩 놓아요.'],
+]){
+  const labels=Object.fromEntries(Object.entries(pieces[quest]).map(([id,[label]])=>[id,label]));
+  if(quest==='ground-alert')labels.vibration='교실의 흔들림';
+  lessons[quest]=[title,guide,labels];
+}
+export function record(quest,saved){
+  const keys=Object.keys(lessons[quest][2]);
+  const entries=Object.fromEntries(keys.filter(k=>typeof saved?.entries?.[k]==='string' && saved.entries[k]).map(k=>[k,saved.entries[k]]));
+  return {entries,ready:keys.every(k=>Boolean(entries[k]))};
+}

@@ -53,6 +53,42 @@ import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab,
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
 import { lessons as healthLessons } from '../physics/healthUnit3d.js';
 
+import * as term1B from './G4Term1BUnit3DLabs.jsx';
+import { lessons as term1BLessons } from '../physics/g4Term1BUnit3d.js';
+
+const term1BEntry = (quest, Component) => ({
+  title:term1BLessons[quest][0], prompt:term1BLessons[quest][1], mode: '3D', version:'g4-1-b-3d', Component,
+});
+const term1BLabs = {
+  'g4-1-land-change/river-trail': term1BEntry('river-trail',term1B.G4LandRiver3DLab),
+  'g4-1-land-change/volcano-model': term1BEntry('volcano-model',term1B.G4LandVolcano3DLab),
+  'g4-1-land-change/rock-samples': term1BEntry('rock-samples',term1B.G4LandRocks3DLab),
+  'g4-1-land-change/ground-alert': term1BEntry('ground-alert',term1B.G4LandAlert3DLab),
+  'g4-1-small-living-things/fungi-cabinet': term1BEntry('fungi-cabinet',term1B.G4BioFungi3DLab),
+  'g4-1-small-living-things/pond-slide': term1BEntry('pond-slide',term1B.G4BioPond3DLab),
+  'g4-1-small-living-things/bacteria-cards': term1BEntry('bacteria-cards',term1B.G4BioBacteria3DLab),
+  'g4-1-small-living-things/microbe-impacts': term1BEntry('microbe-impacts',term1B.G4BioImpacts3DLab),
+  'g4-1-small-living-things/science-exhibit': term1BEntry('science-exhibit',term1B.G4BioExhibit3DLab),
+};
+
+import * as term1 from './G4Term1AUnit3DLabs.jsx';
+import { lessons as term1Lessons } from '../physics/g4Term1AUnit3d.js';
+
+const term1Entry = (quest,Component) => ({
+  title:term1Lessons[quest][0], prompt:term1Lessons[quest][1], mode: '3D', version:'g4-1-a-3d', Component,
+});
+const term1Labs = {
+  'g4-1-magnets/metal-sort': term1Entry('metal-sort',term1.G4MagMetalSort3DLab),
+  'g4-1-magnets/pole-inspection': term1Entry('pole-inspection',term1.G4MagPoleInspection3DLab),
+  'g4-1-magnets/compass-bench': term1Entry('compass-bench',term1.G4MagCompassBench3DLab),
+  'g4-1-magnets/magnetic-latch': term1Entry('magnetic-latch',term1.G4MagLatch3DLab),
+  'g4-1-water-states/water-forms': term1Entry('water-forms',term1.G4WaterForms3DLab),
+  'g4-1-water-states/freezing-measurement': term1Entry('freezing-measurement',term1.G4WaterFreezing3DLab),
+  'g4-1-water-states/vapor-route': term1Entry('vapor-route',term1.G4WaterVapor3DLab),
+  'g4-1-water-states/condensation-trail': term1Entry('condensation-trail',term1.G4WaterCondensation3DLab),
+  'g4-1-water-states/collector-design': term1Entry('collector-design',term1.G4WaterCollector3DLab),
+};
+
 const healthUnit3DLabs = {
   'g3-2-health/infection': { title: healthLessons['infection'].title, prompt: healthLessons['infection'].guide, mode: '3D', version: 'health-3d', Component: HealthInfection3DLab },
   'g3-2-health/community-impact': { title: healthLessons['community-impact'].title, prompt: healthLessons['community-impact'].guide, mode: '3D', version: 'health-3d', Component: HealthCommunity3DLab },
@@ -283,6 +319,8 @@ const labs = {
   ...healthUnit3DLabs,
   ...gasPilot,
   ...upperLabs,
+  ...term1Labs,
+  ...term1BLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
@@ -292,7 +330,7 @@ export function activityKeyFor(profile, unit, quest) {
   const lab = labFor(unit, quest);
   if (lab?.version === 'gas-pilot') return `lab/${unit.id}/${quest.id}`;
   const key = `${profile}/${unit.id}/${quest.id}`;
-  if (lab?.version === 'health-3d' || lab?.version === 'sound-3d') return `${key}/${lab.version}`;
+  if (lab?.version === 'g4-1-a-3d' || lab?.version === 'health-3d' || lab?.version === 'sound-3d') return `${key}/${lab.version}`;
   if (quest.activity?.kind === 'sound' || benchLessons[`${unit.id}/${quest.id}`]) return key;
   return lab ? `${key}/${lab.version ?? 'visual'}` : key;
 }
