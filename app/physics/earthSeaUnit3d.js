@@ -1,0 +1,126 @@
+import { areaCount, landCells } from './materials-earth-sound.js';
+
+export { areaCount, landCells };
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+
+export const shores = {
+  Cliff: ['해식 절벽', '파도가 닿는 가파른 바위 벽', 0.60],
+  Beach: ['모래사장', '고운 모래가 넓게 쌓인 곳', 0.20],
+  Rocks: ['갯바위', '물가에 울퉁불퉁 드러난 바위', 0.20],
+  Pier: ['방파제', '사람이 돌을 쌓아 파도를 막은 곳', 0.22],
+};
+export const species = { Clam: '조개', Crab: '게', Worm: '갯지렁이' };
+export const samples = ['Fresh', 'Salt'];
+export const waterNames = { Fresh: '민물', Salt: '바닷물' };
+export const surfaceNames = { Land: '육지', Sea: '바다' };
+
+export function nearestSite(x, z, sites, radius) {
+  let nearest = null;
+  let best = radius;
+  for (const [id, px, pz] of sites) {
+    const distance = Math.hypot(x - px, z - pz);
+    if (distance <= best) { best = distance; nearest = id; }
+  }
+  return nearest;
+}
+
+export function pinwheelAngularSpeed(site, breeze = 1) {
+  if (!surfaceNames[site]) return 0;
+  // Identical probes in the same breeze. Convert blade-tip speed to radians/s.
+  return .60 * clamp(breeze, 0, 2) / .12;
+}
+
+export function scanTiles(x, z, radius = 0.15) {
+  return landCells.flatMap((_, i) =>
+    Math.hypot(x - (0.28 + (i % 10 - 4.5) * 0.12), z - (Math.floor(i / 10) - 4.5) * 0.12) <= radius ? [i] : []);
+}
+
+export const sampleMl = 20;
+export const density = (sample) => sample === 'Salt' ? 1025 : 1000; // kg/m³
+
+export function evaporate(sample, fraction) {
+  const mass = sampleMl * density(sample) / 1000;
+  const solute = sample === 'Salt' ? mass * 0.035 : 0;
+  const water = (mass - solute) * (1 - clamp(fraction, 0, 1));
+  return { water, crystals: Math.max(0, solute - water * 0.36) };
+}
+
+// Uniform cross-section approximation. For the egg, use the exact submerged
+// fraction of an ellipsoid cut by a horizontal plane.
+export function buoyancy(centerY, surfaceY, height, volume, fluidDensity, egg = false) {
+  const depth = clamp((surfaceY - centerY) / height + 0.5, 0, 1);
+  const fraction = egg ? depth * depth * (3 - 2 * depth) : depth;
+  return 9.81 * fluidDensity * volume * fraction;
+}
+
+export const hull = { height: 0.17, volume: 0.009, mass: 4.6 };
+export const eggModel = { height: 0.20, volume: 4 * Math.PI / 3 * .077 ** 2 * .10, density: 1010 };
+
+export const hydrometerMass = .466;
+export function hydrometerLift(y, level, fluidDensity) {
+  const bulbHeight = .13;
+  const bulbVolume = 4 * Math.PI / 3 * .04 ** 2 * bulbHeight / 2;
+  const stemDepth = clamp(level - y - bulbHeight / 2, 0, .22);
+  return buoyancy(y, level, bulbHeight, bulbVolume, fluidDensity, true)
+    + 9.81 * fluidDensity * Math.PI * .012 ** 2 * stemDepth;
+}
+
+export function tideAt(hour) {
+  const phase = clamp(hour, 0, 24) * 2 * Math.PI / 12.42;
+  const slope = Math.sin(phase);
+  const level = 0.42 - 0.26 * Math.cos(phase);
+  return { level, cm: Math.round(level * 100), direction: Math.abs(slope) < 1e-5 ? '멈춤' : slope > 0 ? '밀물' : '썰물',
+    boatY: level + hull.height * (0.5 - hull.mass / (density('Salt') * hull.volume)) };
+}
+
+export function mudflatScore(seen, collected) {
+  const biodiversity = Object.keys(species).filter(id => seen.includes(id)).length;
+  const cleaned = [0, 1, 2].filter(i => collected.includes(i)).length;
+  return { biodiversity, cleaned, ready: biodiversity === 3 && cleaned === 3 };
+}
+
+export function initialRecord(quest, saved = {}) {
+  const base = { seen: [], cells: [], collected: [], readings: [], progress: { Fresh: -1, Salt: -1 },
+    hour: 0, breeze: 1, waveCm: 1, load: null, ready: false };
+  // Previous 2D labs used a different state shape.
+  return saved?.exhibit === quest
+    ? { ...base, ...saved, progress: { ...base.progress, ...saved.progress } }
+    : { ...base, exhibit: quest };
+}
+
+export function isComplete(q, s) {
+  switch (q) {
+    case 'surface': return ['Land','Sea'].every(k => s.seen.includes(k));
+    case 'area': return areaCount(s.cells).surveyed === 100 && ['BlockLand','BlockSea'].every(k => s.seen.includes(k));
+    case 'salt': return samples.every(k => s.progress[k] === 1 && s.seen.includes('Egg'+k));
+    case 'coast': return Object.keys(shores).every(k => s.seen.includes(k) && s.seen.includes('Pin'+k));
+    case 'tides': return ['밀물','썰물'].every(d => s.readings.some(r => r.direction === d));
+    case 'mudflat': return mudflatScore(s.seen,s.collected).ready;
+    default: return false;
+  }
+}
+
+export function recordLines(q, s) {
+  if (q === 'area') {
+    const counts = areaCount(s.cells);
+    return [`바다 ${counts.sea}칸 · 육지 ${counts.land}칸`, `남은 칸 ${100-counts.surveyed}칸 · 들어 본 블록 ${s.seen.length}/2`];
+  }
+  if (q === 'salt') return samples.map(k => {
+    const p = s.progress[k];
+    if (p < 0) return waterNames[k]+' 접시에 20 mL 옮기기';
+    const m = evaporate(k,p);
+    return `${waterNames[k]} · 남은 물 ${m.water.toFixed(1)} g · 결정 ${m.crystals.toFixed(2)} g`;
+  });
+  if (q === 'tides') {
+    const t = tideAt(s.hour);
+    return [`${s.hour}시 · 수위 ${t.cm} cm · ${t.direction}`, ...s.readings.slice(-1).map(r => `기록 ${r.hour}시 · ${r.cm} cm · ${r.direction}`)];
+  }
+  if (q === 'coast') return [`드론으로 본 지형 ${s.seen.filter(k=>shores[k]).length}/4 · 꽂은 핀 ${s.seen.filter(k=>k.startsWith('Pin')).length}/4`,
+    shores[s.lastSite]?.[1] ?? '절벽과 모래사장을 찾아보세요.'];
+  if (q === 'mudflat') {
+    const m = mudflatScore(s.seen,s.collected);
+    return [`관찰한 생물 ${m.biodiversity}/3 · 수거한 쓰레기 ${m.cleaned}/3`, s.seen.map(k=>species[k]).join(' · ') || '서해안과 남해안의 갯벌'];
+  }
+  return ['육지 위 바람개비 · '+(s.seen.includes('Land')?'회전 관찰':'관찰 전'),
+    '바다 위 바람개비 · '+(s.seen.includes('Sea')?'회전 관찰':'관찰 전')];
+}

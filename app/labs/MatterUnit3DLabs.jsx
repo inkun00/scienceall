@@ -4,7 +4,10 @@ import { SceneRetry } from './SceneRetry.jsx';
 import { DESIGN_FEET, DESIGN_WINDOWS, MATTER_SPECIMENS } from '../physics/matterUnit3d.js';
 import './air-scale-lab.css';
 
-function Matter3DShell({
+const loadMatterRuntime = () => import('./matterUnit3dRuntime.js');
+
+export function Matter3DShell({
+  loadRuntime = loadMatterRuntime,
   mountName,
   ariaLabel,
   loadingText,
@@ -45,7 +48,7 @@ function Matter3DShell({
 
     async function boot() {
       try {
-        const runtime = await import('./matterUnit3dRuntime.js');
+        const runtime = await loadRuntime();
         if (!active || lost) return;
         const mounted = await runtime[mountName](surface, {
           initialValue: latest.current.value,
@@ -73,7 +76,7 @@ function Matter3DShell({
       controlsRef.current = null;
       active = false;
     };
-  }, [fallback, mountName]);
+  }, [fallback, mountName, loadRuntime]);
 
   const badge = HAND_MODE_LABELS[handMode];
 

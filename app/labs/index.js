@@ -44,6 +44,39 @@ import {
   SolidLiquid3DLab,
 } from './MatterUnit3DLabs.jsx';
 
+import {
+  EarthSurface3DLab, EarthArea3DLab, SaltWater3DLab, CoastTerrain3DLab, Tides3DLab, Mudflat3DLab,
+} from './EarthSeaUnit3DLabs.jsx';
+
+import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab, SoundNoise3DLab } from './SoundUnit3DLabs.jsx';
+
+import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
+import { lessons as healthLessons } from '../physics/healthUnit3d.js';
+
+const healthUnit3DLabs = {
+  'g3-2-health/infection': { title: healthLessons['infection'].title, prompt: healthLessons['infection'].guide, mode: '3D', version: 'health-3d', Component: HealthInfection3DLab },
+  'g3-2-health/community-impact': { title: healthLessons['community-impact'].title, prompt: healthLessons['community-impact'].guide, mode: '3D', version: 'health-3d', Component: HealthCommunity3DLab },
+  'g3-2-health/routes': { title: healthLessons['routes'].title, prompt: healthLessons['routes'].guide, mode: '3D', version: 'health-3d', Component: HealthRoutes3DLab },
+  'g3-2-health/habits': { title: healthLessons['habits'].title, prompt: healthLessons['habits'].guide, mode: '3D', version: 'health-3d', Component: HealthHabits3DLab },
+};
+
+const soundUnit3DLabs = {
+  'g3-2-sound/vibrate': { title: '움직임으로 소리 찾기', prompt: '북채로 악기를 두드리고 떨리는 곳을 찾아보세요.', mode: '3D', version: 'sound-3d', Component: SoundVibrate3DLab },
+  'g3-2-sound/volume': { title: '작게 울리는 방송 신호', prompt: '같은 자를 약하게, 세게 튕겨 소리 크기를 비교하세요.', mode: '3D', version: 'sound-3d', Component: SoundVolume3DLab },
+  'g3-2-sound/pitch': { title: '높은 음의 암호', prompt: '자의 길이를 바꾸며 같은 세기로 튕겨 보세요.', mode: '3D', version: 'sound-3d', Component: SoundPitch3DLab },
+  'g3-2-sound/medium': { title: '소리가 건넌 길', prompt: '측정기를 나무와 물, 공기 통로에 대 보세요.', mode: '3D', version: 'sound-3d', Component: SoundMedium3DLab },
+  'g3-2-sound/noise': { title: '옆방을 위해 볼륨 내리기', prompt: '방음재를 끼워 옆방의 소리를 비교하세요.', mode: '3D', version: 'sound-3d', Component: SoundNoise3DLab },
+};
+
+const earthSeaUnit3DLabs = {
+  'g3-2-earth-sea/surface': { title: '지구 대기 관측대', prompt: '육지와 바다 위에서 바람개비가 도는 모습을 살펴보세요.', mode: '3D', version: 'earth-sea-3d', Component: EarthSurface3DLab },
+  'g3-2-earth-sea/area': { title: '지구 면적 비교판', prompt: '같은 넓이의 100칸에서 바다와 육지를 세어 보세요.', mode: '3D', version: 'earth-sea-3d', Component: EarthArea3DLab },
+  'g3-2-earth-sea/salt': { title: '민물과 바닷물 비교대', prompt: '같은 양의 물을 증발시키고 남은 물질을 비교하세요.', mode: '3D', version: 'earth-sea-3d', Component: SaltWater3DLab },
+  'g3-2-earth-sea/coast': { title: '해안 지형 관측소', prompt: '드론으로 물가를 살피고 지형마다 특징을 기록하세요.', mode: '3D', version: 'earth-sea-3d', Component: CoastTerrain3DLab },
+  'g3-2-earth-sea/tides': { title: '항구의 물높이', prompt: '관측 시간을 바꾸며 밀물과 썰물의 수위와 배를 비교하세요.', mode: '3D', version: 'earth-sea-3d', Component: Tides3DLab },
+  'g3-2-earth-sea/mudflat': { title: '갯벌 생태 관찰대', prompt: '생물의 굴을 관찰하고 갯벌의 쓰레기를 수거하세요.', mode: '3D', version: 'earth-sea-3d', Component: Mudflat3DLab },
+};
+
 const forceUnit3DLabs = {
   'g3-1-force/move': {
     title: '산마루 화물창고 실험대',
@@ -245,6 +278,9 @@ const labs = {
   ...plantUnit3DLabs,
   ...lifeCyclesUnit3DLabs,
   ...matterUnit3DLabs,
+  ...earthSeaUnit3DLabs,
+  ...soundUnit3DLabs,
+  ...healthUnit3DLabs,
   ...gasPilot,
   ...upperLabs,
 };
@@ -256,6 +292,7 @@ export function activityKeyFor(profile, unit, quest) {
   const lab = labFor(unit, quest);
   if (lab?.version === 'gas-pilot') return `lab/${unit.id}/${quest.id}`;
   const key = `${profile}/${unit.id}/${quest.id}`;
+  if (lab?.version === 'health-3d' || lab?.version === 'sound-3d') return `${key}/${lab.version}`;
   if (quest.activity?.kind === 'sound' || benchLessons[`${unit.id}/${quest.id}`]) return key;
   return lab ? `${key}/${lab.version ?? 'visual'}` : key;
 }

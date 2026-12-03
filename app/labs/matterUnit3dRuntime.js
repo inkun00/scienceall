@@ -215,7 +215,7 @@ function addTableBounds(world, halfW = 2.6, halfD = 1.4) {
   world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 2.8, 0.12).setTranslation(0, 2.2, halfD));
 }
 
-async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
+export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   canvas.style.touchAction = 'none';
   canvas.style.userSelect = 'none';
   canvas.style.webkitUserSelect = 'none';
@@ -434,7 +434,7 @@ async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   return { renderer, scene, camera, cameraRig, createWallBoard, createPlaque, preparePart, addGrabHitbox, setHighlights, showHand, dispose, ownedTex, owned };
 }
 
-function bindPointerController(canvas, cameraRig, targets, handlers) {
+export function bindPointerController(canvas, cameraRig, targets, handlers) {
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   let mode = null;
@@ -551,7 +551,7 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
   };
 }
 
-function drawBoard(ctx, w, h, title, lines, accent = '#266573') {
+export function drawBoard(ctx, w, h, title, lines, accent = '#266573') {
   ctx.fillStyle = '#f8fbf9';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = accent;
