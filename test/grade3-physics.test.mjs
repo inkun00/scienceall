@@ -161,3 +161,15 @@ test('handwashing stages preserve particle count at transitions and time the ful
   assert.ok(handwash(1,29)>handwash(1,30));
   near(handwash(1,300),handwash(1,30));
 });
+
+test('animal observation milestones appear at the modeled dates without inventing birth at day zero', () => {
+  const bird = nursery(0, 20.99*DAY), dog = nursery(1, 83.99*DAY), frog = nursery(2, 41.99*DAY);
+  assert.match(bird.origin,/알/);
+  assert.equal(bird.milestones.length, 1);
+  assert.match(dog.origin,/어미 몸속/);
+  assert.deepEqual(dog.milestones.map(m=>m.day),[0,63]);
+  assert.equal(nursery(1,84*DAY).milestones.at(-1).day - dog.milestones.at(-1).day,21);
+  assert.deepEqual(frog.milestones.map(m=>m.day),[0,7]);
+  assert.match(nursery(2,42*DAY).milestones.at(-1).name,/뒷다리/);
+  assert.match(nursery(2,84*DAY).milestones.at(-1).name,/꼬리가 짧아진 어린/);
+});

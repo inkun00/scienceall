@@ -72,13 +72,21 @@ export function butterfly(t, temperature = 20) {
   const dates = [0, 40, 180, 280].filter(x => dd + 1e-9 >= x).map(x => x ? x / rate : 0);
   return { dd, index: dates.length - 1, dates };
 }
+const nurseryExamples = [
+  { origin: '알을 품기 시작한 날', dates: [0, 21, 42],
+    names: ['알 속에서 자라는 배아', '알에서 나온 병아리', '깃털이 자라는 어린 닭'] },
+  { origin: '어미 몸속에서 발달을 시작한 시기', dates: [0, 63, 84],
+    names: ['어미 배 속에서 자라는 새끼', '어미 몸에서 태어난 강아지', '태어난 뒤 걸음마를 하는 강아지'] },
+  { origin: '수정된 알에서 발달을 시작한 날', dates: [0, 7, 42, 84],
+    names: ['물속의 알', '알에서 나온 올챙이', '뒷다리가 난 올챙이', '꼬리가 짧아진 어린 개구리'] },
+];
+
 export function nursery(i, t) {
-  const dates = [[0, 21, 42], [0, 63, 84], [0, 7, 42, 84]][i];
-  const names = [['알 속 배아', '부화한 병아리', '깃털이 자란 병아리'],
-    ['어미 배 속', '태어난 강아지', '걸어 다니는 강아지'], ['알', '올챙이', '다리가 난 올챙이', '어린 개구리']][i];
+  const {origin, dates, names} = nurseryExamples[i];
   const stage = dates.filter(d => t >= d * DAY).length - 1;
-  return { stage, name: names[stage], day: dates[stage], end: dates.at(-1) * DAY,
-    history: dates.slice(0, stage + 1).map((day, n) => day + '일 ' + names[n]) };
+  const milestones = dates.slice(0, stage + 1).map((day, n) => ({day, name: names[n], stage: n}));
+  return { stage, name: names[stage], day: dates[stage], end: dates.at(-1) * DAY, origin, milestones,
+    history: milestones.map(({day,name}) => day + '일 ' + name) };
 }
 export function seedling(t, light) {
   const days = t / DAY;
