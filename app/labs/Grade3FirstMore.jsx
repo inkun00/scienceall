@@ -2,9 +2,10 @@ import React, { useRef, useState, useEffect } from 'react';
 import { StoryLabShell, formatSimTime } from './StoryStage.jsx';
 import { limit, useApparatusGrip } from './grade3Apparatus.js';
 import './grade3-first.css';
-import { DAY, nursery, seasons } from '../physics/biology-motion.js';
+import { DAY, nursery } from '../physics/biology-motion.js';
 import { butterflyChambers, warmButterflyPair } from '../physics/grade3-observations.js';
 import { advanceSeedlingTrial, createSeedlingTrial, seedlingComparison, seedlingLight, GROWTH_POT_X } from '../physics/seedling-light.js';
+import { plantCalendar, plantCalendarMilestones } from '../physics/plant-calendar.js';
 
 export const reading = (label, value, unit = '', digits = 1) =>
   ({ label, value: (typeof value === 'number' ? value.toFixed(digits) : value) + unit });
@@ -199,6 +200,68 @@ function NurseryFigure({animal, stage}) {
   </g>;
 }
 
+const orchardSpots=[[-17,-47],[1,-59],[18,-48],[-14,-36],[12,-35]];
+function CalendarFigure({plant}) {
+  const {id,stage,alive,seeds,height}=plant;
+  if(id==='콩 A'){
+    const leafTop=-Math.max(16,Math.min(55,height*.78));
+    return <g>
+      <path d="M-22 0h44l-7 19h-30z" fill="#ae674c"/>
+      <ellipse rx="22" ry="4" fill="#765338"/>
+      {stage==='seed' && <ellipse cx="1" cy="-1" rx="5" ry="2.8" fill="#e1c18b"/>}
+      {alive && stage!=='seed' && <>
+        <path d={`M0 0Q6 -7 0 ${leafTop}`} fill="none" stroke="#47744d" strokeWidth="3"/>
+        {[-1,1].map((side,i)=><ellipse key={side} cx={side*8} cy={leafTop+3+i*8} rx="10" ry="4.7" fill="#5d9a51"/>)}
+        {stage==='flower' && <circle cx="-9" cy={leafTop} r="4" fill="#eac5e6" stroke="#9a639a"/>}
+        {['pod','ripe'].includes(stage) && <path d={`M8 ${leafTop+5}q14 12 2 24-6-8-2-24Z`} fill={stage==='ripe'?'#bb8a52':'#79a14e'}/>}
+      </>}
+      {!alive && <path d="M0 0q3-14 0-25m2 9-9-4m8 4 8-6" fill="none" stroke="#9b805b" strokeWidth="2.5"/>}
+      {seeds && <g transform="translate(33 9)">
+        <rect x="-8" y="-11" width="16" height="19" rx="2" fill="#edcf9e" stroke="#966744"/>
+        <ellipse rx="4" ry="2.7" fill="#a86a3b"/>
+      </g>}
+    </g>;
+  }
+  const foliage=!['dormant','bud'].includes(stage);
+  return <g>
+    <path d="M-24 0h48l-6 19h-36z" fill="#996350"/>
+    <ellipse rx="24" ry="4" fill="#765338"/>
+    <path d="M0 0v-61m0 33-22-15m22 8 23-16m-23 0-12-12m12 11 12-13" fill="none" stroke="#77523b" strokeWidth="4" strokeLinecap="round"/>
+    {foliage && orchardSpots.map(([x,y])=><ellipse key={`${x},${y}`} cx={x} cy={y} rx="15" ry="10"
+      fill={stage==='autumn'?'#b48137':'#73a462'}/>)}
+    {stage==='bud' && [[-22,-43],[23,-51],[-12,-63],[12,-65]].map(([x,y])=>
+      <circle key={x} cx={x} cy={y} r="3" fill="#85aa58" stroke="#4d793f"/>)}
+    {stage==='flower' && orchardSpots.map(([x,y])=>
+      <g key={x}><circle cx={x} cy={y} r="5" fill="#f9e1e6"/><circle cx={x} cy={y} r="1.7" fill="#cf9569"/></g>)}
+    {['greenFruit','ripe'].includes(stage) && orchardSpots.map(([x,y])=>
+      <circle key={x} cx={x+3} cy={y+3} r={stage==='ripe'?5:3} fill={stage==='ripe'?'#c35047':'#afca66'}/>)}
+  </g>;
+}
+
+function CalendarEvidence({index, t, current}) {
+  const options=plantCalendarMilestones(t,index);
+  const [recordDay,select]=useState(null);
+  const selected=options.find(row=>row.day===recordDay);
+  const visible=selected?.plant ?? current;
+  return <section className="calendar-evidence" aria-label={current.id+' 계절 기록'}>
+    <details>
+      <summary>지나간 계절 다시 보기</summary>
+      <p>지나간 날짜를 골라 보세요. 온실 달력의 현재 시각이나 관찰 완료 기록은 바뀌지 않아요.</p>
+      <div className="calendar-date-buttons">
+        <button type="button" className="button light small" aria-pressed={!selected} onClick={()=>select(null)}>현재</button>
+        {options.map(row=><button type="button" className="button light small" key={row.day}
+          aria-pressed={recordDay===row.day} onClick={()=>select(row.day)}>{row.day}일</button>)}
+      </div>
+      <div className="calendar-replay" aria-label="선택한 계절 그림">
+        <svg viewBox="-48 -77 96 100" role="img" aria-label={visible.id+' '+visible.label}>
+          <CalendarFigure plant={visible}/>
+        </svg>
+        <p><strong>{selected?.calendar ?? '현재 모습'}</strong><br/>{visible.label}</p>
+      </div>
+    </details>
+  </section>;
+}
+
 const cycles={
   butterfly:{title:'배추흰나비 한살이',prompt:'보온 전구를 한쪽 사육장 가까이 옮겨 놓고, 두 사육장에서 알·애벌레·번데기·어른벌레가 나타나는 날짜를 비교해요.',
     note:estimate+' 두 사육장은 같은 날, 같은 먹이 조건으로 시작해요. 전구는 온도만 바꾸는 모형이며, 실제 사육장에 전구를 바짝 대라는 뜻은 아니에요.',
@@ -328,14 +391,35 @@ const cycles={
       })}</>;
     },
   },
-  'plant-cycles':{title:'온실 달력',prompt:'화분에 관찰경을 대고 콩과 나무를 비교해요. 두 번째 겨울 뒤 각각 다시 살펴요.',
-    note:estimate,trials:['콩','나무'],parts:{lens},fast:20*DAY,end:730*DAY,
-    read(s){const m=seasons(s.t),i=focus(s.parts.lens,beds,145);
-      return {m,keys:s.t>=730*DAY?[i]:[],readings:[r('달력',m.calendar),r('기온',m.temperature,' °C'),r('낮',m.daylight,'시간'),
-        ...(i<0?[]:[r(i?'나무':'콩',i?m.tree:m.bean,' cm'),r('열매',(i?m.treeFruit:m.beanFruit)?'있음':'없음')])]};},
-    draw(s,{m}){return <>{ground}{plant(120,m.bean*.72)}{m.beanFruit && <Glyph x={137} y={111} size={17}>🫛</Glyph>}
-      {plant(280,m.tree*.72,m.treeFruit)}{label(120,181,'콩')}{label(280,181,'나무')}</>;}
+  'plant-cycles':{title:'온실 달력',prompt:'관찰경을 콩 A와 사과나무 B 표지 위에 놓아 보세요. 겨울이 지난 뒤 지난해와 같은 개체가 다시 자라는지 비교해요.',
+    note:'온실 달력은 계절을 단순화한 모형이에요. 콩이 남긴 새 씨는 비교를 위해 다시 심지 않았고, 사과나무는 시작할 때 이미 자라 있었어요. 꽃과 열매가 보이는 때는 실제 품종과 기후에 따라 달라요.',
+    trials:['콩 A · 첫 포기와 새 씨','사과나무 B · 같은 나무'],parts:{lens},fast:20*DAY,end:730*DAY,
+    startOnRelease:true,freezeRecords:true,
+    read(s,held){
+      const m=plantCalendar(s.t),i=focus(s.parts.lens,beds,145);
+      const p=m.plants[i];
+      return {m,i,p,keys:i>=0 && !held && s.t>=730*DAY?[i]:[],
+        readings:[r('달력',m.calendar),r('기온',m.temperature,' °C'),r('낮 길이',m.daylight,'시간'),
+          ...(p?[r('관찰 표지',p.id),r('관찰한 모습',p.label),r('같은 개체가 살아 있나요?',p.alive?'살아 있음':'첫 포기는 죽음')]:[])]};
+    },
+    evidence({i,p,m},s){
+      return <>{p && <CalendarEvidence key={p.id} index={i} t={s.t} current={p}/>}
+        {m.day>=730 && s.records[0] && s.records[1] && <p className="calendar-takeaway">
+          콩 A는 씨를 남기고 한해살이를 마쳤어요. 남은 씨에서 새로 싹이 나더라도 새 포기예요. 사과나무 B는 같은 줄기와 가지로 겨울을 건너 봄에 다시 자라요.
+        </p>}
+      </>;
+    },
+    draw(s,{m,i:focused}){return <>
+      <rect width="400" height="151" fill={m.calendar.includes('겨울')&&!m.calendar.includes('봄')?'#e1edf4':'#eaf5e1'}/>
+      {ground}
+      {m.plants.map((p,i)=><g key={p.id}>
+        {i===focused && <rect x={beds[i]-43} y="65" width="88" height="105" rx="10" fill="none" stroke="#438469" strokeDasharray="4 4"/>}
+        <g transform={`translate(${beds[i]} 144)`}><CalendarFigure plant={p}/></g>
+        {label(beds[i],181,p.id)}
+      </g>)}
+    </>;}
   }
+
 };
 export const firstGrade3MoreLabs = Object.fromEntries(Object.entries(cycles).map(([id,spec])=>
   ['g3-1-life-cycles/'+id, makeLab('g3-1-life-cycles',spec)]));
