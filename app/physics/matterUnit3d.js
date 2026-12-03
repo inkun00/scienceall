@@ -77,12 +77,15 @@ export function compute3DPourTrajectory({
   const dir = isWide ? 1 : -1;
   const rOut = isWide ? 0.232 : 0.150;
   const hCup = isWide ? 0.38 : 0.56;
+  // Natural hand-pour pivot near the upper-middle body so tilting keeps the pouring spout near the cup mouth
+  const pivotH = hCup * 0.55;
+  const topFromPivot = hCup - pivotH;
   const rad = (Math.abs(angleDeg) * Math.PI) / 180;
-  const lipX = cupPos.x + dir * (rOut * Math.cos(rad) + hCup * Math.sin(rad));
-  const lipY = cupPos.y + hCup * Math.cos(rad) - rOut * Math.sin(rad);
+  const lipX = cupPos.x + dir * (rOut * Math.cos(rad) + topFromPivot * Math.sin(rad));
+  const lipY = cupPos.y + pivotH + topFromPivot * Math.cos(rad) - rOut * Math.sin(rad);
   const lipZ = cupPos.z;
 
-  const vx = dir * (0.24 + 0.14 * clamp(flowRate, 0, 1));
+  const vx = dir * (0.14 + 0.08 * clamp(flowRate, 0, 1));
   const vy0 = -0.06;
 
   // Check horizontal x where parabolic arc crosses receiver rim height

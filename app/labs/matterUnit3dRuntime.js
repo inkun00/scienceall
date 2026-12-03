@@ -1355,8 +1355,15 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
   const narrowNode = root.getObjectByName('NarrowCup');
   const cubeNode = root.getObjectByName('SolidCube');
 
+  const targets = [];
+  const partMap = {};
+  room.preparePart(root, null, targets, partMap);
+  room.preparePart(wideNode, 'wide', targets, partMap);
+  room.preparePart(narrowNode, 'narrow', targets, partMap);
+  room.preparePart(cubeNode, 'cube', targets, partMap);
+
   // Dynamic 3D horizontal-clipped water inside WideBeaker & NarrowCup!
-  // Using world-space horizontal clipping planes guarantees the water surface stays DEAD-LEVEL HORIZONTAL even when tilted!
+  // Added AFTER preparePart so material.clone() never detaches our live clippingPlanes!
   const wideClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.25);
   const narrowClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.25);
   const wideWaterMat = new THREE.MeshStandardMaterial({
@@ -1434,13 +1441,6 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
   puddleMesh.visible = false;
   room.scene.add(puddleMesh);
   room.owned.push(puddleMesh);
-
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(wideNode, 'wide', targets, partMap);
-  room.preparePart(narrowNode, 'narrow', targets, partMap);
-  room.preparePart(cubeNode, 'cube', targets, partMap);
 
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   addTableBounds(world, 2.2, 1.2);
@@ -1617,14 +1617,20 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       const otherRadius = other === 'wide' ? 0.22 : 0.145;
       const otherWaterY = cupPos[other].y + 0.02 + (other === 'wide' ? wideWaterH : narrowWaterH);
 
-      // Smooth progressive tilt when lifted near/above the receiver (plus manual wheel override!)
-      const liftAboveRim = cupPos[dragging].y + (isWide ? 0.22 : 0.30) - otherRimY;
-      const distX = Math.abs(cupPos[dragging].x - cupPos[other].x);
-      const nearZone = distX < 0.72 && liftAboveRim > -0.14;
-      const autoDeg = nearZone && stoneCup !== dragging
-        ? clamp(((liftAboveRim + 0.14) / 0.36) * 90, 0, 90)
+      // Only begin tilting once the beaker is carried close to the target vessel's mouth AND lifted above its rim!
+      const approachDist = dir * (cupPos[other].x - cupPos[dragging].x);
+      const minApproach = isWide ? 0.08 : 0.08;
+      const maxApproach = isWide ? 0.44 : 0.52;
+      const liftAboveRim = cupPos[dragging].y + (isWide ? 0.10 : 0.18) - otherRimY;
+      const inPourZone = approachDist >= minApproach && approachDist <= maxApproach && liftAboveRim > -0.02;
+      const targetAutoDeg = inPourZone && stoneCup !== dragging
+        ? clamp(((liftAboveRim + 0.02) / 0.26) * 90, 0, 90)
         : 0;
-      const tiltMag = clamp(autoDeg + manualTiltOffset, 0, 92);
+      const desiredTilt = clamp(targetAutoDeg + manualTiltOffset, 0, 92);
+      // Smooth angular easing (max 95 deg/s) so lifting near the cup pours gently without sudden dumping!
+      const prevMag = Math.abs(cupAngleDeg[dragging]);
+      const maxStep = 95 * dt;
+      const tiltMag = prevMag + clamp(desiredTilt - prevMag, -maxStep, maxStep);
       cupAngleDeg[dragging] = dir * tiltMag;
 
       const cupMeta = TRANSFER_CUPS[isWide ? 0 : 1];
@@ -1677,15 +1683,21 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       });
     }
 
-    // Apply cup transforms
-    if (wideNode) {
-      wideNode.position.copy(cupPos.wide);
-      wideNode.rotation.z = -(cupAngleDeg.wide * PI) / 180;
+    // Apply cup transforms pivoting cleanly around upper-middle body (pivotH = hCup * 0.55)
+    // so tilting keeps the pouring spout right over the target cup mouth!
+    function applyPivotedCupTransform(node, cPos, deg, hCup) {
+      if (!node) return { x: cPos.x, y: cPos.y, z: cPos.z };
+      const pivotH = hCup * 0.55;
+      const rad = -(deg * PI) / 180;
+      // Local bottom origin (0, 0) is at offset (0, -pivotH) relative to pivot (cPos.x, cPos.y + pivotH)
+      const bx = cPos.x + pivotH * Math.sin(rad);
+      const by = cPos.y + pivotH - pivotH * Math.cos(rad);
+      node.position.set(bx, by, cPos.z);
+      node.rotation.z = rad;
+      return { x: bx, y: by, z: cPos.z };
     }
-    if (narrowNode) {
-      narrowNode.position.copy(cupPos.narrow);
-      narrowNode.rotation.z = -(cupAngleDeg.narrow * PI) / 180;
-    }
+    const wideBottomPos = applyPivotedCupTransform(wideNode, cupPos.wide, cupAngleDeg.wide, 0.38);
+    const narrowBottomPos = applyPivotedCupTransform(narrowNode, cupPos.narrow, cupAngleDeg.narrow, 0.56);
 
     // Recompute updated water levels & update horizontal clipping planes + top meniscus!
     const dWideNow = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
@@ -1693,7 +1705,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     const wideH = clamp(dWideNow * 0.062, 0.0, 0.35);
     const narrowH = clamp(dNarrowNow * 0.062, 0.0, 0.52);
 
-    function syncHorizontalVesselLiquid(waterMesh, surfaceMesh, clipPlane, cPos, deg, volH, rIn, hFull) {
+    function syncHorizontalVesselLiquid(waterMesh, surfaceMesh, clipPlane, bPos, deg, volH, rIn, hFull) {
       const visible = volH > 0.005;
       waterMesh.visible = visible;
       if (!visible) {
@@ -1703,24 +1715,24 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       const rad = (Math.abs(deg) * PI) / 180;
       const dir = deg >= 0 ? 1 : -1;
       // Lowest pouring rim world Y caps horizontal liquid surface so liquid never pokes above the rim!
-      const lipY = cPos.y + hFull * Math.cos(rad) - rIn * Math.sin(rad);
-      const baseLowestY = cPos.y - rIn * Math.sin(rad) + 0.018 * Math.cos(rad);
+      const lipY = bPos.y + hFull * Math.cos(rad) - rIn * Math.sin(rad);
+      const baseLowestY = bPos.y - rIn * Math.sin(rad) + 0.018 * Math.cos(rad);
       const levelY = Math.min(lipY - 0.004, baseLowestY + volH / Math.max(0.35, Math.cos(rad)));
       clipPlane.constant = levelY;
       // Show crisp horizontal top meniscus disc when upright/lightly tilted (stays strictly inside glass rim!)
       if (Math.abs(deg) < 18) {
         surfaceMesh.visible = true;
-        const centerH = clamp((levelY - cPos.y) / Math.max(0.75, Math.cos(rad)), 0.02, hFull - 0.01);
-        const surfX = cPos.x + dir * centerH * Math.sin(rad);
-        surfaceMesh.position.set(surfX, levelY, cPos.z);
+        const centerH = clamp((levelY - bPos.y) / Math.max(0.75, Math.cos(rad)), 0.02, hFull - 0.01);
+        const surfX = bPos.x + dir * centerH * Math.sin(rad);
+        surfaceMesh.position.set(surfX, levelY, bPos.z);
         surfaceMesh.scale.set(1, 1, 1);
       } else {
         surfaceMesh.visible = false;
       }
     }
 
-    syncHorizontalVesselLiquid(wideWater, wideSurface, wideClip, cupPos.wide, cupAngleDeg.wide, wideH, 0.212, 0.38);
-    syncHorizontalVesselLiquid(narrowWater, narrowSurface, narrowClip, cupPos.narrow, cupAngleDeg.narrow, narrowH, 0.131, 0.56);
+    syncHorizontalVesselLiquid(wideWater, wideSurface, wideClip, wideBottomPos, cupAngleDeg.wide, wideH, 0.212, 0.38);
+    syncHorizontalVesselLiquid(narrowWater, narrowSurface, narrowClip, narrowBottomPos, cupAngleDeg.narrow, narrowH, 0.131, 0.56);
 
     // Render curved parabolic 3D pouring water stream + splash ring!
     if (activePour && activePour.points.length >= 2) {

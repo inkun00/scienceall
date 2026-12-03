@@ -134,7 +134,7 @@ test('3D parabolic water pouring fills narrow cup when aligned and spills onto t
   const narrowPos = { x: 0.50, y: 0.036, z: -0.04 };
   const aligned = compute3DPourTrajectory({
     cupId: 'wide',
-    cupPos: { x: 0.02, y: 0.68, z: -0.04 },
+    cupPos: { x: 0.22, y: 0.62, z: -0.04 },
     angleDeg: 62,
     targetPos: narrowPos,
     targetRadius: 0.145,
