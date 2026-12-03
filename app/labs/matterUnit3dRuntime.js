@@ -529,7 +529,7 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
   function onWheel(e) {
     e.preventDefault();
     if (mode === 'item' && handlers.onItemWheel?.(e.deltaY)) return;
-    cameraRig.zoomBy(e.deltaY > 0 ? 1.09 : 0.91);
+    cameraRig.zoomBy(e.deltaY);
   }
 
   function onContextMenu(e) { e.preventDefault(); }
