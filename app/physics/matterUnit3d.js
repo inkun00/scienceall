@@ -3,6 +3,7 @@ import { couponDepth, incline, materialTest, materials } from './materials-earth
 import {
   TRANSFER_CUPS,
   advanceTransferPour,
+  retainedWater,
   transferPourPose,
   transferWaterDepth,
 } from './water-transfer.js';
@@ -54,16 +55,71 @@ export function tankBuoyancyAcceleration(materialIndex, yCenter, waterSurfaceY, 
   if (submergedFrac <= 0) return -G;
   const density = materials[clamp(materialIndex, 0, 3)].density;
   const buoyAcc = (1000 / density) * G * submergedFrac;
-  const dragAcc = -(3.4 + 4.0 * submergedFrac) * vy;
+  const dragAcc = -(3.2 + 4.2 * submergedFrac) * vy;
   const net = buoyAcc - G + dragAcc;
   if (yCenter <= tankFloorY + halfH && net < 0) return 0;
-  return net;
+  return clamp(net, -25, 25);
+}
+
+// True 3D ballistic pouring trajectory from tilted beaker/cup lip
+export function compute3DPourTrajectory({
+  cupId,
+  cupPos,
+  angleDeg,
+  targetPos,
+  targetRadius,
+  targetRimY,
+  targetWaterY,
+  trayY = 0.04,
+  flowRate = 1,
+}) {
+  const isWide = cupId === 'wide';
+  const dir = isWide ? 1 : -1;
+  const rOut = isWide ? 0.232 : 0.150;
+  const hCup = isWide ? 0.38 : 0.56;
+  const rad = (Math.abs(angleDeg) * Math.PI) / 180;
+  const lipX = cupPos.x + dir * (rOut * Math.cos(rad) + hCup * Math.sin(rad));
+  const lipY = cupPos.y + hCup * Math.cos(rad) - rOut * Math.sin(rad);
+  const lipZ = cupPos.z;
+
+  const vx = dir * (0.24 + 0.14 * clamp(flowRate, 0, 1));
+  const vy0 = -0.06;
+
+  // Check horizontal x where parabolic arc crosses receiver rim height
+  let hitsTarget = false;
+  let impactY = trayY;
+  if (lipY > targetRimY - 0.01) {
+    const dyRim = Math.max(0, lipY - targetRimY);
+    const tRim = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyRim)) / G;
+    const xAtRim = lipX + vx * tRim;
+    if (Math.abs(xAtRim - targetPos.x) <= targetRadius - 0.018) {
+      hitsTarget = true;
+      impactY = clamp(targetWaterY, trayY + 0.02, targetRimY - 0.01);
+    }
+  }
+
+  const dyTotal = Math.max(0.02, lipY - impactY);
+  const tImpact = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyTotal)) / G;
+  const xImpact = lipX + vx * tImpact;
+
+  const points = [];
+  const segs = 14;
+  for (let i = 0; i <= segs; i++) {
+    const t = (tImpact * i) / segs;
+    points.push({
+      x: lipX + vx * t,
+      y: Math.max(impactY, lipY + vy0 * t - 0.5 * G * t * t),
+      z: lipZ,
+    });
+  }
+  return { lipX, lipY, lipZ, hitsTarget, impactX: xImpact, impactY, points };
 }
 
 // Re-export real water transfer & inverted-cup engines + 3D world helpers
 export {
   TRANSFER_CUPS,
   advanceTransferPour,
+  retainedWater,
   transferPourPose,
   transferWaterDepth,
   CUP_WATERLINE,

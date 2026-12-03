@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { initializePhysics } from '../app/physics/piston3d.js';
 import {
+  TRANSFER_CUPS,
+  advanceTransferPour,
+  compute3DPourTrajectory,
   evaluateDesignBox,
   evaluateSpecimenMaterial,
   magneticAttractionForce,
+  retainedWater,
   tankBuoyancyAcceleration,
 } from '../app/physics/matterUnit3d.js';
 
@@ -74,4 +80,92 @@ test('g3-2-matter registry wires all 5 quests to 3D mode', () => {
   for (const id of ['materials', 'properties', 'solid-liquid', 'air', 'design']) {
     assert.ok(src.includes(`'g3-2-matter/${id}'`), `Missing 3D lab wiring for g3-2-matter/${id}`);
   }
+});
+
+test('Rapier 3D buoyancy simulation: wood floats stably at waterline (never flies away) and denser bars sink', async () => {
+  await initializePhysics();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const TANK_FLOOR_Y = 0.04;
+  const WATER_SURFACE_Y = 0.485;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.5, 0.02, 0.5).setTranslation(0, 0.02, 0));
+
+  const bodies = [0, 1, 2, 3].map((idx) => {
+    const info = evaluateSpecimenMaterial(idx);
+    const rb = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(-0.3 + idx * 0.2, 0.58, 0).setLinearDamping(1.8).setAngularDamping(3.0),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.08, 0.018, 0.04).setDensity(info.density / 1000).setRestitution(0.1),
+      rb,
+    );
+    return { idx, rb, maxY: 0 };
+  });
+
+  for (let step = 0; step < 240; step++) {
+    for (const item of bodies) {
+      item.rb.resetForces(true);
+      item.rb.resetTorques(true);
+      const p = item.rb.translation();
+      item.maxY = Math.max(item.maxY, p.y);
+      if (p.y < WATER_SURFACE_Y + 0.03) {
+        const v = item.rb.linvel();
+        const netAcc = tankBuoyancyAcceleration(item.idx, p.y, WATER_SURFACE_Y, TANK_FLOOR_Y, v.y);
+        const mass = item.rb.mass();
+        item.rb.addForce({ x: -v.x * 4.5 * mass, y: (netAcc + 9.81) * mass, z: -v.z * 4.5 * mass }, true);
+      }
+    }
+    world.step();
+  }
+
+  const woodY = bodies[0].rb.translation().y;
+  const woodVy = bodies[0].rb.linvel().y;
+  assert.ok(bodies[0].maxY < 0.65, `Wood flew out of tank! maxY=${bodies[0].maxY}`);
+  assert.ok(Math.abs(woodY - WATER_SURFACE_Y) < 0.03, `Wood should float near waterline ${WATER_SURFACE_Y}, got ${woodY}`);
+  assert.ok(Math.abs(woodVy) < 0.05, `Wood should settle calmly, got vy=${woodVy}`);
+
+  for (const sinkIdx of [1, 2, 3]) {
+    const y = bodies[sinkIdx].rb.translation().y;
+    assert.ok(y < 0.09, `Specimen ${sinkIdx} should sink to tank floor, got y=${y}`);
+  }
+  world.free();
+});
+
+test('3D parabolic water pouring fills narrow cup when aligned and spills onto tray when misaligned', () => {
+  const narrowPos = { x: 0.50, y: 0.036, z: -0.04 };
+  const aligned = compute3DPourTrajectory({
+    cupId: 'wide',
+    cupPos: { x: 0.02, y: 0.68, z: -0.04 },
+    angleDeg: 62,
+    targetPos: narrowPos,
+    targetRadius: 0.145,
+    targetRimY: 0.596,
+    targetWaterY: 0.06,
+    flowRate: 0.8,
+  });
+  assert.equal(aligned.hitsTarget, true);
+  assert.ok(aligned.points.length >= 10);
+  for (let i = 1; i < aligned.points.length; i++) {
+    assert.ok(aligned.points[i].y <= aligned.points[i - 1].y + 1e-6, 'Stream must curve smoothly downward under gravity');
+  }
+
+  const maxRet = retainedWater(TRANSFER_CUPS[0], 90);
+  let w = { wide: 150, narrow: 0, spilled: 0, spillX: 200 };
+  for (let i = 0; i < 360; i++) {
+    w = advanceTransferPour(w, { id: 'wide', target: 'narrow', retained: maxRet, lip: { x: 310, y: 186 } }, 1 / 60);
+  }
+  assert.ok(w.narrow > 120 && w.spilled === 0, `Expected clean full pour into narrow cup, got ${JSON.stringify(w)}`);
+  assert.ok(Math.abs(w.wide + w.narrow + w.spilled - 150) < 1e-6, 'Total water volume must be conserved');
+
+  const missed = compute3DPourTrajectory({
+    cupId: 'wide',
+    cupPos: { x: -0.45, y: 0.56, z: -0.04 },
+    angleDeg: 62,
+    targetPos: narrowPos,
+    targetRadius: 0.145,
+    targetRimY: 0.596,
+    targetWaterY: 0.06,
+    flowRate: 0.8,
+  });
+  assert.equal(missed.hitsTarget, false);
+  assert.equal(missed.impactY, 0.04);
 });

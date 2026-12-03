@@ -26,7 +26,7 @@
   text-align: center;
   background: #edf2f0;
 }
-.air-scale-lab { color: #293d49; word-break: keep-all; }
+.air-scale-lab { color: #293d49; word-break: keep-all; user-select: none; -webkit-user-select: none; }
 .air-scale-hint { margin: .7rem 0 .35rem; font-weight: 600; line-height: 1.5; }
 .air-scale-guide { font-size: .87rem; color: #475868; }
 .air-scale-guide summary { width: fit-content; padding: .4rem 0; cursor: pointer; }

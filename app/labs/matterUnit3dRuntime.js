@@ -18,11 +18,13 @@ import {
   advanceAirCup,
   advanceTransferPour,
   clampCupAgainstRim,
+  compute3DPourTrajectory,
   createAirCup,
   cupProfile,
   evaluateDesignBox,
   evaluateSpecimenMaterial,
   magneticAttractionForce,
+  retainedWater,
   tankBuoyancyAcceleration,
   transferPourPose,
   transferWaterDepth,
@@ -141,10 +143,14 @@ function addTableBounds(world, halfW = 2.6, halfD = 1.4) {
 }
 
 async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
+  canvas.style.touchAction = 'none';
+  canvas.style.userSelect = 'none';
+  canvas.style.webkitUserSelect = 'none';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.localClippingEnabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -339,7 +345,18 @@ async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     renderer.dispose();
   }
 
-  return { renderer, scene, camera, cameraRig, createWallBoard, createPlaque, preparePart, setHighlights, showHand, dispose, ownedTex, owned };
+  function addGrabHitbox(parent, w, h, d, partName, targets) {
+    if (!parent) return;
+    const hit = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    );
+    hit.userData.part = partName;
+    parent.add(hit);
+    targets.push(hit);
+  }
+
+  return { renderer, scene, camera, cameraRig, createWallBoard, createPlaque, preparePart, addGrabHitbox, setHighlights, showHand, dispose, ownedTex, owned };
 }
 
 function bindPointerController(canvas, cameraRig, targets, handlers) {
@@ -379,11 +396,13 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
       return;
     }
     if (e.button !== 0) return;
+    e.preventDefault();
+    try { window.getSelection?.()?.removeAllRanges?.(); } catch {}
     const picked = pickAt(e);
     activeId = e.pointerId;
     lastX = e.clientX;
     lastY = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
     if (picked) {
       const res = handlers.onItemDown?.(picked, raycaster, e);
       mode = res?.mode ?? 'item';
@@ -538,6 +557,7 @@ export async function mountMaterials3D(canvas, options = {}) {
     const node = root.getObjectByName(`Strip_${key}`);
     specNodes[key] = node;
     room.preparePart(node, `strip:${key}`, targets, partMap);
+    room.addGrabHitbox(node, 0.38, 0.11, 0.16, `strip:${key}`, targets);
     const home = new THREE.Vector3(-0.66 + i * 0.44, 0.025, 0.36);
     specHomes[key] = home;
     const matInfo = evaluateSpecimenMaterial(i);
@@ -561,6 +581,8 @@ export async function mountMaterials3D(canvas, options = {}) {
   const hamNode = root.getObjectByName('TapHammer');
   room.preparePart(magNode, 'magnet', targets, partMap);
   room.preparePart(hamNode, 'hammer', targets, partMap);
+  room.addGrabHitbox(magNode, 0.38, 0.12, 0.15, 'magnet', targets);
+  room.addGrabHitbox(hamNode, 0.42, 0.12, 0.20, 'hammer', targets);
 
   const magHome = new THREE.Vector3(-0.34, 0.03, 0.72);
   const magBody = world.createRigidBody(
@@ -588,6 +610,8 @@ export async function mountMaterials3D(canvas, options = {}) {
   let ringTimers = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.32);
   const dragTarget = new THREE.Vector3();
+  const dragOffset = new THREE.Vector3();
+  const dragHitTmp = new THREE.Vector3();
 
   function ensureEv(k) {
     if (!evidence[k]) evidence[k] = {};
@@ -625,21 +649,29 @@ export async function mountMaterials3D(canvas, options = {}) {
         options.onHint?.(`표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 들어 전자저울 위에 올려 무게를 재거나 자석·망치로 조사해 보세요.`);
       }
     },
-    onItemDown(picked) {
+    onItemDown(picked, raycaster) {
       const b = getBodyForPart(picked.part);
       if (!b) return { mode: 'orbit', cursor: 'orbit' };
       draggingPart = picked.part;
       if (picked.part.startsWith('strip:')) selectedSpec = picked.part.slice(6);
       b.wakeUp();
-      dragPlane.constant = picked.part === 'hammer' ? -0.38 : -0.32;
+      const liftY = picked.part === 'hammer' ? 0.26 : 0.28;
+      dragPlane.constant = -liftY;
+      const bp = b.translation();
+      dragTarget.set(bp.x, liftY, bp.z);
+      if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
+        dragOffset.set(bp.x - dragHitTmp.x, 0, bp.z - dragHitTmp.z);
+      } else {
+        dragOffset.set(0, 0, 0);
+      }
       return { mode: 'item', cursor: 'grab' };
     },
     onItemMove(raycaster) {
       if (!draggingPart) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -1.35, 1.35);
-        dragTarget.z = clamp(dragTarget.z, -0.58, 0.85);
-        dragTarget.y = draggingPart === 'hammer' ? 0.26 : 0.30;
+      if (raycaster.ray.intersectPlane(dragPlane, dragHitTmp)) {
+        dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -1.35, 1.35);
+        dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.58, 0.85);
+        dragTarget.y = draggingPart === 'hammer' ? 0.26 : 0.28;
       }
     },
     onItemUp() {
@@ -659,6 +691,16 @@ export async function mountMaterials3D(canvas, options = {}) {
     const dt = Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
     hammerCooldown = Math.max(0, hammerCooldown - dt);
+
+    // Always clear accumulated Rapier user forces/torques every frame before applying new forces!
+    SPEC_KEYS.forEach((k) => {
+      specBodies[k].resetForces(true);
+      specBodies[k].resetTorques(true);
+    });
+    magBody.resetForces(true);
+    magBody.resetTorques(true);
+    hamBody.resetForces(true);
+    hamBody.resetTorques(true);
 
     // Drag active dynamic body with spring force + show 3D hand
     if (draggingPart) {
@@ -681,7 +723,7 @@ export async function mountMaterials3D(canvas, options = {}) {
       const dz = mp.z - sp.z;
       const dist = Math.hypot(dx, dy, dz);
       const isIron = key === 'Iron';
-      if (dist < 0.25 && draggingPart !== null) {
+      if (dist < 0.28 && draggingPart !== null) {
         const ev = ensureEv(key);
         if (ev.magnet == null) {
           ev.magnet = isIron;
@@ -693,13 +735,14 @@ export async function mountMaterials3D(canvas, options = {}) {
           );
         }
       }
-      if (isIron && dist < 0.50 && draggingPart !== 'strip:Iron') {
+      if (isIron && dist < 0.48 && draggingPart !== 'strip:Iron') {
         const f = magneticAttractionForce(dist, true);
-        const nx = dx / Math.max(0.02, dist);
-        const ny = dy / Math.max(0.02, dist);
-        const nz = dz / Math.max(0.02, dist);
+        const nx = dx / Math.max(0.03, dist);
+        const ny = dy / Math.max(0.03, dist);
+        const nz = dz / Math.max(0.03, dist);
         sb.wakeUp();
-        sb.addForce({ x: nx * f * 0.42, y: ny * f * 0.42 + 0.5, z: nz * f * 0.42 }, true);
+        const pull = Math.min(f * 0.28, 3.2);
+        sb.addForce({ x: nx * pull, y: ny * pull + 0.15, z: nz * pull }, true);
       }
     });
 
@@ -935,6 +978,7 @@ export async function mountProperties3D(canvas, options = {}) {
     const node = root.getObjectByName(`PropStrip_${key}`);
     specNodes[key] = node;
     room.preparePart(node, `strip:${key}`, targets, partMap);
+    room.addGrabHitbox(node, 0.40, 0.11, 0.17, `strip:${key}`, targets);
     const home = new THREE.Vector3(-0.69 + i * 0.46, 0.025, 0.34);
     specHomes[key] = home;
     const info = evaluateSpecimenMaterial(i);
@@ -954,6 +998,9 @@ export async function mountProperties3D(canvas, options = {}) {
   room.preparePart(torchNode, 'torch', targets, partMap);
   room.preparePart(weightNode, 'weight', targets, partMap);
   room.preparePart(nailNode, 'nail', targets, partMap);
+  room.addGrabHitbox(torchNode, 0.18, 0.14, 0.34, 'torch', targets);
+  room.addGrabHitbox(weightNode, 0.18, 0.18, 0.18, 'weight', targets);
+  room.addGrabHitbox(nailNode, 0.30, 0.10, 0.12, 'nail', targets);
 
   const toolHomes = {
     torch: new THREE.Vector3(-0.58, 0.05, 0.66),
@@ -979,6 +1026,8 @@ export async function mountProperties3D(canvas, options = {}) {
   let rippleAge = 0;
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
   const dragTarget = new THREE.Vector3();
+  const dragOffset = new THREE.Vector3();
+  const dragHitTmp = new THREE.Vector3();
 
   function recordTest(key, testName, val, hint) {
     if (!tested[key]) tested[key] = {};
@@ -1025,21 +1074,35 @@ export async function mountProperties3D(canvas, options = {}) {
         options.onHint?.(`${lbl} 시편을 잡아 왼쪽 시험대에 고정하거나 오른쪽 물 수조에 직접 떨어뜨려 보세요!`);
       }
     },
-    onItemDown(picked) {
+    onItemDown(picked, raycaster) {
       const b = bodyOf(picked.part);
       if (!b) return { mode: 'orbit', cursor: 'orbit' };
       draggingPart = picked.part;
       if (picked.part === `strip:${clampedKey}`) clampedKey = null;
       b.wakeUp();
+      const bp = b.translation();
+      const liftY = bp.x > 0.15 && bp.z < 0.22 ? 0.68 : 0.42;
+      dragPlane.constant = -liftY;
+      dragTarget.set(bp.x, liftY, bp.z);
+      if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
+        dragOffset.set(bp.x - dragHitTmp.x, 0, bp.z - dragHitTmp.z);
+      } else {
+        dragOffset.set(0, 0, 0);
+      }
       return { mode: 'item', cursor: 'grab' };
     },
     onItemMove(raycaster) {
       if (!draggingPart) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -1.28, 1.28);
-        dragTarget.z = clamp(dragTarget.z, -0.45, 0.85);
-        // Lift high enough to clear buoyancy tank rim when over tank
-        dragTarget.y = dragTarget.x > 0.15 && dragTarget.z < 0.22 ? 0.68 : 0.44;
+      if (raycaster.ray.intersectPlane(dragPlane, dragHitTmp)) {
+        let tx = clamp(dragHitTmp.x + dragOffset.x, -1.25, 1.25);
+        let tz = clamp(dragHitTmp.z + dragOffset.z, -0.34, 0.85);
+        const approachingTank = draggingPart.startsWith('strip:') && tx > -0.05 && tz < 0.24;
+        const overTank = draggingPart.startsWith('strip:') && tx > 0.22 && tz < 0.18;
+        if (overTank) {
+          tx = clamp(tx, TANK_X - 0.18, TANK_X + 0.18);
+          tz = clamp(tz, TANK_Z - 0.12, TANK_Z + 0.12);
+        }
+        dragTarget.set(tx, approachingTank ? 0.72 : 0.42, tz);
       }
     },
     onItemUp() {
@@ -1047,7 +1110,7 @@ export async function mountProperties3D(canvas, options = {}) {
         const key = draggingPart.slice(6);
         const p = specBodies[key].translation();
         // Snap into left clamp if released near clamp jaws
-        if (Math.hypot(p.x - CLAMP_POS.x, p.z - CLAMP_POS.z) < 0.32 && p.y > 0.16) {
+        if (Math.hypot(p.x - CLAMP_POS.x, p.z - CLAMP_POS.z) < 0.42 && p.y > 0.12) {
           clampedKey = key;
           const lbl = MATTER_SPECIMENS[SPEC_KEYS.indexOf(key)].label;
           emitState(`${lbl} 시편을 시험대에 고정했어요! 손전등·추·쇠못으로 성질을 시험해 보세요.`);
@@ -1062,6 +1125,45 @@ export async function mountProperties3D(canvas, options = {}) {
   let lastNow = performance.now();
   let accum = 0;
 
+  function applyStepForces() {
+    // CRITICAL: Reset Rapier accumulated user forces/torques every physics substep!
+    SPEC_KEYS.forEach((key, idx) => {
+      const sb = specBodies[key];
+      sb.resetForces(true);
+      sb.resetTorques(true);
+      if (key === clampedKey) {
+        sb.setTranslation({ x: CLAMP_POS.x, y: CLAMP_POS.y, z: CLAMP_POS.z }, true);
+        sb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        sb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        return;
+      }
+      if (draggingPart === `strip:${key}`) return;
+      const p = sb.translation();
+      const inTank = Math.abs(p.x - TANK_X) < 0.34 && Math.abs(p.z - TANK_Z) < 0.24 && p.y < WATER_SURFACE_Y + 0.03;
+      if (inTank) {
+        const v = sb.linvel();
+        const netAcc = tankBuoyancyAcceleration(idx, p.y, WATER_SURFACE_Y, TANK_FLOOR_Y, v.y);
+        const mass = sb.mass();
+        // Cancel Rapier gravity (-9.81) and apply exact Archimedean buoyancy + quadratic water drag
+        sb.addForce({ x: -v.x * 4.5 * mass, y: (netAcc + 9.81) * mass, z: -v.z * 4.5 * mass }, true);
+        dampBodyUpright(sb, 0);
+        const info = evaluateSpecimenMaterial(idx);
+        if (Math.abs(v.y) > 0.30) rippleAge = 0.7;
+        recordTest(
+          key,
+          'water',
+          info.floats ? '뜸' : '가라앉음',
+          `${info.label} 시편이 물에 ${info.floats ? '둥둥 떠요!' : '가라앉았어요!'}`,
+        );
+      }
+    });
+    torchBody.resetForces(true); torchBody.resetTorques(true);
+    weightBody.resetForces(true); weightBody.resetTorques(true);
+    nailBody.resetForces(true); nailBody.resetTorques(true);
+  }
+
+  let weightSeatedOnTip = false;
+
   function animate(now) {
     raf = requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastNow) / 1000);
@@ -1075,37 +1177,8 @@ export async function mountProperties3D(canvas, options = {}) {
         const bp = b.translation();
         room.showHand({ pose: 'grab', x: bp.x + 0.05, y: bp.y + 0.09, z: bp.z + 0.14, pitch: -0.35, yaw: 0.12 });
       }
+      if (draggingPart === 'weight') weightSeatedOnTip = false;
     }
-
-    // Apply real Archimedean buoyancy + drag for ANY specimen inside the right glass water tank!
-    SPEC_KEYS.forEach((key, idx) => {
-      const sb = specBodies[key];
-      if (key === clampedKey) {
-        sb.setTranslation({ x: CLAMP_POS.x, y: CLAMP_POS.y, z: CLAMP_POS.z }, true);
-        sb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        sb.setAngvel({ x: 0, y: 0, z: 0 }, true);
-        return;
-      }
-      if (draggingPart === `strip:${key}`) return;
-      const p = sb.translation();
-      const inTank = Math.abs(p.x - TANK_X) < 0.34 && Math.abs(p.z - TANK_Z) < 0.24 && p.y < WATER_SURFACE_Y + 0.04;
-      if (inTank) {
-        const v = sb.linvel();
-        const netAcc = tankBuoyancyAcceleration(idx, p.y, WATER_SURFACE_Y, TANK_FLOOR_Y, v.y);
-        // Cancel gravity (Rapier applies -9.81) and apply exact buoyancy + drag acceleration
-        const mass = sb.mass();
-        sb.addForce({ x: -v.x * 2.5 * mass, y: (netAcc + 9.81) * mass, z: -v.z * 2.5 * mass }, true);
-        dampBodyUpright(sb, 0);
-        const info = evaluateSpecimenMaterial(idx);
-        if (Math.abs(v.y) > 0.35) rippleAge = 0.7;
-        recordTest(
-          key,
-          'water',
-          info.floats ? '뜸' : '가라앉음',
-          `${info.label} 시편이 물에 ${info.floats ? '둥둥 떠요!' : '가라앉았어요!'}`,
-        );
-      }
-    });
 
     // Active Clamp Tests (Light transmission, Bending under brass weight, Nail scratching)
     let bendAngle = 0;
@@ -1117,7 +1190,7 @@ export async function mountProperties3D(canvas, options = {}) {
 
       // 1. Flashlight test
       const tp = torchBody.translation();
-      const torchAimed = Math.hypot(tp.x - CLAMP_POS.x, tp.z - (CLAMP_POS.z + 0.32)) < 0.38;
+      const torchAimed = Math.hypot(tp.x - CLAMP_POS.x, tp.z - (CLAMP_POS.z + 0.30)) < 0.48;
       beamCone.visible = torchAimed;
       if (torchAimed) {
         beamCone.position.set(tp.x, tp.y, tp.z - 0.26);
@@ -1131,22 +1204,29 @@ export async function mountProperties3D(canvas, options = {}) {
         );
       }
 
-      // 2. Brass Weight bending test
+      // 2. Brass Weight bending test (seats physically onto free tip of clamped specimen!)
       const wp = weightBody.translation();
-      const weightOnTip = Math.hypot(wp.x - (CLAMP_POS.x + 0.14), wp.z - CLAMP_POS.z) < 0.28 && wp.y > 0.24;
-      if (weightOnTip) {
-        bendAngle = clampedKey === 'Rubber' ? -0.36 : clampedKey === 'Wood' ? -0.05 : -0.01;
+      const nearTip = Math.hypot(wp.x - (CLAMP_POS.x + 0.14), wp.z - CLAMP_POS.z) < 0.34 && wp.y > 0.20;
+      if (nearTip && draggingPart !== 'weight') weightSeatedOnTip = true;
+      if (nearTip || weightSeatedOnTip) {
+        bendAngle = clampedKey === 'Rubber' ? -0.38 : clampedKey === 'Wood' ? -0.05 : -0.01;
+        if (weightSeatedOnTip && draggingPart !== 'weight') {
+          const tipY = CLAMP_POS.y + bendAngle * 0.28 + 0.075;
+          weightBody.setTranslation({ x: CLAMP_POS.x + 0.14, y: tipY, z: CLAMP_POS.z }, true);
+          weightBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          weightBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        }
         recordTest(
           clampedKey,
           'bend',
           `${info.bendMm} mm`,
-          `${info.label} 굽힘 시험: 같은 추를 올렸을 때 ${info.bendMm >= 10 ? '눈에 띄게 쑥 휘어요!' : '거의 휘지 않아요.'} (${info.bendMm} mm)`,
+          `${info.label} 굽힘 시험: 같은 추를 올렸을 때 ${info.bendMm >= 5 ? '눈에 띄게 쑥 휘어요!' : '거의 휘지 않아요.'} (${info.bendMm} mm)`,
         );
       }
 
       // 3. Iron Nail scratch test
       const np = nailBody.translation();
-      const nailContact = Math.hypot(np.x - CLAMP_POS.x, np.z - CLAMP_POS.z) < 0.28 && np.y > 0.26;
+      const nailContact = Math.hypot(np.x - CLAMP_POS.x, np.z - CLAMP_POS.z) < 0.36 && np.y > 0.22;
       if (nailContact) {
         recordTest(
           clampedKey,
@@ -1158,6 +1238,7 @@ export async function mountProperties3D(canvas, options = {}) {
       showScratch = Boolean(tested[clampedKey]?.scratch === '긁힘');
     } else {
       beamCone.visible = false;
+      weightSeatedOnTip = false;
     }
 
     paintPattern(lightPctNow);
@@ -1176,6 +1257,7 @@ export async function mountProperties3D(canvas, options = {}) {
 
     accum += dt;
     while (accum >= STEP) {
+      applyStepForces();
       world.step();
       accum -= STEP;
     }
@@ -1273,29 +1355,76 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
   const narrowNode = root.getObjectByName('NarrowCup');
   const cubeNode = root.getObjectByName('SolidCube');
 
-  // Dynamic 3D water cylinder inside WideBeaker and NarrowCup
-  const waterMat = new THREE.MeshStandardMaterial({
+  // Dynamic 3D horizontal-clipped water inside WideBeaker & NarrowCup!
+  // Using world-space horizontal clipping planes guarantees the water surface stays DEAD-LEVEL HORIZONTAL even when tilted!
+  const wideClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.25);
+  const narrowClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.25);
+  const wideWaterMat = new THREE.MeshStandardMaterial({
     color: '#2fa4e3',
     roughness: 0.10,
     metalness: 0.05,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.76,
+    side: THREE.DoubleSide,
+    clippingPlanes: [wideClip],
   });
-  const wideWater = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.208, 1.0, 32), waterMat);
-  wideWater.position.set(0, 0.02, 0);
+  const narrowWaterMat = new THREE.MeshStandardMaterial({
+    color: '#2fa4e3',
+    roughness: 0.10,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.76,
+    side: THREE.DoubleSide,
+    clippingPlanes: [narrowClip],
+  });
+  // Full-interior cylinders clipped at exact world horizontal water surface Y
+  const wideWater = new THREE.Mesh(new THREE.CylinderGeometry(0.214, 0.210, 0.36, 36), wideWaterMat);
+  wideWater.position.set(0, 0.198, 0);
   wideNode?.add(wideWater);
-  const narrowWater = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.130, 1.0, 32), waterMat);
-  narrowWater.position.set(0, 0.02, 0);
+  const narrowWater = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.130, 0.54, 36), narrowWaterMat);
+  narrowWater.position.set(0, 0.288, 0);
   narrowNode?.add(narrowWater);
 
-  // Parabolic 3D pouring water stream + spilled puddle on tray
-  const streamMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.014, 0.020, 0.50, 14),
-    new THREE.MeshStandardMaterial({ color: '#3cb4f2', roughness: 0.08, transparent: true, opacity: 0.85 }),
-  );
+  // Horizontal meniscus surface cap discs in world space so top surface looks crisp at any angle
+  const meniscusMat = new THREE.MeshStandardMaterial({
+    color: '#57c2f7',
+    roughness: 0.08,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.84,
+    side: THREE.DoubleSide,
+  });
+  const wideSurface = new THREE.Mesh(new THREE.CircleGeometry(0.212, 32), meniscusMat);
+  wideSurface.rotation.x = -PI / 2;
+  room.scene.add(wideSurface);
+  room.owned.push(wideSurface);
+  const narrowSurface = new THREE.Mesh(new THREE.CircleGeometry(0.131, 32), meniscusMat);
+  narrowSurface.rotation.x = -PI / 2;
+  room.scene.add(narrowSurface);
+  room.owned.push(narrowSurface);
+
+  // Curved parabolic 3D pouring water stream (rebuilt smoothly along true ballistic curve!)
+  const streamMat = new THREE.MeshStandardMaterial({
+    color: '#46bcf7',
+    roughness: 0.06,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const streamMesh = new THREE.Mesh(new THREE.BufferGeometry(), streamMat);
   streamMesh.visible = false;
   room.scene.add(streamMesh);
   room.owned.push(streamMesh);
+
+  // Splash ring at stream landing point
+  const splashRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.025, 0.055, 24),
+    new THREE.MeshBasicMaterial({ color: '#daf5ff', transparent: true, opacity: 0.78, side: THREE.DoubleSide }),
+  );
+  splashRing.rotation.x = -PI / 2;
+  splashRing.visible = false;
+  room.scene.add(splashRing);
+  room.owned.push(splashRing);
 
   const puddleMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.18, 0.18, 0.006, 28),
@@ -1345,15 +1474,14 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     narrow: cupHome.narrow.clone(),
   };
   const cupAngleDeg = { wide: 0, narrow: 0 };
+  let manualTiltOffset = 0;
 
   let dragging = null; // 'wide' | 'narrow' | 'cube' | null
   const dragPlaneZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.04); // Vertical XY plane for intuitive lifting & pouring!
-  const dragPlaneXZ = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
+  const dragPlaneXZ = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.58);
   const dragTarget = new THREE.Vector3();
-
-  // Map 3D world (x, y) to water-transfer.js board coordinates (wide at x=90, narrow at x=310)
-  const x3ToBoard = (x) => 200 + x * 220;
-  const y3ToBoard = (y) => 186 - (y - 0.036) * 200;
+  const dragOffset = new THREE.Vector3();
+  const dragHitTmp = new THREE.Vector3();
 
   function emitState(hintMsg) {
     const dWide = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
@@ -1384,26 +1512,46 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
         options.onHint?.('단단한 고체 블록을 들어 넓은 그릇이나 좁은 그릇에 넣어 모양과 수면 변화를 비교해 보세요.');
       }
     },
-    onItemDown(picked) {
+    onItemDown(picked, raycaster) {
       dragging = picked.part;
+      manualTiltOffset = 0;
       if (dragging === 'cube') {
         stoneCup = null;
         cubeBody.wakeUp();
+        const cp = cubeBody.translation();
+        dragTarget.set(cp.x, 0.58, cp.z);
+        if (raycaster?.ray?.intersectPlane(dragPlaneXZ, dragHitTmp)) {
+          dragOffset.set(cp.x - dragHitTmp.x, 0, cp.z - dragHitTmp.z);
+        } else {
+          dragOffset.set(0, 0, 0);
+        }
+      } else if (dragging === 'wide' || dragging === 'narrow') {
+        const cp = cupPos[dragging];
+        if (raycaster?.ray?.intersectPlane(dragPlaneZ, dragHitTmp)) {
+          dragOffset.set(cp.x - dragHitTmp.x, cp.y - dragHitTmp.y, 0);
+        } else {
+          dragOffset.set(0, -0.14, 0);
+        }
       }
       return { mode: 'item', cursor: 'grab' };
+    },
+    onItemWheel(deltaY) {
+      if (dragging !== 'wide' && dragging !== 'narrow') return false;
+      manualTiltOffset = clamp(manualTiltOffset + (deltaY > 0 ? 6 : -6), -35, 45);
+      return true;
     },
     onItemMove(raycaster) {
       if (!dragging) return;
       if (dragging === 'cube') {
-        if (raycaster.ray.intersectPlane(dragPlaneXZ, dragTarget)) {
-          dragTarget.x = clamp(dragTarget.x, -0.95, 0.95);
-          dragTarget.z = clamp(dragTarget.z, -0.35, 0.45);
-          dragTarget.y = 0.62;
+        if (raycaster.ray.intersectPlane(dragPlaneXZ, dragHitTmp)) {
+          dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -0.95, 0.95);
+          dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.35, 0.45);
+          dragTarget.y = 0.58;
         }
       } else {
-        if (raycaster.ray.intersectPlane(dragPlaneZ, dragTarget)) {
-          cupPos[dragging].x = clamp(dragTarget.x, -0.92, 0.92);
-          cupPos[dragging].y = clamp(dragTarget.y - 0.14, 0.036, 0.88);
+        if (raycaster.ray.intersectPlane(dragPlaneZ, dragHitTmp)) {
+          cupPos[dragging].x = clamp(dragHitTmp.x + dragOffset.x, -0.92, 0.92);
+          cupPos[dragging].y = clamp(dragHitTmp.y + dragOffset.y, 0.036, 0.96);
           cupPos[dragging].z = -0.04;
         }
       }
@@ -1454,50 +1602,82 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       dampBodyUpright(cubeBody, 0);
     }
 
-    // Active Cup Pouring using exact water-transfer.js physics!
-    let activeStream = null;
+    // Active Cup Pouring — true 3D lip geometry, smooth progressive tilt, parabolic stream & spills!
+    let activePour = null;
+    const dWideCm = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
+    const dNarrowCm = transferWaterDepth(water.narrow, TRANSFER_CUPS[1], stoneCup === 'narrow');
+    const wideWaterH = clamp(dWideCm * 0.062, 0.0, 0.35);
+    const narrowWaterH = clamp(dNarrowCm * 0.062, 0.0, 0.52);
+
     if (dragging === 'wide' || dragging === 'narrow') {
-      const other = dragging === 'wide' ? 'narrow' : 'wide';
-      const pBoard = { x: x3ToBoard(cupPos[dragging].x), y: y3ToBoard(cupPos[dragging].y) - 36 };
-      const tBoard = { x: x3ToBoard(cupPos[other].x), y: y3ToBoard(cupPos[other].y) - 36 };
-      const pose = transferPourPose(dragging, pBoard, tBoard, stoneCup);
-      cupAngleDeg[dragging] = pose.angle;
+      const isWide = dragging === 'wide';
+      const other = isWide ? 'narrow' : 'wide';
+      const dir = isWide ? 1 : -1;
+      const otherRimY = cupPos[other].y + (other === 'wide' ? 0.38 : 0.56);
+      const otherRadius = other === 'wide' ? 0.22 : 0.145;
+      const otherWaterY = cupPos[other].y + 0.02 + (other === 'wide' ? wideWaterH : narrowWaterH);
 
-      const beforeW = water[dragging];
-      const beforeSpill = water.spilled;
-      water = advanceTransferPour(water, pose, dt);
-      const pouredNow = beforeW - water[dragging];
+      // Smooth progressive tilt when lifted near/above the receiver (plus manual wheel override!)
+      const liftAboveRim = cupPos[dragging].y + (isWide ? 0.22 : 0.30) - otherRimY;
+      const distX = Math.abs(cupPos[dragging].x - cupPos[other].x);
+      const nearZone = distX < 0.72 && liftAboveRim > -0.14;
+      const autoDeg = nearZone && stoneCup !== dragging
+        ? clamp(((liftAboveRim + 0.14) / 0.36) * 90, 0, 90)
+        : 0;
+      const tiltMag = clamp(autoDeg + manualTiltOffset, 0, 92);
+      cupAngleDeg[dragging] = dir * tiltMag;
 
-      if (pouredNow > 1e-4) {
-        const dir = dragging === 'wide' ? 1 : -1;
-        const rad = (pose.angle * PI) / 180;
-        const rCup = dragging === 'wide' ? 0.23 : 0.15;
-        const hCup = dragging === 'wide' ? 0.38 : 0.56;
-        const lipX = cupPos[dragging].x + dir * (rCup * Math.cos(Math.abs(rad)) + hCup * Math.sin(Math.abs(rad)));
-        const lipY = cupPos[dragging].y + hCup * Math.cos(Math.abs(rad)) - rCup * Math.sin(Math.abs(rad));
-        const endY = pose.target ? 0.12 : 0.04;
-        activeStream = { x: lipX, topY: lipY, botY: endY };
+      const cupMeta = TRANSFER_CUPS[isWide ? 0 : 1];
+      const maxRetained = retainedWater(cupMeta, tiltMag);
+      const excess = Math.max(0, water[dragging] - maxRetained);
+
+      if (excess > 0.05 && tiltMag > 4) {
+        const flowNorm = clamp(excess / 45, 0.2, 1.0);
+        const traj = compute3DPourTrajectory({
+          cupId: dragging,
+          cupPos: cupPos[dragging],
+          angleDeg: tiltMag,
+          targetPos: cupPos[other],
+          targetRadius: otherRadius,
+          targetRimY: otherRimY,
+          targetWaterY: otherWaterY,
+          trayY: 0.04,
+          flowRate: flowNorm,
+        });
+
+        // Torricelli exact flow integration using water-transfer.js
+        const pose = {
+          id: dragging,
+          target: traj.hitsTarget ? other : null,
+          retained: maxRetained,
+          lip: { x: 200 + traj.impactX * 220, y: 186 },
+        };
+        const beforeSpill = water.spilled;
+        water = advanceTransferPour(water, pose, dt);
+        activePour = { ...traj, flowNorm };
+
         emitTick += dt;
         if (emitTick > 0.2) {
           emitTick = 0;
           emitState(
             water.spilled > beforeSpill + 0.5
-              ? '어이쿠! 그릇 입구가 어긋나 물이 바닥에 흘렀어요. 입구 바로 위로 맞춰 부어 보세요!'
-              : '물이 다른 그릇으로 옮겨지며 모양과 높이가 달라지고 있어요!',
+              ? '어이쿠! 물줄기가 그릇 입구를 벗어나 바닥에 흘렀어요. 입구 바로 위로 맞춰 부어 보세요!'
+              : '물줄기가 좁은 그릇으로 흐르며 모양과 수면 높이가 달라지고 있어요!',
           );
         }
       }
+
       room.showHand({
         pose: 'grab',
-        x: cupPos[dragging].x - (dragging === 'wide' ? 0.22 : -0.18),
-        y: cupPos[dragging].y + 0.18,
-        z: cupPos[dragging].z + 0.12,
+        x: cupPos[dragging].x - dir * (isWide ? 0.12 : 0.10),
+        y: cupPos[dragging].y + 0.11,
+        z: cupPos[dragging].z + 0.16,
         pitch: -0.25,
-        yaw: dragging === 'wide' ? 0.35 : -0.35,
+        yaw: dir * 0.25,
       });
     }
 
-    // Apply cup transforms & dynamic 3D water levels
+    // Apply cup transforms
     if (wideNode) {
       wideNode.position.copy(cupPos.wide);
       wideNode.rotation.z = -(cupAngleDeg.wide * PI) / 180;
@@ -1507,26 +1687,56 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       narrowNode.rotation.z = -(cupAngleDeg.narrow * PI) / 180;
     }
 
-    const dWideCm = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
-    const dNarrowCm = transferWaterDepth(water.narrow, TRANSFER_CUPS[1], stoneCup === 'narrow');
-    const wideH = clamp(dWideCm * 0.062, 0.0, 0.35);
-    const narrowH = clamp(dNarrowCm * 0.062, 0.0, 0.52);
+    // Recompute updated water levels & update horizontal clipping planes + top meniscus!
+    const dWideNow = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
+    const dNarrowNow = transferWaterDepth(water.narrow, TRANSFER_CUPS[1], stoneCup === 'narrow');
+    const wideH = clamp(dWideNow * 0.062, 0.0, 0.35);
+    const narrowH = clamp(dNarrowNow * 0.062, 0.0, 0.52);
 
-    wideWater.visible = wideH > 0.004;
-    wideWater.scale.y = Math.max(0.001, wideH);
-    wideWater.position.y = 0.018 + wideH * 0.5;
+    function syncHorizontalVesselLiquid(waterMesh, surfaceMesh, clipPlane, cPos, deg, volH, rIn, hFull) {
+      const visible = volH > 0.005;
+      waterMesh.visible = visible;
+      if (!visible) {
+        surfaceMesh.visible = false;
+        return;
+      }
+      const rad = (Math.abs(deg) * PI) / 180;
+      const dir = deg >= 0 ? 1 : -1;
+      // Lowest pouring rim world Y caps horizontal liquid surface so liquid never pokes above the rim!
+      const lipY = cPos.y + hFull * Math.cos(rad) - rIn * Math.sin(rad);
+      const baseLowestY = cPos.y - rIn * Math.sin(rad) + 0.018 * Math.cos(rad);
+      const levelY = Math.min(lipY - 0.004, baseLowestY + volH / Math.max(0.35, Math.cos(rad)));
+      clipPlane.constant = levelY;
+      // Show crisp horizontal top meniscus disc when upright/lightly tilted (stays strictly inside glass rim!)
+      if (Math.abs(deg) < 18) {
+        surfaceMesh.visible = true;
+        const centerH = clamp((levelY - cPos.y) / Math.max(0.75, Math.cos(rad)), 0.02, hFull - 0.01);
+        const surfX = cPos.x + dir * centerH * Math.sin(rad);
+        surfaceMesh.position.set(surfX, levelY, cPos.z);
+        surfaceMesh.scale.set(1, 1, 1);
+      } else {
+        surfaceMesh.visible = false;
+      }
+    }
 
-    narrowWater.visible = narrowH > 0.004;
-    narrowWater.scale.y = Math.max(0.001, narrowH);
-    narrowWater.position.y = 0.018 + narrowH * 0.5;
+    syncHorizontalVesselLiquid(wideWater, wideSurface, wideClip, cupPos.wide, cupAngleDeg.wide, wideH, 0.212, 0.38);
+    syncHorizontalVesselLiquid(narrowWater, narrowSurface, narrowClip, cupPos.narrow, cupAngleDeg.narrow, narrowH, 0.131, 0.56);
 
-    if (activeStream) {
+    // Render curved parabolic 3D pouring water stream + splash ring!
+    if (activePour && activePour.points.length >= 2) {
+      const vecs = activePour.points.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+      const curve = new THREE.CatmullRomCurve3(vecs);
+      const radius = 0.008 + activePour.flowNorm * 0.009;
+      streamMesh.geometry.dispose();
+      streamMesh.geometry = new THREE.TubeGeometry(curve, 16, radius, 10, false);
       streamMesh.visible = true;
-      const len = Math.max(0.06, activeStream.topY - activeStream.botY);
-      streamMesh.scale.y = len / 0.50;
-      streamMesh.position.set(activeStream.x, activeStream.botY + len * 0.5, -0.04);
+      splashRing.visible = true;
+      const pulse = 0.75 + 0.35 * Math.sin(now * 0.025);
+      splashRing.position.set(activePour.impactX, activePour.impactY + 0.004, activePour.lipZ);
+      splashRing.scale.setScalar(pulse);
     } else {
       streamMesh.visible = false;
+      splashRing.visible = false;
     }
 
     if (water.spilled > 1.0) {
@@ -1555,7 +1765,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
           h,
           '고체·액체 용기 바꾸기 검사',
           [
-            `넓은 그릇: ${Math.round(water.wide)} mL (높이 ${dWideCm.toFixed(1)} cm)  |  좁은 그릇: ${Math.round(water.narrow)} mL (${dNarrowCm.toFixed(1)} cm)`,
+            `넓은 그릇: ${Math.round(water.wide)} mL (높이 ${dWideNow.toFixed(1)} cm)  |  좁은 그릇: ${Math.round(water.narrow)} mL (${dNarrowNow.toFixed(1)} cm)`,
             `고체 블록 위치: ${stoneCup === 'wide' ? '넓은 그릇 안' : stoneCup === 'narrow' ? '좁은 그릇 안' : '받침 위'}${water.spilled >= 1 ? `  |  흘린 물: ${Math.round(water.spilled)} mL` : ''}`,
           ],
           '#277294',
@@ -1877,6 +2087,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
     const id = `win:${k}`;
     partNodes[id] = n;
     room.preparePart(n, id, targets, partMap);
+    room.addGrabHitbox(n, 0.30, 0.12, 0.24, id, targets);
     const home = new THREE.Vector3(-0.78 + i * 0.34, 0.025, 0.46);
     partHomes[id] = home;
     const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...home.toArray()).setLinearDamping(3.0).setAngularDamping(4.2));
@@ -1889,6 +2100,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
     const id = `foot:${k}`;
     partNodes[id] = n;
     room.preparePart(n, id, targets, partMap);
+    room.addGrabHitbox(n, 0.26, 0.12, 0.22, id, targets);
     const home = new THREE.Vector3(0.26 + i * 0.30, 0.025, 0.46);
     partHomes[id] = home;
     const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...home.toArray()).setLinearDamping(3.0).setAngularDamping(4.2));
@@ -1896,8 +2108,32 @@ export async function mountDesignBox3D(canvas, options = {}) {
     partBodies[id] = rb;
   });
 
-  room.createPlaque('창문 재료 (투명도)', '#277294', -0.44, 0.09, 0.72, 0.86, 0.13, -0.25);
-  room.createPlaque('바닥 받침 (미끄럼)', '#6c4f3d', 0.56, 0.09, 0.72, 0.86, 0.13, -0.25);
+  // Crisp individual 3D labels right in front of each draggable part tile!
+  const winLabels = ['플라스틱', '나무 판', '고무 판'];
+  WIN_KEYS.forEach((k, i) => {
+    room.createPlaque(winLabels[i], '#277294', -0.78 + i * 0.34, 0.055, 0.65, 0.28, 0.095, -0.35);
+  });
+  const footLabels = ['고무 받침', '나무 받침', '유리 받침'];
+  FOOT_KEYS.forEach((k, i) => {
+    room.createPlaque(footLabels[i], '#6c4f3d', 0.26 + i * 0.30, 0.055, 0.65, 0.26, 0.095, -0.35);
+  });
+
+  // Glowing 3D snap-target ghost frames on SpecimenBox when holding a window or foot part!
+  const winGhost = new THREE.Mesh(
+    new THREE.BoxGeometry(0.35, 0.25, 0.025),
+    new THREE.MeshBasicMaterial({ color: '#3ce0ff', transparent: true, opacity: 0.42, wireframe: false }),
+  );
+  winGhost.position.set(0, 0, 0.155);
+  winGhost.visible = false;
+  boxNode?.add(winGhost);
+
+  const footGhost = new THREE.Mesh(
+    new THREE.BoxGeometry(0.38, 0.032, 0.32),
+    new THREE.MeshBasicMaterial({ color: '#ffbe3d', transparent: true, opacity: 0.48 }),
+  );
+  footGhost.position.set(0, -0.165, 0);
+  footGhost.visible = false;
+  boxNode?.add(footGhost);
 
   const paintBoard = room.createWallBoard(0, 1.48, -1.86, 3.15, 0.72);
 
@@ -1912,6 +2148,8 @@ export async function mountDesignBox3D(canvas, options = {}) {
   let draggingId = null;
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.34);
   const dragTarget = new THREE.Vector3();
+  const dragOffset = new THREE.Vector3();
+  const dragHitTmp = new THREE.Vector3();
 
   function emitState(hintMsg) {
     const ev = evaluateDesignBox({ windowId, footId, rampDeg });
@@ -1943,17 +2181,24 @@ export async function mountDesignBox3D(canvas, options = {}) {
         options.onHint?.(`${f.label}을(를) 들어 관찰 상자 바닥에 붙인 뒤 경사판을 기울여 미끄럼을 시험해 보세요!`);
       }
     },
-    onItemDown(picked) {
+    onItemDown(picked, raycaster) {
       if (!partBodies[picked.part]) return { mode: 'orbit', cursor: 'orbit' };
       draggingId = picked.part;
       partBodies[draggingId].wakeUp();
+      const bp = partBodies[draggingId].translation();
+      dragTarget.set(bp.x, 0.34, bp.z);
+      if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
+        dragOffset.set(bp.x - dragHitTmp.x, 0, bp.z - dragHitTmp.z);
+      } else {
+        dragOffset.set(0, 0, 0);
+      }
       return { mode: 'item', cursor: 'grab' };
     },
     onItemMove(raycaster) {
       if (!draggingId) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -1.25, 1.25);
-        dragTarget.z = clamp(dragTarget.z, -0.45, 0.85);
+      if (raycaster.ray.intersectPlane(dragPlane, dragHitTmp)) {
+        dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -1.25, 1.25);
+        dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.45, 0.85);
         dragTarget.y = 0.34;
       }
     },
@@ -1961,7 +2206,8 @@ export async function mountDesignBox3D(canvas, options = {}) {
       if (draggingId) {
         const bp = partBodies[draggingId].translation();
         const boxPos = boxNode.position;
-        if (Math.hypot(bp.x - boxPos.x, bp.z - boxPos.z) < 0.45) {
+        const nearBox = Math.hypot(bp.x - boxPos.x, bp.z - boxPos.z) < 0.68 || (bp.z < 0.22 && Math.abs(bp.x) < 0.92);
+        if (nearBox) {
           if (draggingId.startsWith('win:')) {
             windowId = draggingId.slice(4);
             const w = DESIGN_WINDOWS.find((x) => x.id === windowId);
@@ -1975,7 +2221,9 @@ export async function mountDesignBox3D(canvas, options = {}) {
           }
           // Return loose part tile neatly to tray after installing
           partBodies[draggingId].setTranslation(partHomes[draggingId], true);
+          partBodies[draggingId].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
           partBodies[draggingId].setLinvel({ x: 0, y: 0, z: 0 }, true);
+          partBodies[draggingId].setAngvel({ x: 0, y: 0, z: 0 }, true);
         }
       }
       draggingId = null;
@@ -1986,6 +2234,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
   let raf = 0;
   let lastNow = performance.now();
   let accum = 0;
+  let lastEmittedSlidCm = 0;
 
   function animate(now) {
     raf = requestAnimationFrame(animate);
@@ -1999,6 +2248,8 @@ export async function mountDesignBox3D(canvas, options = {}) {
       const bp = b.translation();
       room.showHand({ pose: 'grab', x: bp.x + 0.04, y: bp.y + 0.08, z: bp.z + 0.12, pitch: -0.32, yaw: 0.12 });
     }
+    winGhost.visible = Boolean(draggingId?.startsWith('win:'));
+    footGhost.visible = Boolean(draggingId?.startsWith('foot:'));
 
     // Show/hide mounted parts on SpecimenBox
     WIN_KEYS.forEach((k) => { if (mountedWin[k]) mountedWin[k].visible = windowId === k; });
@@ -2019,6 +2270,12 @@ export async function mountDesignBox3D(canvas, options = {}) {
     } else if (rampDeg < 2) {
       boxS = Math.max(0, boxS - dt * 1.6);
       boxV = 0;
+    }
+
+    const curSlidCm = Math.round(boxS * 100);
+    if (Math.abs(curSlidCm - lastEmittedSlidCm) >= 8 || (curSlidCm >= 94 && lastEmittedSlidCm < 94)) {
+      lastEmittedSlidCm = curSlidCm;
+      emitState();
     }
 
     // Place SpecimenBox cleanly flush on the tilted RampDeck
