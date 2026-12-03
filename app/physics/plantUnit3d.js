@@ -210,6 +210,16 @@ export function evaluateDesertWater(dayCount) {
   };
 }
 
+export const FASTENER_BENCH = {
+  mountX: -.75, mountZ: 0, handleRest: .55, marksPerUnit: 8.2,
+  releaseHalfWidth: .34, releaseHalfDepth: .29,
+};
+
+export function fastenerPadFits(x, z) {
+  const { mountX, mountZ, releaseHalfWidth, releaseHalfDepth } = FASTENER_BENCH;
+  return Math.abs(x - mountX) <= releaseHalfWidth && Math.abs(z - mountZ) <= releaseHalfDepth;
+}
+
 export function evaluateFastenerPull(hookCount, pullMarks) {
   const hooks = hookCount >= 10 ? 15 : 5;
   // SI limit = hooks * 0.16 N (5 hooks -> 0.8 N ≈ 2.0 칸, 15 hooks -> 2.4 N ≈ 6.0 칸)

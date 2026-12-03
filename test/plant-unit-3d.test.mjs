@@ -15,6 +15,7 @@ import {
   desertScaleReadings,
   DESERT_SCALE_TOP,
   evaluateFastenerPull,
+  fastenerPadFits,
   evaluateLeafInspection,
   leafPhotoPosition,
   evaluatePondBuoyancy,
@@ -169,6 +170,24 @@ test('desert scales read only supported stationary upright pots and distinguish 
     [{mass: 348.1, water: 48.1}, {mass: 396.7, water: 96.7}]);
   assert.deepEqual(desertScaleReadings([0, 0], [100, 100]),
     [{mass: 800, water: null}, {mass: null, water: null}]);
+});
+
+test('shipped fastener pads render exactly one stem and curl for each marked hook', () => {
+  const glb = readFileSync(new URL('../public/models/g3-plants-design.glb', import.meta.url));
+  const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)));
+  for (const count of [5, 15]) {
+    const pad = gltf.nodes.find(node => node.name === `Hooks${count}Strip`);
+    const names = pad.children.map(i => gltf.nodes[i].name);
+    assert.equal(names.filter(name => name.includes('_Stem_')).length, count);
+    assert.equal(names.filter(name => name.includes('_Curl_')).length, count);
+  }
+});
+
+test('fastener mounting requires a pad inside the bench target, not on the rack', () => {
+  assert.equal(fastenerPadFits(-.75, 0), true);
+  assert.equal(fastenerPadFits(-.62, .15), true);
+  assert.equal(fastenerPadFits(-.75, .78), false);
+  assert.equal(fastenerPadFits(.64, 0), false);
 });
 
 test('burdock-inspired fastener with 15 hooks requires 3x breakaway force of 5 hooks', () => {

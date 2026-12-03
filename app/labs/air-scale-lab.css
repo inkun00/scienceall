@@ -208,3 +208,11 @@
 .desert-scale-readout dd {
   font-variant-numeric: tabular-nums;
 }
+
+.fastener-live {
+  margin: 0 0 8px;
+}
+
+.fastener-live dd {
+  font-variant-numeric: tabular-nums;
+}

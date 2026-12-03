@@ -11,7 +11,7 @@ import {
   LEAF_SPECIMENS,
   POND_PLANTS,
   evaluateDesertWater, desertObservationClock, desertScaleUnderPot, desertScaleReadings, DESERT_DRY_MASS_G, DESERT_SCALE_TOP,
-  evaluateFastenerPull,
+  evaluateFastenerPull, FASTENER_BENCH, fastenerPadFits,
   evaluateLeafInspection,
   pondLift, POND_LEVELS, pondCarryTarget,
   evaluateStemWindPair, stemWindMatch, windAtStem,
@@ -352,7 +352,7 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
   function onUp(e) {
     if (e.pointerId !== activeId) return;
     if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-    if (mode && mode !== 'orbit' && mode !== 'pan') handlers.onItemUp?.(mode);
+    if (mode && mode !== 'orbit' && mode !== 'pan') handlers.onItemUp?.(mode, e);
     activeId = null;
     mode = null;
     updateCursor('idle');
@@ -1409,9 +1409,8 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
 // ===========================================================================
 // LAB 5: g3-1-plants/design — 정원 주머니 고정장치 (도꼬마리 갈고리 5개 vs 15개 인장 시험)
 // ===========================================================================
-export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHint, onHandMode }) {
-  await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.85, -0.1, -0.95), new THREE.Vector3(1.85, 1.75, 1.05));
+export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHint, onHandMode, onMeasure }) {
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.95, -0.1, -0.95), new THREE.Vector3(1.95, 1.75, 1.18));
   const room = await createBotanyRoom(canvas, envelope, { direction: new THREE.Vector3(0.0, 2.8, 6.8), fov: 33 });
   const gltf = await loader.loadAsync('/models/g3-plants-design.glb');
   const root = gltf.scene;
@@ -1432,7 +1431,11 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
   const springMesh = new THREE.Mesh(springGeo, springMat);
   room.scene.add(springMesh);
 
-  function updateSpring(x0, x1, y) {
+  let lastSpring = [];
+  function updateSpring(x0, x1, y0, y1) {
+    const pose = [x0, x1, y0, y1];
+    if (lastSpring.length && pose.every((v, i) => Math.abs(v - lastSpring[i]) < .001)) return;
+    lastSpring = pose;
     const pts = [];
     const turns = 9;
     const steps = 48;
@@ -1440,7 +1443,7 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
       const u = i / steps;
       const x = x0 + (x1 - x0) * u;
       const r = (i === 0 || i === steps) ? 0 : 0.038;
-      pts.push(new THREE.Vector3(x, y + Math.sin(u * turns * 2 * PI) * r, Math.cos(u * turns * 2 * PI) * r));
+      pts.push(new THREE.Vector3(x, THREE.MathUtils.lerp(y0, y1, u) + Math.sin(u * turns * 2 * PI) * r, Math.cos(u * turns * 2 * PI) * r));
     }
     springMesh.geometry.dispose();
     springMesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 56, 0.009, 6, false);
@@ -1453,84 +1456,185 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
   room.preparePart(hooks15, 'hooks15', targets, partMap);
   room.preparePart(sledNode, 'sled', targets, partMap);
   room.preparePart(handleNode, 'handle', targets, partMap);
+  const gripTarget = new THREE.Mesh(new THREE.BoxGeometry(.30, .17, .38), new THREE.MeshBasicMaterial());
+  gripTarget.position.x = .11;
+  gripTarget.visible = false;
+  gripTarget.userData.part = 'handle';
+  handleNode.add(gripTarget);
+  targets.push(gripTarget);
   const paintBoard = room.createWallBoard(0, 1.48, -1.84, 3.2, 0.72);
 
-  let activeHooks = 5;
-  let handleX = 0.55, offsetX = 0;
-  function pullTo(x) {
-    handleX = clamp(x, 0.45, 1.55);
-    if (!detached) {
-      pullMarks = clamp((handleX - 0.55) * 8.2, 0, 9.0);
-      const ev = evaluateFastenerPull(activeHooks, pullMarks);
-      if (ev.detached) {
-        detached = true;
-        // Spring energy is proportional to the square of extension.
-        sledVx = ev.limitMarks * .55;
-        records[activeHooks] = { hooks: activeHooks, limitMarks: ev.limitMarks };
-        publish();
-        onHint?.(`탁! 갈고리 ${activeHooks}개는 힘 눈금 ${ev.limitMarks}칸에서 떨어졌어요!`);
-      }
-    }
-  }
-  let sledX = -0.75;
-  let sledY = 0.35;
-  let sledVx = 0;
-  let detached = false;
-  let pulling = false;
-  let pullMarks = 0;
-  let records = { ...(initialValue.records ?? {}) };
+  const { mountX, mountZ, handleRest, marksPerUnit } = FASTENER_BENCH;
+  const pads = {
+    5: { node: hooks5, rack: new THREE.Vector3(-.75, .04, .78) },
+    15: { node: hooks15, rack: new THREE.Vector3(.64, .04, .78) },
+  };
+  const indicator = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(mountX - .59, .255, -.28), new THREE.Vector3(mountX + .59, .255, -.28),
+      new THREE.Vector3(mountX + .59, .255, .28), new THREE.Vector3(mountX - .59, .255, .28),
+    ]),
+    new THREE.LineBasicMaterial({ color: '#eea246' }),
+  );
+  indicator.visible = false;
+  room.scene.add(indicator);
 
-  function seatHooks(count) {
-    activeHooks = count;
-    detached = false;
-    sledX = -0.75;
-    sledY = 0.35;
-    sledVx = 0;
-    handleX = 0.55;
-    pullMarks = 0;
-    hooks5.position.set(-0.75, count === 5 ? 0.22 : 0.04, count === 5 ? 0 : 0.78);
-    hooks15.position.set(-0.75, count === 15 ? 0.22 : 0.04, count === 15 ? 0 : 0.78);
-    onHint?.(`갈고리 ${count}개 패드를 장착했어요. 빨간 손잡이를 오른쪽으로 당겨 떼어내는 힘을 재어 보세요!`);
+  for (const id of [5, 15]) {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 64;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#213e35';
+    c.fillRect(0, 0, 128, 64);
+    c.font = 'bold 40px sans-serif';
+    c.textAlign = 'center';
+    c.fillStyle = '#fff6dd';
+    c.fillText(`${id}개`, 64, 47);
+    const map = new THREE.CanvasTexture(cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(.31, .15), new THREE.MeshBasicMaterial({ map }));
+    const { rack } = pads[id];
+    label.position.set(rack.x, .09, 1.045);
+    label.rotation.x = -Math.PI / 3;
+    root.add(label);
   }
-  seatHooks(5);
+
+  let activeHooks = initialValue.hooks === 15 ? 15 : 5;
+  let handleX = handleRest, sledX = mountX, sledY = .35, sledVx = 0;
+  let detached = false, pullMarks = 0, releasedPeak = 0;
+  let gesture = null, returning = false;
+  let readoutKey = '';
+  const records = { ...(initialValue.records ?? {}) };
 
   function publish() {
     onChange?.({
-      ...initialValue,
-      records: { ...records },
+      ...initialValue, hooks: activeHooks, records: { ...records },
       ready: Boolean(initialValue.ready || (records[5] && records[15])),
     });
   }
 
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  function placePads() {
+    for (const count of [5, 15]) {
+      const { node, rack } = pads[count];
+      if (count === activeHooks) node.position.set(mountX, .22, mountZ);
+      else node.position.copy(rack);
+    }
+  }
+  placePads();
+
+  function seatHooks(count) {
+    activeHooks = count;
+    detached = false;
+    sledX = mountX;
+    sledY = .35;
+    sledVx = 0;
+    handleX = handleRest;
+    pullMarks = releasedPeak = 0;
+    returning = false;
+    placePads();
+    publish();
+    onHint?.(`갈고리 ${count}개 패드에 천을 붙였어요. 빨간 손잡이를 오른쪽으로 당겨 보세요.`);
+  }
+
+  function pullTo(x) {
+    handleX = clamp(x, detached ? Math.max(handleRest, sledX + .70) : handleRest, 1.55);
+    if (detached) return;
+    pullMarks = Number(((handleX - handleRest) * marksPerUnit).toFixed(10));
+    const ev = evaluateFastenerPull(activeHooks, pullMarks);
+    if (!ev.detached) return;
+    detached = true;
+    sledVx = ev.limitMarks * .55;
+    // Preserve the separation threshold, not the force indicated after the cloth is loose.
+    releasedPeak = ev.limitMarks;
+    pullMarks = 0;
+    records[activeHooks] = { hooks: activeHooks, limitMarks: ev.limitMarks };
+    publish();
+    onHint?.(`갈고리 ${activeHooks}개: ${releasedPeak}칸에서 떨어졌어요. 천을 왼쪽으로 밀면 다시 붙일 수 있어요.`);
+  }
+
+  const axialPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked, ray) {
-      if (picked.part === 'hooks5') { seatHooks(5); return { cursor: 'grab' }; }
-      if (picked.part === 'hooks15') { seatHooks(15); return { cursor: 'grab' }; }
-      if (picked.part === 'handle' || picked.part === 'sled') {
-        if (detached) seatHooks(activeHooks);
-        const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
-        offsetX = handleX - hit.x;
-        pulling = true;
-        onHint?.('손잡이를 오른쪽으로 쭉 당겨 갈고리가 떨어지는 순간의 힘 눈금을 확인하세요!');
+      if (picked.part === 'hooks5' || picked.part === 'hooks15') {
+        const count = picked.part === 'hooks5' ? 5 : 15;
+        if (count === activeHooks) return { cursor: 'hover' };
+        if (pullMarks > .05) {
+          onHint?.('손잡이를 먼저 놓아 힘을 빼고 패드를 교체하세요.');
+          return { cursor: 'hover' };
+        }
+        const { node, rack } = pads[count];
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -picked.point.y);
+        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+        gesture = { kind: 'pad', count, plane, dx: rack.x - hit.x, dz: rack.z - hit.z, x: rack.x, z: rack.z };
+        node.position.y = .31;
+        indicator.material.color.set('#eea246');
+        indicator.visible = true;
+        onHint?.(`갈고리 ${count}개 패드를 왼쪽 시험대 테두리 안으로 끌어 놓으세요.`);
+        return { cursor: 'grab' };
+      }
+      if (picked.part !== 'handle' && picked.part !== 'sled') return { cursor: 'hover' };
+      const x = ray.ray.intersectPlane(axialPlane, new THREE.Vector3())?.x ?? picked.point.x;
+      if (picked.part === 'handle') {
+        returning = false;
+        gesture = { kind: 'handle', dx: handleX - x };
+        onHint?.(detached ? '천이 떨어져 힘이 걸리지 않아요. 천을 왼쪽으로 밀어 다시 붙이세요.'
+          : '빨간 손잡이를 오른쪽으로 당겨 떨어지는 순간의 힘 눈금을 확인하세요.');
         return { cursor: 'pull' };
       }
+      if (detached) {
+        sledVx = 0;
+        gesture = { kind: 'sled', dx: sledX - x };
+        onHint?.('천을 왼쪽 끝까지 밀어 놓으면 갈고리에 다시 붙어요.');
+        return { cursor: 'grab' };
+      }
+      onHint?.('천은 갈고리에 붙어 있어요. 힘을 재려면 빨간 손잡이를 오른쪽으로 당기세요.');
+      return { cursor: 'hover' };
     },
     onItemMove(mode, ray) {
-      if (!pulling) return 'idle';
-      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
-      if (hit) {
-        pullTo(hit.x + offsetX);
+      if (!gesture) return 'idle';
+      if (gesture.kind === 'pad') {
+        const hit = ray.ray.intersectPlane(gesture.plane, new THREE.Vector3());
+        if (hit) {
+          gesture.x = clamp(hit.x + gesture.dx, -1.45, 1.28);
+          gesture.z = clamp(hit.z + gesture.dz, -.34, 1.12);
+          pads[gesture.count].node.position.set(gesture.x, .31, gesture.z);
+          indicator.material.color.set(fastenerPadFits(gesture.x, gesture.z) ? '#64c77f' : '#eea246');
+        }
+        return 'grab';
       }
-      return 'pull';
+      const hit = ray.ray.intersectPlane(axialPlane, new THREE.Vector3());
+      if (hit && gesture.kind === 'handle') pullTo(hit.x + gesture.dx);
+      if (hit && gesture.kind === 'sled') {
+        sledX = clamp(hit.x + gesture.dx, mountX, .82);
+        handleX = Math.max(handleRest, sledX + .70);
+      }
+      return gesture.kind === 'handle' ? 'pull' : 'grab';
     },
-    onItemUp() {
-      pulling = false;
-      if (!detached) {
-        handleX = 0.55;
-        pullMarks = 0;
+    onItemUp(mode, event) {
+      if (!gesture) return;
+      const done = gesture;
+      gesture = null;
+      indicator.visible = false;
+      if (done.kind === 'handle') {
+        if (!detached) returning = true;
+        return;
+      }
+      if (event?.type !== 'pointercancel') {
+        if (done.kind === 'sled' && sledX <= mountX + .16) {
+          seatHooks(activeHooks);
+          return;
+        }
+        if (done.kind === 'pad' && fastenerPadFits(done.x, done.z)) {
+          seatHooks(done.count);
+          return;
+        }
+      }
+      if (done.kind === 'pad') {
+        placePads();
+        onHint?.(event?.type === 'pointercancel' ? '패드 옮기기를 취소했어요.'
+          : '시험대 밖이라 패드를 다시 받침대로 돌려놓았어요.');
       }
     },
   });
@@ -1542,36 +1646,46 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
     const dt = elapsedSeconds(now, last);
     last = now;
 
+    if (returning) {
+      handleX = THREE.MathUtils.lerp(handleX, handleRest, 1 - Math.exp(-10 * dt));
+      if (handleX - handleRest < .002) {
+        handleX = handleRest;
+        returning = false;
+      }
+      pullMarks = (handleX - handleRest) * marksPerUnit;
+    }
     if (detached) {
-      sledX = Math.min(handleX - 0.65, sledX + sledVx * (1 - Math.exp(-5.5 * dt)) / 5.5);
-      sledVx *= Math.exp(-5.5 * dt);
-      sledY = THREE.MathUtils.lerp(sledY, 0.48, 1 - Math.exp(-9.75 * dt));
+      if (gesture?.kind !== 'sled') {
+        sledX = Math.min(handleX - .70, sledX + sledVx * (1 - Math.exp(-5.5 * dt)) / 5.5);
+        sledVx *= Math.exp(-5.5 * dt);
+      }
+      sledY = THREE.MathUtils.lerp(sledY, .38, 1 - Math.exp(-9.75 * dt));
     } else {
-      sledX = -0.75 + Math.min(0.14, pullMarks * 0.018);
-      sledY = 0.35;
+      sledX = mountX + Math.min(.14, pullMarks * .018);
+      sledY = .35;
     }
 
     sledNode.position.set(sledX, sledY, 0);
-    handleNode.position.set(handleX, 0.35, 0);
-    updateSpring(sledX + 0.56, handleX - 0.08, (sledY + 0.35) * 0.5);
+    handleNode.position.set(handleX, .35, 0);
+    updateSpring(sledX + .56, handleX - .08, sledY, .35);
+    if (gesture?.kind === 'handle') room.showHand({ pose: 'pull', x: handleX + .14, y: .35, z: .02, yaw: PI / 2 });
+    else if (gesture?.kind === 'pad') room.showHand({ pose: 'grab', x: gesture.x, y: .39, z: gesture.z });
+    else if (gesture?.kind === 'sled') room.showHand({ pose: 'grab', x: sledX, y: sledY + .10, z: 0 });
+    else room.showHand(null);
 
-    if (pulling) {
-      room.showHand({ pose: 'pull', x: handleX + 0.14, y: 0.35, z: 0.02, yaw: PI / 2 });
-    } else {
-      room.showHand(null);
+    const marks = pullMarks.toFixed(1);
+    const key = `${activeHooks}|${marks}|${releasedPeak}|${detached}`;
+    if (key !== readoutKey) {
+      readoutKey = key;
+      onMeasure?.({ activeHooks, marks, peak: releasedPeak, detached });
     }
-
-    const ev = evaluateFastenerPull(activeHooks, pullMarks);
-    paintBoard(`${activeHooks}|${pullMarks.toFixed(1)}|${detached}`, (c, w, h) => {
+    paintBoard(key, (c, w, h) => {
       c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
       c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
       c.fillText(`도꼬마리 갈고리 ${activeHooks}개 잠금 시험`, 24, 54);
       c.fillStyle = detached ? '#1c7552' : '#8f4b21'; c.font = 'bold 28px sans-serif';
-      c.fillText(
-        detached ? `분리됨! 필요한 힘 ${ev.limitMarks}칸` : `당기는 힘 ${pullMarks.toFixed(1)}칸 · 결합 유지 중`,
-        24, 134,
-      );
+      c.fillText(detached ? `분리 순간 ${releasedPeak}칸 · 지금 0칸` : `당기는 힘 ${marks}칸 · 결합 유지 중`, 24, 134);
     });
     room.setHighlights(partMap, pointer.getActivePart());
     room.renderer.render(room.scene, room.camera);
@@ -1580,9 +1694,13 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
 
   return {
     resetCamera: () => room.cameraRig.reset(),
-    selectHooks: (count) => seatHooks(count),
-    moveGrip(dir) { if (!detached) pullTo(handleX + dir * .5 / 8.2); },
-    resetApparatus: () => seatHooks(activeHooks),
-    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); springMesh.geometry.dispose(); springMat.dispose(); room.dispose([root, springMesh]); },
+    selectHooks(count) { if (!gesture && (count === 5 || count === 15)) seatHooks(count); },
+    moveGrip(dir) { if (!gesture && !detached) { returning = false; pullTo(handleX + dir * .5 / marksPerUnit); } },
+    resetApparatus() {
+      gesture = null;
+      indicator.visible = false;
+      seatHooks(activeHooks);
+    },
+    dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); room.dispose([root, springMesh, indicator]); },
   };
 }

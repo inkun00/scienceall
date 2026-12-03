@@ -404,27 +404,42 @@ export function PlantDesert3DLab({ value = {}, change }) {
 
 export function PlantDesign3DLab({ value = {}, change }) {
   const records = value.records ?? {};
+  const [measure, setMeasure] = useState({ activeHooks: value.hooks ?? 5, marks: '0.0', peak: 0, detached: false });
   return (
     <Plant3DShell
       mountName="mountDesign3D"
-      ariaLabel="도꼬마리 갈고리 5개와 15개 패드, 천 썰매, 인장 용수철 손잡이 3차원 시험대"
+      ariaLabel="갈고리 5개와 15개 패드, 천 썰매, 스프링과 빨간 당김 손잡이가 있는 입체 시험대"
       loadingText="정원 주머니 갈고리 시험대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="빨간 손잡이를 오른쪽으로 직접 당겨 갈고리 5개와 15개에서 천이 떨어지는 힘 눈금을 비교해 보세요."
+      defaultHint="빨간 손잡이를 오른쪽으로 당겨 보세요. 앞쪽의 다른 패드를 왼쪽 시험대로 옮기면 갈고리를 바꿀 수 있어요."
+      extraOptions={{ onMeasure: setMeasure }}
+      resetLabel="천 다시 붙이기"
       toolbar={(controlsRef) => (
-        <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          <button type="button" className="button light small" onClick={() => controlsRef.current?.selectHooks?.(5)}>
-            갈고리 5개 장착{records[5] ? ' ✓' : ''}
-          </button>
-          <button type="button" className="button light small" onClick={() => controlsRef.current?.selectHooks?.(15)}>
-            갈고리 15개 장착{records[15] ? ' ✓' : ''}
-          </button>
-        </div>
+        <>
+          <dl className="air-scale-log fastener-live" aria-label="실시간 힘 눈금">
+            <div><dt>장착한 패드</dt><dd>갈고리 {measure.activeHooks}개</dd></div>
+            <div><dt>당기는 힘</dt><dd>{measure.marks}칸</dd></div>
+            <div><dt>천의 상태</dt><dd>{measure.detached ? `떨어짐 · 분리 순간 ${measure.peak}칸` : '붙어 있음'}</dd></div>
+          </dl>
+          <details className="air-scale-guide">
+            <summary>끌기 대신 누르기</summary>
+            <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <button type="button" className="button light small" onClick={() => controlsRef.current?.selectHooks?.(5)}>
+                갈고리 5개 장착
+              </button>
+              <button type="button" className="button light small" onClick={() => controlsRef.current?.selectHooks?.(15)}>
+                갈고리 15개 장착
+              </button>
+            </div>
+          </details>
+        </>
       )}
       guideItems={[
-        '앞쪽 갈고리 5개/15개 패드를 눌러 교체한 뒤, 빨간 손잡이를 오른쪽으로 당기세요. 실험대에 초점을 맞추고 좌우 방향키로 반 칸씩 움직일 수도 있어요.',
-        '도꼬마리 열매처럼 갈고리가 많을수록 천에 더 단단히 걸려 떼어 내는 데 더 큰 힘 눈금이 필요해요.',
+        '앞쪽 받침대의 교체용 패드를 왼쪽 시험대 테두리 안으로 끌어 놓으세요. 테두리가 초록색일 때 놓으면 장착돼요.',
+        '빨간 손잡이를 오른쪽으로 당겨 보세요. 키보드로는 실험대에 초점을 맞춘 뒤 좌우 방향키를 누르면 반 칸씩 움직여요.',
+        '떨어진 천을 왼쪽으로 밀어 다시 붙일 수 있어요. 분리 순간의 힘은 기록에 남고, 떨어진 뒤에는 당기는 힘이 0으로 돌아와요.',
+        '이 모형은 같은 천과 같은 방향에서 갈고리 수만 바꿔요. 힘 눈금은 모형값이며, 실제 잠금장치의 힘은 재료와 당기는 방향에 따라 달라져요.',
       ]}
       logItems={[
         { label: '갈고리 5개', val: records[5] ? `분리 힘 ${records[5].limitMarks}칸 ✓` : '시험 전' },

@@ -559,15 +559,18 @@ def build_design():
     def make_hook_strip(name, count):
         strip = empty_node(name, root)
         add_box(name + "_Pad", (1.10, 0.42, 0.03), (0, 0, 0.015), hook_brown, strip, bevel=0.005)
+        # Exactly one stem and one curl per hook, on same-size test pads.
+        rows = count // 5
         for i in range(count):
-            hx = -0.46 + (i / max(1, count - 1)) * 0.92
-            for hy in (-0.10, 0.10):
-                add_cyl(name + f"_Stem_{i}_{hy}", 0.008, 0.075, (hx, hy, 0.065), hook_brown, strip)
-                add_torus(name + f"_Curl_{i}_{hy}", 0.020, 0.007, (hx + 0.016, hy, 0.105), hook_brown, strip, rot=(pi / 2, 0, 0))
+            hx = -0.44 + (i % 5) * 0.22
+            hy = (i // 5 - (rows - 1) / 2) * 0.13
+            add_cyl(name + f"_Stem_{i}", 0.010, 0.075, (hx, hy, 0.065), hook_brown, strip)
+            add_torus(name + f"_Curl_{i}", 0.026, 0.008, (hx + 0.018, hy, 0.107),
+                      hook_brown, strip, rot=(pi / 2, 0, 0))
         return strip
 
     hooks5 = make_hook_strip("Hooks5Strip", 5)
-    hooks15 = make_hook_strip("Hooks15Strip", 12)
+    hooks15 = make_hook_strip("Hooks15Strip", 15)
 
     # Sliding Fabric Loop Strip + Brass Pull Handle!
     sled = empty_node("FabricSled", root)
@@ -579,7 +582,7 @@ def build_design():
     add_cyl("HandleGrip", 0.042, 0.28, (0.12, 0, 0), grip_rub, handle, rot=(pi / 2, 0, 0))
 
     hooks5.location = (-0.75, 0, 0.22)
-    hooks15.location = (-0.75, -0.78, 0.04)
+    hooks15.location = (0.64, -0.78, 0.04)
     sled.location = (-0.75, 0, 0.35)
     handle.location = (0.75, 0, 0.35)
     render_preview("g3-plants-design", (0.0, -3.8, 1.85), (0.0, -0.05, 0.30))
