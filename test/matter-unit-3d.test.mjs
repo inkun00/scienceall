@@ -225,3 +225,74 @@ test('Rapier 3D magnetic attraction pulls iron smoothly into cling range without
   assert.ok(Math.abs(wood.translation().x - (-0.28)) < 0.002, 'Wood must remain unaffected by the magnet');
   world.free();
 });
+
+test('Rapier 3D incline friction simulation: glass foot slides into bumper at 30 deg while rubber foot holds steady', async () => {
+  await initializePhysics();
+
+  function runRampTrial(mu) {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const PIVOT_X = 0.80, PIVOT_Y = 0.055, START_DIST = 1.18;
+    const rampBody = world.createRigidBody(
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(PIVOT_X, PIVOT_Y, 0),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.82, 0.018, 0.28)
+        .setTranslation(-0.80, 0.018, 0)
+        .setFriction(1.0)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply)
+        .setRestitution(0.02),
+      rampBody,
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.0225, 0.075, 0.28)
+        .setTranslation(-0.01, 0.09, 0)
+        .setFriction(0.5)
+        .setRestitution(0.14),
+      rampBody,
+    );
+
+    const boxBody = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(PIVOT_X - START_DIST, PIVOT_Y + 0.036 + 0.174, 0)
+        .setLinearDamping(0.08)
+        .setAngularDamping(2.5)
+        .enabledTranslations(true, true, false)
+        .enabledRotations(false, false, true),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.19, 0.161, 0.16)
+        .setTranslation(0, -0.011, 0)
+        .setDensity(1.4)
+        .setFriction(mu)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply)
+        .setRestitution(0.02),
+      boxBody,
+    );
+
+    let deg = 0;
+    for (let step = 0; step < 240; step++) {
+      const diff = 30 - deg;
+      if (Math.abs(diff) > 0.005) {
+        const rate = Math.max(-24, Math.min(24, diff * 4.2));
+        deg += rate / 60;
+      }
+      const theta = (deg * Math.PI) / 180;
+      rampBody.setNextKinematicTranslation({ x: PIVOT_X, y: PIVOT_Y, z: 0 });
+      rampBody.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(-theta / 2), w: Math.cos(-theta / 2) });
+      boxBody.wakeUp();
+      world.step();
+    }
+    const theta = (30 * Math.PI) / 180;
+    const bp = boxBody.translation();
+    const distFromPivot = (PIVOT_X - bp.x) * Math.cos(theta) + (bp.y - PIVOT_Y) * Math.sin(theta);
+    const slidM = START_DIST - distFromPivot;
+    world.free();
+    return slidM;
+  }
+
+  const glassSlide = runRampTrial(0.30);
+  const rubberSlide = runRampTrial(0.86);
+  assert.ok(glassSlide > 0.65, `Glass foot (mu=0.30) must slide cleanly down 30 deg ramp, slid=${glassSlide.toFixed(3)}m`);
+  assert.ok(glassSlide < 1.02, `Glass foot must stop against red bumper without passing through, slid=${glassSlide.toFixed(3)}m`);
+  assert.ok(rubberSlide < 0.05, `Rubber foot (mu=0.86) must hold steady at 30 deg, slid=${rubberSlide.toFixed(3)}m`);
+});

@@ -13,6 +13,7 @@ import {
   clampCupAgainstRim,
   createAirCup,
   cupProfile,
+  cupWaterSurfaceSpan,
 } from './inverted-cup.js';
 
 export const MATTER_SPECIMENS = [
@@ -130,6 +131,7 @@ export {
   clampCupAgainstRim,
   createAirCup,
   cupProfile,
+  cupWaterSurfaceSpan,
   couponDepth,
   incline,
 };

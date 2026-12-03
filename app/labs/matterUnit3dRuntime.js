@@ -21,6 +21,7 @@ import {
   compute3DPourTrajectory,
   createAirCup,
   cupProfile,
+  cupWaterSurfaceSpan,
   evaluateDesignBox,
   evaluateSpecimenMaterial,
   magneticAttractionForce,
@@ -100,6 +101,38 @@ function playMagnetSnapSound() {
     gain.connect(sharedAudioCtx.destination);
     osc.start(now);
     osc.stop(now + 0.06);
+  } catch {
+    // Ignore audio errors in headless/restricted contexts
+  }
+}
+
+function playScratchSound(materialIndex) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const now = sharedAudioCtx.currentTime;
+    const dur = materialIndex === 1 ? 0.14 : 0.24;
+    const bufSize = Math.floor(sharedAudioCtx.sampleRate * dur);
+    const buf = sharedAudioCtx.createBuffer(1, bufSize, sharedAudioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.65));
+    const src = sharedAudioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = sharedAudioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = [1100, 3400, 520, 2600][materialIndex] ?? 1400;
+    filter.Q.value = materialIndex === 1 ? 8 : 3;
+    const gain = sharedAudioCtx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.02);
   } catch {
     // Ignore audio errors in headless/restricted contexts
   }
@@ -1480,12 +1513,28 @@ export async function mountProperties3D(canvas, options = {}) {
     const key = String(litPct);
     if (key === lastPat) return;
     lastPat = key;
-    patCtx.fillStyle = litPct > 50 ? '#fffbe2' : litPct === 0 ? '#5b6369' : '#e6e4dc';
-    patCtx.fillRect(0, 0, 256, 180);
+    if (litPct > 50) {
+      // Bright warm flashlight spotlight passing right through transparent Glass onto "과학" card!
+      const grad = patCtx.createRadialGradient(128, 92, 16, 128, 92, 130);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.55, '#fff6a6');
+      grad.addColorStop(1, '#ded6a2');
+      patCtx.fillStyle = grad;
+      patCtx.fillRect(0, 0, 256, 180);
+    } else if (litPct === 0) {
+      // Dimly lit card with a crisp dark shadow cast by the opaque specimen blocking the flashlight!
+      patCtx.fillStyle = '#adb4b8';
+      patCtx.fillRect(0, 0, 256, 180);
+      patCtx.fillStyle = 'rgba(20, 28, 34, 0.72)';
+      patCtx.fillRect(10, 48, 236, 84);
+    } else {
+      patCtx.fillStyle = '#ebe8df';
+      patCtx.fillRect(0, 0, 256, 180);
+    }
     patCtx.strokeStyle = '#2c424a';
     patCtx.lineWidth = 6;
     patCtx.strokeRect(4, 4, 248, 172);
-    patCtx.fillStyle = litPct === 0 ? '#323a40' : '#142a33';
+    patCtx.fillStyle = litPct === 0 ? '#12191e' : '#0f2730';
     patCtx.font = 'bold 74px "Malgun Gothic", sans-serif';
     patCtx.textAlign = 'center';
     patCtx.textBaseline = 'middle';
@@ -1494,23 +1543,78 @@ export async function mountProperties3D(canvas, options = {}) {
   }
   paintPattern(-1);
 
-  // Volumetric 3D Flashlight Beam Cone
-  const beamCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.16, 0.52, 24, 1, true),
-    new THREE.MeshBasicMaterial({ color: '#fff3a8', transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  beamCone.visible = false;
-  room.scene.add(beamCone);
-  room.owned.push(beamCone);
+  // Two-stage Volumetric 3D Flashlight Beam Cones (apex at lens, widening along -Z!):
+  // 1) beamFront: lens -> front surface of clamped specimen
+  // 2) beamPass: rear surface of specimen -> "과학" card (ONLY visible when light transmits through Glass!)
+  const beamMatFront = new THREE.MeshBasicMaterial({
+    color: '#ffe866',
+    transparent: true,
+    opacity: 0.46,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beamFront = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.118, 0.24, 24, 1, true), beamMatFront);
+  beamFront.rotation.x = PI / 2;
+  beamFront.visible = false;
+  room.scene.add(beamFront);
+  room.owned.push(beamFront);
 
-  // Visible 3D Scratch Line overlay when nail scratches clamped specimen
-  const scratchMark = new THREE.Mesh(
-    new THREE.BoxGeometry(0.20, 0.008, 0.012),
-    new THREE.MeshBasicMaterial({ color: '#f3ebd8' }),
+  const beamMatPass = new THREE.MeshBasicMaterial({
+    color: '#ffef7a',
+    transparent: true,
+    opacity: 0.44,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beamPass = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.165, 0.14, 24, 1, true), beamMatPass);
+  beamPass.rotation.x = PI / 2;
+  beamPass.visible = false;
+  room.scene.add(beamPass);
+  room.owned.push(beamPass);
+
+  // Bright illuminated spot on specimen front face when opaque material blocks the beam
+  const blockSpot = new THREE.Mesh(
+    new THREE.CircleGeometry(0.042, 20),
+    new THREE.MeshBasicMaterial({ color: '#fff8c4', transparent: true, opacity: 0.72, depthWrite: false }),
   );
+  blockSpot.visible = false;
+  room.scene.add(blockSpot);
+  room.owned.push(blockSpot);
+
+  const torchLight = new THREE.PointLight('#fff4b0', 0, 1.1, 1.5);
+  room.scene.add(torchLight);
+  room.owned.push(torchLight);
+
+  // Dynamic 3D Carved Scratch Groove + Shavings/Spark Particle Pool
+  const scratchMarkMat = new THREE.MeshStandardMaterial({ color: '#e8d8b5', roughness: 0.85, metalness: 0.05 });
+  const scratchMark = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.006, 0.011), scratchMarkMat);
   scratchMark.visible = false;
   room.scene.add(scratchMark);
   room.owned.push(scratchMark);
+
+  const scratchDebris = Array.from({ length: 10 }, () => {
+    const mat = new THREE.MeshBasicMaterial({ color: '#e8d8b5', transparent: true, opacity: 0 });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.012), mat);
+    mesh.visible = false;
+    room.scene.add(mesh);
+    room.owned.push(mesh);
+    return { mesh, mat, vx: 0, vy: 0, vz: 0, age: 1, maxAge: 0.45 };
+  });
+  let debrisIdx = 0;
+  function spawnScratchDebris(x, y, z, colorHex, count = 2) {
+    for (let i = 0; i < count; i++) {
+      const p = scratchDebris[debrisIdx++ % scratchDebris.length];
+      p.age = 0;
+      p.maxAge = 0.32 + Math.random() * 0.22;
+      p.mat.color.setHex(colorHex);
+      p.mat.opacity = 0.95;
+      p.mesh.position.set(x, y, z);
+      p.mesh.visible = true;
+      p.vx = (Math.random() - 0.5) * 0.45;
+      p.vy = 0.35 + Math.random() * 0.45;
+      p.vz = (Math.random() - 0.3) * 0.35;
+    }
+  }
 
   // Water ripple ring on buoyancy tank surface
   const rippleRing = new THREE.Mesh(
@@ -1548,6 +1652,22 @@ export async function mountProperties3D(canvas, options = {}) {
     const node = root.getObjectByName(`PropStrip_${key}`);
     specNodes[key] = node;
     room.preparePart(node, `strip:${key}`, targets, partMap);
+    if (key === 'Iron' || key === 'Rubber') {
+      node.traverse((c) => {
+        if (c.isMesh && c.material && !c.userData?.isHitbox) {
+          if (key === 'Iron') {
+            c.material.color.setHex(0xc8d2dc);
+            c.material.metalness = 0.42;
+            c.material.roughness = 0.26;
+          } else {
+            c.material.color.setHex(0x1f2228);
+            c.material.metalness = 0.02;
+            c.material.roughness = 0.92;
+          }
+          c.material.needsUpdate = true;
+        }
+      });
+    }
     room.addGrabHitbox(node, 0.40, 0.11, 0.17, `strip:${key}`, targets);
     const home = new THREE.Vector3(-0.69 + i * 0.46, 0.025, 0.34);
     specHomes[key] = home;
@@ -1594,6 +1714,12 @@ export async function mountProperties3D(canvas, options = {}) {
   let clampedKey = null;
   let draggingPart = null;
   let rippleAge = 0;
+  let torchAimedLock = false;
+  let scratchProgress = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
+  let prevNailX = null;
+  let scratchSoundCd = 0;
+  const nailSweep = { active: false, t: 0, dur: 0.56, targetKey: null, soundPlayed: false };
+  const SCRATCH_COLORS = { Wood: 0xe8d8b5, Glass: 0xffffff, Rubber: 0x3f444e, Iron: 0xeef4fa };
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
   const dragTarget = new THREE.Vector3();
   const dragOffset = new THREE.Vector3();
@@ -1631,14 +1757,15 @@ export async function mountProperties3D(canvas, options = {}) {
   }
 
   const CLAMP_POS = new THREE.Vector3(-0.62, 0.378, -0.16);
+  const TORCH_AIM_POS = new THREE.Vector3(-0.56, 0.378, 0.24);
 
   const unbind = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
-      if (part === 'torch') options.onHint?.('손전등을 고정된 시편 앞에 대면 뒤쪽 "과학" 글씨가 비치는지 볼 수 있어요.');
+      if (part === 'torch') options.onHint?.('손전등을 고정된 시편 앞에 대면 빛이 통과해 뒤쪽 "과학" 글씨가 비치는지 볼 수 있어요.');
       else if (part === 'weight') options.onHint?.('황동 추를 고정된 시편 끝에 올려 휘는 정도를 비교해 보세요.');
-      else if (part === 'nail') options.onHint?.('쇠못을 고정된 시편 위로 그어 긁힘에 견디는 정도를 확인해 보세요.');
+      else if (part === 'nail') options.onHint?.('쇠못을 고정된 시편 위에서 좌우로 긁거나 내려놓아 긁힘 자국이 남는지 확인해 보세요.');
       else if (part?.startsWith('strip:')) {
         const lbl = MATTER_SPECIMENS[SPEC_KEYS.indexOf(part.slice(6))].label;
         options.onHint?.(`${lbl} 시편을 잡아 왼쪽 시험대에 고정하거나 오른쪽 물 수조에 직접 떨어뜨려 보세요!`);
@@ -1649,9 +1776,14 @@ export async function mountProperties3D(canvas, options = {}) {
       if (!b) return { mode: 'orbit', cursor: 'orbit' };
       draggingPart = picked.part;
       if (picked.part === `strip:${clampedKey}`) clampedKey = null;
+      if (picked.part === 'torch') torchAimedLock = false;
+      if (picked.part === 'nail') {
+        nailSweep.active = false;
+        prevNailX = null;
+      }
       b.wakeUp();
       const bp = b.translation();
-      const liftY = bp.x > 0.15 && bp.z < 0.22 ? 0.68 : 0.42;
+      const liftY = picked.part === 'torch' ? 0.378 : bp.x > 0.15 && bp.z < 0.22 ? 0.68 : 0.42;
       dragPlane.constant = -liftY;
       dragTarget.set(bp.x, liftY, bp.z);
       if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
@@ -1672,7 +1804,8 @@ export async function mountProperties3D(canvas, options = {}) {
           tx = clamp(tx, TANK_X - 0.18, TANK_X + 0.18);
           tz = clamp(tz, TANK_Z - 0.12, TANK_Z + 0.12);
         }
-        dragTarget.set(tx, approachingTank ? 0.72 : 0.42, tz);
+        const yTarget = draggingPart === 'torch' ? 0.378 : approachingTank ? 0.72 : 0.42;
+        dragTarget.set(tx, yTarget, tz);
       }
     },
     onItemUp() {
@@ -1680,13 +1813,32 @@ export async function mountProperties3D(canvas, options = {}) {
         const key = draggingPart.slice(6);
         const p = specBodies[key].translation();
         // Snap into left clamp if released near clamp jaws
-        if (Math.hypot(p.x - CLAMP_POS.x, p.z - CLAMP_POS.z) < 0.42 && p.y > 0.12) {
+        if (Math.hypot(p.x - CLAMP_POS.x, p.z - CLAMP_POS.z) < 0.44 && p.y > 0.12) {
           clampedKey = key;
           const lbl = MATTER_SPECIMENS[SPEC_KEYS.indexOf(key)].label;
           emitState(`${lbl} 시편을 시험대에 고정했어요! 손전등·추·쇠못으로 성질을 시험해 보세요.`);
         }
+      } else if (draggingPart === 'torch') {
+        const tp = torchBody.translation();
+        if (Math.hypot(tp.x - CLAMP_POS.x, tp.z - CLAMP_POS.z) < 0.68) {
+          torchAimedLock = true;
+          torchBody.setTranslation(TORCH_AIM_POS, true);
+          torchBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+          torchBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          torchBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        }
+      } else if (draggingPart === 'nail' && clampedKey) {
+        const np = nailBody.translation();
+        if (Math.hypot(np.x - CLAMP_POS.x, np.z - CLAMP_POS.z) < 0.44) {
+          // Run a physical angled nail-scraping stroke across the clamped specimen, then return cleanly to tray
+          nailSweep.active = true;
+          nailSweep.t = 0;
+          nailSweep.targetKey = clampedKey;
+          nailSweep.soundPlayed = false;
+        }
       }
       draggingPart = null;
+      prevNailX = null;
       room.showHand(null);
     },
   });
@@ -1730,6 +1882,16 @@ export async function mountProperties3D(canvas, options = {}) {
     torchBody.resetForces(true); torchBody.resetTorques(true);
     weightBody.resetForces(true); weightBody.resetTorques(true);
     nailBody.resetForces(true); nailBody.resetTorques(true);
+    if (torchAimedLock && draggingPart !== 'torch') {
+      torchBody.setTranslation(TORCH_AIM_POS, true);
+      torchBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+      torchBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      torchBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
+    if (nailSweep.active && draggingPart !== 'nail') {
+      nailBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      nailBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
   }
 
   let weightSeatedOnTip = false;
@@ -1738,6 +1900,7 @@ export async function mountProperties3D(canvas, options = {}) {
     raf = requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
+    scratchSoundCd = Math.max(0, scratchSoundCd - dt);
 
     if (draggingPart) {
       const b = bodyOf(draggingPart);
@@ -1754,24 +1917,48 @@ export async function mountProperties3D(canvas, options = {}) {
     let bendAngle = 0;
     let lightPctNow = -1;
     let showScratch = false;
+    let nailTiltedPose = null;
     if (clampedKey) {
       const cIdx = SPEC_KEYS.indexOf(clampedKey);
       const info = evaluateSpecimenMaterial(cIdx);
 
-      // 1. Flashlight test
+      // 1. Flashlight test (physically split beam: lens->specimen always, specimen->"과학" ONLY if transparent!)
       const tp = torchBody.translation();
-      const torchAimed = Math.hypot(tp.x - CLAMP_POS.x, tp.z - (CLAMP_POS.z + 0.30)) < 0.48;
-      beamCone.visible = torchAimed;
+      const torchAimed = torchAimedLock || (
+        Math.hypot(tp.x - CLAMP_POS.x, tp.z - (CLAMP_POS.z + 0.36)) < 0.52 && tp.y > 0.22
+      );
       if (torchAimed) {
-        beamCone.position.set(tp.x, tp.y, tp.z - 0.26);
-        beamCone.rotation.x = -PI / 2;
+        const lensZ = tp.z - 0.132;
+        const specFrontZ = CLAMP_POS.z + 0.055;
+        const frontLen = Math.max(0.06, lensZ - specFrontZ);
+        beamFront.visible = true;
+        beamFront.position.set(tp.x, tp.y, (lensZ + specFrontZ) * 0.5);
+        beamFront.scale.set(1, frontLen / 0.24, 1);
+
+        const passes = info.lightPct > 50;
+        beamPass.visible = passes;
+        blockSpot.visible = !passes;
+        if (passes) {
+          beamPass.position.set(CLAMP_POS.x + 0.04, CLAMP_POS.y, -0.26);
+          torchLight.position.set(CLAMP_POS.x + 0.04, CLAMP_POS.y, -0.26);
+          torchLight.intensity = 1.6;
+        } else {
+          blockSpot.position.set(clamp(tp.x, CLAMP_POS.x - 0.14, CLAMP_POS.x + 0.14), CLAMP_POS.y, specFrontZ + 0.004);
+          torchLight.position.set(tp.x, tp.y, specFrontZ + 0.05);
+          torchLight.intensity = 1.1;
+        }
         lightPctNow = info.lightPct;
         recordTest(
           clampedKey,
           'light',
           `${info.lightPct}%`,
-          `${info.label} 투과 시험: 빛이 ${info.lightPct}% 지나가 뒤쪽 "과학" 글씨가 ${info.lightPct > 50 ? '선명하게 보여요!' : '보이지 않아요.'}`,
+          `${info.label} 투과 시험: 빛이 ${info.lightPct}% 지나가 뒤쪽 "과학" 글씨가 ${passes ? '선명하게 비쳐요!' : '가려져 그림자가 생겼어요.'}`,
         );
+      } else {
+        beamFront.visible = false;
+        beamPass.visible = false;
+        blockSpot.visible = false;
+        torchLight.intensity = 0;
       }
 
       // 2. Brass Weight bending test (seats physically onto free tip of clamped specimen!)
@@ -1794,26 +1981,134 @@ export async function mountProperties3D(canvas, options = {}) {
         );
       }
 
-      // 3. Iron Nail scratch test
+      // 3. Iron Nail physical scratch test (angled tip scrapes top surface + debris/spark + progressive groove!)
       const np = nailBody.translation();
-      const nailContact = Math.hypot(np.x - CLAMP_POS.x, np.z - CLAMP_POS.z) < 0.36 && np.y > 0.22;
-      if (nailContact) {
-        recordTest(
-          clampedKey,
-          'scratch',
-          info.scratchable ? '긁힘' : '안 긁힘',
-          `${info.label} 긁힘 시험: 쇠못으로 긁었을 때 ${info.scratchable ? '자국이 남아요!' : '단단해서 긁히지 않아요!'}`,
-        );
+      const draggingNailOnBar = draggingPart === 'nail'
+        && Math.hypot(np.x - CLAMP_POS.x, np.z - CLAMP_POS.z) < 0.38 && np.y > 0.22;
+
+      if (nailSweep.active && nailSweep.targetKey === clampedKey) {
+        nailSweep.t += dt;
+        const u = clamp(nailSweep.t / nailSweep.dur, 0, 1);
+        const tipX = CLAMP_POS.x - 0.06 + u * 0.21;
+        const tipY = CLAMP_POS.y + 0.020;
+        const tipZ = CLAMP_POS.z;
+        // Nail tilted -38 deg around Z so its +X tip (+0.13) presses directly on (tipX, tipY, tipZ)
+        const tiltRad = -0.66;
+        nailTiltedPose = {
+          x: tipX - 0.13 * Math.cos(tiltRad),
+          y: tipY - 0.13 * Math.sin(tiltRad),
+          z: tipZ,
+          rotZ: tiltRad,
+        };
+        room.showHand({ pose: 'grab', x: nailTiltedPose.x - 0.02, y: nailTiltedPose.y + 0.08, z: tipZ + 0.12, pitch: -0.35, yaw: 0.1 });
+        if (!nailSweep.soundPlayed) {
+          nailSweep.soundPlayed = true;
+          playScratchSound(cIdx);
+        }
+        if (Math.random() < 0.55) {
+          spawnScratchDebris(tipX, tipY + 0.008, tipZ, SCRATCH_COLORS[clampedKey], 1);
+        }
+        if (info.scratchable) {
+          scratchProgress[clampedKey] = Math.max(scratchProgress[clampedKey], u);
+        }
+        if (u >= 0.45) {
+          recordTest(
+            clampedKey,
+            'scratch',
+            info.scratchable ? '긁힘' : '안 긁힘',
+            `${info.label} 긁힘 시험: 쇠못으로 긁었을 때 ${info.scratchable ? '표면에 긁힌 자국이 선명하게 남아요!' : '유리가 단단해 쇠못이 미끄러지며 긁히지 않아요!'}`,
+          );
+        }
+        if (u >= 1) {
+          nailSweep.active = false;
+          room.showHand(null);
+          nailBody.setTranslation(toolHomes.nail, true);
+          nailBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+          nailBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          nailBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        }
+      } else if (draggingNailOnBar) {
+        const tiltRad = -0.66;
+        const tipX = clamp(np.x + 0.08, CLAMP_POS.x - 0.06, CLAMP_POS.x + 0.15);
+        const tipY = CLAMP_POS.y + 0.020;
+        const tipZ = CLAMP_POS.z;
+        nailTiltedPose = {
+          x: tipX - 0.13 * Math.cos(tiltRad),
+          y: tipY - 0.13 * Math.sin(tiltRad),
+          z: tipZ,
+          rotZ: tiltRad,
+        };
+        const dxScrape = prevNailX === null ? 0.04 : Math.abs(np.x - prevNailX);
+        prevNailX = np.x;
+        const gain = Math.max(dt * 1.4, dxScrape * 3.8);
+        if (info.scratchable) {
+          scratchProgress[clampedKey] = clamp(scratchProgress[clampedKey] + gain, 0, 1);
+        }
+        if (scratchSoundCd <= 0) {
+          playScratchSound(cIdx);
+          scratchSoundCd = 0.28;
+        }
+        if (Math.random() < 0.45) {
+          spawnScratchDebris(tipX, tipY + 0.008, tipZ, SCRATCH_COLORS[clampedKey], 1);
+        }
+        if (!info.scratchable || scratchProgress[clampedKey] >= 0.35) {
+          recordTest(
+            clampedKey,
+            'scratch',
+            info.scratchable ? '긁힘' : '안 긁힘',
+            `${info.label} 긁힘 시험: 쇠못으로 긁었을 때 ${info.scratchable ? '표면에 긁힌 자국이 선명하게 남아요!' : '유리가 단단해 쇠못이 미끄러지며 긁히지 않아요!'}`,
+          );
+        }
       }
-      showScratch = Boolean(tested[clampedKey]?.scratch === '긁힘');
+      showScratch = Boolean(info.scratchable && scratchProgress[clampedKey] > 0.05);
     } else {
-      beamCone.visible = false;
+      // If flashlight is aimed even with no specimen clamped, show full open beam straight onto "과학"!
+      const tp = torchBody.translation();
+      const openAimed = torchAimedLock || (Math.hypot(tp.x - CLAMP_POS.x, tp.z - (CLAMP_POS.z + 0.36)) < 0.52 && tp.y > 0.22);
+      if (openAimed) {
+        const lensZ = tp.z - 0.132;
+        const cardZ = -0.305;
+        beamFront.visible = true;
+        beamFront.position.set(tp.x, tp.y, (lensZ + cardZ) * 0.5);
+        beamFront.scale.set(1, Math.max(0.1, lensZ - cardZ) / 0.24, 1);
+        beamPass.visible = false;
+        blockSpot.visible = false;
+        torchLight.position.set(CLAMP_POS.x + 0.04, CLAMP_POS.y, -0.24);
+        torchLight.intensity = 1.5;
+        lightPctNow = 100;
+      } else {
+        beamFront.visible = false;
+        beamPass.visible = false;
+        blockSpot.visible = false;
+        torchLight.intensity = 0;
+      }
       weightSeatedOnTip = false;
     }
 
     paintPattern(lightPctNow);
     scratchMark.visible = showScratch;
-    if (showScratch) scratchMark.position.set(CLAMP_POS.x + 0.04, CLAMP_POS.y + 0.021, CLAMP_POS.z);
+    if (showScratch && clampedKey) {
+      const prog = clamp(scratchProgress[clampedKey], 0.12, 1);
+      scratchMarkMat.color.setHex(SCRATCH_COLORS[clampedKey] ?? 0xe8d8b5);
+      scratchMark.scale.set(prog, 1, 1);
+      // Anchor left end of groove at CLAMP_POS.x - 0.06 and grow rightward along the clamped bar!
+      const halfW = 0.11 * prog;
+      scratchMark.position.set(CLAMP_POS.x - 0.06 + halfW, CLAMP_POS.y + 0.020 + bendAngle * 0.14, CLAMP_POS.z);
+      scratchMark.rotation.set(0, 0, bendAngle);
+    }
+
+    // Animate shavings/spark debris particles under gravity
+    scratchDebris.forEach((p) => {
+      if (p.age >= p.maxAge) { p.mesh.visible = false; return; }
+      p.age += dt;
+      p.vy -= 4.2 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += 8 * dt;
+      p.mesh.rotation.y += 6 * dt;
+      p.mat.opacity = Math.max(0, 1 - p.age / p.maxAge);
+    });
 
     if (rippleAge > 0) {
       rippleAge = Math.max(0, rippleAge - dt);
@@ -1841,7 +2136,12 @@ export async function mountProperties3D(canvas, options = {}) {
     });
     syncMeshToBody(torchNode, torchBody);
     syncMeshToBody(weightNode, weightBody);
-    syncMeshToBody(nailNode, nailBody);
+    if (nailTiltedPose) {
+      nailNode.position.set(nailTiltedPose.x, nailTiltedPose.y, nailTiltedPose.z);
+      nailNode.rotation.set(0, 0, nailTiltedPose.rotZ);
+    } else {
+      syncMeshToBody(nailNode, nailBody);
+    }
 
     let totalChecks = 0;
     SPEC_KEYS.forEach((k) => {
@@ -1878,6 +2178,11 @@ export async function mountProperties3D(canvas, options = {}) {
       tested = {};
       clampedKey = null;
       draggingPart = null;
+      torchAimedLock = false;
+      weightSeatedOnTip = false;
+      nailSweep.active = false;
+      scratchProgress = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
+      room.showHand(null);
       SPEC_KEYS.forEach((k) => {
         specBodies[k].setTranslation(specHomes[k], true);
         specBodies[k].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
@@ -2411,39 +2716,143 @@ export async function mountAirCup3D(canvas, options = {}) {
     }
   });
 
-  // Dynamic 3D water column inside InvertedCup (rises from bottom rim as air escapes!)
+  const targets = [];
+  const partMap = {};
+  room.preparePart(root, null, targets, partMap);
+  room.preparePart(cupNode, 'cup', targets, partMap);
+  if (cupNode) room.addGrabHitbox(cupNode, 0.38, 0.40, 0.38, 'cup', targets);
+
+  // Enable world-space horizontal clipping AFTER preparePart so clippingPlanes stay live!
+  room.renderer.localClippingEnabled = true;
+
+  // World-space horizontal water-air boundary plane inside InvertedCup:
+  // Keeps water strictly BELOW world y = waterWorldY (always horizontal under gravity!)
+  const innerWaterClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.10);
+  const innerAirClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.10);
+
+  const innerWaterMat = new THREE.MeshStandardMaterial({
+    color: '#2094d4',
+    roughness: 0.08,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    clippingPlanes: [innerWaterClip],
+  });
   const innerWater = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.125, 0.148, 0.30, 28),
-    new THREE.MeshStandardMaterial({ color: '#2ea0de', roughness: 0.10, transparent: true, opacity: 0.68 }),
+    new THREE.CylinderGeometry(0.119, 0.149, 0.326, 36, 1, false),
+    innerWaterMat,
   );
   innerWater.visible = false;
+  innerWater.renderOrder = 3;
   cupNode?.add(innerWater);
+
+  // Subtle bright silvery air-pocket sheen ABOVE horizontal waterWorldY so air vs water boundary pops clearly!
+  const innerAirMat = new THREE.MeshBasicMaterial({
+    color: '#eefbff',
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    clippingPlanes: [innerAirClip],
+  });
+  const innerAirPocket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.118, 0.147, 0.322, 36, 1, true),
+    innerAirMat,
+  );
+  innerAirPocket.visible = false;
+  innerAirPocket.renderOrder = 3;
+  cupNode?.add(innerAirPocket);
+
+  // Crisp horizontal world-space water surface meniscus cap inside the cup (NEVER tilts with cup!)
+  const innerMeniscus = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 36),
+    new THREE.MeshBasicMaterial({
+      color: '#a6ebff',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  innerMeniscus.rotation.x = -PI / 2;
+  innerMeniscus.visible = false;
+  innerMeniscus.renderOrder = 4;
+  room.scene.add(innerMeniscus);
+  room.owned.push(innerMeniscus);
 
   // Pool of 14 real 3D buoyant air bubble spheres
   const bubbleGeo = new THREE.SphereGeometry(0.024, 14, 10);
-  const bubbleMat = new THREE.MeshStandardMaterial({ color: '#e8fbff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.78 });
+  const bubbleMat = new THREE.MeshStandardMaterial({ color: '#e8fbff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.84 });
   const bubblePool = Array.from({ length: 14 }, () => {
     const b = new THREE.Mesh(bubbleGeo, bubbleMat);
     b.visible = false;
+    b.renderOrder = 5;
     room.scene.add(b);
     room.owned.push(b);
     return b;
   });
 
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(cupNode, 'cup', targets, partMap);
-
   const paintBoard = room.createWallBoard(0, 1.56, -1.86, 3.15, 0.72);
 
-  // Exact inverted-cup.js state!
-  // Coordinate map between inverted-cup.js (x in [20..80], y in [18..82], waterline=99 -> cy=y*2) and 3D tank:
-  // Tank water surface in 3D is at y = 0.62, tank interior bottom y = 0.05, x in [-0.62..0.62]
+  // Exact 1:1 geometric mapping between inverted-cup.js (halfHeight=19, rimRadius=25, CUP_WATERLINE=99)
+  // and 3D InvertedCup (H_HALF=0.17m, R_MOUTH=0.165m, TANK_WATER_Y=0.62m, TANK_FLOOR_Y=0.042m)
+  const TANK_WATER_Y = 0.62;
+  const TANK_FLOOR_Y = 0.044;
+  const TANK_HALF_W = 0.725;
+  const H_HALF = 0.17;
+  const R_MOUTH = 0.165;
+  const SCALE_Y = H_HALF / 19; // exact 0.008947 m per board unit so 3D cup height matches 2D Boyle model 1:1!
   const boardToWorldX = (bx) => (bx - 50) * 0.024;
-  const worldToBoardX = (wx) => clamp(50 + wx / 0.024, 24, 76);
-  const boardToWorldY = (by) => 0.62 - (by * 2 - CUP_WATERLINE) * 0.0082;
-  const worldToBoardY = (wy) => clamp(((0.62 - wy) / 0.0082 + CUP_WATERLINE) / 2, 16, 84);
+  const worldToBoardX = (wx) => clamp(50 + wx / 0.024, 20, 80);
+  const boardToWorldY = (by) => TANK_WATER_Y - (by * 2 - CUP_WATERLINE) * SCALE_Y;
+  const worldToBoardY = (wy) => ((TANK_WATER_Y - wy) / SCALE_Y + CUP_WATERLINE) / 2;
+
+  // Rigid-body solid tank floor & glass wall collision constraint (cup rim can NEVER penetrate tank floor or walls!)
+  function clampPoseTo3DTank(prev, next) {
+    let p = clampCupAgainstRim(prev, next);
+    const angle = clamp(p.angle, -48, 48);
+    const rad = -(angle * PI) / 180;
+    const lowestOffset = H_HALF * Math.cos(rad) + R_MOUTH * Math.abs(Math.sin(rad));
+    const minWy = TANK_FLOOR_Y + lowestOffset + 0.004;
+    const maxBy = worldToBoardY(minWy);
+    const minBy = 15;
+    let by = clamp(p.y, minBy, maxBy);
+    let wy = boardToWorldY(by);
+    let wx = boardToWorldX(p.x);
+    if (wy - lowestOffset < 0.83) {
+      const halfExtentX = R_MOUTH * Math.cos(rad) + H_HALF * Math.abs(Math.sin(rad));
+      const limitX = Math.max(0.05, TANK_HALF_W - halfExtentX);
+      wx = clamp(wx, -limitX, limitX);
+    }
+    return { x: worldToBoardX(wx), y: by, angle };
+  }
+
+  // Exact world-space horizontal cross-section [xMin, xMax] of the tilted tapered inner cup frustum at height yCut
+  const INNER_CORNERS = [
+    [-0.119, 0.162],
+    [0.119, 0.162],
+    [0.149, -0.162],
+    [-0.149, -0.162],
+  ];
+  function innerHorizontalSpan(wx, wy, rad, yCut) {
+    const c = Math.cos(rad), s = Math.sin(rad);
+    const pts = INNER_CORNERS.map(([lx, ly]) => ({
+      x: wx + lx * c - ly * s,
+      y: wy + lx * s + ly * c,
+    }));
+    const xs = [];
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % 4];
+      if (Math.abs(a.y - b.y) < 1e-6) continue;
+      if (yCut < Math.min(a.y, b.y) || yCut > Math.max(a.y, b.y)) continue;
+      xs.push(a.x + ((b.x - a.x) * (yCut - a.y)) / (b.y - a.y));
+    }
+    if (xs.length < 2) return null;
+    return [Math.min(...xs), Math.max(...xs)];
+  }
 
   let airState = createAirCup({ pose: { x: 50, y: 20, angle: 0 } });
   let targetPose = { x: 50, y: 20, angle: 0 };
@@ -2486,13 +2895,13 @@ export async function mountAirCup3D(canvas, options = {}) {
           y: worldToBoardY(dragHit.y),
           angle: targetPose.angle,
         };
-        targetPose = clampCupAgainstRim(airState.pose, raw);
+        targetPose = clampPoseTo3DTank(airState.pose, raw);
       }
     },
     onItemWheel(deltaY) {
       if (!draggingCup) return false;
       const nextAngle = clamp(targetPose.angle + (deltaY > 0 ? 6 : -6), -48, 48);
-      targetPose = clampCupAgainstRim(airState.pose, { ...targetPose, angle: nextAngle });
+      targetPose = clampPoseTo3DTank(airState.pose, { ...targetPose, angle: nextAngle });
       emitState();
       return true;
     },
@@ -2507,14 +2916,16 @@ export async function mountAirCup3D(canvas, options = {}) {
   let lastNow = performance.now();
   let lastSeenLen = 0;
   let lastWet = false;
+  let lastAirPct = 100;
 
   function animate(now) {
     raf = requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
 
-    // Advance real Boyle's-law air pocket & bubble venting physics!
-    const clamped = clampCupAgainstRim(airState.pose, targetPose);
+    // Enforce exact 3D solid tank floor & glass wall collision BEFORE advancing Boyle's-law air pocket physics!
+    const clamped = clampPoseTo3DTank(airState.pose, targetPose);
+    targetPose = clamped;
     airState = advanceAirCup(airState, clamped, dt);
 
     const wx = boardToWorldX(airState.pose.x);
@@ -2536,34 +2947,64 @@ export async function mountAirCup3D(canvas, options = {}) {
       m.roughness = airState.wet ? 0.30 : 0.85;
     });
 
-    // Show internal water rushing into cup when air fraction drops (< 98%)
-    const waterFrac = clamp(1 - airState.airFraction, 0, 1);
-    innerWater.visible = airState.waterline !== null && waterFrac > 0.02;
-    if (innerWater.visible) {
-      innerWater.scale.y = Math.max(0.02, waterFrac);
-      // Inverted cup mouth is at local y = -0.17, bottom (closed end) at y = +0.17
-      innerWater.position.y = -0.165 + waterFrac * 0.15;
+    // Physically accurate HORIZONTAL water-air interface inside the inverted cup (always level under gravity!)
+    const lowestRimY = wy - (H_HALF * Math.cos(rad) + R_MOUTH * Math.abs(Math.sin(rad)));
+    if (airState.waterline !== null && lowestRimY < TANK_WATER_Y) {
+      const waterWorldY = clamp(
+        TANK_WATER_Y - (airState.waterline - CUP_WATERLINE) * SCALE_Y,
+        lowestRimY + 0.002,
+        TANK_WATER_Y,
+      );
+      innerWaterClip.constant = waterWorldY;
+      innerAirClip.constant = -waterWorldY;
+      const waterRise = waterWorldY - lowestRimY;
+      innerWater.visible = waterRise > 0.004;
+      innerAirPocket.visible = airState.airFraction > 0.03;
+
+      const span = innerHorizontalSpan(wx, wy, rad, waterWorldY);
+      if (span && span[1] - span[0] > 0.015 && waterRise > 0.004) {
+        const midX = (span[0] + span[1]) * 0.5;
+        const halfX = (span[1] - span[0]) * 0.5;
+        const localY = -(midX - wx) * Math.sin(rad) + (waterWorldY - wy) * Math.cos(rad);
+        const rLocal = 0.149 + (0.119 - 0.149) * clamp((localY + 0.162) / 0.324, 0, 1);
+        innerMeniscus.visible = true;
+        innerMeniscus.position.set(midX, waterWorldY, -0.08);
+        innerMeniscus.scale.set(halfX * 0.985, rLocal * 0.96, 1);
+      } else {
+        innerMeniscus.visible = false;
+      }
+    } else {
+      innerWater.visible = false;
+      innerAirPocket.visible = false;
+      innerMeniscus.visible = false;
     }
 
-    // Render live rising 3D bubbles escaping from the tilted rim!
+    // Render live rising 3D bubbles escaping from the highest edge of the tilted rim!
+    const rimDir = rad >= 0 ? 1 : -1;
+    const highRimX = wx + rimDir * R_MOUTH * Math.cos(rad) + H_HALF * Math.sin(rad);
+    const highRimY = wy + rimDir * R_MOUTH * Math.sin(rad) - H_HALF * Math.cos(rad);
     bubblePool.forEach((b, i) => {
       const src = airState.bubbles[i];
       if (!src) { b.visible = false; return; }
       b.visible = true;
-      const bx = (src.x - 200) * 0.006;
-      const by = 0.62 - ((src.y - 45 * src.age) - CUP_WATERLINE) * 0.0082;
-      b.position.set(bx + Math.sin(src.age * 14 + i) * 0.015, clamp(by, 0.08, 0.61), -0.08 + Math.cos(src.age * 10 + i) * 0.02);
+      const rise = src.age * 0.52;
+      const bx = highRimX + rimDir * 0.018 + Math.sin(src.age * 14 + i) * 0.018;
+      const by = clamp(highRimY + rise, TANK_FLOOR_Y + 0.02, TANK_WATER_Y - 0.015);
+      b.position.set(bx, by, -0.08 + Math.cos(src.age * 10 + i) * 0.02);
       b.scale.setScalar(0.75 + (i % 3) * 0.25);
     });
 
-    if (airState.seen.length !== lastSeenLen || airState.wet !== lastWet) {
+    const curAirPct = Math.round(airState.airFraction * 100);
+    if (airState.seen.length !== lastSeenLen || airState.wet !== lastWet || Math.abs(curAirPct - lastAirPct) >= 5) {
+      const seenOrWetChanged = airState.seen.length !== lastSeenLen || airState.wet !== lastWet;
       lastSeenLen = airState.seen.length;
       lastWet = airState.wet;
-      if (airState.wet) {
-        emitState('공기가 방울로 빠져나가며 물이 컵 안으로 차올라 종이가 젖었어요! 컵을 물 밖으로 꺼내 기록을 마치세요.');
-      } else if (airState.seen.includes('upright') && !airState.seen.includes('tilted')) {
+      lastAirPct = curAirPct;
+      if (seenOrWetChanged && airState.wet) {
+        emitState('공기가 방울로 빠져나가며 물이 컵 안으로 수평하게 차올라 종이가 젖었어요! 컵을 물 밖으로 꺼내 기록을 마치세요.');
+      } else if (seenOrWetChanged && airState.seen.includes('upright') && !airState.seen.includes('tilted')) {
         emitState('수직 실험 성공! 컵 속 공기가 자리를 차지해 종이가 마른 채 남았어요. 이번엔 물속에서 컵을 기울여 보세요!');
-      } else if (airState.seen.includes('upright') && airState.seen.includes('tilted')) {
+      } else if (seenOrWetChanged && airState.seen.includes('upright') && airState.seen.includes('tilted')) {
         emitState('두 실험 모두 완료! 눈에 보이지 않는 공기도 공간을 차지한다는 것을 직접 확인했어요!');
       } else {
         emitState();
@@ -2595,7 +3036,7 @@ export async function mountAirCup3D(canvas, options = {}) {
 
   return {
     setAngle(deg) {
-      targetPose = clampCupAgainstRim(airState.pose, { ...targetPose, angle: clamp(Number(deg), -48, 48) });
+      targetPose = clampPoseTo3DTank(airState.pose, { ...targetPose, angle: clamp(Number(deg), -48, 48) });
       emitState();
     },
     freshPaper() {
@@ -2653,10 +3094,83 @@ export async function mountDesignBox3D(canvas, options = {}) {
   const targets = [];
   const partMap = {};
   room.preparePart(root, null, targets, partMap);
+  if (boxNode) {
+    room.preparePart(boxNode, 'box', targets, partMap);
+  }
+
+  // Crisp visual distinction for mounted Rubber (matte charcoal) & Glass (icy sky) pads
+  if (mountedFoot.Rubber) {
+    mountedFoot.Rubber.traverse((c) => {
+      if (c.isMesh && c.material) { c.material.color.setHex(0x1f2228); c.material.roughness = 0.92; c.material.needsUpdate = true; }
+    });
+  }
+  if (mountedFoot.Glass) {
+    mountedFoot.Glass.traverse((c) => {
+      if (c.isMesh && c.material) { c.material.color.setHex(0x9be7f5); c.material.opacity = 0.55; c.material.transparent = true; c.material.needsUpdate = true; }
+    });
+  }
 
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   addTableBounds(world, 2.3, 1.3);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.88, 0.035, 0.31).setTranslation(0, 0.035, -0.16));
+  // Ramp base stand collider
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.88, 0.0175, 0.31).setTranslation(0, 0.0175, -0.16).setFriction(0.6));
+
+  // Real Kinematic Rapier 3D Ramp Body (pivots around right hinge (0.80, 0.055, -0.16))
+  const PIVOT_X = 0.80, PIVOT_Y = 0.055, RAMP_Z = -0.16;
+  const START_DIST = 1.18;
+  const rampBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(PIVOT_X, PIVOT_Y, RAMP_Z),
+  );
+  // RampDeck collider (friction=1.0 with Multiply combine rule -> effective Coulomb mu === boxCollider.friction!)
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(0.82, 0.018, 0.28)
+      .setTranslation(-0.80, 0.018, 0)
+      .setFriction(1.0)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply)
+      .setRestitution(0.02),
+    rampBody,
+  );
+  // Red RampBumper stopper collider at lower right end of ramp
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(0.0225, 0.075, 0.28)
+      .setTranslation(-0.01, 0.09, 0)
+      .setFriction(0.5)
+      .setRestitution(0.14),
+    rampBody,
+  );
+  // Upper-left lip stopper so box never falls off upper end
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(0.02, 0.07, 0.28)
+      .setTranslation(-1.62, 0.085, 0)
+      .setFriction(0.4)
+      .setRestitution(0.08),
+    rampBody,
+  );
+
+  // Real Dynamic Rapier 3D Rigid Body for SpecimenBox (true gravity, normal force, Coulomb static/kinetic friction, bumper impact!)
+  const boxBody = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(PIVOT_X - START_DIST, PIVOT_Y + 0.036 + 0.152, RAMP_Z)
+      .setLinearDamping(0.08)
+      .setAngularDamping(2.5)
+      .enabledTranslations(true, true, false)
+      .enabledRotations(false, false, true),
+  );
+  let boxCollider = null;
+  function rebuildBoxCollider(mu, hasFoot) {
+    if (boxCollider) world.removeCollider(boxCollider, true);
+    const halfH = hasFoot ? 0.161 : 0.150;
+    const offsetY = hasFoot ? -0.011 : 0.0;
+    boxCollider = world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.19, halfH, 0.16)
+        .setTranslation(0, offsetY, 0)
+        .setDensity(1.4)
+        .setFriction(mu)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply)
+        .setRestitution(0.02),
+      boxBody,
+    );
+  }
 
   const partBodies = {};
   const partNodes = {};
@@ -2723,19 +3237,47 @@ export async function mountDesignBox3D(canvas, options = {}) {
   let windowId = init.windowId || null;
   let footId = init.footId || null;
   let rampDeg = clamp(Number(init.rampDeg ?? 0), 0, 35);
+  let currentRampDeg = rampDeg;
   let testedSlide = Boolean(init.testedSlide);
-  // Real 1D sliding physics along tilted ramp deck (s=0 at left start, s=0.92 at red bumper)
-  let boxS = 0.0;
-  let boxV = 0.0;
   let draggingId = null;
+  let bumperHitPlayed = false;
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.34);
+  const boxDragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -RAMP_Z);
   const dragTarget = new THREE.Vector3();
   const dragOffset = new THREE.Vector3();
   const dragHitTmp = new THREE.Vector3();
 
+  function placeBoxAtRampStart(deg = currentRampDeg) {
+    const theta = (deg * PI) / 180;
+    const deckH = 0.036 + (footId ? 0.174 : 0.152);
+    const bx = PIVOT_X - START_DIST * Math.cos(theta) + deckH * Math.sin(theta);
+    const by = PIVOT_Y + START_DIST * Math.sin(theta) + deckH * Math.cos(theta);
+    boxBody.wakeUp();
+    boxBody.setTranslation({ x: bx, y: by, z: RAMP_Z }, true);
+    boxBody.setRotation({ x: 0, y: 0, z: Math.sin(-theta / 2), w: Math.cos(-theta / 2) }, true);
+    boxBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    boxBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    bumperHitPlayed = false;
+  }
+
+  function syncBoxPhysicsMaterial() {
+    const ev = evaluateDesignBox({ windowId, footId, rampDeg });
+    rebuildBoxCollider(ev.mu, Boolean(footId));
+  }
+  syncBoxPhysicsMaterial();
+  placeBoxAtRampStart(currentRampDeg);
+
+  function computeSlidMeters() {
+    const theta = (currentRampDeg * PI) / 180;
+    const bp = boxBody.translation();
+    const distFromPivot = (PIVOT_X - bp.x) * Math.cos(theta) + (bp.y - PIVOT_Y) * Math.sin(theta);
+    return clamp(START_DIST - distFromPivot, 0, 0.96);
+  }
+
   function emitState(hintMsg) {
     const ev = evaluateDesignBox({ windowId, footId, rampDeg });
     if (rampDeg >= 25 && footId) testedSlide = true;
+    const slidM = computeSlidMeters();
     const ready = ev.ideal && testedSlide && !ev.slidesAtRamp;
     options.onChange?.({
       windowId,
@@ -2744,7 +3286,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
       transparent: ev.transparent,
       slidesAtRamp: ev.slidesAtRamp,
       criticalDeg: ev.criticalDeg,
-      slidCm: Math.round(boxS * 100),
+      slidCm: Math.round(slidM * 100),
       testedSlide,
       ready,
     });
@@ -2755,7 +3297,9 @@ export async function mountDesignBox3D(canvas, options = {}) {
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
-      if (part?.startsWith('win:')) {
+      if (part === 'box') {
+        options.onHint?.('표본 관찰 상자를 직접 들어 경사판 위쪽에 올려놓아 미끄럼을 다시 시험할 수 있어요!');
+      } else if (part?.startsWith('win:')) {
         const w = DESIGN_WINDOWS.find((x) => x.id === part.slice(4));
         options.onHint?.(`${w.label}을(를) 들어 관찰 상자 앞쪽에 붙여 안쪽 표본이 보이는지 확인해 보세요!`);
       } else if (part?.startsWith('foot:')) {
@@ -2764,6 +3308,18 @@ export async function mountDesignBox3D(canvas, options = {}) {
       }
     },
     onItemDown(picked, raycaster) {
+      if (picked.part === 'box') {
+        draggingId = 'box';
+        boxBody.wakeUp();
+        const bp = boxBody.translation();
+        dragTarget.set(bp.x, Math.max(bp.y, 0.35), RAMP_Z);
+        if (raycaster?.ray?.intersectPlane(boxDragPlane, dragHitTmp)) {
+          dragOffset.set(bp.x - dragHitTmp.x, bp.y - dragHitTmp.y, 0);
+        } else {
+          dragOffset.set(0, 0, 0);
+        }
+        return { mode: 'item', cursor: 'grab' };
+      }
       if (!partBodies[picked.part]) return { mode: 'orbit', cursor: 'orbit' };
       draggingId = picked.part;
       partBodies[draggingId].wakeUp();
@@ -2778,6 +3334,16 @@ export async function mountDesignBox3D(canvas, options = {}) {
     },
     onItemMove(raycaster) {
       if (!draggingId) return;
+      if (draggingId === 'box') {
+        if (raycaster.ray.intersectPlane(boxDragPlane, dragHitTmp)) {
+          const tx = clamp(dragHitTmp.x + dragOffset.x, -0.68, 0.56);
+          const theta = (currentRampDeg * PI) / 180;
+          const minDeckY = PIVOT_Y + Math.max(0, PIVOT_X - tx) * Math.sin(theta) + 0.24;
+          const ty = clamp(dragHitTmp.y + dragOffset.y, minDeckY, 1.15);
+          dragTarget.set(tx, ty, RAMP_Z);
+        }
+        return;
+      }
       if (raycaster.ray.intersectPlane(dragPlane, dragHitTmp)) {
         dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -1.25, 1.25);
         dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.45, 0.85);
@@ -2785,10 +3351,17 @@ export async function mountDesignBox3D(canvas, options = {}) {
       }
     },
     onItemUp() {
-      if (draggingId) {
+      if (draggingId === 'box') {
+        bumperHitPlayed = false;
+        draggingId = null;
+        room.showHand(null);
+        emitState();
+        return;
+      }
+      if (draggingId && partBodies[draggingId]) {
         const bp = partBodies[draggingId].translation();
-        const boxPos = boxNode.position;
-        const nearBox = Math.hypot(bp.x - boxPos.x, bp.z - boxPos.z) < 0.68 || (bp.z < 0.22 && Math.abs(bp.x) < 0.92);
+        const boxPos = boxBody.translation();
+        const nearBox = Math.hypot(bp.x - boxPos.x, bp.z - boxPos.z) < 0.70 || (bp.z < 0.22 && Math.abs(bp.x) < 0.92);
         if (nearBox) {
           if (draggingId.startsWith('win:')) {
             windowId = draggingId.slice(4);
@@ -2796,8 +3369,8 @@ export async function mountDesignBox3D(canvas, options = {}) {
             emitState(`창문에 '${w.label}'을(를) 장착했어요! ${w.visibilityText}`);
           } else if (draggingId.startsWith('foot:')) {
             footId = draggingId.slice(5);
-            boxS = 0;
-            boxV = 0;
+            syncBoxPhysicsMaterial();
+            placeBoxAtRampStart(currentRampDeg);
             const f = DESIGN_FEET.find((x) => x.id === footId);
             emitState(`바닥에 '${f.label}'을(를) 장착했어요! 이제 경사판을 30°까지 기울여 미끄러지는지 시험해 보세요.`);
           }
@@ -2818,16 +3391,45 @@ export async function mountDesignBox3D(canvas, options = {}) {
   let accum = 0;
   let lastEmittedSlidCm = 0;
 
+  function applyStepForces() {
+    boxBody.resetForces(true);
+    boxBody.resetTorques(true);
+    Object.values(partBodies).forEach((b) => { b.resetForces(true); b.resetTorques(true); });
+
+    // Smoothly tilt Kinematic Rapier RampBody with gentle ease-out (zero upward launch impulse!)
+    const diff = rampDeg - currentRampDeg;
+    if (Math.abs(diff) > 0.005) {
+      const rateDegPerSec = clamp(diff * 4.2, -24, 24);
+      currentRampDeg += rateDegPerSec * STEP;
+      if (Math.abs(rampDeg - currentRampDeg) < 0.02) currentRampDeg = rampDeg;
+      boxBody.wakeUp();
+    }
+    const theta = (currentRampDeg * PI) / 180;
+    const qRamp = { x: 0, y: 0, z: Math.sin(-theta / 2), w: Math.cos(-theta / 2) };
+    rampBody.setNextKinematicTranslation({ x: PIVOT_X, y: PIVOT_Y, z: RAMP_Z });
+    rampBody.setNextKinematicRotation(qRamp);
+
+    if (draggingId === 'box') {
+      pullBodyToward(boxBody, dragTarget, 18, 5.2);
+      const qCur = boxBody.rotation();
+      const curAngle = 2 * Math.atan2(qCur.z, qCur.w);
+      boxBody.setAngvel({ x: 0, y: 0, z: (-theta - curAngle) * 10 }, true);
+    } else if (draggingId && partBodies[draggingId]) {
+      pullBodyToward(partBodies[draggingId], dragTarget, 18, 6.0);
+      dampBodyUpright(partBodies[draggingId], 0);
+    }
+  }
+
   function animate(now) {
     raf = requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
 
-    if (draggingId && partBodies[draggingId]) {
-      const b = partBodies[draggingId];
-      pullBodyToward(b, dragTarget, 18, 6.0);
-      dampBodyUpright(b, 0);
-      const bp = b.translation();
+    if (draggingId === 'box') {
+      const bp = boxBody.translation();
+      room.showHand({ pose: 'grab', x: bp.x + 0.04, y: bp.y + 0.16, z: bp.z + 0.14, pitch: -0.32, yaw: 0.10 });
+    } else if (draggingId && partBodies[draggingId]) {
+      const bp = partBodies[draggingId].translation();
       room.showHand({ pose: 'grab', x: bp.x + 0.04, y: bp.y + 0.08, z: bp.z + 0.12, pitch: -0.32, yaw: 0.12 });
     }
     winGhost.visible = Boolean(draggingId?.startsWith('win:'));
@@ -2837,60 +3439,44 @@ export async function mountDesignBox3D(canvas, options = {}) {
     WIN_KEYS.forEach((k) => { if (mountedWin[k]) mountedWin[k].visible = windowId === k; });
     FOOT_KEYS.forEach((k) => { if (mountedFoot[k]) mountedFoot[k].visible = footId === k; });
 
-    // Real Newton incline friction physics on tilted RampPivot!
-    const ev = evaluateDesignBox({ windowId, footId, rampDeg });
-    const theta = (rampDeg * PI) / 180;
-    if (rampPivot) rampPivot.rotation.z = -theta; // Pivot at right (+0.80): negative Z rotation lifts left end UP so box slides +X toward bumper!
-
-    const gSin = 9.81 * Math.sin(theta);
-    const fStaticMax = ev.mu * 9.81 * Math.cos(theta);
-    if (boxV > 0.001 || gSin > fStaticMax) {
-      const a = gSin - 0.85 * fStaticMax;
-      boxV = Math.max(0, boxV + a * dt);
-      boxS = clamp(boxS + boxV * dt, 0, 0.94);
-      if (boxS >= 0.94) boxV = 0;
-    } else if (rampDeg < 2) {
-      boxS = Math.max(0, boxS - dt * 1.6);
-      boxV = 0;
+    accum += dt;
+    while (accum >= STEP) {
+      applyStepForces();
+      world.step();
+      accum -= STEP;
     }
 
-    const curSlidCm = Math.round(boxS * 100);
-    if (Math.abs(curSlidCm - lastEmittedSlidCm) >= 8 || (curSlidCm >= 94 && lastEmittedSlidCm < 94)) {
+    // Sync 3D meshes directly to live Rapier rigid bodies!
+    const theta = (currentRampDeg * PI) / 180;
+    if (rampPivot) rampPivot.rotation.z = -theta;
+    if (boxNode) syncMeshToBody(boxNode, boxBody);
+    Object.keys(partBodies).forEach((id) => syncMeshToBody(partNodes[id], partBodies[id]));
+
+    const ev = evaluateDesignBox({ windowId, footId, rampDeg });
+    const slidM = computeSlidMeters();
+    const curSlidCm = Math.round(slidM * 100);
+    if (curSlidCm >= 86 && !bumperHitPlayed && draggingId !== 'box') {
+      bumperHitPlayed = true;
+      playMaterialTapSound(220, 0, false);
+    }
+    if (Math.abs(curSlidCm - lastEmittedSlidCm) >= 8 || (curSlidCm >= 88 && lastEmittedSlidCm < 88)) {
       lastEmittedSlidCm = curSlidCm;
       emitState();
     }
 
-    // Place SpecimenBox cleanly flush on the tilted RampDeck
-    if (boxNode) {
-      const pivotX = 0.80, pivotY = 0.055;
-      const distFromPivot = 1.18 - boxS; // starts 1.18m left of pivot, slides to 0.24m left of pivot
-      const deckH = 0.205;
-      const bx = pivotX - distFromPivot * Math.cos(theta) + deckH * Math.sin(theta);
-      const by = pivotY + distFromPivot * Math.sin(theta) + deckH * Math.cos(theta);
-      boxNode.position.set(bx, by, -0.16);
-      boxNode.rotation.z = -theta;
-    }
-
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
-    }
-    Object.keys(partBodies).forEach((id) => syncMeshToBody(partNodes[id], partBodies[id]));
-
     paintBoard(
-      `${windowId}|${footId}|${rampDeg}|${Math.round(boxS * 100)}`,
+      `${windowId}|${footId}|${Math.round(currentRampDeg)}|${curSlidCm}`,
       (ctx, w, h) => {
         drawBoard(
           ctx,
           w,
           h,
-          `표본 관찰 상자 설계 · 경사각 ${rampDeg}°`,
+          `표본 관찰 상자 설계 · 경사각 ${Math.round(currentRampDeg)}°`,
           [
             `창문: ${ev.window ? ev.window.label : '비어 있음'}  |  받침: ${ev.foot ? ev.foot.label : '없음'}`,
-            boxS > 0.05 ? `경사 시험: 미끄러져 내려왔어요! (${Math.round(boxS * 100)} cm)` : ev.ideal && rampDeg >= 25 ? '성공! 안이 선명하게 보이고 30° 경사에서도 버텨요!' : '부품을 상자에 끌어다 붙이고 경사각을 올려 시험해 보세요.',
+            slidM > 0.08 ? `경사 시험: 실제 중력으로 미끄러져 내려왔어요! (${curSlidCm} cm)` : ev.ideal && currentRampDeg >= 25 ? '성공! 안이 선명하게 보이고 30° 경사에서도 마찰력으로 버텨요!' : '부품을 상자에 끌어다 붙이고 경사각을 올려 시험해 보세요.',
           ],
-          ev.ideal && !ev.slidesAtRamp && rampDeg >= 25 ? '#2f7a52' : '#277294',
+          ev.ideal && !ev.slidesAtRamp && currentRampDeg >= 25 ? '#2f7a52' : '#277294',
         );
       },
     );
@@ -2903,29 +3489,42 @@ export async function mountDesignBox3D(canvas, options = {}) {
 
   return {
     setRampDeg(deg) {
-      rampDeg = clamp(Number(deg), 0, 35);
-      if (rampDeg === 0) { boxS = 0; boxV = 0; }
+      const next = clamp(Number(deg), 0, 35);
+      rampDeg = next;
+      if (next <= 1) {
+        currentRampDeg = 0;
+        placeBoxAtRampStart(0);
+      } else if (computeSlidMeters() > 0.45 && next < currentRampDeg) {
+        placeBoxAtRampStart(next);
+      }
       const ev = evaluateDesignBox({ windowId, footId, rampDeg });
       emitState(
         rampDeg >= 25 && ev.slidesAtRamp
           ? `${ev.foot ? ev.foot.label : '바닥'}이(가) 매끄러워 경사 ${rampDeg}°에서 미끄러졌어요! 더 덜 미끄러운 받침으로 바꿔 보세요.`
           : rampDeg >= 25 && !ev.slidesAtRamp
-            ? `고무 받침 덕분에 경사 ${rampDeg}°에서도 상자가 미끄러지지 않고 단단히 버텨요!`
+            ? `고무 받침의 큰 마찰력 덕분에 경사 ${rampDeg}°에서도 상자가 미끄러지지 않고 단단히 버텨요!`
             : undefined,
       );
     },
     installPart(kind, id) {
       if (kind === 'win') windowId = id;
-      else { footId = id; boxS = 0; boxV = 0; }
+      else {
+        footId = id;
+        syncBoxPhysicsMaterial();
+        placeBoxAtRampStart(currentRampDeg);
+      }
       emitState();
     },
     resetApparatus() {
       windowId = null;
       footId = null;
       rampDeg = 0;
-      boxS = 0;
-      boxV = 0;
+      currentRampDeg = 0;
       testedSlide = false;
+      draggingId = null;
+      room.showHand(null);
+      syncBoxPhysicsMaterial();
+      placeBoxAtRampStart(0);
       Object.keys(partBodies).forEach((id) => {
         partBodies[id].setTranslation(partHomes[id], true);
         partBodies[id].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
