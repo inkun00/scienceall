@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 import { createSedimentFlow, riverProjectedFloor, riverSource, riverView, sedimentStepMs } from '../physics/river-sediment.js';
@@ -264,7 +265,7 @@ function RiverLab({ value = {}, change, toolIds = [] }) {
       let previous = 0;
       let lag = 0;
       function draw(now) {
-        lag = Math.min(5 * sedimentStepMs, lag + (previous ? now - previous : sedimentStepMs));
+        lag += previous ? 1000 * elapsedSeconds(now, previous) : sedimentStepMs;
         previous = now;
         let next;
         while (lag >= sedimentStepMs && !next?.finished) {

@@ -7,7 +7,7 @@ import { activityKeyFor, hasExperiment, labFor } from './labs/index.js';
 import { GasPilotRoom } from './labs/GasPilotRoom.jsx';
 import { Collection, Home, LabScreen, UnitScreen } from './Screens.jsx';
 import { Report } from './Report.jsx';
-import { newProgress, newRecordId, readProgress, updateProgress } from './storage.js';
+import { newProgress, newRecordId, readProgress, updateExperiment, updateProgress } from './storage.js';
 import './style.css';
 
 const nav = [
@@ -23,6 +23,7 @@ function App() {
   const [progress, setLocalProgress] = useState(null);
   const [storageIssue, setStorageIssue] = useState(false);
   const [route, setRoute] = useState(currentRoute);
+  const [selectedSemester, selectSemester] = useState(null);
   const [apiReady, setApiReady] = useState(null);
   const sequence = useRef(0);
   const settled = useRef(0);
@@ -100,14 +101,20 @@ function App() {
   const activeUnit = units.find((unit) => unit.id === route.ids[0]);
   const activeQuest = activeUnit?.quests.find((quest) => quest.id === route.ids[1]);
   const activeNav = ['lab', 'collection', 'report'].includes(route.name) ? route.name : 'home';
-  const openUnit = (unit) => navigate(`unit/${unit.id}`);
+  const openUnit = (unit) => {
+    selectSemester(`${unit.grade}-${unit.term}`);
+    navigate(`unit/${unit.id}`);
+  };
   const openLab = () => navigate('lab/free');
   const exitDemo = () => setProgress((previous) => ({ ...previous, demo: false }));
   const enterDemo = () => setProgress((previous) => ({ ...previous, demo: true }));
 
   function changeActivity(key, value) {
+    const sourceRunId = progress?.activities[key]?.experimentRunId;
     setProgress((previous) => {
-      const activity = typeof value === 'function' ? value(previous.activities[key]) : value;
+      const current = previous.activities[key];
+      const activity = updateExperiment(current, sourceRunId, value);
+      if (activity === current) return previous;
       return { ...previous, activities: { ...previous.activities, [key]: activity } };
     });
   }
@@ -139,7 +146,11 @@ function App() {
       break;
     }
     case 'unit':
-      if (activeUnit) screen = <UnitScreen key={activeUnit.id} unit={activeUnit} records={records} demo={progress.demo} openQuest={(quest) => startQuest(activeUnit, quest)} home={() => navigate('home')} report={() => navigate(`report/${activeUnit.id}`)} openPilot={() => navigate('lab')} />;
+      if (activeUnit) screen = <UnitScreen key={activeUnit.id} unit={activeUnit} records={records} demo={progress.demo}
+        openQuest={(quest) => startQuest(activeUnit, quest)} home={() => {
+          selectSemester(`${activeUnit.grade}-${activeUnit.term}`);
+          navigate('home');
+        }} report={() => navigate(`report/${activeUnit.id}`)} openPilot={() => navigate('lab')} />;
       break;
     case 'collection':
       screen = <Collection records={records} navigate={navigate} openUnit={openUnit} notes={progress.notebook} removeNote={(id) => setProgress((previous) => ({ ...previous, notebook: previous.notebook.filter((note) => note.id !== id) }))} />;
@@ -167,7 +178,8 @@ function App() {
         mode={progress.pdfMode} changeMode={(pdfMode) => setProgress((previous) => ({ ...previous, pdfMode }))} />;
       break;
   }
-  if (!screen) screen = <Home records={records} progress={progress} openUnit={openUnit} startQuest={startQuest} navigate={navigate} />;
+  if (!screen) screen = <Home records={records} progress={progress} openUnit={openUnit} startQuest={startQuest} navigate={navigate}
+    selectedSemester={selectedSemester} selectSemester={selectSemester} />;
 
   return <>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content').focus(); }}>본문으로 건너뛰기</a>

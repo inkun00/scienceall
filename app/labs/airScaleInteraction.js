@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initializePhysics } from '../physics/piston3d.js';
@@ -315,7 +316,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
   let lastTank = tankAt(), lastPlug = plugAt();
   function frame(now) {
     if (disposed) return;
-    accumulator += clamp((now - lastTime) / 1000, 0, .10);
+    accumulator += elapsedSeconds(now, lastTime);
     lastTime = now;
     while (accumulator >= step) { simulate(); accumulator -= step; }
     const tank = tankAt(), plug = plugAt();

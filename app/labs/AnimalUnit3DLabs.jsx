@@ -1,3 +1,4 @@
+import { InstrumentDial } from './InstrumentDial.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
@@ -193,15 +194,14 @@ export function AnimalClassify3DLab({ value = {}, change }) {
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
-            <span>돋보기 배율</span>
-            <input
-              type="range"
+            <span>돋보기 배율 · 돌리기</span>
+            <InstrumentDial
+              label="돋보기 배율 조절" valueText={`${mag}배`}
               min={2}
               max={5}
               step={1}
               value={mag}
-              onChange={(e) => {
-                const next = Number(e.target.value);
+              onChange={(next) => {
                 setMag(next);
                 controlsRef.current?.setMagnification?.(next);
               }}
@@ -235,7 +235,7 @@ export function LandAnimals3DLab({ value = {}, change }) {
       loadingText="숲길과 땅속 단면 관찰대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="운동 추적기를 끌어 두더지·토끼·지렁이 가까이 놓거나, 동물을 직접 눌러 움직임을 관찰해 보세요."
+      defaultHint="운동 추적기를 끌어 두더지·토끼·지렁이 가까이 놓거나, 동물을 눌러 움직임을 관찰해 보세요. 지렁이 모형은 5배로 확대했어요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" aria-label="관찰할 땅 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
           {Object.values(LAND_ANIMALS).map((a) => (
@@ -331,7 +331,7 @@ export function AnimalInvention3DLab({ value = {}, change }) {
       loadingText="생체모방 수영 시험 수조를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="맨손과 물갈퀴 장갑을 직접 끌어 수조 위 빨간 썰매에 끼운 뒤, 썰매 손잡이를 눌러 물을 젓는 힘을 비교해 보세요."
+      defaultHint="맨손과 물갈퀴 장갑을 직접 끌어 수조 위 빨간 썰매에 끼운 뒤, 썰매 손잡이를 왼쪽으로 당겨 물을 젓는 힘을 비교해 보세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
           <button type="button" className="button light small" onClick={() => controlsRef.current?.selectPaddle?.('bare')}>
@@ -341,18 +341,17 @@ export function AnimalInvention3DLab({ value = {}, change }) {
             물갈퀴 장갑 장착{records.webbed ? ' ✓' : ''}
           </button>
           <button type="button" className="button primary small" onClick={() => controlsRef.current?.startStroke?.()}>
-            물 젓기 시험
+            모터 켜기 (1 m/s)
           </button>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
-            <span>물갈퀴 넓이</span>
-            <input
-              type="range"
+            <span>물갈퀴 넓이 · 돌리기</span>
+            <InstrumentDial
+              label="물갈퀴 넓이 조절" valueText={`${area} cm²`}
               min={150}
               max={350}
               step={25}
               value={area}
-              onChange={(e) => {
-                const next = Number(e.target.value);
+              onChange={(next) => {
                 setArea(next);
                 controlsRef.current?.setGloveArea?.(next);
               }}
@@ -363,11 +362,11 @@ export function AnimalInvention3DLab({ value = {}, change }) {
       )}
       guideItems={[
         '앞쪽 나무 거치대의 맨손이나 오리 물갈퀴 장갑을 끌어 수조 위 빨간 썰매에 가까이 놓으면 바로 끼워져요.',
-        '빨간 썰매의 손잡이를 클릭하거나 [물 젓기 시험]을 누르면 같은 빠르기로 물을 저어 나아가는 거리를 비교할 수 있어요.',
+        '썰매 손잡이를 좌우로 움직여 3.2초 동안 직접 저어 보세요. 같은 속도로 비교하려면 두 번 모두 모터를 켜세요. 1칸은 2.5 N이에요.',
       ]}
       logItems={[
-        { label: '맨손 (100 cm²)', val: records.bare ? `힘 ${records.bare.pushMarks}칸 · ${records.bare.distanceCm} cm` : '시험 전' },
-        { label: `물갈퀴 장갑 (${records.webbed?.areaCm2 ?? area} cm²)`, val: records.webbed ? `힘 ${records.webbed.pushMarks}칸 · ${records.webbed.distanceCm} cm` : '시험 전' },
+        { label: '맨손 (100 cm²)', val: records.bare ? `${records.bare.manual ? "손" : "모터"} · 최대 ${records.bare.pushMarks}칸 · ${records.bare.distanceCm} cm` : '시험 전' },
+        { label: `물갈퀴 장갑 (${records.webbed?.areaCm2 ?? area} cm²)`, val: records.webbed ? `${records.webbed.manual ? "손" : "모터"} · 최대 ${records.webbed.pushMarks}칸 · ${records.webbed.distanceCm} cm` : '시험 전' },
       ]}
     />
   );

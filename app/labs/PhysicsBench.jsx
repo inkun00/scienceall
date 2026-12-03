@@ -40,7 +40,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
     let closed = false;
     let world;
     let frame = 0;
-    let previous = 0;
+    let previous;
     let lag = 0;
     let held;
     const board = field.current;
@@ -74,9 +74,11 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
     }
     function update(now) {
       frame = 0;
-      lag = Math.min(5 * tickMs, lag + (previous ? now - previous : tickMs));
-      previous = now;
-      while (lag >= tickMs) {
+      lag += Math.max(0, now - previous);
+      previous = Math.max(now, previous);
+      // Keep unprocessed time for the next frame on slow devices.
+      let steps = 0;
+      while (lag >= tickMs && steps++ < 30) {
         world.step();
         lag -= tickMs;
         if (held?.placing) held.frames++;
@@ -111,10 +113,21 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
           latest.current.onDrop?.(id, zoneId, result, zone);
         }
       }
-      if (!closed && (held || world.moving())) wake();
-      else { previous = 0; lag = 0; }
+      if (!closed && (!steps || held || world.moving())) wake();
+      else { previous = undefined; lag = 0; }
     }
-    function wake() { if (!closed && !frame) frame = requestAnimationFrame(update); }
+    function wake() {
+      if (closed || frame || document.hidden) return;
+      previous ??= performance.now();
+      frame = requestAnimationFrame(update);
+    }
+    function visibility() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      previous = undefined;
+      if (world) wake();
+    }
+    document.addEventListener('visibilitychange', visibility);
     createWorkbench(latest.current.items, gravity).then((engine) => {
       if (closed) { engine.dispose(); return; }
       world = engine;
@@ -157,6 +170,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
     }).catch(() => { if (!closed) setUnavailable(true); });
     return () => {
       closed = true;
+      document.removeEventListener('visibilitychange', visibility);
       if (frame) cancelAnimationFrame(frame);
       if (held) clearHeld();
       delete board.dataset.engine;
@@ -199,8 +213,8 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
     }
   }
   return <div className="physics-bench">
-    <div className="physics-bench-field" ref={field} data-scene="3d" role="group" aria-label={label} aria-describedby={hintId}>
-      <LabScene3D factory={scene3d} state={sceneState} motion={motion} items={items} zones={zones} label={label} />
+    <div className="physics-bench-field" ref={field} data-scene={scene3d ? '3d' : undefined} role="group" aria-label={label} aria-describedby={hintId}>
+      {scene3d && <LabScene3D factory={scene3d} state={sceneState} motion={motion} items={items} zones={zones} label={label} />}
       {zones.map((zone) => <div key={zone.id} className="physics-bench-zone" data-zone-id={zone.id}
         style={layout(positionZone(zone, items.find((item) => item.id === zone.anchor)))}
         ref={(node) => { if (node) zoneElements.current.set(zone.id, node); else zoneElements.current.delete(zone.id); }}>
@@ -221,7 +235,7 @@ export function PhysicsBench({ label, hint, items, zones = [], onDrop, onGrab, o
         }} onLostPointerCapture={(event) => {
           if (controller.current?.held?.pointerId === event.pointerId && !controller.current.held.placing) controller.current.cancel();
         }} onPointerCancel={(event) => { if (controller.current?.held?.pointerId === event.pointerId) controller.current.cancel(); }} onKeyDown={(event) => key(event, item.id)}
-        onBlur={() => { if (controller.current?.held?.pointerId === 'keyboard' && !controller.current.held.placing) controller.current.cancel(); }} />)}
+        onBlur={() => { if (controller.current?.held?.pointerId === 'keyboard' && !controller.current.held.placing) controller.current.cancel(); }}>{!scene3d && item.label}</button>)}
       {children}
     </div>
     <p className="physics-bench-hint" id={hintId}>{unavailable ? '실험대 도구를 불러오지 못했어요.' : hint || '도구를 잡아 옮겨 보세요.'}

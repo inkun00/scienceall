@@ -54,7 +54,7 @@ export function Quest({ unit, quest, record = {}, changeRecord, activityState, c
   const pending = record.pending;
   const item = stage === 'recheck' ? quest.recheck ?? quest.transfer : stage === 'practice' ? quest.remedy : quest[stage];
   const draft = record.draft ?? emptyDraft;
-  const toolIds = (activityState?.tools ?? []).filter((id) => earned.includes(id));
+  const toolIds = Array.isArray(activityState?.tools) ? activityState.tools.filter((id) => earned.includes(id)) : [];
   const requiredPractice = stage === 'practice' && quest.activity?.kind === 'gas';
   const activityReady = stage === 'question' ? !quest.activity || activityState?.ready : requiredPractice ? practiceState?.ready : true;
   const prior = prerequisiteFor(unit, quest);

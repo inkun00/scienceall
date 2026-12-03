@@ -12,7 +12,7 @@ export function GasPilotRoom({ unit, selectedId, profile, activityStates, change
   const lab = labFor(unit, quest);
   const key = activityKeyFor(profile, unit, quest);
   const value = activityStates[key] ?? {};
-  const toolIds = (value.tools ?? []).filter((id) => earned.includes(id));
+  const toolIds = Array.isArray(value.tools) ? value.tools.filter((id) => earned.includes(id)) : [];
   return <div className="gas-pilot-room">
     <header className="gas-pilot-heading">
       <div><span className="chapter-label">4학년 2학기 · 여러 가지 기체</span><h1>기상 관측소 실험실</h1></div>

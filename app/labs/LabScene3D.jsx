@@ -77,6 +77,7 @@ export function LabScene3D({ factory, state, label, items = [], zones = [], moti
         element.dataset.ready = 'true';
       } catch (error) {
         broken = true;
+        delete element.dataset.ready;
         console.error('실험 장면을 그리지 못했습니다.', error);
         setFailed(true);
         if (frame) cancelAnimationFrame(frame);
@@ -90,6 +91,7 @@ export function LabScene3D({ factory, state, label, items = [], zones = [], moti
     function contextLost(event) {
       event.preventDefault();
       broken = true;
+      delete element.dataset.ready;
       if (!closed) setFailed(true);
     }
     function contextRestored() { if (!closed) { setFailed(false); setAttempt((n) => n + 1); } }

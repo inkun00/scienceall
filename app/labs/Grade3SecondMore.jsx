@@ -1,155 +1,297 @@
 import React from 'react';
-import { makeLab, Glyph, Scale, reading as r } from './Grade3FirstMore.jsx';
+import { makeLab, part, lens, focus, label, distance, Glyph, reading as r } from './Grade3FirstMore.jsx';
 import { DAY, clamp } from '../physics/biology-motion.js';
-import { materials, materialTest, couponDepth, incline, surfaceScan, landCells, areaCount, saltDish, coastProfile,
-  mudflat, soundPulse, noiseMeter, protection, community, handwash, washTimes } from '../physics/materials-earth-sound.js';
+import { materials, materialTest, couponDepth, surfaceScan, landCells, areaCount, saltDish, coastProfile,
+  mudflat, soundPulse, washTimes } from '../physics/materials-earth-sound.js';
+import { heatDish, meterIntensity, scanGrid, slideBox } from '../physics/grade3-observations.js';
 
-const fixed = seconds => () => seconds;
+const names = materials.map(m=>m.name);
 const colors = ['#ab7848','#a6dbe0','#575967','#8395a2'];
 const objects = ['주걱','병','지우개','집게'];
-const instruments = ['손전등','굽힘 추','수조 집게','긁힘 못'];
-const tests = ['빛 통과','굽힘','뜨고 가라앉기','긁힘'];
-function strip(x,y,i) {
-  return <rect x={x} y={y} width="115" height="18" rx="3" fill={colors[i]} stroke="#49595d"/>;
+const water='#a6dfe7';
+const example='같은 크기의 시편에 재료별 대표 물성값을 적용해요.';
+const rect=(x,y,w,h,fill)=><rect x={x} y={y} width={w} height={h} fill={fill} stroke="#466062" rx="3"/>;
+const hit=(a,b,w,h)=>Math.abs(a.x-b.x)<=w && Math.abs(a.y-b.y)<=h;
+const marked=(flags,offset=0)=>flags.flatMap((flag,i)=>flag?[offset+i]:[]);
+const anchor={x:158,y:100};
+const inTank=p=>p.x>=275 && p.y>=68;
+const strip=part('시편','',158,100);
+const samples=(names,tests)=>names.flatMap(n=>tests.map(t=>n+' · '+t));
+function boxPosition(s) {
+  const cos=Math.cos(s.angle),sin=Math.sin(s.angle), d=170-180*s.x;
+  Object.assign(s.parts.tip,{x:355-195*cos,y:172-195*sin});
+  Object.assign(s.parts.box,{x:355-d*cos+16*sin,y:172-d*sin-16*cos});
 }
 const matter = {
-  materials:{title:'부품 분해대',prompt:'각 물체를 자석으로 검사하고 밀도와 두드림 소리를 재어 재료표를 붙여요.',
-    trials:objects.flatMap(name=>['자석','밀도','두드림'].map(test=>name+' · '+test)),
-    tool:i=>['막대자석','밀도 저울','두드림 망치'][i%3],requiresPrevious:i=>i%3!==0,
-    duration:fixed(1),sample(i,s,t){
-      const m=materialTest(Math.floor(i/3),t), k=i%3;
-      const readings=k===0?[r('자석 반응',t<.5?'접근 중':m.magnetic?'붙음':'붙지 않음')]:
-        k===1?[r('같은 재료 시편 질량',m.massG,' g',2),r('시편 부피',15,' cm³',0),r('밀도',m.density/1000,' g/cm³',2)]:
-        [r('시편 진동수',m.frequency,' Hz',0),r('남은 진동 크기',Math.exp(-m.damping*t)*100,' %',2)];
-      return {...m,readings};},
-    draw(i,m,t){const k=i%3;return <><Glyph x={210+(k===0&&m.magnetic?-30*t:0)} y={84} size={68}>{['🥄','🍶','▰','✂'][Math.floor(i/3)]}</Glyph>
-      <Glyph x={95+60*t} y={68} size={42}>{['🧲','⚖️','🔨'][k]}</Glyph>
-      {k===2&&<path d={'M270 86 '+Array.from({length:80},(_,n)=>'L'+(270+n*2)+' '+(86+Math.sin(n*.38)*28*m.ringing)).join(' ')} stroke="#437785" fill="none"/>}</>;},
-    answers:i=>i%3===2?{options:materials.map(m=>m.name),correct:Math.floor(i/3)}:null},
-  properties:{title:'네 재료 물성 시험대',prompt:'똑같은 크기의 시편에 같은 도구를 대어 시험표를 채워요.',
-    trials:materials.flatMap(m=>tests.map(k=>m.name+' · '+k)),tool:i=>instruments[i%4],duration:fixed(1.5),
-    sample(i,s,t){const n=Math.floor(i/4), m=materialTest(n,t);return {...m,depth:couponDepth(n,t),readings:[
-      [r('통과한 빛',m.light,' %',0),r('끝 변위',m.bend*1000,' mm',5),r('부력 − 무게',m.buoyancy,' N',3),r('긁힌 자국',t>=1&&m.scratch?'있음':'없음')][i%4],
-      r('시편 크기','100 × 25 × 6 mm')]};},
-    draw(i,m,t){const n=Math.floor(i/4), k=i%4;
-      if(k===0)return <><Glyph x={68} y={80}>🔦</Glyph><path d="M100 80h120" stroke="#e4b730" strokeWidth="12"/>{strip(210,73,n)}
-        <path d="M325 80h105" stroke="#e4b730" strokeWidth="12" opacity={m.transmission}/></>;
-      if(k===1)return <><rect x="70" y="84" width="50" height="55" fill="#7a8880"/><path d={`M90 78Q210 78 325 ${78+m.bend*4000}`} stroke={colors[n]} strokeWidth="10"/>
-        <Glyph x={325} y={54+m.bend*4000} size={32}>⚖️</Glyph></>;
-      if(k===2)return <><rect y="53" width="480" height="110" fill="#a5dde3"/>{strip(180,53+m.depth*410-9,n)}</>;
-      return <>{strip(160,89,n)}<Glyph x={175+45*t} y={70}>🔩</Glyph>{m.scratch&&<path d={`M175 96h${45*t}`} stroke="#ede4d4" strokeWidth="2"/>}</>;}},
-  design:{sharedSetting:true,title:'표본 상자 조립·경사 시험대',prompt:'창과 틀을 검사해 재료를 정하고, 같은 경사에서 맨바닥과 고무 받침을 비교해요.',
-    trials:['투명창 끼우기','단단한 틀 끼우기','나무 바닥 시험','고무 받침 시험'],tool:i=>['투과 측정기','굽힘 추','경사판','경사판'][i],
-    duration:fixed(2),control:{label:'시험 경사',min:24,max:39,initial:30,unit:'°'},
-    sample(i,s,t){const m=materialTest(i===0?1:0,t),slide=incline(i===3?2:0,s,t);
-      return {...slide,readings:i===0?[r('창 투과율',m.light,' %')]:i===1?[r('틀의 휨',m.bend*1e6,' μm')]:
-        [r('정지 마찰 계수',slide.mu,'',2),r('이동',slide.distance*100,' cm')]};},
-    draw(i,m,t,s){if(i<2)return <>{strip(165,85,i===0?1:0)}<Glyph x={100} y={84}>{i?'⚖️':'🔦'}</Glyph></>;
-      return <g transform={`translate(85 38) rotate(${s})`}><path d="M0 0h210" stroke="#926f4a" strokeWidth="8"/>
-        <rect x={m.distance*200} y="-27" width="40" height="25" fill={i===3?'#4b6155':'#bb8a58'}/></g>;},
-    answers:i=>i<2?{options:['유리창','나무 틀','고무 패드'],correct:i}:{options:['미끄러짐','제자리에 있음'],correct:i===2?0:1}}
+  materials:{title:'부품 분해대',prompt:'시편을 저울에 올려 밀도를 재고 자석을 대 보세요. 물림대에 시편을 놓고 망치로 두드려요.',
+    note:example+' 한쪽 끝을 고정한 막대의 진동수와 감쇠를 계산해요.',
+    samples:objects,trials:samples(objects,['자석','밀도','두드림']),
+    parts:{strip,magnet:part('자석','🧲',47,48),hammer:part('망치','🔨',234,48)},
+    replace(s){
+      s.struck=null; s.parts.strip={...strip};
+      s.attached=s.sample===3 && hit(s.parts.magnet,strip,44,16);
+    },
+    move(s,id,before){
+      const p=s.parts,attached=p.magnet;
+      if(id==='magnet' && s.attached) {
+        p.strip.x+=attached.x-before.x; p.strip.y+=attached.y-before.y;
+        p.strip.x=clamp(p.strip.x,36,364);p.strip.y=clamp(p.strip.y,10,190);
+      }
+      s.attached=s.sample===3 && hit(attached,p.strip,44,16);
+      if(id==='hammer' && hit(p.strip,anchor,10,10) && hit(p.hammer,p.strip,44,16)
+         && !hit(before,p.strip,44,16)) s.struck=s.t;
+    },
+    read(s,held){
+      const p=s.parts,m=materialTest(s.sample,0);
+      const weigh=held!=='strip' && !s.attached && hit(p.strip,{x:316,y:117},27,14);
+      const ring=s.struck!=null,mag=hit(p.strip,p.magnet,44,16);
+      return {keys:marked([mag,weigh,ring],3*s.sample),readings:[r('재료',m.name),
+        r('자석',mag?(m.magnetic?'붙음':'붙지 않음'):'멀리 있음'),
+        ...(weigh?[r('시편 15 cm³',m.massG,' g',2),r('밀도',m.density/1000,' g/cm³',2)]:[]),
+        ...(ring?[r('진동수',m.frequency,' Hz',0),r('진폭',100*Math.exp(-m.damping*(s.t-s.struck)),' %')]:[])]};},
+    draw(s){const p=s.parts.strip; return <>{rect(111,84,20,46,'#638793')}{label(158,146,'물림대')}
+      {rect(269,124,94,28,'#dbcfb5')}{label(316,138,'저울')}
+      {rect(p.x-36,p.y-8,72,16,colors[s.sample])}</>;}
+  },
+  properties:{title:'재료 시험대',prompt:'시편에 빛을 비추고 못 끝으로 문질러요. 물림대에 놓고 오른쪽 끝에 추를 올려요. 수조 안에서 놓고 관찰해요.',
+    note:example+' 물속에서는 중력·부력과 속도에 비례하는 저항을 적용해요.',
+    samples:names,trials:samples(names,['빛 통과','굽힘','뜨고 가라앉기','긁힘']),
+    parts:{strip,lamp:part('손전등','🔦',47,43),load:part('추','⚓',126,43),nail:part('못','🔩',201,43)},
+    replace(s){s.released=null; s.scratch=false; s.parts.strip={...strip};},
+    move(s,id,before){const p=s.parts;
+      if(id==='strip')s.released=null;
+      if(id==='nail' && hit(p.nail,p.strip,36,12) && hit(before,p.strip,36,12)
+        && p.nail.x!==before.x)s.scratch=true;
+    },
+    release(s,id){const p=s.parts.strip;
+      if(id==='strip' && inTank(p)){
+        p.x=clamp(p.x,302,351); s.released=s.t;
+        s.depth=clamp((p.y-68)/500,.006,.22);
+        p.y=68+s.depth*500;
+      }
+    },
+    advance(s,dt,held){if(s.released!=null && held!=='strip')
+      s.parts.strip.y=68+500*couponDepth(s.sample,s.t+dt-s.released,s.depth);},
+    read(s){
+      const p=s.parts,a=p.strip,m=materialTest(s.sample,4);
+      const light=distance(p.lamp,a.x,a.y)<45;
+      const load=hit(a,anchor,10,10) && hit(p.load,a,36,16);
+      const arm=clamp((p.load.x-a.x+36)/72,0,1);
+      const bend=load ? m.bend*arm**2*(3-arm)/2 : 0;
+      const wet=s.released!=null;
+      const settled=wet && Math.abs(couponDepth(s.sample,100)-((a.y-68)/500))<.0001;
+      return {bend,light,keys:marked([light,load&&arm>.5,settled,s.scratch],4*s.sample),
+        readings:[r('시편',m.name),r('빛 통과',light?m.light+' %':'—'),
+          r('끝의 휨',bend*1e3,' mm',5),r('못 자국',s.scratch?(m.scratch?'있음':'없음'):'—'),
+          ...(wet?[r('깊이',(a.y-68)/5,' cm'),r('물속 움직임',settled?(m.buoyancy>0?'뜸':'가라앉음'):'이동 중')]:[])]};
+    },
+    draw(s,{bend,light}){const p=s.parts.strip;
+      return <>{rect(264,68,125,116,water)}{label(327,46,'수조')}{label(158,148,'물림대 · 추 0.05 N')}
+        {rect(111,84,20,45,'#638793')}
+        {light && <circle cx={p.x} cy={p.y} r="43" fill="#ffe37a88"/>}
+        <path d={`M${p.x-36} ${p.y}q36 0 72 ${720*bend}`} stroke={colors[s.sample]} strokeWidth="10" fill="none"/>
+        {s.scratch && materialTest(s.sample,0).scratch && <path d={`M${p.x-19} ${p.y}h16`} stroke="white"/>}</>;}
+  },
+  design:{title:'표본 상자 조립과 경사 시험',prompt:'유리와 나무 조각을 창과 틀 자리에 놓아요. 판 왼쪽 끝을 들고 상자를 판 위로 끌어 놓아요. 같은 경사에서 받침을 바꾸어 보세요.',
+    note:example+' 판을 천천히 기울이는 조건이에요. 판을 따라 중력과 마찰이 작용해요.',
+    samples:names.map(n=>n+' 받침'), trials:['투명창','단단한 틀','나무 받침 이동','고무 받침 정지'],
+    parts:{pane:part('유리판','',37,48),wood:part('나무판','',100,48),
+      tip:part('경사판 끝','',160,172),box:part('표본 상자','',194,156)},
+    initial:{x:.05,v:0,angle:0},
+    replace(s){s.v=0; s.x=.05; boxPosition(s);},
+    move(s,id){
+      const p=s.parts[id];
+      if(id==='tip') s.angle=clamp(Math.atan2(172-p.y,355-p.x),0,.9);
+      if(id==='box'){s.v=0;s.x=clamp((170-(355-p.x)*Math.cos(s.angle)-(172-p.y)*Math.sin(s.angle))/180,0,.8);}
+      boxPosition(s);
+    },
+    release(s){boxPosition(s);},
+    advance(s,dt,held){if(held!=='box')slideBox(s,dt,s.angle);boxPosition(s);},
+    read(s,held){const pane=distance(s.parts.pane,37,118)<25, wood=distance(s.parts.wood,100,118)<25;
+      const trial=held!=='box' && Math.tan(s.angle)>.42 && Math.tan(s.angle)<=.86;
+      return {pane,wood,keys:marked([pane,wood,trial&&s.sample===0&&s.v>0,trial&&s.sample===2&&!s.v&&s.x<.79]),
+        readings:[r('경사',s.angle*180/Math.PI,'°'),r('판 위 위치',s.x*100,' cm'),r('속력',s.v,' m/s',2),
+          r('마찰 계수',materials[s.sample].friction,'',2),r('창',pane?'빛 90% 통과':'비어 있음'),r('틀',wood?'나무':'비어 있음')]};},
+    draw(s,{pane,wood}){const p=s.parts;
+      return <>{[37,100].map((x,i)=><g key={x}>{rect(x-25,95,50,46,'#fff')}{label(x,159,i?'틀':'창')}</g>)}
+        {rect(p.pane.x-18,p.pane.y-15,36,30,colors[1])}{rect(p.wood.x-18,p.wood.y-15,36,30,colors[0])}
+        <line x1={355} y1={172} x2={p.tip.x} y2={p.tip.y} stroke="#4d6170" strokeWidth="6"/>
+        <g transform={`translate(${p.box.x} ${p.box.y}) rotate(${s.angle*180/Math.PI})`}>
+          {rect(-16,-13,32,26,wood?colors[0]:'#fff')}{pane&&rect(-10,-8,20,12,colors[1])}
+          {rect(-16,9,32,4,colors[s.sample])}
+        </g></>;}
+  }
 };
 
-const habitats = ['해안 절벽','모래 해변','갯벌'];
-const earth = {
-  surface:{title:'지구본·대기층 탐색대',prompt:'탐사선을 보내 공기의 압력과 지표 높이를 기록해요.',
-    trials:['대기권','육지','바다'],tool:'고도·기압 탐사선',duration:fixed(2),
-    sample(i,s,t){const m=surfaceScan(i,t/2);return {...m,readings:[r('고도',m.elevation,' m',0),r('기압',m.pressure,' kPa'),r('표면',['지표 위 공기','산지','해수면'][i])]};},
-    draw(i,m){return <><circle cx="242" cy="213" r="155" fill="#b8e4ee"/><circle cx="242" cy="213" r="126" fill="#5199c2"/>
-      <path d="M133 150q30 -60 96 -59l32 25 -37 16 -29 -7 -22 31z" fill="#709e68"/>
-      <Glyph x={[242,201,320][i]} y={i===1?97-m.elevation/200:i===2?110:87-m.elevation/130} size={32}>🛰️</Glyph></>;}},
-  area:{targetGrid:true,title:'100칸 격자 면적 계측대',prompt:'탐사 자를 각 줄에 놓아 같은 넓이의 열 칸씩 훑고 육지와 바다를 세어요.',
-    trials:Array.from({length:10},(_,i)=>(i+1)+'번째 줄'),tool:'격자 탐사 자',duration:fixed(2),
-    sample(i,s,t){const cells=Array.from({length:Math.min(10,Math.floor(t*5))},(_,n)=>10*i+n);
-      const m=areaCount(cells);return {...m,readings:[r('이 줄 바다',m.sea,'칸',0),r('이 줄 육지',m.land,'칸',0)]};},
-    draw(i,m,t,s,aim,records={}){const scanned = landCells.map((_,n)=>n).filter(n=>Math.floor(n/10)===i?n%10<m.surveyed:!!records[Math.floor(n/10)]);
-      const sum=areaCount(scanned);return <>{landCells.map((land,n)=><rect key={n} x={62+n%10*21} y={8+Math.floor(n/10)*15} width="20" height="14"
-        fill={land?'#b29457':'#479dc5'} opacity={scanned.includes(n)?1:.36}/>)}
-        <rect x={61+m.surveyed*21} y={8+i*15} width="3" height="14" fill="#372c30"/>
-        <text x="300" y="65">바다 {sum.sea} / 100</text><text x="300" y="95">육지 {sum.land} / 100</text>
-        {sum.surveyed===100 && <text x="300" y="125">바다 {sum.sea}%</text>}</>;}},
-  salt:{title:'두 증발접시의 잔류 결정',prompt:'각각 100 mL를 취한 두 접시를 같은 열로 말리고 남은 결정을 저울로 비교해요.',
-    trials:['바닷물과 개울물'],tool:'증발접시 가열기',speed:3600,duration:()=>saltDish(35,0,10).dryTime,
-    sample(i,s,t){const dishes=[35,.2].map(c=>saltDish(c,t,10));return {dishes,readings:[r('남은 물',dishes[0].water,' g'),
-      r('바닷물 결정',dishes[0].crystals,' g',3),r('개울물 결정',dishes[1].crystals,' g',3),r('접시당 순열량','10 J/s')]};},
-    draw(i,m){return <>{m.dishes.map((d,n)=><g key={n} transform={`translate(${125+n*225} 100)`}>
-      <path d="M-75 -35Q-65 22 0 22Q65 22 75 -35" fill="#e6e4d7" stroke="#536b76" strokeWidth="4"/>
-      <ellipse cy={12-d.water*.25} rx={8+d.water*.57} ry={d.water*.12} fill="#69bccf"/>
-      {Array.from({length:Math.ceil(d.crystals*8)},(_,j)=><rect key={j} x={-16+j%8*4} y={8-Math.floor(j/8)*4} width="4" height="4" fill="#fff" stroke="#9cadac" strokeWidth=".6"/>)}
-      <text y="52" textAnchor="middle">{n?'개울물':'바닷물'}</text></g>)}</>;}},
-  coast:{title:'해안 지형 탐사대',prompt:'측량 막대로 바다에서 육지 쪽으로 단면을 훑어 높이와 바닥을 기록해요.',
-    trials:habitats,tool:'측량 막대',duration:fixed(3),control:{label:'파고',min:.3,max:1.5,step:.1,initial:.8,unit:' m'},
-    sample(i,s,t){const x=t*7,m=coastProfile(i,x,s);return {...m,x,readings:[r('높이',m.height,' m',2),r('경사',m.slope,'',3),
-      r('파도 에너지',m.energy,' J/m²'),r('바닥',m.grain)]};},
-    draw(i,m,t,s){const profile=Array.from({length:43},(_,n)=>(30+n*10)+' '+(125-12*coastProfile(i,n/2,s).height)).join(' L');
-      return <><rect y="114" width="480" height="56" fill="#8dcddb"/><path d={'M'+profile+'V160H30Z'} fill="#bd9b6a"/>
-        <path d={`M${30+20*m.x} ${125-12*m.height}v-60`} stroke="#9e4b2f" strokeWidth="4"/></>;}},
-  mudflat:{title:'서남해 갯벌 현장 탐사대',prompt:'같은 조석 주기에서 굴착, 쓰레기 방치, 탐방로 보전 뒤의 생물 활동을 비교해요.',
-    trials:['갯벌 굴착','쓰레기 방치','탐방로로 걷기'],tool:'저서생물 관찰경',duration:fixed(7*DAY),speed:DAY,
-    sample(i,s,t){const m=mudflat(i,t);return {...m,readings:[r('조위',m.tide,' m'),r('서식지 회복도',100*m.habitat,' %'),r('활동 지수',100*m.activity,' / 100')]};},
-    draw(i,m,t){return <><rect y="90" width="480" height="80" fill="#ab9475"/><rect y={88-m.tide*26} width="480" height={45+m.tide*26} fill="#7abaca" opacity=".7"/>
-      {Array.from({length:Math.round(14*m.activity)},(_,n)=><Glyph key={n} x={42+30*n+4*Math.sin(t/3600+n)} y={127+n%2*13} size={23}>🦀</Glyph>)}</>;}}
+const habitats=['해안 절벽','모래 해변','갯벌'];
+const cases=['굴착한 곳','쓰레기가 있는 곳','탐방로 옆'];
+const dishes=[118,282], saltNames=['바닷물','개울물'];
+const heat=(s,i)=>{
+  const p=s.parts.heater,dx=Math.abs(p.x-dishes[i]),dy=Math.abs(p.y-122);
+  return 35*clamp((70-dx)/40,0,1)*clamp((18-dy)/14,0,1);
+};
+const terrainY=x=>168-24*Math.max(0,1-Math.abs(x-113)/113);
+const wave=s=>2*(150-s.parts.float.y)/14;
+const shore=(s,x)=>coastProfile(s.sample,Math.max(0,x-118)/14,wave(s));
+const columns=[90,200,310];
+const earth={
+  surface:{title:'기압 탐사선',prompt:'탐사선을 하늘 높이 올린 뒤 산과 바다의 표면까지 내려 기압을 비교해요.',
+    note:'고도에 따른 표준 대기의 기압이에요.',trials:['대기권','육지','바다'],
+    parts:{probe:part('탐사선','🛰️',48,40)},
+    move(s){const p=s.parts.probe;p.y=Math.min(p.y,terrainY(p.x));},
+    read(s){const p=s.parts.probe, m=surfaceScan(0,(168-p.y)/160);
+      const zone=terrainY(p.x)-p.y>1?0:p.x<226?1:2;
+      return {keys:zone===0&&m.elevation<1200?[]:[zone],
+        readings:[r('탐사 위치',['대기','육지','바다'][zone]),r('고도',m.elevation,' m',0),r('기압',m.pressure,' kPa',2)]};},
+    draw(s){return <><path d="M0 200V168L113 144L226 168V200Z" fill="#99bd8c"/>
+      <rect x="226" y="168" width="174" height="32" fill={water}/>
+      <path d={`M0 ${s.parts.probe.y}h400`} stroke="#8cacba" strokeDasharray="4 3"/>
+      {label(113,182,'산')}{label(310,182,'바다')}</>;}
+  },
+  area:{title:'같은 넓이로 나눈 지구',prompt:'탐사침의 가운데 점으로 칸을 훑어 땅과 바다의 넓이를 비교해요. 같은 칸은 한 번만 세어요.',
+    note:'실제 해안선은 단순화했어요. 한 칸은 지표면의 1%예요.',
+    trials:['100칸 조사'],parts:{pin:part('탐사침','',65,35)},initial:{cells:{}},
+    move(s,id,before){scanGrid(s.cells,before,s.parts.pin);},
+    read(s){const m=areaCount(Object.keys(s.cells).map(Number));
+      return {keys:m.surveyed===100?[0]:[],readings:[r('육지',m.land,'칸',0),r('바다',m.sea,'칸',0),r('남은 칸',100-m.surveyed,'칸',0)]};},
+    draw(s){const p=s.parts.pin;return <>{landCells.map((land,i)=><rect key={i} x={115+i%10*17} y={15+17*Math.floor(i/10)}
+      width="17" height="17" stroke="#fff" fill={land?'#56845d':'#307799'} opacity={s.cells[i]?1:.32}/>)}
+      {label(329,74,'초록 · 육지')}{label(329,98,'파랑 · 바다')}
+      <circle cx={p.x} cy={p.y} r="4" fill="#db5716" stroke="#fff"/></>;}
+  },
+  salt:{title:'두 증발 접시',prompt:'가열기를 각 접시 바닥에 대요. 온도가 오르다가 물이 끓기 시작하면 수면이 내려가요. 물이 마른 뒤 남은 결정을 비교해요.',
+    note:'물 100 g과 실온 20 °C를 가정해요. 접촉 면적으로 가열량을 계산해요. 끓기 전의 증발과 끓는점 변화는 생략했어요.',
+    parts:{heater:part('가열기','♨️',200,159)},fast:3600,trials:saltNames,
+    initial:{dishes:dishes.map(()=>({temp:20,energy:0}))},
+    advance(s,dt){s.dishes.forEach((dish,i)=>heatDish(dish,dt,heat(s,i)));},
+    read(s){const results=s.dishes.map((dish,i)=>saltDish(i ? .2 : 35,dish.energy,1));
+      return {results,keys:marked(results.map(m=>m.water<1e-6)),readings:results.flatMap((m,i)=>[
+        r(saltNames[i]+' 온도',m.water<1e-6?'마름':s.dishes[i].temp.toFixed(1)+' °C'),
+        r(saltNames[i]+' 열전달',heat(s,i),' W'),r('물 '+(i+1),m.water,' g',3),r('결정 '+(i+1),m.crystals,' g',3)])};},
+    draw(s,{results}){const p=s.parts.heater;return <>{dishes.map((x,i)=>{const m=results[i];return <g key={i}>
+      {label(x,42,saltNames[i])}{rect(x-56,60,112,56,'#e6eef1')}
+      <rect x={x-54} y={114-m.water/2} height={m.water/2} width="108" fill={water}/>
+      <rect x={x-54} y={114-m.crystals*2} height={m.crystals*2} width="108" fill="#fff"/>
+      {rect(x-50,115,100,14,heat(s,i)?'#e88843':'#597381')}</g>;})}
+      {rect(p.x-20,p.y-11,40,22,'#fceaac')}</>;}
+  },
+  coast:{title:'해안 단면 측량',prompt:'높이 측량선을 좌우로 움직여 세 지형을 비교해요. 파도 꼭대기의 부표를 움직여 파고도 바꾸어 보세요.',
+    note:'지형을 단순화한 단면이에요. 일정한 주기의 규칙적인 파도를 가정해요.',
+    samples:habitats,trials:habitats,parts:{rod:part('높이 측량선','🔻',145,40),float:part('파도 꼭대기','',56,143)},
+    move(s,id){const p=s.parts[id];if(id==='float'){p.x=56;p.y=clamp(p.y,129,150);}else p.y=clamp(p.y,16,160);},
+    read(s){const x=s.parts.rod.x,m=shore(s,x);
+      return {keys:x>=234?[s.sample]:[],readings:[r('해안에서 거리',(x-118)/14,' m'),r('지면 높이',m.height,' m',2),
+        r('파고',wave(s),' m',2),r('파도 에너지',m.energy,' J/m²',0)]};},
+    draw(s){const x=s.parts.rod.x,dy=s.parts.float.y-150;
+      return <><path d={`M0 150q14 ${-2*dy} 28 0Q56 ${150+2*dy} 84 150q17 ${-2*dy} 34 0v50H0Z`} fill={water}/>
+        <path d={'M118 200'+Array.from({length:142},(_,i)=>'L'+(118+i*2)+' '+(150-14*shore(s,118+i*2).height)).join('')+'V200Z'}
+          fill={['#987c6a','#e1c480','#b7a391'][s.sample]}/>
+        <path d={`M${x} 0v175`} stroke="#703e26" strokeDasharray="3 2"/>
+        <circle cx={56} cy={150+dy} r="6" fill="#eb6728"/>{label(56,178,'부표')}{label(295,182,habitats[s.sample])}</>;}
+  },
+  mudflat:{title:'갯벌 관찰',prompt:'관찰경을 세 구역으로 옮기며 밀물과 썰물을 살펴요. 일주일 뒤 세 곳을 다시 비교해요.',
+    note:'가상의 세 구역이에요. 조석 주기 12.42시간과 예시 생물 활동 모형을 사용해요.',
+    parts:{lens},trials:cases,fast:6*3600,end:7*DAY,
+    read(s){const i=focus(s.parts.lens,columns,135),m=mudflat(Math.max(0,i),s.t);
+      return {m,keys:s.t>=7*DAY?[i]:[],readings:[r('평균 대비 수위',m.tide,' m',2),
+        r('구역',cases[i]??'—'),r('활동 지수',i<0?'—':m.activity.toFixed(2))]};},
+    draw(s,{m}){return <>{rect(0,132,400,68,'#c2ab87')}
+      {columns.map((x,i)=><g key={x}><Glyph x={x} y={125}>{['⛏️','🥤','🪧'][i]}</Glyph>
+        <Glyph x={x-32} y={136} size={18}>🦀</Glyph>{label(x,179,cases[i])}</g>)}
+      <rect x="0" y={120-24*m.tide} width="400" height={34+24*m.tide} fill="#6dc5e081"/></>;}
+  }
 };
 
-const media = ['나무판','물','공기','진공'];
+const media=['나무','물','공기','진공'];
+const noiseSetup=s=>{
+  const p=s.parts, dx=p.meter.x-44, f=(p.wall.x-44)/dx;
+  return {felt:distance(p.felt,44,141)<24, closed:f>0 && f<1 && Math.abs(p.wall.y-103-f*(p.meter.y-103))<50,
+    d:Math.max(.5,distance(p.meter,44,103)/40)};
+};
 const sound = {
-  medium:{title:'매질 전파 실험실',prompt:'발신기를 놓고 수신기에 처음 도착한 시간을 비교해요. 빠른 펄스는 마지막 위치에 흔적을 남겨요.',
-    trials:media,tool:'음파 발신기',duration:fixed(.45),
-    sample(i,s,t){const m=soundPulse(i,t,100);return {...m,readings:[r('통로 길이',100,' m',0),r('음속',m.speed,' m/s',0),
-      r('첫 신호',m.arrived?(1000*m.arrival).toFixed(2)+' ms':i===3?'전달되지 않음':'이동 중')]};},
-    draw(i,m,t){const x=65+3.45*m.distance;return <><rect x="60" y="63" width="355" height="48" fill={['#c2a17b','#9bd5e2','#dce9e5','#404d60'][i]}/>
-      <Glyph x={40} y={86} size={30}>📢</Glyph><Glyph x={437} y={86} size={32}>{m.arrived?'🟢':'🎙️'}</Glyph>
-      {i!==3&&t>0&&<path d={`M65 88H${x-5}q4 -38 8 0t7 0`} stroke="#24796f" fill="none" strokeWidth="3"/>}<Scale x={65} width={345}/></>;}},
-  noise:{sharedSetting:true,title:'방음 부스 소음계 시험실',prompt:'확성기 출력과 의자 패드, 방음창을 바꾸며 2 m 떨어진 옆방의 소음계를 읽어요.',
-    trials:['기본 부스','펠트 패드','패드와 방음창'],tool:'소음계',control:{label:'확성기 상대 출력',min:1,max:5,initial:2,unit:'배'},
-    duration:fixed(1.5),sample(i,s,t){const m=noiseMeter(s,i>0,i===2,t);return {...m,readings:[r('옆방 소음',m.reading,' dB'),
-      r('기본 부스 대비',noiseMeter(s,false,false,t).reading-m.reading,' dB 감소')]};},
-    draw(i,m){return <><Glyph x={65} y={90}>📢</Glyph><Glyph x={144} y={98}>🪑</Glyph>
-      {i>0&&<rect x="124" y="118" width="43" height="6" fill="#5c7261"/>}{i===2&&<rect x="219" y="20" width="15" height="125" fill="#87b5c5"/>}
-      <rect x="277" y="65" width="156" height="30" fill="#dbe3dd"/><rect x="277" y="65" width={clamp((m.reading-30)*3,0,156)} height="30" fill="#56876c"/>
-      <text x="278" y="125">{m.reading.toFixed(1)} dB</text></>;}}
+  medium:{title:'음파 도달 시간',prompt:'받는 센서를 옮겨 거리를 바꿔요. 망치를 발신기에 부딪쳐 네 환경에서 도달 시간을 비교해요.',
+    note:'일정한 음속을 가정해요. 도달이 화면 한 프레임보다 빨라도 충돌 순간의 거리로 시간을 계산해요.',
+    samples:media,trials:media,parts:{sensor:part('센서','🎙️',340,105),hammer:part('망치','🔨',66,43)},
+    replace(s){s.struck=null;},
+    move(s,id,before){const p=s.parts;
+      if(id==='sensor'){p.sensor.y=105;p.sensor.x=Math.max(92,p.sensor.x);s.struck=null;}
+      if(id==='hammer' && distance(before,58,105)>=26 && distance(p.hammer,58,105)<26)s.struck=s.t;
+    },
+    read(s){
+      const active=s.struck!=null,length=(s.parts.sensor.x-58)/24;
+      const m=soundPulse(s.sample,active?s.t-s.struck:0,length);
+      return {m,keys:active&&(m.arrived||!m.speed)?[s.sample]:[],readings:[
+        r('거리',length,' m',2),r('음속',m.speed?m.speed+' m/s':'—'),
+        r('도달 시간',!active?'—':!m.speed?'전달되지 않음':m.arrived?(1000*m.arrival).toFixed(2)+' ms':'이동 중')]};
+    },
+    draw(s,{m}){return <>{rect(58,75,332,60,[colors[0],water,'#d6e3e6','#454e60'][s.sample])}
+      <path d={`M58 105h${m.distance*24}`} stroke="#eb9e16" strokeWidth="6"/>
+      <Glyph x={58} y={105}>🔔</Glyph>{label(58,156,'발신기')}{label(215,156,media[s.sample])}</>;}
+  },
+  noise:{title:'소음 측정 부스',prompt:'소음계를 옮겨요. 펠트를 의자 아래 놓고 방음판으로 점선을 가려 차이를 측정해요.',
+    note:'소리가 퍼지는 야외를 가정해요. 두 소음원을 한 위치로 보고 펠트와 방음판에 예시 감쇠값을 적용해요.',
+    trials:['기본','펠트','펠트와 방음판'],initial:{intensity:1e3,lastMove:0},
+    parts:{meter:part('소음계','🎙️',267,103),felt:part('펠트','',146,47),wall:part('방음판','',351,98)},
+    move(s){s.lastMove=s.t;},
+    advance(s,dt){const {felt,closed,d}=noiseSetup(s);
+      s.intensity=meterIntensity(s.intensity,dt,felt,closed,d);},
+    read(s){const {felt,closed,d}=noiseSetup(s);
+      return {keys:s.t-s.lastMove>.8 ? marked([!felt&&!closed,felt&&!closed,felt&&closed]):[],
+        readings:[r('거리',d,' m',2),r('소음',10*Math.log10(s.intensity),' dB'),
+          r('의자 아래 펠트',felt?'있음':'없음'),r('방음판',closed?'가림':'열림')]};},
+    draw(s){const p=s.parts;
+      return <><Glyph x={44} y={84}>📢</Glyph><Glyph x={44} y={118}>🪑</Glyph>
+        <line x1="44" y1="103" x2={p.meter.x} y2={p.meter.y} stroke="#8c6950" strokeDasharray="4 3"/>
+        {rect(p.felt.x-23,p.felt.y-6,46,12,'#a57770')}{label(p.felt.x,p.felt.y+18,'펠트')}
+        {rect(p.wall.x-8,p.wall.y-50,16,100,'#84b1bf')}{label(p.wall.x,p.wall.y+63,'방음판')}</>;}
+  }
 };
-const washSteps=['물 적시기','비누 거품 문지르기','헹구기','말리기'];
+
+const washSteps=['물 묻히기','비누로 문지르기','헹구기','말리기'];
+const stories=['부딪힌 뒤 생긴 멍','병원체 노출','백신 접종'];
+const signs=['휴식','안내','도움'];
 const health = {
-  infection:{title:'현미경·백신 모델실',prompt:'상처와 병원체 노출을 구별하고 접종 후 시간이 지나며 모형의 보호 효과가 어떻게 달라지는지 살펴요.',
-    trials:['넘어져 생긴 멍','병원체 노출','백신 접종 뒤 노출'],tool:i=>i===2?'항체 관찰경':'현미경',speed:DAY,duration:i=>i===2?21*DAY:1,
-    sample(i,s,t){const m=protection(i,t);return {...m,readings:[r('항체 형성 지수',100*m.antibody,' / 100'),
-      r('모형 감염 확률',100*m.probability,' %'),r('단서',['부딪힌 부위에 멍','병원체 유입','접종 후 항체 형성'][i])]};},
-    draw(i,m){return <><circle cx="240" cy="84" r="74" fill="#f4ddcf" stroke="#64797d" strokeWidth="7"/>
-      {i===0?<ellipse cx="240" cy="84" rx="36" ry="19" fill="#a77b99"/>:[0,1,2,3].map(n=><Glyph key={n} x={202+n*24} y={74+n%2*17} size={22}>🦠</Glyph>)}
-      {Array.from({length:Math.round(8*m.antibody)},(_,n)=><path key={n} d={`M${197+n*12} 104l4 6 4 -6m-4 6v8`} fill="none" stroke="#406893" strokeWidth="2"/>)}</>;},
-    answers:i=>({options:['다쳐서 생긴 외상','감염될 수 있는 상황','항체가 생겨 위험이 줄어듦'],correct:i})},
-  'community-impact':{title:'축제장 보건 관리실',prompt:'같은 축제 모형에서 휴식 공간, 예방 안내판, 도움 요청을 존중하는 대응을 차례로 더해요.',
-    trials:['지원 전','증상자 휴식 지원','휴식과 안내판','휴식·안내·배려'],tool:i=>['상황 기록판','휴식 공간 표지','예방 안내판','배려 안내 카드'][i],
-    duration:fixed(10*DAY),speed:DAY,
-    sample(i,s,t){const m=community({rest:i>=1,sign:i>=2,care:i>=3},t);return {...m,readings:[r('유효 재생산수',m.effective,'',2),
-      r('모형 예상 증상자',m.cases,'명'),r('공동체 안전 지수',m.safety,' / 100')]};},
-    draw(i,m){return <><Glyph x={64} y={68}>🎪</Glyph>
-      {Array.from({length:100},(_,n)=><circle key={n} cx={133+n%20*15} cy={50+Math.floor(n/20)*14} r="5"
-        fill={n<Math.round(m.cases)?'#b16e47':'#559082'}/>)}<text x="130" y="145">초록 · 건강하게 참여하는 사람</text></>;}},
-  habits:{title:'축제장 세면대',prompt:'물을 묻히고 비누로 30초간 문지른 뒤 헹구고 말려요. 손에 남은 모형 입자 수를 관찰해요.',
-    trials:washSteps,ordered:true,tool:i=>['수도꼭지','비누','헹굼 수도꼭지','깨끗한 수건'][i],duration:i=>washTimes[i],
-    sample(i,s,t){const remaining=handwash(i,t);return {remaining,readings:[r('남은 입자 비율',remaining,' %',2),
-      r('단계 시간',t,' / '+washTimes[i]+'초')]};},
-    draw(i,m,t){return <><path d="M60 109q35 65 150 20t200 -20" fill="#bfd9df" stroke="#7398a6" strokeWidth="5"/>
-      <Glyph x={203+(i===1?6*Math.sin(t*10):0)} y={80} size={72}>✋</Glyph>
-      <Glyph x={105} y={47} size={42}>{['🚰','🧼','🚰','▧'][i]}</Glyph>
-      {(i===0||i===2)&&<path d="M118 62l15 45m-7 -45 18 45" stroke="#70bdd4" strokeWidth="4"/>}
-      {Array.from({length:Math.ceil(35*m.remaining/100)},(_,n)=><circle key={n} cx={190+n%6*5} cy={69+Math.floor(n/6)*5} r="2" fill="#876b5d"/>)}
-      {i===1&&Array.from({length:Math.min(17,Math.floor(t))},(_,n)=><circle key={n} cx={220+n%4*7} cy={60+Math.floor(n/4)*9} r="6" fill="white" opacity=".8"/>)}</>;}}
+  infection:{title:'건강 사례 관찰',prompt:'관찰경으로 사례 카드를 하나씩 살펴요. 접종 카드는 시간이 지났을 때 다시 읽어요.',
+    note:'가상 사례를 읽는 활동이에요. 면역 반응의 시점과 크기는 개인과 백신에 따라 달라요.',
+    parts:{lens},trials:stories,fast:DAY,end:21*DAY,
+    read(s){const i=focus(s.parts.lens,columns,105);
+      const text=['충격으로 생긴 외상','감염될 수 있는 상황',s.t<DAY?'접종 당일':'몸이 병원체에 대비하는 반응을 익혀요'];
+      return {keys:i===2&&s.t<DAY?[]:[i],readings:[r('사례',stories[i]??'—'),r('관찰',text[i]??'카드 위로 옮겨요')]};},
+    draw(){return columns.map((x,i)=><g key={x}>{rect(x-51,71,102,80,'#fff')}
+      <Glyph x={x} y={101}>{['🩹','🤧','💉'][i]}</Glyph>{label(x,136,stories[i])}</g>);}
+  },
+  'community-impact':{title:'축제장 도움 지도',prompt:'휴식 공간은 아픈 친구 가까이, 예방 안내는 입구 가까이, 도움 표지는 도움이 필요한 친구 가까이 놓아요.',
+    note:'시설까지의 직선거리를 비교하는 활동이에요. 감염률이나 질병의 경과를 예측하지 않아요.',
+    trials:['세 장소 모두 3 m 이내'],parts:{rest:part('휴식 공간','🛋️',200,40),sign:part('예방 안내','📋',310,40),care:part('도움 표지','🤝',90,40)},
+    read(s){const d=Object.values(s.parts).map((p,i)=>distance(p,columns[i],127)/12);
+      return {keys:d.every(x=>x<=3)?[0]:[],readings:d.map((x,i)=>r(signs[i]+'까지',x,' m'))};},
+    draw(s){return Object.values(s.parts).map((p,i)=><g key={i}>
+      <line x1={p.x} y1={p.y} x2={columns[i]} y2="127" stroke="#84b1bf" strokeDasharray="3 3"/>
+      <Glyph x={columns[i]} y={127}>{['🤒','🚪','🙋'][i]}</Glyph>{label(p.x,p.y+22,signs[i])}
+      {label(columns[i],172,['쉬고 싶어요','입구','도와주세요'][i])}</g>);}
+  },
+  habits:{title:'세면대',prompt:'손을 물줄기에 대고 비누 옆에서 좌우로 30초간 문질러요. 물로 헹군 뒤 수건에 대요.',
+    note:'손을 움직인 시간과 물·수건에 닿은 시간을 재는 연습이에요.',
+    parts:{hand:part('손','🤲',187,51)},trials:washSteps,initial:{step:0,contact:0,rubUntil:0},
+    move(s,id,before){const p=s.parts.hand;
+      if(s.step===1 && distance(p,200,120)<38 && distance(before,200,120)<38 && distance(p,before.x,before.y)>.01)
+        s.rubUntil=s.t+.2;},
+    advance(s,dt,held){const p=s.parts.hand,i=s.step;
+      if(i>=4)return;
+      const on=[hit(p,{x:83,y:121},18,33),held==='hand'&&distance(p,200,120)<38,hit(p,{x:83,y:121},18,33),hit(p,{x:316,y:120},32,29)];
+      if(!on[i])return;
+      s.contact+=i===1?clamp(s.rubUntil-s.t,0,dt):dt;
+      if(s.contact>=washTimes[i]){s.step++;s.contact=0;}
+    },
+    read(s){return {keys:s.step?[s.step-1]:[],readings:[r('순서',washSteps[s.step]??'마침'),
+      r('동작 시간',s.step===4?'완료':s.contact.toFixed(1)+' / '+washTimes[s.step]+'초')]};},
+    draw(s){return <>{rect(77,71,12,84,water)}<Glyph x={80} y={68}>🚰</Glyph><Glyph x={200} y={120}>🧼</Glyph>
+      {rect(288,95,56,50,'#f3d493')}{label(83,174,'물')}{label(200,174,'비누')}{label(316,174,'수건')}
+      {s.step===1&&s.contact>0&&<Glyph x={s.parts.hand.x+12} y={s.parts.hand.y-12} size={19}>🫧</Glyph>}</>;}
+  }
 };
-export const secondGrade3MoreLabs = {
-  'g3-2-matter/materials': makeLab('g3-2-matter', matter.materials),
-  'g3-2-matter/properties': makeLab('g3-2-matter', matter.properties),
-  'g3-2-matter/design': makeLab('g3-2-matter', matter.design),
-  'g3-2-earth-sea/surface': makeLab('g3-2-earth-sea', earth.surface),
-  'g3-2-earth-sea/area': makeLab('g3-2-earth-sea', earth.area),
-  'g3-2-earth-sea/salt': makeLab('g3-2-earth-sea', earth.salt),
-  'g3-2-earth-sea/coast': makeLab('g3-2-earth-sea', earth.coast),
-  'g3-2-earth-sea/mudflat': makeLab('g3-2-earth-sea', earth.mudflat),
-  'g3-2-sound/medium': makeLab('g3-2-sound', sound.medium),
-  'g3-2-sound/noise': makeLab('g3-2-sound', sound.noise),
-  'g3-2-health/infection': makeLab('g3-2-health', health.infection),
-  'g3-2-health/community-impact': makeLab('g3-2-health', health['community-impact']),
-  'g3-2-health/habits': makeLab('g3-2-health', health.habits),
-};
+
+export const secondGrade3MoreLabs=Object.fromEntries(
+  Object.entries({matter,'earth-sea':earth,sound,health}).flatMap(([unit,labs])=>
+    Object.entries(labs).map(([id,spec])=>['g3-2-'+unit+'/'+id,makeLab('g3-2-'+unit,spec)]))
+);

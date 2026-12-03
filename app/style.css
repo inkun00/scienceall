@@ -79,11 +79,11 @@ svg { flex: none; vertical-align: middle; }
 .page-title { margin: 10px 0 23px; }
 .page-title h1 { font-weight: 900; font-size: clamp(1.95rem, 4vw, 2.65rem); }
 .page-title p { font-size: .98rem; }
-.browse-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
-.semester-tabs { display: flex; gap: 5px; align-items: center; min-width: 0; }
+.browse-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 15px; }
+.semester-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; flex: 1 0 min(100%, 400px); min-width: 0; }
 .semester-tabs button, .segments-row button { background: white; border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 7px 12px; font-size: .84rem; font-weight: 800; white-space: nowrap; color: #4e5674; }
 .semester-tabs button[aria-pressed='true'], .segments-row button[aria-pressed='true'] { background: #543cbb; border-color: #543cbb; color: #fff; }
-.unit-search { margin-left: auto; display: flex; align-items: center; gap: 7px; flex: 0 1 178px; min-width: 0; min-height: 41px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; color: #626c8b; background: white; }
+.unit-search { margin-left: auto; display: flex; align-items: center; gap: 7px; flex: 0 0 178px; min-width: 0; min-height: 41px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; color: #626c8b; background: white; }
 .unit-search input { width: 100%; min-width: 0; border: 0; padding: 7px 0; background: transparent; color: var(--ink); font-size: .87rem; }
 .unit-search input::placeholder, textarea::placeholder { color: #67718e; opacity: 1; }
 .unit-search input:focus { outline: none; }
@@ -319,7 +319,6 @@ input[type='radio'], input[type='checkbox'] { width: 17px; height: 17px; flex: n
 
 @media (max-width: 850px) {
   .home-body { grid-template-columns: minmax(0, 1fr) 232px; gap: 16px; }
-  .browse-controls { flex-wrap: wrap; }
   .unit-search { margin-left: 0; flex-basis: 100%; }
   .home-hero { min-height: 348px; }
 }
@@ -343,7 +342,7 @@ input[type='radio'], input[type='checkbox'] { width: 17px; height: 17px; flex: n
   .home-body { grid-template-columns: 1fr; gap: 19px; margin-top: 23px; }
   .section-title { margin-bottom: 11px; }
   .section-title h2 { font-size: 1.26rem; }
-  .semester-tabs { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .semester-tabs { width: 100%; }
   .semester-tabs button { min-width: 0; padding-inline: 2px; font-size: .77rem; }
   .browse-controls { gap: 7px; margin-bottom: 10px; }
   .unit-grid { gap: 7px; }

@@ -57,8 +57,19 @@ html:has(.workbench.is-maximized), body:has(.workbench.is-maximized) { overflow:
   background-color: #fff;
 }
 .workbench.is-maximized .picture-workbench-heading { background-color: #25365c; }
+@media (max-width: 620px) {
+  .workbench:not(.is-maximized) > .workbench-toolbar {
+    flex-wrap: wrap;
+  }
+  .workbench:not(.is-maximized) .workbench-heading-content { flex-basis: 100%; }
+  .workbench:not(.is-maximized) .workbench-view-actions { margin-left: auto; }
+}
 @media (max-width: 480px) {
   .workbench-size-toggle { gap: .2rem; padding-inline: .45rem; font-size: .77rem; }
+}
+@media (max-width: 360px) {
+  .workbench.is-maximized .workbench-view-actions { gap: .25rem; }
+  .workbench.is-maximized .workbench-size-toggle svg { display: none; }
 }
 .workbench.is-maximized[data-compact-maximized] { --focus-bar-height: 54px; }
 .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar {

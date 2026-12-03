@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initializePhysics } from '../physics/piston3d.js';
@@ -464,7 +465,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - lastTime) / 1000);
+    const dt = elapsedSeconds(now, lastTime);
     lastTime = now;
     accumulator += dt;
     while (accumulator >= STEP) {

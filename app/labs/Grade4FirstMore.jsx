@@ -1,127 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Icon } from '../icons.jsx';
+import React from 'react';
 import { grade4 } from '../content/grade4.js';
-import { StoryLabShell, useSimulationClock, formatSimTime } from './StoryStage.jsx';
-import { PhysicsBench } from './PhysicsBench.jsx';
+import { Grade4DirectBench, part, closest } from './Grade4DirectBench.jsx';
 import { clamp, latchStep, waterStep, vaporStep, condensationStep, collectorStep, volcanoStep, rockStep, seismicWave, ashFlight } from '../physics/magnet-water-geology.js';
-import { fungiStep, microbeStep } from '../physics/microbes-astronomy-climate.js';
+import { microbeStep } from '../physics/microbes-astronomy-climate.js';
 
 export const fmt = (n, digits = 1) => Number(n).toFixed(digits);
 export const reading = (label, value) => ({ label, value });
 export const range = (key, label, min, max, initial, unit = '', step = 1) => ({ key, label, min, max, initial, unit, step });
-const tools = { magnifier: '돋보기', ruler: '자', balance: '저울', thermometer: '온도계', pressure: '압력계', notebook: '관찰 수첩' };
+
 export function registerLab(key, spec) {
   const [unitId, questId] = key.split('/');
   const unit = grade4.find(u => u.id === unitId);
   const quest = unit.quests.find(q => q.id === questId);
-  function Component({ value = {}, change, toolIds = [] }) {
-    return <Experiment unitId={unitId} spec={spec} value={value} change={change} toolIds={toolIds} />;
+  function Component({ value = {}, change }) {
+    return <Grade4DirectBench key={key} unitId={unitId} spec={spec} value={value} change={change} />;
   }
-  return { title: quest.title, prompt: quest.mission, Component };
-}
-
-function Experiment({ unitId, spec, value: stored, change, toolIds }) {
-  const [running, setRunning] = useState(false);
-  const [draft, setDraft] = useState({});
-  const value = { ...stored, ...draft };
-  const latest = useRef(value);
-  const pendingSeconds = useRef(0);
-  const writer = useRef(change);
-  writer.current = change;
-  latest.current = value;
-  useEffect(() => () => {
-    if (pendingSeconds.current > 0) writer.current(latest.current);
-  }, []);
-  const mode = value.mode ?? 0;
-  const settings = { ...Object.fromEntries(spec.controls.map(p => [p.key, p.initial])), ...value.settings, mode };
-  const initial = () => spec.step({}, settings, 0, 0);
-  const state = value.sample ?? initial(), time = value.time ?? 0;
-  const records = value.records ?? {}, speed = value.speed ?? 1;
-  function save(patch, persist = true) {
-    if (patch.settings || patch.mode !== undefined) {
-      const controls = { ...settings, ...patch.settings, mode: patch.mode ?? mode };
-      const elapsed = patch.time ?? latest.current.time ?? 0;
-      const sample = patch.sample === null ? {} : latest.current.sample ?? {};
-      patch = { ...patch, sample: spec.step(sample, controls, 0, elapsed) };
-    }
-    latest.current = { ...latest.current, ...patch };
-    setDraft(previous => ({ ...previous, ...patch }));
-    if (persist) {
-      pendingSeconds.current = 0;
-      change(latest.current);
-    }
-  }
-  useSimulationClock({ running, speed, onTick(dt, realSeconds) {
-    const old = latest.current;
-    const t = old.time ?? 0;
-    const next = spec.limit ? Math.min(spec.limit, t + dt) : t + dt;
-    const sample = spec.step(old.sample ?? initial(), settings, next - t, next);
-    pendingSeconds.current += realSeconds;
-    save({ time: next, sample }, pendingSeconds.current >= 1 || next === spec.limit);
-    if (spec.limit && next >= spec.limit) setRunning(false);
-  } });
-  function reset(patch = {}) {
-    setRunning(false);
-    save({ sample: null, time: 0, ...patch });
-  }
-  function select(index) {
-    if (spec.resetMode && mode !== index) reset({ mode: index });
-    else save({ mode: index });
-  }
-  const readings = spec.read(state, settings, time);
-  const evidence = spec.check(state, settings, time, value);
-  function record() {
-    const next = { ...records, [mode]: { time, settings: { ...settings }, readings } };
-    save({ records: next, ready: spec.stations.every((_, i) => !!next[i]) });
-  }
-  const total = spec.stations.length;
-  const zones = spec.stations.map((label, i) => ({ id: String(i), label, x: 20 + (i + .5) * 360 / total, y: 65, w: 350 / total, h: 62 }));
-  const names = spec.instrument.split(' · ');
-  const instrument = names.map((label, i) => {
-    const icon = /온도/.test(label) ? 'thermometer' : /저울/.test(label) ? 'scale'
-      : /현미경/.test(label) ? 'lab' : /루페|망원경/.test(label) ? 'search' : /수질|물|수집/.test(label) ? 'droplet' : 'gauge';
-    return { id: label, label, x: 200 + (i - (names.length - 1) / 2) * 126, y: 154, w: 106, h: 42,
-      content: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#eef3ef', border: '1px solid #627a78', borderRadius: 8, padding: '4px 7px' }}>
-        <Icon name={icon} size={18}/>{label}</span> };
-  });
-  const bench = spec.bench?.(settings, value, save) ?? { items: instrument, zones,
-    onDrop: (_, zone) => { if (zone != null) select(Number(zone)); } };
-  const extras = toolIds.filter(id => tools[id]);
-  const formatSpeedLabel = (n) => {
-    if (n === 60) return '1초 = 1분';
-    if (n === 3600) return '1초 = 1시간';
-    if (n === 86400) return '1초 = 1일';
-    if (n === 604800) return '1초 = 1주';
-    if (n === 2592000) return '1초 = 30일';
-    if (n === 31557600) return '1초 = 1년';
-    if (n === 157788000) return '1초 = 5년';
-    return `${n.toLocaleString('ko-KR')}× 관찰`;
-  };
-  return <StoryLabShell unitId={unitId} location={spec.place} elapsedText={formatSimTime(time)}
-    speed={speed} onSpeedChange={n => save({ speed: n })}
-    speedOptions={spec.speeds?.length ? [{ value: 1, label: '1× 실시간' }, ...spec.speeds.map(n => ({ value: n, label: formatSpeedLabel(n) }))] : []}
-    readings={readings} toolNote={extras.length ? extras.map(id => tools[id]).join(' · ') + ' | ' + readings.map(r => r.label + ' ' + r.value).join(' / ') : null}
-    checklist={spec.stations.map((label, i) => ({ label, done: !!records[i], detail: records[i] ? formatSimTime(records[i].time) : '' }))}
-    status={spec.hint}
-    actions={<><button type="button" className="button primary small" onClick={() => { if (running) save({}); setRunning(!running); }}>{running ? '일시 정지' : '실험 진행'}</button>
-      <button type="button" className="button light small" onClick={() => reset()}>조건 유지하고 다시 시험</button>
-      <button type="button" className="button primary small" disabled={!evidence || time <= 0} onClick={record}>{spec.stations[mode]} 기록</button></>}>
-    <svg viewBox="0 0 400 165" role="img" aria-label={spec.place + ' · ' + spec.stations[mode]} style={{ display: 'block', width: '100%', background: spec.dark ? '#111f39' : '#edf4ef', borderRadius: 12 }}>
-      {spec.draw(state, settings, time, value)}
-    </svg>
-    <PhysicsBench label={spec.place} hint={spec.benchHint ?? (spec.instrument + ' 도구를 관찰 위치로 옮기세요. 아래 버튼으로도 선택할 수 있어요.')} {...bench} />
-    <div className="story-controls-row">{spec.stations.map((name, i) => <button key={name} type="button" aria-pressed={mode === i} onClick={() => select(i)}>{name}</button>)}</div>
-    {spec.controls.map(p => <label key={p.key} className="story-slider-row"><span>{p.label}</span>
-      <input type="range" min={p.min} max={p.max} step={p.step} value={settings[p.key]} onChange={e => {
-        const update = { settings: { ...latest.current.settings, [p.key]: Number(e.target.value) } };
-        if (spec.resetKeys?.includes(p.key)) reset(update);
-        else save(update);
-      }} /><strong>{settings[p.key]} {p.unit}</strong></label>)}
-    {spec.extra?.(value, save, settings)}
-    {Object.keys(records).length > 0 && <details><summary>기록한 측정값</summary>
-      {Object.entries(records).map(([i, entry]) => <p key={i}><strong>{spec.stations[i]} · {formatSimTime(entry.time)}</strong><br/>
-        {entry.readings.map(item => item.label + ' ' + item.value).join(' / ')}</p>)}</details>}
-  </StoryLabShell>;
+  return { title: quest.title, prompt: quest.mission, Component, spec };
 }
 
 export function Caption({ x, y, children, color = '#203c47' }) {
@@ -139,131 +33,255 @@ const r = reading, f = fmt;
 const power = range('power', '가열판 출력', 0, 2000, 1000, 'W');
 const humidity = range('humidity', '상대 습도', 10, 100, 65, '%');
 const temp = range('temp', '온도', 10, 35, 24, '°C');
-const modeTest = (mode, ...results) => results[mode];
 const first = {};
 function add(unit, id, spec) {
   const key = 'g4-1-' + unit + '/' + id;
   first[key] = registerLab(key, spec);
 }
 
-add('magnets', 'magnetic-latch', {
-  place: '문틀 조립대', instrument: '풍속기 · 용수철 당김계', stations: ['바람 버팀', '손으로 열기'], resetMode: true,
-  controls: [range('gap', '자석과 철판 간격', 0, 12, 1, 'mm'), range('offset', '부착 높이 차', 0, 20, 0, 'mm'),
-    range('wind', '풍속', 1, 15, 6, 'm/s'), range('pull', '당김계', 1, 40, 25, 'N')],
-  benchHint: '자석과 철판을 좌우로 옮겨 간격을 조절하고 위아래로 움직여 높이를 맞추세요.',
-  bench: (c, v, save) => {
-    const positions = v.positions ?? { magnet: { x: 150, y: 95 }, plate: { x: 190, y: 95 } };
-    return { items: Object.entries(positions).map(([id, p]) => ({ id, ...p, w: 36, h: 45, label: id === 'magnet' ? '자석' : '철판' })),
-      onDrop: (id, zone, { x, y }) => {
-        const next = { ...positions, [id]: { x, y } };
-        save({ positions: next, settings: { ...v.settings, gap: clamp(Math.round((Math.abs(next.plate.x-next.magnet.x)-36)/4),0,12),
-          offset: clamp(Math.round(Math.abs(next.plate.y-next.magnet.y)/4),0,20) } });
-      } };
-  },
-  step: latchStep, read: s => [r('자석 인력', f(s.magnetic, 2) + ' N'), r('시험 힘', f(s.load) + ' N'), r('열린 거리', f(s.opening * 100) + ' cm')],
-  check: (s, c, t) => t > 1 && (c.mode ? s.opening > .08 : s.opening === 0),
-  hint: '철판을 자석 높이에 맞춘 뒤 바람을 견디는지, 손으로는 열 수 있는지 차례로 시험하세요.',
-  draw: (s, c) => <><rect x="90" y="22" width="18" height="112" fill="#875f46"/><rect x="108" y="72" width="19" height="19" fill="#df5951"/>
-    <g transform={'translate(' + (c.gap + s.opening * 650) + ',' + c.offset + ')'}><rect x="129" y="31" width="63" height="98" fill="#bd8e61"/><rect x="127" y="71" width="8" height="19" fill="#617788"/></g>
-    <Caption x={230} y={151}>{c.mode ? '용수철 당김계 →' : '바람 →'}</Caption></>,
+
+// Substep friction, heat and falling drops independently of screen refresh rate.
+function integrate(step) {
+  return (s,c,dt) => {
+    const n = Math.max(1,Math.ceil(dt/.01));
+    for(let i=0;i<n;i++) s=step(s,c,dt/n);
+    return s;
+  };
+}
+
+export const overlap = (p,x,y,width,height) => Math.max(0,1-Math.abs(x-p.x)/width)*Math.max(0,1-Math.abs(y-p.y)/height);
+
+add('magnets','magnetic-latch',{
+  place:'미닫이문 조립대', stations:['바람 버팀','손으로 열기'],
+  parts:[part('magnet','자석',89,91,'none',[34,108,56,122]),{...part('plate','철판',147,95,'grip',[144,183,56,122]),offset:s=>500*s.opening},
+    part('spring','당김계',235,80,'handle',[215,375,80,80])],
+  controls:[range('wind','송풍기 풍속',0,15,6,'m/s')],
+  settings:({magnet,plate,spring})=>({gap:(plate.x-magnet.x-36)/4,offset:(plate.y-magnet.y)/4,extension:(spring.x-235)/500}),
+  step:integrate(latchStep),
+  read:(s,c)=>[r('문을 닫았을 때 틈',f(c.gap)+' mm'),r('자석 인력',f(s.magnetic,2)+' N'),r('바람 + 당김',f(s.load)+' N'),r('열린 거리',f(s.opening*100)+' cm')],
+  evidence:(s,c,t)=>[t>1&&s.opening===0&&c.wind>=3&&c.extension>=0,s.opening>.08&&c.extension>.08],
+  hint:'자석과 철판의 높이와 틈을 맞추세요. 문을 닫고 바람을 견디면 기록한 뒤 당김계를 오른쪽으로 당겨 보세요. 왼쪽으로 밀면 닫혀요. 틈은 확대했어요.',
+  draw:(s,{points:{magnet,plate,spring}})=>{
+    const offset=s.opening*500;
+    return <>
+      <path d="M23 147H379" stroke="#615848" strokeWidth="6"/>
+      <rect x={125+offset} y="32" width="74" height="111" fill="#c69965"/>
+      <rect x={magnet.x-18} y={magnet.y-12} width="36" height="24" fill="#c45456"/>
+      <rect x={plate.x+offset-18} y={plate.y-12} width="36" height="24" fill="#647888"/>
+      <polyline stroke="#403d43" fill="none" strokeWidth="2" points={dots(21,i=>[199+offset+(spring.x-199-offset)*i/20,80+(i%2)*8].join(',')).join(' ')}/>
+    </>;
+  }
 });
-add('water-states', 'water-forms', {
-  place: '밀폐 피스톤 물 표본실', instrument: '전자저울', stations: ['얼음', '액체 물', '수증기'], speeds: [30, 120],
-  controls: [range('power', '냉각판 / 가열판', -2000, 2000, 1000, 'W', 50)], step: waterStep,
-  read: s => [r('온도', f(s.temperature) + ' °C'), r('얼음 / 물 / 수증기', [s.ice,s.water,s.steam].map(n=>f(n)).join(' / ') + ' g'), r('밀폐 표본 질량', f(s.ice+s.water+s.steam) + ' g')],
-  check: (s,c) => [s.ice,s.water,s.steam][c.mode] > 99,
-  hint: '움직이는 피스톤이 1기압을 유지해요. 가열하거나 냉각하며 세 상태와 저울값을 기록하세요.',
-  draw: s => <><Vessel x={85} level={s.ice/100} color="#a6d9ee" label="얼음"/><Vessel x={200} level={s.water/100} label="물"/>
-    <Vessel x={315} level={0} label="수증기">{dots(Math.ceil(s.steam/3),i=><circle key={i} cx={-32+(i*19)%64} cy={38+(i*23)%78} r="2" fill="#79959b"/>)}</Vessel></>,
+
+function Pad({x,cold}) {
+  return <><rect x={x-39} y="131" width="78" height="15" rx="3" fill={cold?'#2b7593':'#d3643b'}/>
+    <Caption x={x} y={163}>{cold?'냉각판':'가열판'}</Caption></>;
+}
+const vesselTool = x=>({...part('jar','용기',x,103,'handle',[43,357,65,103]),floor:103});
+const contact=(p,x)=>p.y>=103 ? overlap(p,x,103,78,1) : 0;
+add('water-states','water-forms',{
+  place:'1기압 밀폐 피스톤',stations:['얼음','액체 물','수증기'],parts:[vesselTool(201)],
+  controls:[range('power','가열·냉각 출력',0,2000,1000,'W',10)],
+  settings:({jar},{power})=>({heat:power*(contact(jar,303)-contact(jar,97))}),
+  step:(s,c,dt)=>waterStep(s,{power:c.heat},dt),
+  read:(s,c)=>[r('전달 열량',f(c.heat,0)+' J/s'),r('온도',f(s.temperature)+' °C'),r('얼음 / 물 / 수증기',[s.ice,s.water,s.steam].map(n=>f(n)).join(' / ')+' g'),r('전체 질량','100 g')],
+  evidence:s=>[s.ice,s.water,s.steam].map(n=>n>99),
+  hint:'얼음을 기록한 뒤 용기 바닥을 가열판에 닿게 놓으세요. 냉각판으로 되돌릴 수도 있어요. 열 손실이 없는 모형이며 색은 질량 비율이에요.',
+  draw:(s,{points:{jar}})=><><Pad x={97} cold/><Pad x={303}/>
+    <g transform={'translate('+jar.x+' '+jar.y+')'}>
+      <rect x="-38" y="-46" width="76" height="74" fill="#e8f4f2" stroke="#45657a" strokeWidth="2"/>
+      <rect x="-37" y={27-s.water*.72} width="74" height={s.water*.72} fill="#46aed5"/>
+      <rect x="-37" y={-45+s.steam*.72} width="74" height={s.ice*.72} fill="#b3dceb"/>
+      <path d="M-37 -46H37 M0 -46V-62" stroke="#455968" strokeWidth="5"/>
+    </g></>
 });
+
 add('water-states','vapor-route',{
-  place:'증발·끓음 실험대', instrument:'가열판 · 전자저울', stations:['천 표면','비커 내부'], speeds:[30,600], controls:[temp,humidity,power],step:vaporStep,
-  read:s=>[r('천에 남은 물',f(s.wet,3)+' g'),r('비커',f(s.temperature)+' °C'),r('액체 + 포집 수증기',f(s.beaker+s.wet)+' + '+f(s.vapor)+' g')],
-  check:(s,c)=>c.mode ? s.bubbling : s.wet<19.99, hint:'천의 물이 줄어드는 동안 비커를 가열해요. 기포가 액체 안에서 생기는 때를 찾으세요.',
-  draw:(s,c,t)=><><path d="M36 59 Q76 108 126 59 L124 85 Q75 130 38 85Z" fill={'hsl(196 48% '+(70-s.wet)+'%)'}/>
-    <Caption x={81} y={148}>젖은 천</Caption><Vessel x={267} level={s.beaker/100} label="가열 비커">{s.bubbling && dots(12,i=><circle key={i} cx={-29+i*17%59} cy={117-(t*34+i*9)%70} r="3" fill="#d9faff"/>)}</Vessel></>,
+  place:'증발·끓음 실험대',stations:['천 표면','비커 내부'],
+  parts:[{...vesselTool(211),bounds:[174,357,65,103]}],controls:[temp,humidity,power],
+  settings:({jar},{power})=>({heat:power*contact(jar,310)}),
+  step:integrate((s,c,dt)=>vaporStep(s,{...c,power:c.heat,loss:.5,glass:25,evaporation:9e-8},dt)),
+  read:(s,c)=>[r('천에 남은 물',f(s.wet,3)+' g'),r('비커 속 물',s.beaker?f(s.temperature)+' °C · '+f(s.beaker,3)+' g':'비었어요'),r('가열판 전달',f(c.heat,0)+' W'),r('액체 + 증발한 물',f(s.beaker+s.wet)+' + '+f(s.vapor)+' g')],
+  evidence:s=>[s.wet<19.99,s.bubbling],
+  hint:'공기 온도와 습도를 바꾸고 젖은 천의 질량을 재세요. 비커 바닥을 가열판에 대고 내부에서 기포가 생길 때를 찾으세요.',
+  draw:(s,{points:{jar}},t)=><><Pad x={310}/>
+    <rect x="25" y="60" width="104" height="50" fill="#dbb781"/>
+    <rect x="25" y="60" width={104*s.wet/20} height="50" fill="#5faab8"/>
+    <Caption x={77} y={138}>젖은 천</Caption>
+    <g transform={'translate('+jar.x+' '+jar.y+')'}>
+      <rect x="-37" y={26-s.beaker*.55} width="74" height={s.beaker*.55} fill="#58b7d0"/>
+      <path d="M-39 -48V27H39V-48" fill="none" stroke="#406273" strokeWidth="3"/>
+      {s.bubbling&&dots(15,i=><circle key={i} cx={i*19%68-34} cy={26-((t*1.6+i*.39)%1)*s.beaker*.55} r="2" fill="#fff"/>)}
+    </g></>
 });
+
 add('water-states','condensation-trail',{
-  place:'차가운 금속판 응결실',instrument:'표면 온도계 · 습도계',stations:['마른 판','판 바깥 물방울'],controls:[range('plate','판 온도',0,30,24,'°C'),humidity],step:condensationStep,
-  read:s=>[r('공기의 이슬점',f(s.dew)+' °C'),r('바깥 응결수',f(s.outside,3)+' g'),r('내부 물',f(s.inside)+' g')],
-  check:(s,c)=>c.mode ? c.plate<s.dew && s.outside>.01 : c.plate>=s.dew && s.outside<.001,
-  hint:'마른 판을 먼저 재고 표면을 이슬점 아래로 식혀요. 밀폐 용기 안팎의 물을 따로 재세요.',
-  draw:s=><><Vessel x={185} level={.8} label="밀폐 용기"/><rect x="142" y="27" width="88" height="8" fill="#647d89"/>
-    {dots(Math.min(30,Math.ceil(s.outside*120)),i=><ellipse key={i} cx={232+i%3*3} cy={36+(i*23)%84} rx="3" ry="4" fill="#399aca"/>)}</>,
+  place:'밀폐 용기와 냉각팩',stations:['마른 판','판 바깥 물방울'],controls:[humidity],
+  parts:[{...part('pack','냉각팩',87,56,'handle',[47,353,20,56]),floor:56}],
+  step:integrate((s,c,dt)=>{
+    const p=c.points.pack;
+    const coverage=p.y>=56 ? overlap(p,250,56,99,2):0;
+    const k=1/180+coverage/24, equilibrium=(24/180+2*coverage/24)/k;
+    const plate=equilibrium+((s.plate??24)-equilibrium)*Math.exp(-dt*k);
+    return {...condensationStep(s,{...c,plate},dt),plate};
+  }),
+  read:s=>[r('판 온도',f(s.plate)+' °C'),r('이슬점',f(s.dew)+' °C'),r('바깥 물',f(s.outside,3)+' g'),r('내부 물',s.inside+' g')],
+  evidence:s=>[s.plate>=s.dew&&s.outside<.001,s.plate<s.dew&&s.outside>.01],
+  hint:'마른 판을 기록하고 냉각팩을 판 위에 내려놓으세요. 판이 이슬점보다 차가워지면 바깥에 물이 맺혀요.',
+  draw:(s,{points:{pack}})=><><rect x="196" y="76" width="108" height="76" fill="#80c8d9" stroke="#477081"/>
+    <path d="M196 76H304" stroke="#617b87" strokeWidth="10"/>
+    <rect x={pack.x-45} y={pack.y-15} width="90" height="30" rx="7" fill="#5b91d5"/>
+    {dots(Math.min(36,Math.floor(s.outside*200)),i=><circle key={i} cx={201+i*19%98} cy={84+i*9%58} r="3" fill="#e7faff"/>)}
+    <Caption x={250} y={176}>밀폐 용기</Caption></>
 });
+
 add('water-states','collector-design',{
-  place:'물방울 수집기 조립대',instrument:'경사 뚜껑 · 수집 컵',stations:['증발·응결','미끄러져 모인 물'],
-  controls:[range('base','바닥 온도',25,80,60,'°C'),range('lid','뚜껑 온도',0,60,15,'°C'),range('tilt','경사각',0,45,0,'°')],step:collectorStep,
-  read:s=>[r('바닥 물',f(s.pool,3)+' g'),r('뚜껑 물',f(s.film+s.drop,3)+' g'),r('경사 방향 가속도',f(s.acceleration,2)+' m/s²'),r('컵',f(s.cup,3)+' g')],
-  check:(s,c)=>c.mode?s.cup>=.025:s.film+s.drop>.01,hint:'평평한 찬 뚜껑에 맺힌 물을 보고 뚜껑을 기울여 컵으로 보내세요.',
-  draw:(s,c)=>{const angle=c.tilt*Math.PI/180, end=30+105*Math.sin(angle), edge=166+105*Math.cos(angle);const u=Math.min(1,s.path/.12);
-    return <><Vessel x={92} level={s.pool/25} label="따뜻한 바닥"/>
-      <path d="M230 129 V150 H296 V129" fill="none" stroke="#356073" strokeWidth="3"/>
-      <rect x="232" y={148-Math.min(17,s.cup*12)} width="62" height={Math.min(17,s.cup*12)} fill="#4ab4d4"/>
-      <path d={'M166 30 L'+edge+' '+end} stroke="#507687" strokeWidth="7"/><circle cx={166+(edge-166)*u} cy={34+(end-30)*u+Math.max(0,s.path-.12)/.1*(145-end)} r={s.drop?4:Math.min(4,s.film*90)} fill="#268fbf"/></>;},
+  place:'물방울 수집기',stations:['증발·응결','미끄러져 모인 물'],
+  parts:[part('lid','뚜껑',132,98,'grip',[132,132,20,98]),part('cup','컵',336,164,'handle',[220,367,164,164])],
+  controls:[range('base','바닥 설정 온도',25,80,60,'°C'),range('lid','뚜껑 설정 온도',0,60,15,'°C')],
+  settings:({lid,cup})=>({tilt:Math.atan2(98-lid.y,120)*180/Math.PI,catches:Math.abs(cup.x-252)<22}),
+  step:integrate((s,c,dt)=>{
+    const base=c.base+((s.base??60)-c.base)*Math.exp(-dt/30);
+    const lid=c.lid+((s.lid??15)-c.lid)*Math.exp(-dt/18);
+    return {...collectorStep(s,{...c,base,lid},dt),base,lid};
+  }),
+  read:(s,c)=>[r('바닥 / 뚜껑',f(s.base)+' / '+f(s.lid)+' °C'),r('기울기',f(c.tilt)+'°'),r('맺힌 물',f(s.film+s.drop,3)+' g'),r('컵 / 흘린 물',f(s.cup,3)+' / '+f(s.spill,3)+' g')],
+  evidence:s=>[s.film+s.drop>.01,s.cup>=.025],
+  hint:'찬 뚜껑에 맺힌 물을 기록하세요. 뚜껑 왼쪽 끝을 올리고 떨어지는 물을 컵으로 받으세요. 빗나간 물은 바닥에 남아요.',
+  draw:(s,{points:{lid,cup}})=>{
+    const u=Math.min(1,s.path/.12);
+    return <>
+      <rect x="84" y={162-s.pool} width="110" height={s.pool} fill="#49b0d3"/>
+      <path d="M83 132V164H195V132" stroke="#a54e32" fill="none" strokeWidth="4"/>
+      <line x1={132} y1={lid.y} x2={252} y2={98} stroke="#4f7183" strokeWidth="6"/>
+      {dots(Math.min(12,Math.floor(s.film*300)),i=><circle key={i} cx={135+10*i} cy={lid.y+5+(98-lid.y)*(3+i*10)/120} r="2" fill="#4c9edb"/>)}
+      {!!s.drop&&<circle cx={132+120*u} cy={5+lid.y+(98-lid.y)*u+Math.max(0,s.path-.12)*380} r="4" fill="#178ed4"/>}
+      {!!s.spill&&<ellipse cx="252" cy="172" rx="27" ry="3" fill="#67abc9"/>}
+      <rect x={cup.x-21} y={168-Math.min(23,s.cup*32)} width="42" height={Math.min(23,s.cup*32)} fill="#3da4c9"/>
+      <path d={'M'+(cup.x-22)+' 141v29h44v-29'} stroke="#34485e" fill="none" strokeWidth="3"/>
+    </>;
+  }
 });
+
 add('land-change','volcano-model',{
-  place:'화산 모형실',instrument:'압력펌프 · 풍속기',stations:['마그마실','용암과 기체','내려앉은 화산재'],
-  controls:[range('pump','압력 증가율',1,60,20,'kPa/s'),range('viscosity','용암 점도',60,1000,180,'Pa·s'),range('wind','풍속',0,8,3,'m/s')],
-  step:volcanoStep,read:s=>[r('초과 압력',f(s.pressure)+' kPa'),r('용암 이동',f(s.lava,2)+' m'),r('재의 풍하 거리',f(s.ash.x)+' m'),r('기체 상승',f(s.gas)+' m')],
-  check:(s,c)=>modeTest(c.mode,s.pressure>10&&!s.vent,s.lava>.05&&s.gas>0,s.vent&&s.ash.landed),
-  hint:'펌프로 압력을 높인 뒤 분화구가 열리는 순간과 용암·재·기체의 이동을 각각 관찰하세요.',
-  draw:s=><><path d="M40 140 L168 77 L189 78 L308 140Z" fill="#87644d"/>
+  place:'소형 화산 모형',stations:['마그마실','용암과 기체','내려앉은 화산재'],
+  parts:[part('pump','펌프',53,28,'handle',[53,53,28,88])],
+  controls:[range('wind','송풍기 풍속',0,7,4,'m/s',.1),
+    {key:'viscosity',label:'모형 용암 점도',initial:180,unit:'Pa·s',choices:[60,180,400,1000],disabled:s=>s.vent}],
+  settings:()=>({pump:0}),
+  onMove:(s,c,id,prev)=>s.vent?s:{...s,pressure:s.pressure+.5*Math.max(0,c.points.pump.y-prev.points.pump.y)},
+  step:volcanoStep,
+  read:s=>[r('압력',f(s.pressure)+' kPa'),r('용암 이동',f(s.lava,2)+' m'),r('재 이동',f(s.ash.x)+' m'),r('기체 상승',f(s.gas)+' m')],
+  evidence:s=>[s.pressure>10&&!s.vent,s.lava>.05&&s.gas>0,s.vent&&s.ash.landed],
+  hint:'펌프를 눌러 압력을 기록하고 위아래로 움직여 분출시키세요. 이 모형은 80 kPa에서 열려요. 바람에 날리는 재와 용암을 비교하세요.',
+  draw:(s,{points:{pump}})=><>
+    <path d={'M53 '+pump.y+' V116H178'} fill="none" stroke="#345666" strokeWidth="6"/>
+    <rect x="32" y="92" width="42" height="57" rx="5" fill="#7899ab"/>
+    <path d="M40 140 L168 77 L189 78 L308 140Z" fill="#87644d"/>
     <path d="M179 114 V77" stroke={s.vent?'#e8753f':'#715541'} strokeWidth="8"/>
     <ellipse cx="178" cy="121" rx={18+s.pressure/8} ry="12" fill="#e7673d"/>
     {s.vent&&<><path d={'M179 78 l'+Math.min(115,s.lava*22)+' '+Math.min(60,s.lava*11.5)} stroke="#ea692e" strokeWidth="6"/>
-    <circle cx={183+s.ash.x*15} cy={77-s.ash.y*17} r="4" fill="#4d4942"/><circle cx="171" cy={77-Math.min(74,s.gas*10)} r="7" fill="#a4b7b9"/></>}</>,
+    <circle cx={183+s.ash.x*14} cy={77-s.ash.y*17} r="4" fill="#4d4942"/><circle cx="171" cy={77-Math.min(74,s.gas*10)} r="7" fill="#a4b7b9"/></>}</>,
 });
+
+const rocks=[[109,108],[287,108]];
 add('land-change','rock-samples',{
-  place:'암석 보관함', instrument:'루페 · 반사광 측정기', stations:['현무암','화강암'], resetMode:true,speeds:[3600,31557600000],
-  controls:[range('light','조명 세기',10,100,80,'%'),range('zoom','루페 배율',1,10,4,'×')],
-  step:(s,c,dt)=>rockStep(s,{cooling:c.mode ? 4e-9 : .4},dt),
-  read:(s,c)=>[r('온도',f(s.temperature)+' °C'),r('결정 지름',f(s.grain,2)+' mm'),r('반사광 / 입사광',f(c.light*(c.mode ? .63 : .16))+' / '+c.light)],
-  check:(s,c)=>s.temperature<580&&c.light>=30&&c.zoom>=3,
-  hint:'두 암석의 조성이 달라 밝기가 달라요. 빠르게 식는 얇은 용암층과 땅속에서 수천 년에 걸쳐 식는 마그마를 같은 배율과 조명으로 비교하세요.',
-  draw:(s,c)=><><ellipse cx="200" cy="80" rx="98" ry="56" fill={c.mode?'#b4a79c':'#43464b'}/>
-    {dots(80,i=>{const a=i*2.4,d=Math.sqrt(i/80);return <circle key={i} cx={200+90*d*Math.cos(a)} cy={80+48*d*Math.sin(a)} r={clamp(s.grain*c.zoom,.6,7)} fill={i%3?'#dcd5c2':'#424650'} opacity={c.light/100}/>;})}
-    <Caption x={200} y={154}>루페 시야 · 알갱이 지름 {f(s.grain,2)} mm</Caption></>,
+  place:'암석 형성 모형과 루페',stations:['현무암','화강암'],speeds:[3600,31557600000],
+  parts:[part('lens','루페',200,145,'lens'),part('lamp','조명',202,28,'flashlight')],
+  controls:[range('zoom','루페 배율',1,10,4,'×')],
+  settings:({lens,lamp})=>({target:closest(lens,rocks,46),lights:rocks.map(([x,y])=>overlap(lamp,x,y-54,95,60))}),
+  step:(s,c,dt)=>[.4,4e-9].map((cooling,i)=>rockStep(s[i]??{},{cooling},dt)),
+  read:(s,c)=>[r('지표 / 지하',s.map(a=>f(a.temperature)).join(' / ')+' °C'),
+    r('알갱이 지름',c.target>=0?f(s[c.target].grain,2)+' mm':'—'),
+    r('반사광 / 입사광',c.target>=0?f((c.target?63:16)*c.lights[c.target])+' / '+f(100*c.lights[c.target]):'—')],
+  evidence:(s,c)=>s.map((a,i)=>a.temperature<580&&c.target===i&&c.lights[i]>.3&&c.zoom>=3),
+  hint:'지하 암석이 식기까지 수천 년이 걸려요. 시간을 빨리 진행한 뒤 각 암석 위에서 조명을 비추고 루페로 비교하세요.',
+  draw:(s,c)=>rocks.map(([x,y],i)=><g key={i}>
+    <circle cx={x} cy={y} r="48" fill={s[i].temperature>580?'#ab5740':i?'#b4a79c':'#43464b'}/>
+    {dots(65,j=>{const a=j*2.4,d=41*Math.sqrt(j/65);return <circle key={j} cx={x+d*Math.cos(a)} cy={y+d*Math.sin(a)}
+      r={clamp(s[i].grain*(c.target===i?c.zoom:1),.55,6)} fill={j%3?'#e8dbbc':'#424650'} opacity={c.lights[i]}/>;})}
+    <Caption x={x} y={180}>{i?'지하 · 화강암':'지표 · 현무암'}</Caption></g>)
 });
+
 add('land-change','ground-alert',{
-  place:'지진 진동대와 마을 모형',instrument:'지진계 · 지열 온도계',stations:['P파와 S파','화산재','온천','책상 아래 대피'],
-  controls:[range('distance','진원 거리',6,60,18,'km'),range('depth','지하 순환 깊이',0,2,1,'km',.1),range('shelter','머리 보호 (0 해제 · 1 보호)',0,1,0)],
-  resetKeys:['distance'],step:(s,c,dt,t)=>({...seismicWave(t,c.distance),ash:ashFlight(t,2),spring:14+26*c.depth}),
-  read:s=>[r('P / S 도착',f(s.p)+' / '+f(s.s)+' s'),r('진동',f(s.displacement,3)),r('지열수',f(s.spring)+' °C')],
-  check:(s,c,t)=>modeTest(c.mode,t>=s.s,s.ash.landed,s.spring>34,!!c.shelter&&t>=s.p&&t<s.s+5),
-  hint:'지진계를 놓고 두 파의 도착 시각을 읽어요. 다시 시험해 흔들리는 동안 책상 아래에서 머리를 보호하세요.',
-  draw:(s,c,t)=><><polyline fill="none" stroke="#317482" strokeWidth="2" points={dots(161,i=>[12+i*1.55,70-21*seismicWave(t-(160-i)/22,c.distance).displacement].join(',')).join(' ')}/>
-    <path d="M274 93 H374 M282 94 V133 M366 94 V133" stroke="#925f40" strokeWidth="6" fill="none"/>
-    <circle cx={c.shelter?319:266} cy={c.shelter?110:80} r="9" fill="#ca885b"/><circle cx={280+14*s.ash.x} cy={55-11*s.ash.y} r="3" fill="#555"/>
-    <Caption x={134} y={145}>지진계 · 최근 7초</Caption></>,
+  place:'지진 진동대와 마을 모형',stations:['P파와 S파','화산재','온천','책상 아래 대피'],
+  parts:[part('meter','지진계',96,93,'probe',[57,219,93,93]),part('thermo','온도계',56,133,'probe',[36,210,130,169]),
+    part('person','사람',256,109,'none',[249,375,55,142])],
+  settings:({meter,thermo,person})=>({distance:(meter.x-39)/3,depth:(thermo.y-130)/20,
+    shelter:person.x>=296&&person.x<=352&&person.y>=106&&person.y<=124}),
+  step:(s,c,dt,t)=>{
+    const wave=seismicWave(t,c.distance);
+    const protectedDuringWave=s.protectedDuringWave||(c.shelter&&t>=wave.p&&t-dt<=wave.s+5);
+    return {...wave,protectedDuringWave,ash:ashFlight(t,2),spring:14+26*c.depth};
+  },
+  read:(s,c)=>[r('진원 거리',f(c.distance)+' km'),r('P / S 도착',f(s.p)+' / '+f(s.s)+' s'),
+    r('지하 '+f(c.depth)+' km',f(s.spring)+' °C'),r('대피',s.protectedDuringWave?'진동 중 보호':c.shelter?'책상 아래':'책상 밖')],
+  evidence:(s,c,t)=>[t>=s.s,s.ash.landed,s.spring>34,s.protectedDuringWave],
+  hint:'사람을 책상 아래로 옮기고 지진계 위치를 바꾸어 파가 지나가는 때를 비교하세요. 온도계를 땅속 깊이 내려 물의 온도를 재세요.',
+  draw:(s,c,t)=><><rect x="20" y="130" width="216" height="48" fill="#d4af82"/>
+    <path d="M39 93H224" stroke="#967657" strokeWidth="5"/><circle cx="39" cy="93" r="5" fill="#c64d36"/>
+    <polyline fill="none" stroke="#317482" strokeWidth="2" points={dots(161,i=>[12+i*1.5,49-15*seismicWave(t-(160-i)/22,c.distance).displacement].join(',')).join(' ')}/>
+    <path d="M274 93H374 M282 94V136 M366 94V136" stroke="#925f40" strokeWidth="6" fill="none"/>
+    <circle cx={c.points.person.x} cy={c.points.person.y} r="10" fill={c.shelter?'#269c74':'#ca885b'}/>
+    <circle cx={280+14*s.ash.x} cy={55-11*s.ash.y} r="4" fill="#555"/><Caption x={326} y={76}>화산재</Caption></>
 });
+
+const slides=[[72,44],[72,128]];
 add('small-living-things','fungi-cabinet',{
-  place:'균류 배양·현미경실',instrument:'광학현미경',stations:['곰팡이 균사','버섯 자실체'],speeds:[3600,86400],
-  controls:[temp,humidity,range('zoom','대물·접안 총배율',40,400,40,'×',10),range('focus','초점 나사',0,100,35)],step:fungiStep,
-  read:(s,c)=>[r('균사 면적률',f(s.coverage*100)+' %'),r('버섯 높이',f(s.height)+' mm'),r('초점 선명도',f(s.sharpness*100)+' %')],
-  check:(s,c)=>s.sharpness>.8&&(c.mode?s.height>5:s.coverage>.04),hint:'배양기의 온도와 습도를 조절하고, 확대 후 초점 나사를 돌려 균사와 버섯을 관찰하세요.',
-  draw:(s,c)=><g style={{filter:'blur('+((1-s.sharpness)*3)+'px)'}}><circle cx="200" cy="80" r="72" fill="#283d44"/>
-    {c.mode?<g transform={'translate(200,138) scale('+Math.min(2,.4+s.height*c.zoom/5000)+')'}><path d="M-5 0 L-4 -33 H4 L6 0" fill="#e5d7ab"/><path d="M-25 -30 Q0 -70 25 -30Z" fill="#c78a60"/></g>:
-    dots(25,i=>{const len=clamp(s.coverage*c.zoom*5,6,60);return <path key={i} transform={'translate(200 80) rotate('+i*137+')'} d={'M0 0 q10 -5 '+len+' 0 m-'+len/3+' 0 l8 9'} fill="none" stroke="#d9e6bf"/>;})}</g>,
+  place:'균류 표본 관찰실',stations:['곰팡이 균사','버섯 자실체'],
+  parts:[part('lens','렌즈',154,77,'lens',[28,180,25,160])],
+  controls:[range('zoom','확대 배율',1,10,5,'×'),range('focus','초점 나사',0,100,48)],
+  settings:({lens})=>({target:closest(lens,slides,27)}),
+  step:(s,c)=>({sharpness:c.target<0?0:Math.exp(-((c.focus-(c.target?61:40))**2)*c.zoom/620)}),
+  read:(s,c)=>[r('표본',['균사','자실체'][c.target]??'—'),r('선명도',f(s.sharpness*100)+' %')],
+  evidence:(s,c)=>slides.map((_,i)=>c.target===i&&s.sharpness>.8),
+  hint:'고정 표본에 렌즈를 올리고 초점 나사를 돌리세요. 렌즈를 움직이면 보이는 부분이 달라져요.',
+  draw:(s,c)=><>
+    {slides.map(([x,y],i)=><g key={i}><rect x={x-45} y={y-25} width="90" height="50" fill="#b3d4d5"/>
+      <circle cx={x} cy={y} r="15" fill={i?'#b68456':'#687957'}/><Caption x={x} y={y+44}>{i?'버섯':'곰팡이'}</Caption></g>)}
+    <circle cx="285" cy="98" r="85" fill="#243847"/>
+    <clipPath id="fungi-field"><circle cx="285" cy="98" r="83"/></clipPath>
+    {c.target>=0&&<g clipPath="url(#fungi-field)"><g style={{filter:'blur('+((1-s.sharpness)*6)+'px)'}}
+      transform={'translate(285 98) scale('+(.4+c.zoom/6)+') translate('+(72-c.points.lens.x)+' '+(slides[c.target][1]-c.points.lens.y)+')'}>
+      {c.target?<><path d="M-5 37L-4 -8H4L6 37" fill="#efdba7"/><path d="M-39 -4Q0 -70 39 -4Z" fill="#c78a60"/></>:
+      dots(19,i=><path key={i} transform={'rotate('+i*137+')'} d="M0 0q20 -5 65 0m-23 -2l24 16m-34 -16l13 -12" fill="none" stroke="#d9e6bf"/>)}</g></g>}
+  </>
 });
-const microControls=[temp,range('wash','손 씻기 (0 중지 · 1 씻기)',0,1,0)];
+
 const samples={
-  milk:{name:'우유 pH',measure:s=>r('우유 pH',f(s.ph,2)),ok:s=>s.ph<4.65,level:s=>(6.7-s.ph)/2.2,color:'#f4e8b9'},
+  milk:{name:'우유 pH',measure:s=>r('우유 pH',f(s.ph,2)),ok:s=>s.ph<6,level:s=>(6.7-s.ph)/2.2,color:'#f4e8b9'},
   soil:{name:'흙 유기물',measure:s=>r('남은 유기물',f(s.organic)+' g'),ok:s=>s.organic<45,level:s=>s.organic/50,color:'#89694e'},
-  wash:{name:'위생 차단',measure:s=>r('표면 잔류 비율',f(100*s.surface,3)+' %'),ok:s=>s.surface<=.01,level:s=>s.surface,color:'#8c9f68'},
+  wash:{name:'손 모형',measure:s=>r('모형 얼룩',f(100*s.surface,3)+' %'),ok:s=>s.surface<.3,level:s=>s.surface,color:'#8c9f68'},
   yeast:{name:'효모 반죽',measure:s=>r('CO₂ / 반죽 부피',f(s.gas)+' / '+f(s.volume)+' mL'),ok:s=>s.gas>10,level:s=>s.volume/300,color:'#d9ae76'},
   sea:{name:'플랑크톤 먹이',measure:s=>r('소비자에게 이동',f(s.grazed,2)+' g'),ok:s=>s.grazed>1,level:s=>s.plankton/10,color:'#6ba48d'},
   bod:{name:'정화 수조',measure:s=>r('생물화학적 산소 요구량',f(s.bod)+' mg/L'),ok:s=>s.bod<12,level:s=>s.bod/18,color:'#76b8ac'},
 };
-function microbes(id,place,instrument,keys,hint){
+
+function microbes(id,keys){
   const entries=keys.map(key=>samples[key]);
-  add('small-living-things',id,{place,instrument,stations:entries.map(e=>e.name),controls:keys.includes('wash')?microControls:[temp],
-    speeds:[3600,86400],step:(s,c,dt)=>microbeStep(s,{...c,wash:c.wash??0},dt),read:s=>entries.map(e=>e.measure(s)),
-    check:(s,c)=>entries[c.mode].ok(s),hint,draw:s=><>{entries.map((e,i)=><Vessel key={e.name} x={72+i*128} level={e.level(s)} color={e.color} label={e.name}>
-      {keys[i]==='yeast'&&dots(Math.min(18,Math.floor(s.gas/6)),j=><circle key={j} cx={-28+j*17%56} cy={116-j*7%28} r="2" fill="white"/>)}
-      {keys[i]==='milk'&&s.ph<4.65&&dots(12,j=><ellipse key={j} cx={-29+j*11%58} cy={86+j*13%29} rx="5" ry="3" fill="white"/>)}</Vessel>)}</>});
+  const targets=entries.map((_,i)=>[72+i*128,80]);
+  const washing=keys.includes('wash');
+  add('small-living-things',id,{
+    place:'생물의 역할과 생활 모형',stations:entries.map(e=>e.name),speeds:[3600,86400],
+    parts:[part('meter','측정기',135,160,'probe'),...(washing?[part('pad','수건',258,160,'handle')]:[])],
+    settings:({meter})=>({target:closest(meter,targets,40)}),
+    step:(s,c,dt)=>microbeStep(s,{temp:22,wash:0},dt),
+    onMove:(s,c,id,prev)=>{
+      if(id!=='pad'||closest(c.points.pad,targets,41)!==2)return s;
+      const distance=Math.hypot(prev.points.pad.x-c.points.pad.x,prev.points.pad.y-c.points.pad.y);
+      return {...s,surface:s.surface*Math.exp(-Math.min(82,distance)/270)};
+    },
+    read:(s,c)=>c.target<0?[r('측정기','표본 위에 놓으세요')]:[entries[c.target].measure(s)],
+    evidence:(s,c)=>entries.map((e,i)=>c.target===i&&e.ok(s)),
+    hint:'가상 표본의 변화를 하루 단위로 살펴보고 각 표본에 측정기 끝을 대세요.'+(washing?' 손 모형의 얼룩은 수건을 문질러 지우세요.':''),
+    draw:s=>entries.map((e,i)=>keys[i]==='wash'
+      ?<g key={i}><rect x="295" y="43" width="65" height="74" rx="21" fill="#d59c77"/>
+        {dots(20,j=><circle key={j} cx={303+j*11%48} cy={53+j*13%52} opacity={s.surface} r="3" fill="#493725"/>)}
+        <Caption x={328} y={149}>손 모형</Caption></g>
+      :<Vessel key={i} x={targets[i][0]} level={e.level(s)} color={e.color} label={e.name}/>)
+  });
 }
-microbes('bacteria-cards','세균 역할 실험실','pH미터 · 잔류량 센서',['milk','soil','wash'],'우유가 응고하는 pH, 흙 유기물의 감소, 손 씻기 전후 표면의 잔류 비율을 기록하세요.');
-microbes('microbe-impacts','세 현장 생물반응대','부피계 · pH미터',['yeast','sea','milk'],'반죽 팽창, 플랑크톤에서 소비자로 이동한 먹이, 유제품의 산도 변화를 비교하세요.');
-microbes('science-exhibit','생명과학 활용 실험실','기체 부피계 · 수질계',['yeast','bod','wash'],'기체를 포집하고 수질계로 정화 과정을 재세요. 손 씻기로 표면 잔류량을 100분의 1까지 줄여 보세요.');
+microbes('bacteria-cards',['milk','soil','wash']);
+microbes('microbe-impacts',['yeast','sea','milk']);
+microbes('science-exhibit',['yeast','bod','wash']);
 export const firstGrade4MoreLabs = first;

@@ -1,3 +1,4 @@
+import { formatDays, observationDays } from "./frameTime.js";
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { animateRampPush } from '../physics/ramp.js';
 import { PhysicsBench } from './PhysicsBench.jsx';
@@ -219,18 +220,32 @@ const waterZones = [
 
 function SeedsLab({ value = {}, change }) {
   const [revision, setRevision] = useState(0);
-  const day = value.seedDay ?? 0;
+  const [, refresh] = useState(0);
+  const days = observationDays(Date.now(), value.seedStartedAt, value.seedDay);
+  const day = Math.floor(days);
   const wateredOn = value.seedWateredOn ?? (value.seedWatered ?? [false, false]).map((wet) => wet ? 0 : null);
-  const growthDays = wateredOn.map((start) => start === null ? 0 : Math.max(0, Math.min(day - start, 3)));
+  const growthDays = wateredOn.map((start) => start === null ? 0 : Math.max(0, Math.min(Math.floor(days - start + 1e-10), 3)));
   const finished = growthDays.every((age) => age === 3);
-  let guidance = '한쪽에 먼저 물을 주고 날짜를 넘겨 보세요. 마른 접시에는 다른 날에 물을 줄 수 있어요.';
+  const compared = wateredOn.includes(null) && growthDays.includes(3);
+  const resume = !finished && wateredOn.some(start => start !== null) && !Number.isFinite(value.seedStartedAt);
+  React.useEffect(() => {
+    if (!value.seedStartedAt || finished) return;
+    const timer = setInterval(() => refresh(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [value.seedStartedAt, finished]);
+  React.useEffect(() => {
+    if (resume || (compared && !value.ready)) {
+      change({ ...value, seedStartedAt: resume ? Date.now() : value.seedStartedAt,
+        ready: Boolean(value.ready || compared), seedNote: '' });
+    }
+  }, [resume, compared, value, change]);
+  let guidance = '한쪽에 물을 주면 관찰 시간이 흘러요. 마른 접시에는 다른 날에 물을 줄 수 있어요.';
   if (finished) guidance = '두 접시의 씨가 모두 싹텄어요. 새로 심어 다른 날에 물을 주고 비교해 보세요.';
   else if (wateredOn.every((start) => start !== null)) guidance = '처음 물을 준 날과 오늘 보이는 싹의 수를 비교해 보세요.';
   else if (value.ready) guidance = '두 접시의 싹 수를 비교해 보세요. 마른 접시에도 물을 주고 변화를 이어서 볼 수 있어요.';
 
   function nextDay() {
-    const comparison = wateredOn.includes(null) && wateredOn.some((start) => start !== null && day + 1 - start >= 3);
-    change({ ...value, seedDay: day + 1, ready: Boolean(value.ready || comparison), seedNote: '' });
+    change({ ...value, seedDay: (value.seedDay ?? 0) + 1, seedNote: '' });
   }
 
   function soak(zone) {
@@ -244,24 +259,25 @@ function SeedsLab({ value = {}, change }) {
       change({ ...value, seedNote: `${index + 1}번은 이미 촉촉해요. 하루를 넘겨 관찰해 보세요.` });
       return;
     }
-    const next = wateredOn.map((start, i) => i === index ? day : start);
-    change({ ...value, seedWateredOn: next, seedWatered: next.map((start) => start !== null),
+    const next = wateredOn.map((start, i) => i === index ? observationDays(Date.now(), value.seedStartedAt, value.seedDay) : start);
+    change({ ...value, seedStartedAt: value.seedStartedAt ?? Date.now(), seedWateredOn: next, seedWatered: next.map((start) => start !== null),
       seedNote: `${day}일차에 ${index + 1}번 접시에 처음 물을 줬어요.` });
   }
 
   return <div className="g31-lab">
-    <div className="g31-readings"><span>같은 콩 씨 5알씩 · 같은 온도</span><strong>가상 관찰 {day}일차</strong></div>
+    <div className="g31-readings"><span>같은 콩 씨 5알씩 · 같은 온도</span><strong>{value.seedDay ? `미리 보기 +${value.seedDay}일` : "실시간"} · {formatDays(days)}</strong></div>
     <div className="g3-board">
       <PhysicsBench scene3d={seedsScene} sceneState={{wet:wateredOn.map(s=>s!==null), ages:growthDays}} label="스포이트와 콩 씨 접시" hint="물을 줄 날을 정하고 스포이트를 접시 위에 놓아요."
         resetKey={revision} zones={waterZones} items={[{ id: 'dropper', label: '물 스포이트', x: 200, y: 37, w: 49, h: 64 }]} onDrop={(_, zone) => soak(zone)} />
     </div>
     <div className="g31-readings">
-      {wateredOn.map((start, index) => <span key={index}>{index + 1}번 · {start === null ? '마름' : `${start}일차부터 촉촉함`} · <strong>싹 {seedCounts[growthDays[index]]}개</strong></span>)}
+      {wateredOn.map((start, index) => <span key={index}>{index + 1}번 · {start === null ? '마름' : `${Math.floor(start)}일차부터 촉촉함`} · <strong>싹 {seedCounts[growthDays[index]]}개</strong></span>)}
     </div>
     <div className="g31-actions">
-      <button className="button primary small" type="button" disabled={finished} onClick={nextDay}>하루 지나기</button>
-      <button className="button light small" type="button" onClick={() => change({ ...value, seedWateredOn: [null, null], seedWatered: [false, false], seedDay: 0, ready: false, seedNote: '' })}>새로 심기</button>
+      <button className="button primary small" type="button" disabled={finished} onClick={nextDay}>하루 앞당겨 보기 (+24시간)</button>
+      <button className="button light small" type="button" onClick={() => change({ ...value, seedWateredOn: [null, null], seedWatered: [false, false], seedDay: 0, seedStartedAt: null, ready: false, seedNote: '' })}>새로 심기</button>
     </div>
+    <p>싹이 트는 시점은 씨앗과 환경에 따라 달라요. 여기서는 촉촉한 상태에서 하루마다 관찰한 예를 보여줘요.</p>
     <p className="g31-status" role="status">{value.seedNote || guidance}</p>
   </div>;
 }

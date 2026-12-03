@@ -17,11 +17,11 @@ export function materialTest(i, t, force = .05) {
 }
 // Vertical displacement of a released coupon. Linear drag in water, with
 // tank bottom and hydrostatic floating-depth limits. Positive points down.
-export function couponDepth(i, t) {
+export function couponDepth(i, t, initialDepth = .08) {
   const m = materialTest(i, 0), mass = m.massG / 1000;
   const drag = .32, tau = mass / drag;
   const displacement = -m.buoyancy / drag * (t + tau * Math.expm1(-t / tau));
-  return clamp(.08 + displacement, .006 * Math.min(1, m.density / 1000), .22);
+  return clamp(initialDepth + displacement, .006 * Math.min(1, m.density / 1000), .22);
 }
 export function incline(i, degrees, t) {
   const angle = degrees * Math.PI / 180, mu = materials[i].friction;

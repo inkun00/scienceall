@@ -6,6 +6,7 @@ import { useCardPlacement } from './labs/useCardPlacement.js';
 import { PhysicsBench } from './labs/PhysicsBench.jsx';
 import { EquipmentComparison } from './labs/EquipmentComparison.jsx';
 import { RulerBench } from './labs/Grade3Second.jsx';
+import { unitArtFor } from './catalog.js';
 import { Workbench } from './labs/Workbench.jsx';
 import { sampleReadingScene } from './labs/comparison-scenes.js';
 
@@ -126,14 +127,15 @@ export function Activity({ activity, unitId, lab, value = {}, change, toolIds })
   const Control = lab?.Component ?? components[activity.kind];
   if (!Control) return null;
   const visual = lab || ['sound', 'magnet', 'compare'].includes(activity.kind);
-  const art = unitId ? { '--lab-art': `url('${lab?.art ?? `/art/units/${unitId}.webp`}')` } : undefined;
+  const artUrl = lab?.art ?? unitArtFor(unitId);
+  const art = artUrl ? { '--lab-art': `url('${artUrl}')` } : undefined;
   if (unitId === 'g3-1-animals') Object.assign(art, {
     '--lab-art-desert': "url('/art/habitats/desert.webp')",
     '--lab-art-mountain': "url('/art/habitats/mountain.webp')",
     '--lab-art-ice': "url('/art/habitats/ice.webp')",
   });
   return <Workbench className={`picture-workbench${lab?.version === 'gas-pilot' ? ' gas-pilot-workbench' : ''}`} style={art}
-    expandable={Boolean(visual)} label={lab?.title ?? '관찰대'} headingClassName="picture-workbench-heading"
+    expandable={Boolean(visual)} value={value} change={change} label={lab?.title ?? '관찰대'} headingClassName="picture-workbench-heading"
     heading={<div className="workbench-heading-content">
       <span className="workbench-label"><Icon name={visual ? 'lab' : 'box'} size={16} /> {lab?.title ?? (visual ? '관찰대' : '카드 퍼즐')}</span>
       <h3>{lab?.prompt ?? activity.prompt ?? '자석의 두 극을 각각 마주 대 보세요.'}</h3>

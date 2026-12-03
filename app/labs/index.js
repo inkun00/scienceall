@@ -1,3 +1,6 @@
+import React from 'react';
+import { units } from '../content/index.js';
+import { UpperGradeLab } from './UpperGradeLab.jsx';
 import { firstGrade3Labs } from './Grade3First.jsx';
 import { firstGrade3MoreLabs } from './Grade3FirstMore.jsx';
 import { secondGrade3Labs } from './Grade3Second.jsx';
@@ -132,6 +135,21 @@ const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gas
   return [key, { ...lab, version: 'gas-pilot', art: `/art/gas-pilot/${pilotArtwork[id] ?? `thumb-${id}`}.webp` }];
 }));
 
+const upperLabs = Object.fromEntries(units.flatMap(({ id: unitId, quests }) => quests.filter((quest) => quest.lab)
+  .map((quest) => {
+    const lab = { ...quest.lab, instructionsId: unitId + '-' + quest.id + '-instructions' };
+    function Component(props) {
+      return React.createElement(UpperGradeLab, { ...props, lab });
+    }
+    return [unitId + '/' + quest.id, {
+      title: quest.lab.title ?? quest.title,
+      prompt: quest.mission,
+      version: 'upper-lab',
+      mode: '3D',
+      Component,
+    }];
+  })));
+
 const labs = {
   ...firstGrade3Labs,
   ...firstGrade3MoreLabs,
@@ -146,6 +164,7 @@ const labs = {
   ...animalUnit3DLabs,
   ...plantUnit3DLabs,
   ...gasPilot,
+  ...upperLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];

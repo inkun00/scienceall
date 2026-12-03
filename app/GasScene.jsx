@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './labs/frameTime.js';
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -514,7 +515,7 @@ export default function GasScene({
       frame = 0;
       const weightsWereMoving = weightMotion?.moving();
       if (active || weightsWereMoving || falling) {
-        lag = Math.min(4 * timestep, lag + (previousTime ? (now - previousTime) / 1000 : timestep));
+        lag += previousTime ? elapsedSeconds(now, previousTime) : timestep;
         previousTime = now;
         while (lag >= timestep && (active || weightMotion?.moving() || falling)) {
           lag -= timestep;

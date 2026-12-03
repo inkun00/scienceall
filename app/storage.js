@@ -6,6 +6,25 @@ export function newRecordId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('');
 }
 
+export function restartExperiment(current, experimentRunId, mixing = false) {
+  // The mixing and freezing apparatus share a quest but have separate observations.
+  if (mixing || current?.waterExperiment === 'mixing') {
+    return { ...current, experimentRunId, waterMixture: {} };
+  }
+  const next = { experimentRunId };
+  if (current?.waterMixture) next.waterMixture = current.waterMixture;
+  if (Array.isArray(current?.tools)) next.tools = current.tools;
+  return next;
+}
+
+export function updateExperiment(current, sourceRunId, update) {
+  // A running instrument may flush on unmount, or a different tab may still
+  // be saving. Check the run inside the IndexedDB transaction as well as React.
+  if (sourceRunId !== current?.experimentRunId) return current;
+  const next = typeof update === 'function' ? update(current) : update;
+  return sourceRunId && !next?.experimentRunId ? { ...next, experimentRunId: sourceRunId } : next;
+}
+
 let opening;
 
 function openDatabase() {

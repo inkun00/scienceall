@@ -3,6 +3,7 @@ import { Icon } from '../icons.jsx';
 import { balloonFlight, balloonReading, freshBottle, gasNames } from '../physics/gasWorkbench2d.js';
 import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
 import { SceneRetry } from './SceneRetry.jsx';
+import { InstrumentDial } from './InstrumentDial.jsx';
 import './gas-exhibit.css';
 
 const pressureText = (reading) => `${reading.pressure.toFixed(1)} kPa`;
@@ -120,6 +121,66 @@ function StationReadings({ station, state, now }) {
   </>;
 }
 
+const weights = [.5, .5, 1, 2, 3, 5];
+const totalWeight = mask => weights.reduce((sum, mass, i) => sum + ((mask & (1 << i)) ? mass : 0), 0);
+
+function BalloonWeights({ state, handle }) {
+  const held = useRef(null);
+  let mask = state.weightMask ?? 0;
+  // Restore older trials which recorded only the total weight.
+  if (totalWeight(mask) !== state.payload) {
+    mask = 0;
+    for (let i = weights.length - 1; i >= 0; i--) {
+      if (totalWeight(mask) + weights[i] <= state.payload) mask |= 1 << i;
+    }
+  }
+  function toggle(i) {
+    const weightMask = mask ^ (1 << i);
+    handle({ type: 'conditions', settings: { weightMask, payload: totalWeight(weightMask) } });
+  }
+  function clear(e) {
+    if (held.current?.id !== e.pointerId) return;
+    held.current = null;
+    e.currentTarget.style.transform = '';
+    e.currentTarget.style.zIndex = '';
+  }
+  return <div className="balloon-weights">
+    <strong>추를 끌어 옮겨요 · 키보드는 Enter</strong>
+    {[false, true].map(attached => <div className="weight-rack" key={String(attached)}>
+      <span>{attached ? `각 풍선의 고리 · ${state.payload} g` : '추 보관함'}</span>
+      {weights.map((mass, i) => Boolean(mask & (1 << i)) === attached && <button
+        type="button" key={i} data-weight={i} aria-label={`${mass} g 추 ${attached ? '빼기' : '달기'}`}
+        onPointerDown={e => {
+          if (held.current || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          held.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          e.currentTarget.style.zIndex = 2;
+        }}
+        onPointerMove={e => {
+          if (held.current?.id !== e.pointerId) return;
+          const { x, y } = held.current;
+          e.currentTarget.style.transform = `translate(${e.clientX - x}px, ${e.clientY - y}px)`;
+        }}
+        onPointerUp={e => {
+          if (held.current?.id !== e.pointerId) return;
+          const rack = e.currentTarget.parentElement;
+          const dest = attached ? rack.previousElementSibling : rack.nextElementSibling;
+          const { left, right, top, bottom } = dest.getBoundingClientRect();
+          clear(e);
+          if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) toggle(i);
+        }}
+        onLostPointerCapture={clear}
+        onClick={e => {
+          if (e.detail !== 0) return;
+          const board = e.currentTarget.parentElement.parentElement;
+          toggle(i);
+          requestAnimationFrame(() => board.querySelector(`[data-weight="${i}"]`)?.focus());
+        }}
+      >{mass} g</button>)}
+    </div>)}
+  </div>;
+}
+
 function GasStation({ station, state, commit }) {
   const config = stations[station];
   const [failed, setFailed] = useState(false);
@@ -235,15 +296,18 @@ function GasStation({ station, state, commit }) {
       {phase !== 'ready' && <p className="gas-exhibit-error" role="status">실험 기구를 준비하고 있어요…</p>}
     </div>}
     {station === 'balloon' && <div className="gas-balloon-settings">
-      <label>풍선 부피 · {state.liters} L<input type="range" min="2" max="12" step=".5" value={state.liters}
-        onChange={(e) => handle({ type: 'conditions', settings: { liters: e.target.valueAsNumber } })} /></label>
-      <label>매단 짐 · {state.payload} g<input type="range" min="0" max="12" step=".5" value={state.payload}
-        onChange={(e) => handle({ type: 'conditions', settings: { payload: e.target.valueAsNumber } })} /></label>
+      <label>채울 부피 · {state.liters} L
+        <InstrumentDial label="기체 주입량 조절" valueText={`${state.liters} L`} value={state.liters} min={2} max={12} step={.5}
+          onChange={liters => handle({ type: 'conditions', settings: { liters } })} />
+        돌리거나 방향키를 눌러요.</label>
+      <BalloonWeights state={state} handle={handle} />
     </div>}
     {!failed && <p className="gas-station-note" role="status">{hint || config.hint}</p>}
     {!failed && <details className="air-scale-guide"><summary>키보드로 조작하기</summary>
       {station === 'balloon' ? <><p>실험대를 선택하고 1(공기), 2(헬륨), 3(이산화 탄소)을 누르면 정한 높이에서 풍선을 놓아요.</p>
-        <label>놓는 높이 · {releaseHeight.toFixed(2)} m <input type="range" min=".23" max="1.46" step=".01" value={releaseHeight} onChange={(event) => setReleaseHeight(event.target.valueAsNumber)} /></label></>
+        <label>놓는 높이 (m) <input type="number" min=".23" max="1.46" step=".01" defaultValue={.76}
+          onChange={e => { if (e.target.value && e.target.validity.valid) setReleaseHeight(e.target.valueAsNumber); }}
+          onBlur={e => { e.target.value = releaseHeight; }} /></label></>
         : <p>{station === 'oxygen' ? '실험대를 선택하고 1(공기), 2(산소), 3(이산화 탄소)을 눌러 표본을 넣고 꺼내요.'
           : '실험대를 선택하고 오른쪽 방향키로 병마개를 풀거나 왼쪽 방향키로 닫아요.'}</p>}
     </details>}

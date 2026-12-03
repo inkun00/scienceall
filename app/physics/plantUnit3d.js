@@ -88,8 +88,18 @@ export function evaluateLeafInspection(leafId, magnification = 3) {
   };
 }
 
+// Approximate round jet. Direction is the unit vector normal to the fan.
+export function windAtStem(speed, fan, direction, x) {
+  const dx = x - fan.x, dy = .89 - fan.y, dz = -fan.z;
+  const along = dx * direction.x + dy * direction.y + dz * direction.z;
+  if (along <= 0) return 0;
+  const radius = .2 + .1 * along;
+  const radialSq = Math.max(0, dx * dx + dy * dy + dz * dz - along * along);
+  return speed * Math.min(1, 2 / along) * Math.exp(-radialSq / radius ** 2);
+}
+
 export function evaluateStemWindPair(windSpeedMs, elapsedSec = 1.5) {
-  const speed = clamp(windSpeedMs, 1, 6);
+  const speed = clamp(windSpeedMs, 0, 6);
   const pine = stemWind(0, speed, elapsedSec);
   const dand = stemWind(1, speed, elapsedSec);
   return {
@@ -99,6 +109,20 @@ export function evaluateStemWindPair(windSpeedMs, elapsedSec = 1.5) {
     pineAngleRad: clamp(pine.bend * 1.8, 0, 0.08),
     dandelionAngleRad: clamp(dand.bend * 14.0, 0, 0.88),
   };
+}
+
+// Equivalent displaced volumes for a pad, air sacs, or rooted specimen
+// including its weighted root ball. Elevations use the tank model's datum.
+const pondSections = {
+  lily: [.048, .024, 700], hyacinth: [-.03, .10, 450],
+  cattail: [-.26, .52, 1220], vallisneria: [-.20, .40, 1050],
+};
+
+export function pondLift(id, y, mass) {
+  const [bottom, height, density] = pondSections[id];
+  const submerged = clamp((1.08 - y - bottom) / height, 0, 1);
+  const displaced = submerged * mass / density;
+  return { submerged, lift: 1000 * 9.81 * displaced };
 }
 
 export function evaluatePondBuoyancy(plantId, elapsedSec = 6) {

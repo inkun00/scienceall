@@ -13,7 +13,15 @@ import './labs/gas-heater.css';
 const GasScene = lazy(() => import('./GasScene.jsx'));
 const measured = (n) => Number(n.toFixed(1));
 
-export function GasLab({ value, change, mode, toolIds = [], free = false, practice = false }) {
+export function GasLab(props) {
+  return <Workbench className="gas-workbench" label="공기 실린더 실험대" headingClassName="workbench-heading"
+    value={props.value} change={props.change}
+    heading={<div><span className="workbench-label"><Icon name="lab" size={16} /> 관찰대</span><h3>공기 실린더</h3></div>}>
+    <GasExperiment {...props} />
+  </Workbench>;
+}
+
+function GasExperiment({ value, change, mode, toolIds = [], free = false, practice = false }) {
   // Earlier saved experiments had a permanently attached cylinder and power lead.
   const oldSetup = value && !('cylinderSeat' in value) && (value.cylinderState || value.heaterOn || value.trials?.length);
   const state = { ...startingGas, ...(oldSetup ? {plugged: true, cylinderSeat: 'plate', heaterPower:60} : {}), ...value, view: '3d' };
@@ -24,7 +32,6 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [angle, setAngle] = useState(0);
-  const [sceneRevision, setSceneRevision] = useState(0);
   const [lifted, setLifted] = useState(false);
   const allowTemp = free || mode === 'temperature';
   const allowWeight = free || mode === 'pressure';
@@ -75,21 +82,10 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
     setNote(stable ? '안정된 상태의 측정값을 기록했어요.' : '변화 중인 순간의 측정값을 기록했어요.');
   }
 
-  function reset() {
-    const cylinderState = motion.reset();
-    commit({ ...startingGas, cylinderState, weightIds: [], weightPositions: {}, looseWeightPositions: {}, ready: false, checks: 0 });
-    setBusy(false);
-    setLifted(false);
-    setSceneRevision((n) => n + 1);
-    setNote('실린더와 가열판을 실온으로 초기화했어요.');
-  }
-
-  return <Workbench className="gas-workbench" label="공기 실린더 실험대" headingClassName="workbench-heading" heading={<>
-      <div><span className="workbench-label"><Icon name="lab" size={16} /> 관찰대</span><h3>공기 실린더</h3></div>
-    </>}>
+  return <>
     <p className="condition"><Icon name="lock" size={15} /> {free ? '밀폐된 공기 · 주변 온도 20 °C' : mode === 'temperature' ? '밀폐된 공기 · 바깥 압력 100 kPa' : '밀폐된 공기 · 주변 온도 20 °C'}</p>
     <div className={'lab-vessel' + (allowTemp ? ' cylinder-workstation' : '')}>
-      {!sceneError ? <Suspense fallback={<span>3D 실험대를 여는 중…</span>}><GasScene key={sceneRevision} volume={reading.volume} liveVolume={reading.volume}
+      {!sceneError ? <Suspense fallback={<span>3D 실험대를 여는 중…</span>}><GasScene volume={reading.volume} liveVolume={reading.volume}
         temp={reading.temp} weights={weights} angle={angle} heaterOn={allowTemp && heaterOn} plateTemperature={allowTemp ? reading.plateTemp : undefined}
         heaterApparatus={allowTemp ? { cylinderSeat:state.cylinderSeat, plugged:state.plugged, plugPosition:state.plugPosition, heaterOn, power:heaterPower,
           plateTemp:reading.plateTemp, change:apply, hold:setLifted } : undefined}
@@ -118,7 +114,7 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
       <div className="control-row"><div><Icon name="gauge" size={18} /><span>공기 압력</span><strong>{reading.pressure.toFixed(1)} kPa</strong></div></div>
       <div className="control-row"><div><Icon name="gauge" size={18} /><span>바깥 압력</span><strong>{reading.externalPressure.toFixed(1)} kPa</strong></div></div>
     </div>
-    {allowTemp && <GasThermalHistory key={sceneRevision} reading={reading} />}
+    {allowTemp && <GasThermalHistory reading={reading} />}
     <details className="gas-apparatus-info"><summary>실험 장치의 조건</summary>
       <p>피스톤 단면적은 {cylinderApparatus.pistonAreaCm2} cm²이고 실린더는 밀폐되어 있어요.
         {allowWeight && ' 추 한 개의 질량은 약 ' + Math.round(cylinderApparatus.weightGrams) + ' g이에요.'}
@@ -128,7 +124,7 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
     <GasParticleViewer temperatureC={trial.temp} volume={trial.volume} mode={free ? 'free' : mode} />
     {toolIds.includes('pressure') && <p className="instrument-reading"><Icon name="gauge" size={17} /> 실린더 압력계 {trial.pressure} kPa</p>}
     {toolIds.includes('thermometer') && <p className="instrument-reading"><Icon name="thermometer" size={17} /> 공기 온도계 {trial.temp} °C</p>}
-    <div className="lab-actions"><button type="button" className="button primary small" disabled={!free && !stable} onClick={recordTrial}><Icon name="notebook" size={17} /> 관찰값 기록</button><button type="button" className="button ghost small" onClick={reset}><Icon name="reset" size={17} /> 초기화</button></div>
+    <div className="lab-actions"><button type="button" className="button primary small" disabled={!free && !stable} onClick={recordTrial}><Icon name="notebook" size={17} /> 관찰값 기록</button></div>
     {note && <p className="feedback inline" role="status">{note}</p>}
     {trials.length > 0 && <div className="gas-records"><table className="trial-table">
       <caption className="visually-hidden">기록한 실험값</caption>
@@ -139,5 +135,5 @@ export function GasLab({ value, change, mode, toolIds = [], free = false, practi
           {Number.isFinite(entry.heaterWatts) && ' · '+entry.heaterWatts+' W'}</td>}
       </tr>)}</tbody></table></div>}
     {!free && !ready && !note && <p className="quiet-text">{practice ? '두 관찰에서 무엇이 달라졌는지 확인해요.' : '공기와 피스톤이 안정되면 값을 기록해 비교해요.'}</p>}
-  </Workbench>;
+  </>;
 }

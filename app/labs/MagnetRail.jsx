@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { compassBearing, compassHeight, compassTilt, createMagnetTrial, magnetFootprint, magnetSeparation, magnetSize,
   magnetTray, projectMagnetPoint, startGap, unprojectMagnetPoint } from '../physics/magnets.js';
@@ -187,7 +188,7 @@ export function MagnetRail({ value = {}, change }) {
       if (task.cancelled) { task.trial.dispose(); return; }
       let steps = 0, previous = performance.now(), lag = 0;
       const animate = (now) => {
-        lag += Math.min(75, now - previous);
+        lag += 1000 * elapsedSeconds(now, previous);
         previous = now;
         let state;
         while (lag >= 1000 / 60 && steps < 96) {

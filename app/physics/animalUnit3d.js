@@ -177,6 +177,12 @@ export function evaluateWaterAirSample(animalId, elapsedSec) {
   };
 }
 
+// Quadratic resistance of the submerged blade, C_d ≈ 1 and water 1000 kg/m³.
+// Positive slip means the blade moves backward through the water.
+export function paddleForce(areaCm2, slipMs) {
+  return .5 * 1000 * areaCm2 / 10000 * slipMs * Math.abs(slipMs);
+}
+
 export function evaluateSwimGloveTrial(paddleId, gloveAreaCm2 = 250, elapsedSec = 4.0) {
   const areaCm2 = paddleId === 'webbed' ? clamp(gloveAreaCm2, 150, 350) : 100;
   const t = clamp(elapsedSec, 0, 5.0);

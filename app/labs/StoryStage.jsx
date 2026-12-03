@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
+import { unitArtFor } from '../catalog.js';
 import './story-stage.css';
 
 export const storyLocations = {
@@ -22,22 +23,51 @@ export const storyLocations = {
 };
 
 export function useSimulationClock({ running, speed = 1, onTick }) {
-  const tickRef = useRef(onTick);
-  tickRef.current = onTick;
+  const tickRef = useRef();
+  const last = useRef(null);
+  const [error, setError] = useState(null);
+  tickRef.current = { onTick, speed };
+
+  // Settle time under the old conditions before a tool or the rate changes.
+  const flushElapsed = useCallback((now = performance.now()) => {
+    if (last.current === null || now <= last.current) return;
+    const dtReal = (now - last.current) / 1000;
+    last.current = now;
+    try {
+      tickRef.current.onTick(dtReal * tickRef.current.speed, dtReal);
+    } catch (cause) {
+      last.current = null;
+      setError(cause);
+    }
+  }, []);
 
   useEffect(() => {
     if (!running) return undefined;
     let frame = 0;
-    let last = 0;
     function step(now) {
-      const dtReal = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 1 / 60;
-      last = now;
-      tickRef.current(dtReal * speed, dtReal);
-      frame = requestAnimationFrame(step);
+      flushElapsed(now);
+      if (last.current !== null) frame = requestAnimationFrame(step);
     }
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [running, speed]);
+    function visibility() {
+      cancelAnimationFrame(frame);
+      if (document.hidden) {
+        flushElapsed();
+        last.current = null;
+      } else {
+        last.current = performance.now();
+        frame = requestAnimationFrame(step);
+      }
+    }
+    visibility();
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      cancelAnimationFrame(frame);
+      last.current = null;
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [running, flushElapsed]);
+  if (error) throw error;
+  return flushElapsed;
 }
 
 export function formatSimTime(seconds) {
@@ -76,12 +106,13 @@ export function StoryLabShell({
   checklist = [],
   children,
 }) {
-  const info = storyLocations[unitId] ?? { place: '과학 탐사 실험실', tone: 'slate' };
-  const placeTitle = location ? `${info.place} · ${location}` : info.place;
+  const info = storyLocations[unitId];
+  const placeTitle = [info?.place, location].filter(Boolean).join(' · ') || '과학 탐사 실험실';
+  const art = unitArtFor(unitId);
 
   return (
-    <div className={`story-lab story-tone-${info.tone}`}>
-      <div className="story-location-bar" style={{ '--story-backdrop': `url('/art/units/${unitId}.webp')` }}>
+    <div className={`story-lab story-tone-${info?.tone ?? 'slate'}`}>
+      <div className="story-location-bar" style={art ? { '--story-backdrop': `url('${art}')` } : undefined}>
         <div className="story-location-meta">
           <span className="story-place-pill">
             <Icon name="compass" size={14} /> {placeTitle}

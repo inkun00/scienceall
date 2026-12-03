@@ -1,3 +1,4 @@
+import { elapsedSeconds, formatDays, observationDays } from './frameTime.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 3 (`g3-1-plants`, 식물의 생활).
 // Uses verified createLabCameraRig(canvas, envelope, ...) framing, Blender 3D hand contact,
 // real-photo leaf magnifier loupe, cantilever stem bending, buoyancy pond layers, 7-day desert transpiration,
@@ -12,8 +13,8 @@ import {
   evaluateDesertWater,
   evaluateFastenerPull,
   evaluateLeafInspection,
-  evaluatePondBuoyancy,
-  evaluateStemWindPair,
+  pondLift,
+  evaluateStemWindPair, windAtStem,
 } from '../physics/plantUnit3d.js';
 import { createLabCameraRig } from './labCamera3d.js';
 import { applyHandCursor } from './handCursor3d.js';
@@ -544,7 +545,7 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now; acc += dt;
     while (acc >= STEP) {
       if (held) {
@@ -677,6 +678,11 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
   let blowElapsed = 0;
   let records = { ...(initialValue.records ?? {}) };
   let heldBlower = null;
+  const axis = new THREE.Vector3(1, 0, 0);
+  const stems = ['pine', 'dandelion'];
+  const bends = { pine: 0, dandelion: 0 };
+  const angles = { pine: 0, dandelion: 0 };
+  let sampleTime = 0;
 
   function publish() {
     onChange?.({
@@ -689,7 +695,7 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
 
   function startWindTest() {
     blowing = true;
-    blowElapsed = 0;
+    blowElapsed = sampleTime = 0;
     onHint?.(`풍속 ${windSpeed} m/s로 바람을 불어 소나무와 민들레 줄기가 휘어지는 정도를 비교하고 있어요!`);
   }
 
@@ -699,27 +705,29 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
     onItemDown(picked, ray) {
       if (picked.part === 'blower') {
         blowerBody.setGravityScale(0, true);
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.75);
-        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
-        heldBlower = { target: new THREE.Vector3(clamp(hit.x, -2.0, 0.4), 0.75, clamp(hit.z, -0.3, 0.95)), plane };
+        const pos = blowerBody.translation();
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), pos.y - .95 - picked.point.y);
+        heldBlower = { target: new THREE.Vector3(pos.x, .95, pos.z), plane,
+          dx: pos.x - picked.point.x, dz: pos.z - picked.point.z };
         onHint?.('바람발생기를 화단 왼쪽에 놓으면 바람 시험을 시작해요!');
         return { cursor: 'grab' };
       }
       if (picked.part === 'pine' || picked.part === 'dandelion') {
-        startWindTest();
-        return { cursor: 'push' };
+        onHint?.('화단 왼쪽에서 바람발생기를 줄기와 나란히 놓아 보세요.');
+        return { cursor: 'hover' };
       }
     },
     onItemMove(mode, ray) {
       if (!heldBlower) return 'idle';
       const hit = ray.ray.intersectPlane(heldBlower.plane, new THREE.Vector3());
-      if (hit) heldBlower.target.set(clamp(hit.x, -2.0, 0.4), 0.75, clamp(hit.z, -0.3, 0.95));
+      if (hit) heldBlower.target.set(clamp(hit.x + heldBlower.dx, -2, 2), .95, clamp(hit.z + heldBlower.dz, -1, 1));
       return 'grab';
     },
     onItemUp() {
       if (!heldBlower) return;
       blowerBody.setGravityScale(1, true);
       heldBlower = null;
+      sampleTime = 0;
       startWindTest();
     },
   });
@@ -728,7 +736,7 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now; acc += dt;
 
     while (acc >= STEP) {
@@ -736,44 +744,59 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
         pullBodyToward(blowerBody, heldBlower.target, 16, 5.5);
         dampBodyUpright(blowerBody, 0);
       }
-      if (blowing) {
-        blowElapsed += STEP;
-        if (blowElapsed >= 2.4) {
-          blowing = false;
-          const res = evaluateStemWindPair(windSpeed, 1.5);
-          records.pine = { bendMm: res.pineBendMm, speed: windSpeed };
-          records.dandelion = { bendMm: res.dandelionBendMm, speed: windSpeed };
-          publish();
-          onHint?.(`관찰 완료! 소나무(목질) ${res.pineBendMm} mm vs 민들레(초본) ${res.dandelionBendMm} mm 휘어졌어요.`);
+      world.step();
+      const pos = blowerBody.translation();
+      const q = blowerBody.rotation();
+      axis.set(1, 0, 0).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+      if (blowing) blowElapsed += STEP;
+      // Integrate the cantilever response towards the local steady deflection.
+      const gain = 1 - Math.exp(-8 * STEP);
+      const speeds = {};
+      for (const stem of stems) {
+        speeds[stem] = blowing ? windAtStem(windSpeed, pos, axis, stem === 'pine' ? -.55 : .75) : 0;
+        const response = evaluateStemWindPair(speeds[stem], 5);
+        bends[stem] += gain * (response[stem + 'BendMm'] - bends[stem]);
+        angles[stem] += gain * (response[stem + 'AngleRad'] - angles[stem]);
+      }
+      if (blowing && !heldBlower && sampleTime < 1.5) {
+        sampleTime += STEP;
+        if (sampleTime >= 1.5) {
+          if (speeds.pine >= .5 && speeds.dandelion >= .5) {
+            for (const stem of stems) records[stem] = {
+              speed: Number(speeds[stem].toFixed(1)), bendMm: Number(bends[stem].toFixed(2)),
+            };
+            publish();
+            onHint?.('두 줄기에 도달한 풍속과 휘어진 길이를 기록했어요. 바람을 끄고 줄기가 되돌아오는 모습도 살펴보세요.');
+          } else onHint?.('바람이 두 줄기에 닿도록 바람발생기를 소나무 왼쪽 화단 위에 놓아 보세요.');
         }
       }
-      world.step();
       acc -= STEP;
     }
 
     syncMeshToBody(blowerNode, blowerBody);
-    const windRes = evaluateStemWindPair(windSpeed, blowing ? blowElapsed : 0);
-    const flutter = blowing ? Math.sin(blowElapsed * 14) * 0.04 * (windSpeed / 4) : 0;
-    const pineAng = blowing ? -(windRes.pineAngleRad + flutter * 0.08) : 0;
-    const dandAng = blowing ? -(windRes.dandelionAngleRad + flutter) : 0;
-    if (pineStem) pineStem.rotation.z = THREE.MathUtils.lerp(pineStem.rotation.z, pineAng, 0.14);
-    if (dandSeg1) dandSeg1.rotation.z = THREE.MathUtils.lerp(dandSeg1.rotation.z, dandAng * 0.38, 0.14);
-    if (dandSeg2) dandSeg2.rotation.z = THREE.MathUtils.lerp(dandSeg2.rotation.z, dandAng * 0.34, 0.14);
-    if (dandSeg3) dandSeg3.rotation.z = THREE.MathUtils.lerp(dandSeg3.rotation.z, dandAng * 0.28, 0.14);
+    const windRes = { pineBendMm: bends.pine.toFixed(2), dandelionBendMm: bends.dandelion.toFixed(1) };
+    for (const [pivot, angle] of [[pineStem, angles.pine], [dandSeg1, angles.dandelion * .38],
+      [dandSeg2, angles.dandelion * .34], [dandSeg3, angles.dandelion * .28]]) {
+      if (!pivot) continue;
+      pivot.rotation.z = -axis.x * angle;
+      pivot.rotation.x = axis.z * angle;
+    }
     if (fanRotor && blowing) fanRotor.rotation.x += dt * (8 + windSpeed * 4);
 
     for (const r of ribbons) {
       r.mesh.visible = blowing;
       if (!blowing) continue;
       const u = (blowElapsed * (0.7 + windSpeed * 0.18) + r.phase) % 1;
-      r.mesh.position.set(-1.55 + u * 3.1, 0.90 + (r.phase - 0.5) * 0.55, (Math.sin(r.phase * 12) * 0.18));
+      r.mesh.quaternion.copy(blowerNode.quaternion);
+      r.mesh.position.set(.18 + u * 2.8, (r.phase - .5) * .32, Math.sin(r.phase * 12) * .14)
+        .applyQuaternion(blowerNode.quaternion).add(blowerNode.position);
     }
     if (heldBlower) {
       const bp = blowerBody.translation();
       room.showHand({ pose: 'grab', x: bp.x, y: bp.y + 0.26, z: bp.z });
     } else room.showHand(null);
 
-    paintBoard(`${windSpeed}|${blowing}|${records.pine?.bendMm ?? ''}`, (c, w, h) => {
+    paintBoard(`${windSpeed}|${blowing}|${windRes.pineBendMm}|${windRes.dandelionBendMm}`, (c, w, h) => {
       c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
       c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
@@ -793,11 +816,15 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
 
   return {
     resetCamera: () => room.cameraRig.reset(),
-    setWindSpeed(s) { windSpeed = clamp(s, 1, 6); },
+    setWindSpeed(s) { windSpeed = clamp(s, 1, 6); sampleTime = 0; publish(); },
+    stopWind() { blowing = false; sampleTime = 0; },
     startWindTest,
     resetApparatus() {
       blowing = false;
       blowerBody.setGravityScale(1, true);
+      heldBlower = null;
+      sampleTime = 0;
+      blowerBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
       blowerBody.setTranslation(blowerStart, true);
       blowerBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
       blowerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -847,6 +874,11 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
   world.createCollider(RAPIER.ColliderDesc.cuboid(1.98, 0.09, 0.56).setTranslation(0, 0.09, 0).setFriction(0.8));
   world.createCollider(RAPIER.ColliderDesc.cuboid(1.72, 0.025, 0.26).setTranslation(0, 0.025, 0.98).setFriction(0.75));
 
+  for (const side of [-1, 1]) {
+    world.createCollider(RAPIER.ColliderDesc.cuboid(1.98, .57, .01).setTranslation(0, .65, side * .58));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(.01, .57, .58).setTranslation(side * 1.99, .65, 0));
+  }
+  nodes.cattail.scale.y *= 1.25;
   const plantSpecs = [
     { id: 'cattail', hx: 0.10, hy: 0.26, hz: 0.08, start: { x: -1.15, y: 0.30, z: 0.98 }, pondX: -1.30 },
     { id: 'lily', hx: 0.20, hy: 0.14, hz: 0.20, start: { x: -0.38, y: 0.20, z: 0.98 }, pondX: -0.45 },
@@ -875,19 +907,14 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
     });
   }
 
-  function placeInPond(id, dropX) {
+  function placeInPond(id) {
     const entry = bodies[id];
-    entry.inPond = true;
-    const x = clamp(dropX ?? entry.spec.pondX, -1.55, 1.55);
-    entry.body.setGravityScale(0, true);
-    entry.body.setTranslation({ x, y: 0.72, z: 0 }, true);
+    entry.body.setGravityScale(1, true);
+    entry.body.setTranslation({ x: entry.spec.pondX, y: 1.52, z: 0 }, true);
     entry.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
     entry.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    const info = evaluatePondBuoyancy(id, 6);
-    placed[id] = info;
-    lastClue = `${info.label}: ${info.clue}`;
-    publish();
-    onHint?.(lastClue);
+    entry.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    entry.inPond = false;
   }
 
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
@@ -901,34 +928,29 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
       const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
       const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
       held = { id: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.8, 1.8), clamp(hit.y, 0.35, 1.65), 0.15), plane };
-      onHint?.(`${POND_PLANTS[picked.part].label}을 잡았어요. 유리 연못 물 위에서 손을 놓아 보세요!`);
+      onHint?.(`${POND_PLANTS[picked.part].label}을 잡았어요. 유리 벽보다 높게 들어 수조 안에서 놓으세요.`);
       return { cursor: 'grab' };
     },
     onItemMove(mode, ray) {
       if (!held) return 'grab';
       const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
-      if (hit) held.target.set(clamp(hit.x, -1.8, 1.8), clamp(hit.y, 0.35, 1.68), 0.05);
+      if (hit) held.target.set(clamp(hit.x, -2.32, 2.32), clamp(hit.y, .28, 1.76), 0.05);
       return 'grab';
     },
     onItemUp() {
       if (!held) return;
       const id = held.id;
-      const p = bodies[id].body.translation();
       held = null;
-      if (Math.abs(p.x) < 1.9 && p.z < 0.65) {
-        placeInPond(id, p.x);
-      } else {
-        bodies[id].body.setGravityScale(1, true);
-      }
+      bodies[id].body.setGravityScale(1, true);
     },
   });
 
-  let frameId = 0, last = performance.now(), acc = 0, clock = 0, disposed = false;
+  let frameId = 0, last = performance.now(), acc = 0, disposed = false;
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
-    last = now; acc += dt; clock += dt;
+    const dt = elapsedSeconds(now, last);
+    last = now; acc += dt;
 
     while (acc >= STEP) {
       if (held) {
@@ -936,23 +958,43 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
         pullBodyToward(b, held.target, 18, 6.0);
         dampBodyUpright(b, 0);
       }
-      // Real Archimedes buoyancy & root-tether spring settling inside the pond!
       for (const s of plantSpecs) {
-        const entry = bodies[s.id];
-        if (!entry.inPond || held?.id === s.id) continue;
-        const p = entry.body.translation();
-        const v = entry.body.linvel();
-        const spec = POND_PLANTS[s.id];
-        const bob = (s.id === 'hyacinth' || s.id === 'lily') ? Math.sin(clock * 2.4 + spec.index) * 0.025 : 0;
-        const driftX = s.id === 'hyacinth' ? Math.sin(clock * 0.7) * 0.14 : 0;
-        const targetY = spec.targetY + bob;
-        const targetX = clamp(p.x + driftX * STEP, -1.55, 1.55);
-        entry.body.setLinvel({
-          x: (targetX - p.x) * 4,
-          y: clamp((targetY - p.y) * 5.2 - v.y * 0.8, -1.8, 1.8),
-          z: -p.z * 4,
+        const entry = bodies[s.id], b = entry.body;
+        b.resetForces(false);
+        if (held?.id === s.id) continue;
+        const p = b.translation(), v = b.linvel();
+        if (Math.abs(p.x) >= 1.97 || Math.abs(p.z) >= .56 || p.y > 1.22) {
+          entry.inPond = false;
+          continue;
+        }
+        if (!entry.inPond) {
+          entry.inPond = true;
+          entry.origin = p;
+          entry.rested = 0;
+          entry.recorded = false;
+        }
+        const { submerged, lift } = pondLift(s.id, p.y, b.mass());
+        const floating = s.id === 'lily' || s.id === 'hyacinth';
+        const drag = submerged * b.mass() * ((floating ? 14 : 1.5) + Math.hypot(v.x, v.y, v.z) * 4);
+        const tether = s.id === 'lily' ? 8 : 0;
+        b.addForce({
+          x: -drag * v.x + tether * (entry.origin.x - p.x),
+          y: lift - drag * v.y,
+          z: -drag * v.z + tether * (entry.origin.z - p.z),
         }, true);
-        dampBodyUpright(entry.body, 0);
+        dampBodyUpright(b, 0);
+        const balanced = floating ? Math.abs(lift / (9.81 * b.mass()) - 1) < .08
+          : p.y - s.hy < .21;
+        entry.rested = balanced && Math.abs(v.y) < .10 ? entry.rested + STEP : 0;
+        if (entry.rested >= .3 && !entry.recorded) {
+          const spec = POND_PLANTS[s.id];
+          entry.recorded = true;
+          placed[s.id] = { ...spec, heightCm: Number(((p.y - .18) * 100).toFixed(1)),
+            floatsAboveWeight: floating };
+          lastClue = `${spec.label}: ${spec.clue}`;
+          publish();
+          onHint?.(lastClue);
+        }
       }
       world.step();
       acc -= STEP;
@@ -1039,48 +1081,54 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
   room.preparePart(broadPot, 'broad', targets, partMap);
   const paintBoard = room.createWallBoard(0.1, 1.56, -1.84, 3.25, 0.72);
 
+  let started = initialValue.desertStartedAt ?? null;
+  let offset = initialValue.desertOffset ?? initialValue.days ?? 0;
   let days = initialValue.days ?? 0;
-  let running = false;
+  let savedMinute = -1;
+  const currentDays = () => Math.min(7, observationDays(Date.now(), started, offset));
 
   function publish() {
     const st = evaluateDesertWater(days);
     onChange?.({
       ...initialValue,
-      days: st.days,
+      days, desertStartedAt: started, desertOffset: offset,
       cactusWaterG: st.cactusWaterG,
       broadWaterG: st.broadWaterG,
-      ready: Boolean(initialValue.ready || days >= 6.9),
+      ready: days >= 7,
     });
   }
 
   function startSim() {
-    if (days >= 7) days = 0;
-    running = true;
-    onHint?.('뜨겁고 건조한 사막 온실에서 7일 동안 두 식물이 잃는 물의 양을 비교하고 있어요!');
+    if (started !== null || days >= 7) return;
+    started = Date.now();
+    publish();
+    onHint?.('25 °C, 습도 35%인 사막 온실에서 7일 동안 두 식물이 잃는 물의 양을 비교하고 있어요!');
   }
 
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked) {
+      startSim();
       if (picked.part === 'cactus') onHint?.('선인장은 두꺼운 줄기에 물을 저장하고 잎이 가시로 변해 물 손실이 아주 적어요!');
       if (picked.part === 'broad') onHint?.('넓은 잎 식물은 잎 면적이 넓어 물이 빨리 날아가 시들기 쉬워요!');
       return { cursor: 'hover' };
     },
   });
 
-  let frameId = 0, last = performance.now(), disposed = false;
-  function tick(now) {
+  let frameId = 0, disposed = false;
+  function tick() {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
-    last = now;
-
-    if (running) {
-      days = Math.min(7, days + dt * 1.15); // ~6 seconds for full 7 days
-      if (days >= 7) {
-        running = false;
+    if (started !== null) {
+      days = currentDays();
+      const minute = Math.floor(days * 1440);
+      if (minute !== savedMinute) {
+        savedMinute = minute;
         publish();
+      }
+      if (days >= 7) {
+        started = null;
         const finalSt = evaluateDesertWater(7);
         onHint?.(`7일 관찰 완료! 선인장 남은 물 ${finalSt.cactusWaterG} g vs 넓은 잎 식물 ${finalSt.broadWaterG} g`);
       }
@@ -1095,11 +1143,11 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
       broadPivots[k].rotation.z = -st.broadWiltRatio * 0.72;
     }
 
-    paintBoard(`${st.days}|${st.cactusWaterG}|${st.broadWaterG}`, (c, w, h) => {
+    paintBoard(`${Math.floor(days * 86400)}|${st.cactusWaterG}|${st.broadWaterG}`, (c, w, h) => {
       c.fillStyle = '#e0ecd6'; c.fillRect(0, 0, w, h);
       c.strokeStyle = '#365848'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8);
       c.fillStyle = '#1b3d2f'; c.font = 'bold 28px sans-serif'; c.textAlign = 'left';
-      c.fillText(`사막 온실 ${st.days.toFixed(1)}일차  (처음 물 100 g 동일)`, 24, 54);
+      c.fillText(`사막 온실 ${formatDays(days)}  (처음 물 100 g 동일)`, 24, 54);
       c.fillStyle = '#1d6650'; c.font = 'bold 27px sans-serif';
       c.fillText(`선인장 남은 물 ${st.cactusWaterG} g   vs   넓은 잎 ${st.broadWaterG} g`, 24, 134);
     });
@@ -1112,12 +1160,16 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
     resetCamera: () => room.cameraRig.reset(),
     startSim,
     stepDay() {
-      running = false;
-      days = Math.min(7, Math.floor(days) + 1);
+      if (days >= 7) return;
+      started ??= Date.now();
+      offset += 1;
+      days = currentDays();
       publish();
     },
     resetApparatus() {
-      running = false;
+      started = null;
+      offset = 0;
+      savedMinute = -1;
       days = 0;
       publish();
       onHint?.('두 화분에 물 100 g을 채워 0일차로 되돌렸어요.');
@@ -1176,7 +1228,22 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
   const paintBoard = room.createWallBoard(0, 1.48, -1.84, 3.2, 0.72);
 
   let activeHooks = 5;
-  let handleX = 0.55;
+  let handleX = 0.55, offsetX = 0;
+  function pullTo(x) {
+    handleX = clamp(x, 0.45, 1.55);
+    if (!detached) {
+      pullMarks = clamp((handleX - 0.55) * 8.2, 0, 9.0);
+      const ev = evaluateFastenerPull(activeHooks, pullMarks);
+      if (ev.detached) {
+        detached = true;
+        // Spring energy is proportional to the square of extension.
+        sledVx = ev.limitMarks * .55;
+        records[activeHooks] = { hooks: activeHooks, limitMarks: ev.limitMarks };
+        publish();
+        onHint?.(`탁! 갈고리 ${activeHooks}개는 힘 눈금 ${ev.limitMarks}칸에서 떨어졌어요!`);
+      }
+    }
+  }
   let sledX = -0.75;
   let sledY = 0.35;
   let sledVx = 0;
@@ -1211,11 +1278,13 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
   const pointer = bindPointerController(canvas, room.cameraRig, targets, {
     onHandMode,
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
-    onItemDown(picked) {
+    onItemDown(picked, ray) {
       if (picked.part === 'hooks5') { seatHooks(5); return { cursor: 'grab' }; }
       if (picked.part === 'hooks15') { seatHooks(15); return { cursor: 'grab' }; }
       if (picked.part === 'handle' || picked.part === 'sled') {
         if (detached) seatHooks(activeHooks);
+        const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
+        offsetX = handleX - hit.x;
         pulling = true;
         onHint?.('손잡이를 오른쪽으로 쭉 당겨 갈고리가 떨어지는 순간의 힘 눈금을 확인하세요!');
         return { cursor: 'pull' };
@@ -1225,18 +1294,7 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
       if (!pulling) return 'idle';
       const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
       if (hit) {
-        handleX = clamp(hit.x, 0.45, 1.55);
-        if (!detached) {
-          pullMarks = clamp((handleX - 0.55) * 8.2, 0, 9.0);
-          const ev = evaluateFastenerPull(activeHooks, pullMarks);
-          if (ev.detached) {
-            detached = true;
-            sledVx = 2.8;
-            records[activeHooks] = { hooks: activeHooks, limitMarks: ev.limitMarks };
-            publish();
-            onHint?.(`탁! 갈고리 ${activeHooks}개는 힘 눈금 ${ev.limitMarks}칸에서 떨어졌어요!`);
-          }
-        }
+        pullTo(hit.x + offsetX);
       }
       return 'pull';
     },
@@ -1253,13 +1311,13 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
 
     if (detached) {
-      sledX = Math.min(handleX - 0.65, sledX + sledVx * dt);
-      sledVx *= Math.max(0, 1 - dt * 5.5);
-      sledY = THREE.MathUtils.lerp(sledY, 0.48, 0.15);
+      sledX = Math.min(handleX - 0.65, sledX + sledVx * (1 - Math.exp(-5.5 * dt)) / 5.5);
+      sledVx *= Math.exp(-5.5 * dt);
+      sledY = THREE.MathUtils.lerp(sledY, 0.48, 1 - Math.exp(-9.75 * dt));
     } else {
       sledX = -0.75 + Math.min(0.14, pullMarks * 0.018);
       sledY = 0.35;
@@ -1295,17 +1353,7 @@ export async function mountDesign3D(canvas, { initialValue = {}, onChange, onHin
   return {
     resetCamera: () => room.cameraRig.reset(),
     selectHooks: (count) => seatHooks(count),
-    autoPull() {
-      seatHooks(activeHooks);
-      const target = evaluateFastenerPull(activeHooks, 10).limitMarks;
-      handleX = 0.55 + (target + 0.3) / 8.2;
-      pullMarks = target;
-      detached = true;
-      sledVx = 2.8;
-      records[activeHooks] = { hooks: activeHooks, limitMarks: target };
-      publish();
-      onHint?.(`탁! 갈고리 ${activeHooks}개는 힘 눈금 ${target}칸에서 떨어졌어요!`);
-    },
+    moveGrip(dir) { if (!detached) pullTo(handleX + dir * .5 / 8.2); },
     resetApparatus: () => seatHooks(activeHooks),
     dispose() { disposed = true; cancelAnimationFrame(frameId); pointer.dispose(); springMesh.geometry.dispose(); springMat.dispose(); room.dispose([root, springMesh]); },
   };

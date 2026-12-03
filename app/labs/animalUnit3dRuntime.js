@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 // Shared Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 2 (`g3-1-animals`, 동물의 생활).
 // Follows threejs-physics rules: fixed 1/60 s Rapier step, CCD, primitive/compound colliders,
 // 6-DOF dynamic rigid bodies, Blender 3D hand contact, left-orbit/right-pan/wheel-zoom camera, clean teardown.
@@ -11,7 +12,7 @@ import {
   LAND_ANIMALS,
   WATER_AIR_ANIMALS,
   evaluateLandSample,
-  evaluateSwimGloveTrial,
+  evaluateSwimGloveTrial, paddleForce,
   evaluateWaterAirSample,
   inspectAnimalWithLens,
 } from '../physics/animalUnit3d.js';
@@ -599,7 +600,7 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -869,9 +870,39 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
     { t0: 1.95, t1: 2.85, x0:  0.72, x1:  1.42, arcH: 0.32 },
   ];
 
+  function measuredLandSample(id, time) {
+    const sample = evaluateLandSample(id, time);
+    switch (id) {
+      case 'rabbit':
+        sample.distanceCm = (rabbitNode.position.x - rabbitStart.x) * 100;
+        sample.heightCm = Math.max(0, (rabbitNode.position.y - rabbitStart.y) * 100);
+        sample.peakCm = Math.round((rabbitPeakY - rabbitStart.y) * 100);
+        sample.primaryLabel = `최고 도약 높이 ${sample.peakCm} cm`;
+        break;
+      case 'mole':
+        sample.distanceCm = (moleX - moleStartX) * 100;
+        break;
+      case 'earthworm':
+        sample.segments = Array.from(wormSegX, x => (x - wormStartX + .21) / 5);
+        sample.distanceCm = sample.segments[0] * 100;
+        sample.segGapMm = Number(((sample.segments[5] - sample.segments[4]) * 1000).toFixed(1));
+        sample.primaryLabel = `마디 간격 ${sample.segGapMm} mm`;
+        break;
+    }
+    sample.distanceCm = Number(sample.distanceCm.toFixed(1));
+    return sample;
+  }
+
   function updateRabbitSaltatorialGait(t) {
     const hop = RABBIT_HOPS.find((h) => t >= h.t0 && t <= h.t1) || RABBIT_HOPS[RABBIT_HOPS.length - 1];
-    const u = clamp((t - hop.t0) / (hop.t1 - hop.t0), 0, 1);
+    // Equal launch/landing height: T² = 8h/g. Fit the support phases
+    // around the ballistic flight without stretching its time axis.
+    const flight = Math.sqrt(8 * hop.arcH / 9.81);
+    const support = (hop.t1 - hop.t0 - flight) / 2;
+    const phase = clamp(t - hop.t0, 0, hop.t1 - hop.t0);
+    const u = phase < support ? .24 * phase / support
+      : phase < support + flight ? .24 + .58 * (phase - support) / flight
+        : .82 + .18 * (phase - support - flight) / support;
     // Biomechanical phases: 0..0.24 Crouch/Flex -> 0.24..0.38 Hindlimb Kick Takeoff -> 0.38..0.82 Ballistic Flight -> 0.82..1.00 Forelimb Touchdown & Cushion
     let rx = hop.x0;
     let ry = rabbitStart.y;
@@ -883,7 +914,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
 
     if (u < 0.24) {
       // Phase 1: Deep crouch & spine flexion (compresses downward, arches back, hind legs tuck forward!)
-      const c = Math.sin((u / 0.24) * (PI / 2));
+      const c = Math.sin(u / .24 * PI);
       rx = hop.x0;
       ry = rabbitStart.y - 0.048 * c;
       sx = 1 - 0.14 * c;
@@ -1015,7 +1046,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -1034,7 +1065,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
           const powerU = inPower ? (strokePhase - 0.38) / 0.62 : 0;
           const recU = !inPower ? strokePhase / 0.38 : 0;
           const burst = inPower ? Math.sin(powerU * PI) : 0;
-          moleX = Math.min(1.45, moleX + (0.14 + 1.15 * burst) * STEP);
+          moleX += Math.max(0, 3 * burst - 1.4) / 45 * STEP;
           moleNode.position.set(moleX, 0.34 + burst * 0.014, 0.38);
 
           // Alternating shoulder roll + snout probing into earth ahead!
@@ -1077,7 +1108,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
         } else if (activeAnimal === 'earthworm') {
           // True retrograde hydrostatic peristalsis: anterior segments thin & elongate forward while thick contracted anchor segments stay pinned (0 velocity)!
           const omega = 6.2;
-          const vPeak = 0.58;
+          const vPeak = .008 * PI * 5; // worm is shown 5× life size
           for (let k = 0; k < wormSegs.length; k++) {
             const seg = wormSegs[k];
             // Wave travels from head (k=13) backward to tail (k=0)
@@ -1093,7 +1124,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
           }
         }
         if (trialElapsed >= dur) {
-          const sample = evaluateLandSample(activeAnimal, dur);
+          const sample = measuredLandSample(activeAnimal, dur);
           observed[activeAnimal] = sample;
           publish();
           onHint?.(`${LAND_ANIMALS[activeAnimal].label} 관찰 기록 완료! (${LAND_ANIMALS[activeAnimal].part})`);
@@ -1118,10 +1149,8 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
     }
 
     const doneCount = ['mole', 'rabbit', 'earthworm'].filter((id) => Boolean(observed[id])).length;
-    const liveSample = activeAnimal ? evaluateLandSample(activeAnimal, trialElapsed) : null;
-    const liveDistCm = activeAnimal === 'rabbit'
-      ? Math.max(0, (rabbitNode.position.x - rabbitStart.x) * 40).toFixed(0)
-      : liveSample ? liveSample.distanceCm.toFixed(1) : '0.0';
+    const liveSample = activeAnimal ? measuredLandSample(activeAnimal, trialElapsed) : null;
+    const liveDistCm = liveSample ? liveSample.distanceCm.toFixed(1) : '0.0';
     paintBoard(`${activeAnimal}|${doneCount}|${liveDistCm}`, (c, w, h) => {
       c.fillStyle = '#dfead5';
       c.fillRect(0, 0, w, h);
@@ -1340,7 +1369,7 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
     animClock += dt;
@@ -1355,18 +1384,17 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
         const dur = 2.4;
         const sample = evaluateWaterAirSample(activeAnimal, trialElapsed);
         if (activeAnimal === 'fish') {
-          const fx = starts.fish.x + Math.min(2.65, (sample.distCm / 100) * 2.15);
+          const fx = starts.fish.x + sample.distCm / 100;
           fishNode.position.set(fx, starts.fish.y + Math.sin(trialElapsed * 5) * 0.04, 0);
           if (Math.random() < 0.35) spawnBubble(fx - 0.24, fishNode.position.y, (Math.random() - 0.5) * 0.08);
         } else if (activeAnimal === 'duck') {
-          const dx = starts.duck.x + Math.min(2.55, (sample.distCm / 100) * 2.35);
+          const dx = starts.duck.x + sample.distCm / 100;
           duckNode.position.set(dx, starts.duck.y + Math.sin(trialElapsed * 6.5) * 0.025, 0);
           if (Math.random() < 0.25) spawnBubble(dx - 0.08, 0.88, (Math.random() - 0.5) * 0.12);
         } else if (activeAnimal === 'butterfly') {
-          const p = clamp(trialElapsed / dur, 0, 1);
           bfNode.position.set(
-            starts.butterfly.x + p * 2.85,
-            starts.butterfly.y + Math.sin(p * PI) * 0.34 + p * 0.22,
+            starts.butterfly.x + sample.distCm / 100,
+            starts.butterfly.y + sample.riseCm / 100,
             Math.sin(trialElapsed * 4) * 0.10,
           );
         }
@@ -1635,7 +1663,7 @@ export async function mountHabitats3D(canvas, { initialValue = {}, onChange, onH
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -1789,15 +1817,23 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
       .setLinearDamping(0.15)
       .setCcdEnabled(true),
   );
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.28, 0.06, 0.18).setMass(2.0).setFriction(0.05), sledBody);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.28, 0.06, 0.18).setTranslation(0, 1.05, 0).setMass(2.0).setFriction(0.05), sledBody);
   // Tank end-stop bumpers for sled
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.5, 0.5).setTranslation(-1.72, 0.2, 0));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.5, 0.5).setTranslation(1.72, 0.2, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.5, 0.5).setTranslation(-1.72, 1.05, 0));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.5, 0.5).setTranslation(1.72, 1.05, 0));
 
   let mountedId = 'bare'; // Start with bare hand mounted so student can test immediately OR swap by dragging!
   let gloveArea = initialValue.setting ?? 250;
   let running = false;
   let runTime = 0;
+  let lever = null;
+  let manual = false;
+  let bladeX = 0, bladeTarget = 0, thrust = 0, peakForce = 0;
+  function zeroGauge() {
+    lever = null;
+    bladeX = bladeTarget = thrust = peakForce = 0;
+    sledBody.resetForces(true);
+  }
   let records = { ...(initialValue.records ?? {}) };
   let held = null; // { part, target, plane }
 
@@ -1811,6 +1847,7 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
   function parkPaddleOnRack(id) {
     const p = paddles[id];
     const st = rackStart[id];
+    p.body.collider(0).setSensor(false);
     p.body.setGravityScale(1, true);
     p.body.setTranslation(st, true);
     p.body.setRotation({ x: rackRot.x, y: rackRot.y, z: rackRot.z, w: rackRot.w }, true);
@@ -1820,12 +1857,14 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
 
   function mountPaddle(id) {
     if (mountedId && mountedId !== id) parkPaddleOnRack(mountedId);
+    zeroGauge();
     mountedId = id;
+    paddles[id].body.collider(0).setSensor(true);
     running = false;
     runTime = 0;
     sledBody.setTranslation({ x: sledStartX, y: 0, z: 0 }, true);
     sledBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    onHint?.(`${id === 'webbed' ? `물갈퀴 장갑 (${gloveArea} cm²)` : '맨손 (100 cm²)'}을 시험 썰매에 끼웠어요. 손잡이를 눌러 물을 저어 보세요!`);
+    onHint?.(`${id === 'webbed' ? `물갈퀴 장갑 (${gloveArea} cm²)` : '맨손 (100 cm²)'}을 시험 썰매에 끼웠어요. 손잡이를 왼쪽으로 당겨 물을 저어 보세요!`);
   }
   mountPaddle('bare');
 
@@ -1839,15 +1878,18 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
     });
   }
 
-  function startStroke() {
+  function startStroke(byHand = false) {
     if (!mountedId) {
       onHint?.('먼저 맨손이나 물갈퀴 장갑을 끌어 수조 위 썰매에 끼워 주세요!');
       return;
     }
     sledBody.setTranslation({ x: sledStartX, y: 0, z: 0 }, true);
     sledBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    zeroGauge();
     running = true;
+    manual = byHand;
     runTime = 0;
+    if (manual) return;
     onHint?.(`${mountedId === 'webbed' ? '물갈퀴 장갑' : '맨손'}으로 같은 빠르기로 물을 젓고 있어요!`);
   }
 
@@ -1856,12 +1898,17 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked, ray) {
       if (picked.part === 'sled') {
-        startStroke();
-        return { cursor: 'push' };
+        if (!mountedId) { startStroke(); return { cursor: 'hover' }; }
+        if (!manual || !running) startStroke(true);
+        lever = { plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -picked.point.y),
+          x: picked.point.x, initial: bladeX };
+        onHint?.('왼쪽으로 당겨 물을 밀고 오른쪽으로 되돌리세요. 빠르게 젓거나 천천히 저어 보세요.');
+        return { cursor: 'pull' };
       }
       if (picked.part === 'bare' || picked.part === 'webbed') {
-        if (mountedId === picked.part) mountedId = null;
+        if (mountedId === picked.part) { mountedId = null; running = false; zeroGauge(); }
         const p = paddles[picked.part];
+        p.body.collider(0).setSensor(false);
         p.body.setGravityScale(0, true);
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.68);
         const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
@@ -1871,12 +1918,18 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
       }
     },
     onItemMove(mode, ray) {
+      if (lever) {
+        const hit = ray.ray.intersectPlane(lever.plane, new THREE.Vector3());
+        if (hit) bladeTarget = clamp(lever.initial + hit.x - lever.x, -.38, 0);
+        return 'pull';
+      }
       if (!held) return 'idle';
       const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
       if (hit) held.target.set(clamp(hit.x, -1.9, 1.9), 0.68, clamp(hit.z, -0.5, 1.15));
       return 'grab';
     },
     onItemUp() {
+      if (lever) { lever = null; return; }
       if (!held) return;
       const id = held.part;
       const p = paddles[id];
@@ -1899,7 +1952,7 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -1911,41 +1964,49 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
       }
 
       sledBody.resetForces(true);
+      const vx = sledBody.linvel().x;
+      thrust = 0;
+      let recovering = false;
       if (running && mountedId) {
         runTime += STEP;
-        const trial = evaluateSwimGloveTrial(mountedId, gloveArea, runTime);
-        // Real hydrodynamic propulsion: thrust proportional to paddle area minus quadratic water drag!
-        const vx = sledBody.linvel().x;
-        const thrustForce = trial.thrustN * 0.42;
-        const dragForce = 3.2 * vx * Math.abs(vx);
-        if (runTime < 2.6) {
-          sledBody.addForce({ x: thrustForce - dragForce, y: 0, z: 0 }, true);
-        } else {
-          sledBody.addForce({ x: -dragForce - 1.4 * vx, y: 0, z: 0 }, true);
-        }
+        const areaCm2 = mountedId === 'bare' ? 100 : gloveArea;
+        // Automatic comparisons use a triangular stroke at 1 m/s. The return
+        // stroke lifts the blade. Manual movement follows the dragged lever.
+        if (!manual) bladeTarget = Math.abs((runTime % .76) - .38) - .38;
+        const shift = clamp(bladeTarget - bladeX, -1.8 * STEP, 1.8 * STEP);
+        bladeX += shift;
+        recovering = shift > 0;
+        thrust = recovering ? 0 : paddleForce(areaCm2, -shift / STEP - vx);
+        peakForce = Math.max(peakForce, thrust);
         if (runTime >= 3.2 || sledBody.translation().x > 1.38) {
           running = false;
-          const distCm = Math.max(12, Math.round((sledBody.translation().x - sledStartX) * 65));
-          records[mountedId] = { areaCm2: trial.areaCm2, pushMarks: trial.pushMarks, distanceCm: distCm };
-          publish();
-          onHint?.(
-            `${mountedId === 'webbed' ? '물갈퀴 장갑' : '맨손'} 시험 완료! 물 미는 힘 ${trial.pushMarks}칸, 이동 거리 ${distCm} cm`,
-          );
+          lever = null;
+          thrust = 0;
+          const distanceCm = Math.round((sledBody.translation().x - sledStartX) * 100);
+          if (peakForce > .01) {
+            const pushMarks = Number((peakForce / 2.5).toFixed(1));
+            records[mountedId] = { areaCm2, pushMarks, distanceCm, manual };
+            publish();
+            onHint?.(`측정 완료! 가장 큰 힘 ${pushMarks}칸, 이동 거리 ${distanceCm} cm`);
+          } else onHint?.('손잡이를 왼쪽으로 당겨 물을 밀어 보세요.');
         }
       }
+      const drag = 3.2 * vx * Math.abs(vx);
+      if (running) sledBody.addForce({ x: thrust - drag, y: 0, z: 0 }, true);
+      else sledBody.setLinvel({ x: 0, y: 0, z: 0 }, true); // rail brake
 
       // Pin mounted paddle cleanly beneath the moving test sled with paddling sweep!
       if (mountedId) {
         const sp = sledBody.translation();
-        const sweep = running ? Math.sin(runTime * 10) * 0.45 : 0;
+        const sweep = bladeX + .19;
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), sweep);
         const pb = paddles[mountedId].body;
         pb.setGravityScale(0, true);
-        pb.setTranslation({ x: sp.x, y: 0.60, z: 0 }, true);
+        pb.setTranslation({ x: sp.x + sweep, y: recovering ? .78 : .60, z: 0 }, true);
         pb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
         pb.setLinvel({ x: 0, y: 0, z: 0 }, true);
         pb.setAngvel({ x: 0, y: 0, z: 0 }, true);
-        if (running && Math.random() < 0.42) {
+        if (thrust > .2 && Math.random() < 0.42) {
           const d = droplets[dropCursor++ % droplets.length];
           d.mesh.visible = true;
           d.mesh.position.set(sp.x - 0.14, 0.56 + (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.22);
@@ -1981,9 +2042,10 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
     }
 
     const sp = sledBody.translation();
-    const liveDistCm = Math.max(0, Math.round((sp.x - sledStartX) * 65));
+    const liveDistCm = Math.round((sp.x - sledStartX) * 100);
     const activeInfo = mountedId ? evaluateSwimGloveTrial(mountedId, gloveArea, runTime || 1) : null;
-    paintBoard(`${mountedId}|${gloveArea}|${liveDistCm}|${Boolean(records.bare)}|${Boolean(records.webbed)}`, (c, w, h) => {
+    const gauge = (thrust / 2.5).toFixed(1);
+    paintBoard(`${gauge}|${mountedId}|${gloveArea}|${liveDistCm}|${Boolean(records.bare)}|${Boolean(records.webbed)}`, (c, w, h) => {
       c.fillStyle = '#dfead5';
       c.fillRect(0, 0, w, h);
       c.strokeStyle = '#3b594e';
@@ -2001,7 +2063,7 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
       c.fillStyle = '#1c6472';
       c.font = 'bold 28px sans-serif';
       c.fillText(
-        activeInfo ? `물 미는 힘 ${activeInfo.pushMarks}칸 · 나아간 거리 ${liveDistCm} cm` : '시험 대기 중',
+        activeInfo ? `물 미는 힘 ${gauge}칸 · 나아간 거리 ${liveDistCm} cm` : '시험 대기 중',
         24, 134,
       );
     });
@@ -2015,7 +2077,9 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
     resetCamera: () => room.cameraRig.reset(),
     setGloveArea(area) {
       gloveArea = clamp(area, 150, 350);
+      if (running && mountedId === 'webbed') mountPaddle(mountedId);
       updateWebScale();
+      publish();
     },
     selectPaddle(id) { mountPaddle(id); },
     startStroke,

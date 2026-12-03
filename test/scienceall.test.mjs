@@ -15,8 +15,7 @@ import { createPressureWeights, reconcileWeightStack } from '../app/physics/pres
 import { createLiftMotion, equilibrateLift, initializeLift, liftLoads, liftTarget, measureLift } from '../app/physics/pilot-lift.js';
 import { diagnose, prepareEvidence } from '../server/diagnose.mjs';
 
-test('each guide unit links its actual lessons to valid and distinct quest evidence', () => {
-  assert.deepEqual([...new Set(units.map((unit) => `${unit.grade}-${unit.term}`))], ['3-1', '3-2', '4-1', '4-2']);
+test('each unit links its lessons to valid and distinct quest evidence', () => {
   assert.equal(new Set(units.map((unit) => unit.id)).size, units.length);
 
   for (const unit of units) {

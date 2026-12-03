@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
+import { newRecordId, restartExperiment } from '../storage.js';
 import './workbench-screen.css';
 import './maximized-apparatus.css';
 
 const compactScreen = '(any-pointer: coarse), (max-width: 820px), (max-height: 500px)';
 const cameraStages = '.lab-vessel, .air-scale-surface, .pilot-lift-stage, .gas-exhibit-stage';
-const boardStages = '.g3-stage, .lever-stage, .physics-bench-field, .grade4-food-web, .magnet-rail, .push-pull-stage';
+const boardStages = '.g3-stage, .lever-stage, .physics-bench-field, .grade4-food-web, .magnet-rail, .push-pull-stage, .g4-direct-board, .upper-lab-stage';
 
 // Keep the apparatus, its hit targets and any companion view mounted in place.
 // Mark their ancestors so the focused layout can hide other parts of the lesson.
@@ -59,7 +60,7 @@ function focusVisibleStage(panel) {
 // Measure the stage itself, including when a lesson swaps instruments in fullscreen.
 function fitVisibleStage(panel) {
   const stages = cameraStages + ', .lab-scene-3d';
-  const boards = '.g3-stage, .g3-board, .lever-stage, .grade4-apparatus, .grade4-food-web, .magnet-rail, .push-pull-stage';
+  const boards = '.g3-stage, .g3-board, .lever-stage, .grade4-apparatus, .grade4-food-web, .magnet-rail, .push-pull-stage, .g4-direct-board, .upper-lab-stage';
   let current, board, frame = 0;
   const sizes = new ResizeObserver(schedule);
   const contents = new MutationObserver(schedule);
@@ -98,7 +99,21 @@ function fitVisibleStage(panel) {
   };
 }
 
-export function Workbench({ className, style, label, heading, headingClassName, children, expandable = true }) {
+class ApparatusBoundary extends React.Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed
+      ? <p role="alert">실험을 이어갈 수 없어요. 위의 ‘실험 초기화’를 눌러 처음부터 다시 해 보세요.</p>
+      : this.props.children;
+  }
+}
+
+export function Workbench({ className, style, label, heading, headingClassName, children, value, change, mixing, expandable = true }) {
   const panel = useRef(null);
   const toggle = useRef(null);
   const wantsFullscreen = useRef(false);
@@ -107,6 +122,12 @@ export function Workbench({ className, style, label, heading, headingClassName, 
   const [compact, setCompact] = useState(() => window.matchMedia(compactScreen).matches);
   const [showDetails, setShowDetails] = useState(false);
   const focused = compact && !showDetails;
+
+  function restart() {
+    const runId = newRecordId();
+    change((current) => restartExperiment(current, runId, mixing));
+    panel.current.scrollTop = 0;
+  }
 
   function restore() {
     wantsFullscreen.current = false;
@@ -207,6 +228,10 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     <header className={`${headingClassName}${expandable ? ' workbench-toolbar' : ''}`}>
       {heading}
       {expandable && <div className="workbench-view-actions">
+        <button type="button" className="workbench-size-toggle workbench-restart"
+          onClick={restart} title="기구와 이 실험의 관찰 기록을 처음 상태로 되돌려요.">
+          <Icon name="reset" size={18} />실험 초기화
+        </button>
         {maximized && compact && <button type="button" className="workbench-size-toggle"
           aria-pressed={showDetails} onClick={() => setShowDetails((open) => !open)}>
           {showDetails ? '실험대만 보기' : '조작·기록'}
@@ -218,6 +243,6 @@ export function Workbench({ className, style, label, heading, headingClassName, 
         </button>
       </div>}
     </header>
-    {children}
+    <ApparatusBoundary key={value?.experimentRunId}>{children}</ApparatusBoundary>
   </section>;
 }

@@ -4,7 +4,9 @@ const g = 9.81;
 export function latchStep(s, c, dt) {
   const gap = Math.hypot(.012 + c.gap / 1000 + (s.opening ?? 0), c.offset / 1000);
   const magnetic = 20 * (.012 / gap) ** 4;
-  const load = c.mode === 0 ? .5 * 1.225 * .25 * c.wind ** 2 : c.pull;
+  const wind = .5 * 1.225 * .25 * c.wind ** 2;
+  const load = c.extension == null ? (c.mode === 0 ? wind : c.pull)
+    : wind + 160 * (c.extension - (s.opening ?? 0));
   const v = ((s.velocity ?? 0) + (load - magnetic) * dt / 2) / (1 + 5 * dt);
   const opening = clamp((s.opening ?? 0) + v * dt, 0, .24);
   return { opening, velocity: opening === 0 || opening === .24 ? 0 : v, magnetic, load };
@@ -23,10 +25,14 @@ export const waterStep = (s, c, dt) => waterPhase((s.energy ?? -31.5) + c.power 
 export const saturation = t => 2338 * Math.exp(2.45e6 / 461.5 * (1 / 293.15 - 1 / (t + 273.15)));
 export function vaporStep(s, c, dt) {
   const wet = Math.max(0, (s.wet ?? 20) - .0000012 * saturation(c.temp) * (1 - c.humidity / 100) * dt);
-  const before = s.beaker ?? 100, t = s.temperature ?? 20, heat = c.power * dt;
-  const excess = heat - before * 4.184 * (100 - t);
-  const beaker = Math.max(0, before - Math.max(0, excess) / latent);
-  return { wet, beaker, vapor: 120 - wet - beaker, temperature: before ? Math.min(100, t + heat / (4.184 * before)) : t,
+  const before = s.beaker ?? 100, t = s.temperature ?? 20;
+  const surface = Math.min(before, (c.evaporation ?? 0) * dt *
+    Math.max(0, saturation(t) - saturation(c.temp) * c.humidity / 100));
+  const heat = (c.power - (c.loss ?? 0) * (t - c.temp)) * dt - surface * latent;
+  const capacity = before * 4.184 + (c.glass ?? 0);
+  const excess = heat - capacity * (100 - t);
+  const beaker = Math.max(0, before - surface - Math.max(0, excess) / latent);
+  return { wet, beaker, vapor: 120 - wet - beaker, temperature: before ? Math.min(100, t + heat / capacity) : t,
     bubbling: beaker > 0 && excess >= 0 && c.power > 0 };
 }
 export function dewPoint(temp, rh) {
@@ -38,7 +44,7 @@ export function condensationStep(s, c, dt) {
   return { dew, outside: Math.max(0, (s.outside ?? 0) + .000008 * (saturation(dew) - saturation(c.plate)) * dt), inside: 100 };
 }
 export function collectorStep(s, c, dt) {
-  let { pool = 20, mist = 0, film = 0, drop = 0, path = 0, velocity = 0, cup = 0 } = s;
+  let { pool = 20, mist = 0, film = 0, drop = 0, path = 0, velocity = 0, cup = 0, spill = 0 } = s;
   // Two-litre headspace. Convert grams of water vapour to partial pressure (Pa).
   const pascalsPerGram = 461.5 * (273.15 + (c.base + c.lid) / 2) / 2;
   const evap = Math.min(pool, .000003 * Math.max(0, saturation(c.base) - mist * pascalsPerGram) * dt);
@@ -54,9 +60,13 @@ export function collectorStep(s, c, dt) {
     const speed = Math.max(0, velocity + (path < .12 ? acceleration : g) * dt);
     path += (velocity + speed) * dt / 2;
     velocity = speed;
-    if (path >= .22) { cup += drop; path = 0; drop = 0; velocity = 0; }
+    if (path >= .22) {
+      if (c.catches === false) spill += drop;
+      else cup += drop;
+      path = 0; drop = 0; velocity = 0;
+    }
   }
-  return { pool, mist, film, cup, drop, path, velocity, acceleration };
+  return { pool, mist, film, cup, spill, drop, path, velocity, acceleration };
 }
 export function ashFlight(age, wind, launch = 8, landingDepth = 0) {
   const duration = (launch + Math.sqrt(launch ** 2 + 2 * g * landingDepth)) / g;
@@ -66,14 +76,16 @@ export function ashFlight(age, wind, launch = 8, landingDepth = 0) {
 export function volcanoStep(s, c, dt) {
   const charged = (s.pressure ?? 0) + c.pump * dt;
   const vent = !!s.vent || charged >= 80;
-  const flowTime = s.vent ? dt : vent ? Math.max(0, dt - (80 - (s.pressure ?? 0)) / c.pump) : 0;
+  const flowTime = s.vent || s.pressure >= 80 ? dt : vent ? Math.max(0, dt - (80 - (s.pressure ?? 0)) / c.pump) : 0;
   const pressure = vent ? (s.vent ? s.pressure : 80) * Math.exp(-flowTime / 2) : charged;
   const age = (s.age ?? 0) + flowTime;
   const speed = 2500 * g * .18 ** 2 * .45 / (3 * c.viscosity);
   // Hot gas parcel: buoyant acceleration with linear drag (relaxation time 0.6 s).
   const buoyancy = g * (1.2 / .72 - 1);
   const gas = buoyancy * .6 * (age + .6 * Math.expm1(-age / .6));
-  return { pressure, vent, age, lava: (s.lava ?? 0) + speed * flowTime, ash: ashFlight(age, c.wind, 8, 3.5), gas };
+  const ash = ashFlight(age, c.wind, 8, 3.5);
+  ash.x += (s.ash?.x ?? 0) - ashFlight(s.age ?? 0, c.wind, 8, 3.5).x;
+  return { pressure, vent, age, lava: (s.lava ?? 0) + speed * flowTime, ash, gas };
 }
 export function rockStep(s, c, dt) {
   const excess = (s.temperature ?? 1050) - 20;

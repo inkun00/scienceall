@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { earnedTools, featured, lessonLabel, questKey, semesters, themeFor, tools, topicsFor, unitProgress, units } from './catalog.js';
+import { earnedTools, featured, hasGuideLessons, lessonLabel, questKey, semesters, themeFor, tools, topicsFor, unitArtFor, unitProgress, units } from './catalog.js';
 import { GasLab } from './GasLab.jsx';
 import { WaterIceMixLab } from './labs/WaterIceMixLab.jsx';
 import { Workbench } from './labs/Workbench.jsx';
@@ -16,17 +16,18 @@ export function UnitIcon({ unit, variant = '' }) {
 
 function UnitCard({ unit, index, records, open }) {
   const count = unitProgress(unit, records);
+  const art = unitArtFor(unit.id);
   return <button type="button" className="unit-card" onClick={() => open(unit)}>
-    <img className="unit-art" src={`/art/units/${unit.id}.webp`} alt="" width="50" height="50" />
+    {art ? <img className="unit-art" src={art} alt="" width="50" height="50" /> : <UnitIcon unit={unit} />}
     <span className="unit-card-copy"><span className="unit-number">{index + 1}단원</span><strong>{unit.title}</strong><span className="unit-story">{unit.storyTitle}</span></span>
     <span className="unit-card-end">{count === unit.quests.length ? <Icon name="check" size={20} /> : <Icon name="right" size={20} />}</span>
     {count > 0 && <span className="card-progress" style={{ '--progress': `${count / unit.quests.length * 100}%` }} />}
   </button>;
 }
 
-export function Home({ records, progress, openUnit, startQuest, navigate }) {
+export function Home({ records, progress, openUnit, startQuest, navigate, selectedSemester, selectSemester }) {
   const initial = units.find((unit) => unit.id === progress.last?.unit);
-  const [semester, setSemester] = useState(initial ? `${initial.grade}-${initial.term}` : semesters[0][0]);
+  const semester = selectedSemester ?? (initial ? `${initial.grade}-${initial.term}` : semesters[0][0]);
   const [query, setQuery] = useState('');
   const visible = units.filter((unit) => query.trim() ? [unit.title, unit.storyTitle, `${unit.grade}학년 ${unit.term}학기`, ...unit.quests.flatMap((quest) => [quest.title, ...topicsFor(quest)])].some((value) => value.includes(query.trim())) : `${unit.grade}-${unit.term}` === semester);
   const lastQuest = initial?.quests.find((quest) => quest.id === progress.last?.quest);
@@ -49,7 +50,7 @@ export function Home({ records, progress, openUnit, startQuest, navigate }) {
         <div className="section-title"><div><h2 id="browse-title">어떤 과학을 탐험할까요?</h2><p>교과서에서 배우는 단원을 직접 골라요.</p></div></div>
         <div className="browse-controls">
           <div className="semester-tabs" aria-label="학년과 학기">
-            {semesters.map(([id, label]) => <button key={id} type="button" aria-pressed={id === semester && !query} onClick={() => { setSemester(id); setQuery(''); }}>{label}</button>)}
+            {semesters.map(([id, label]) => <button key={id} type="button" aria-pressed={id === semester && !query} onClick={() => { selectSemester(id); setQuery(''); }}>{label}</button>)}
           </div>
           <label className="unit-search"><Icon name="search" size={18} /><input type="search" aria-label="단원이나 주제 찾기" placeholder="단원·주제 찾기" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         </div>
@@ -77,6 +78,10 @@ export function UnitScreen({ unit, records, demo, openQuest, home, report, openP
   const { tone, icon } = themeFor(unit.title);
   const lesson = unit.lessons.find((entry) => entry.id === lessonId);
   const quests = lesson ? unit.quests.filter((quest) => lesson.questIds.includes(quest.id)) : unit.quests;
+  const source = unit.source;
+  const sourceLabel = source?.file ?? '자료 보기';
+  const guideLessons = hasGuideLessons(unit);
+  const sourceDetail = source?.pages ? guideLessons ? `${source.pages.replace(/쪽$/u, '')}쪽` : source.pages : '';
   return <div className="map-page">
     <button type="button" className="back-link" onClick={home}><Icon name="back" size={18} /> 단원 고르기</button>
     <section className={`unit-hero ${tone} ${unit === featured ? 'gas-hero' : ''}`}>
@@ -91,7 +96,7 @@ export function UnitScreen({ unit, records, demo, openQuest, home, report, openP
     <div className="map-content">
       <section aria-labelledby="map-title">
         <div className="section-title"><div><h2 id="map-title">퀘스트 지도</h2><p>교과서에서 배운 주제부터 시작해도 좋아요.</p></div><span className="count-pill">{count} / {unit.quests.length}</span></div>
-        <label className="lesson-filter"><span>지도서 차시로 찾기</span><select value={lessonId} onChange={(event) => setLessonId(event.target.value)}>
+        <label className="lesson-filter"><span>{guideLessons ? '지도서 차시로 찾기' : '학습 주제로 찾기'}</span><select value={lessonId} onChange={(event) => setLessonId(event.target.value)}>
           <option value="">모든 퀘스트</option>{unit.lessons.map((entry) => <option key={entry.id} value={entry.id}>{lessonLabel(entry)}</option>)}
         </select></label>
         <div className="quest-list">{quests.map((quest) => {
@@ -113,7 +118,9 @@ export function UnitScreen({ unit, records, demo, openQuest, home, report, openP
         <p>{done ? unit.ending : '퀘스트에서 발견한 개념을 모두 확인하면 이야기가 끝나요.'}</p>
         {demo && done && <p className="demo-flag">체험 모드에서 연 결말이에요.</p>}
         <button type="button" className="button light small" onClick={report}><Icon name="download" size={17} /> 단원 결과 보기</button>
-        <details className="source-note"><summary>지도서 출처</summary><p>{unit.source.file} · {unit.source.pages.replace(/쪽$/u, '')}쪽</p></details>
+        {(source?.file || source?.url) && <details className="source-note"><summary>{guideLessons ? '지도서 출처' : '편성 참고 자료'}</summary>
+          <p>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{sourceLabel}</a> : sourceLabel}{sourceDetail && ` · ${sourceDetail}`}</p>
+        </details>}
       </aside>
     </div>
   </div>;
@@ -142,7 +149,7 @@ const openExperiments = units.map((unit) => ({ unit, quests: unit.quests.filter(
 
 export function LabScreen({ value, change, earned, addNote, back, unit, quest, experimentValue, changeExperiment, selectExperiment, waterBench }) {
   const [saved, setSaved] = useState(false);
-  const toolIds = (value?.tools ?? []).filter((id) => earned.includes(id));
+  const toolIds = Array.isArray(value?.tools) ? value.tools.filter((id) => earned.includes(id)) : [];
   return <div className="narrow-page"><button type="button" className="back-link" onClick={back}><Icon name="back" size={18} /> 탐험으로 돌아가기</button>
       <div className="quest-heading"><h1>자유 실험실</h1><p>실험을 골라 도구를 움직여 보세요. 같은 조건으로 다시 해 보거나 한 가지 조건을 바꾸어 비교할 수 있어요.</p></div>
       <label className="experiment-select">실험 고르기<select value={waterBench ? 'water-bench' : quest ? `${unit.id}/${quest.id}` : ''} onChange={(event) => selectExperiment(event.target.value)}>
@@ -153,6 +160,7 @@ export function LabScreen({ value, change, earned, addNote, back, unit, quest, e
         </optgroup>)}
       </select></label>
       {waterBench ? <Workbench className="picture-workbench" headingClassName="picture-workbench-heading" label="물과 열 자유 실험대"
+        value={experimentValue} change={changeExperiment} mixing
         heading={<div className="workbench-heading-content"><span className="workbench-label"><Icon name="lab" size={16} /> 자유 실험대</span><h3>물과 열</h3></div>}>
         <WaterIceMixLab value={experimentValue?.waterMixture} change={waterMixture => changeExperiment(current => ({ ...current, waterMixture }))} />
       </Workbench> : quest ? <Activity key={`${unit.id}/${quest.id}`} activity={quest.activity} unitId={unit.id} lab={labFor(unit, quest)} value={experimentValue} change={changeExperiment} toolIds={toolIds} />

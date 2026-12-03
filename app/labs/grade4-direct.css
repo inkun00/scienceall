@@ -1,0 +1,13 @@
+.g4-direct-instructions { margin: 0 auto .6rem; max-width: 56rem; line-height: 1.55; }
+.g4-direct-board { width: 100%; max-width: 56rem; margin: auto; }
+.g4-direct-board > svg { display: block; width: 100%; aspect-ratio: 2; touch-action: none; user-select: none; border-radius: 12px; box-shadow: inset 0 0 0 1px #92b9c5; background: linear-gradient(#f7fcfd,#d9eef1); }
+.g4-direct-board > svg[data-dark] { background: linear-gradient(#10192d,#223f66); }
+.g4-direct-handle { cursor: grab; touch-action: none; }
+.g4-direct-handle:active { cursor: grabbing; }
+.g4-direct-handle > text { fill: #143047; font-size: 10px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.g4-grip-hit { fill: transparent; stroke: #23788a; stroke-width: 1; stroke-dasharray: 3 2; }
+[data-dark] .g4-grip-hit { stroke: #b5dfec; }
+.g4-direct-handle:is(:hover,:focus,:active) .g4-grip-hit { stroke: #df740e; stroke-width: 2; stroke-dasharray: none; }
+.g4-direct-dials, .g4-direct-dials > div { display: flex; align-items: center; justify-content: center; gap: .6rem; }
+.g4-direct-dials { flex-wrap: wrap; margin: .6rem 0; }
+.g4-direct-dials strong { display: block; }

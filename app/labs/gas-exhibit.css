@@ -33,4 +33,10 @@
 .gas-observation-log dd { margin: 2px 0 0; font-size: .98rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .gas-balloon-settings { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .65rem; }
 .gas-balloon-settings label { display: grid; flex: 1 1 9rem; gap: .2rem; color: #244f48; font-weight: 650; }
-.gas-balloon-settings input { width: 100%; min-height: 2.3rem; accent-color: #286c61; }
+.gas-balloon-settings label { align-content: center; justify-items: center; }
+.balloon-weights { display: grid; flex: 2 1 16rem; gap: .4rem; color: #244f48; }
+.weight-rack { display: flex; flex-wrap: wrap; align-content: start; gap: .3rem; padding: .5rem; min-height: 5rem; border: 1px solid #628e80; border-radius: 10px; background: #edf4ec; }
+.weight-rack:last-child { background: #fff8dd; border-color: #997737; }
+.weight-rack span { width: 100%; }
+.weight-rack button { position: relative; touch-action: none; cursor: grab; padding: .25rem; min-width: 44px; min-height: 44px; border: 1px solid #405852; border-radius: 8px; color: #183730; background: linear-gradient(100deg, #aec6bb, #ecf3ef 45%, #aec6bb); font: inherit; user-select: none; }
+.weight-rack button:active { cursor: grabbing; }

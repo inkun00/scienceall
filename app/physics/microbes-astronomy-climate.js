@@ -27,12 +27,13 @@ export function microbeStep(s, c, dt) {
 }
 
 export function craterStep(s, c, dt) {
-  const energy = c.mass * c.speed ** 2 / 2;
+  const energy = c.height === undefined ? c.mass * c.speed ** 2 / 2 : c.mass * 1.62 * c.height;
   const diameter = .08 * energy ** (1 / 3.4);
-  const fall = .6 / c.speed;
+  const fall = c.height === undefined ? .6 / c.speed : Math.sqrt(2 * c.height / 1.62);
   const age = (s.age ?? 0) + dt;
-  return { age, energy, fall, depthTravel: Math.min(.6, c.speed * age),
-    diameter: diameter * clamp((age - fall) / Math.sqrt(diameter / 1.62), 0, 1) };
+  const depthTravel = c.height === undefined ? Math.min(.6, c.speed * age) : Math.min(c.height, .81 * age ** 2);
+  return { age, energy, fall, depthTravel,
+    diameter: diameter ? diameter * clamp((age - fall) / Math.sqrt(diameter / 1.62), 0, 1) : 0 };
 }
 export const planets = [
   ['수성', .387, .383], ['금성', .723, .949], ['지구', 1, 1], ['화성', 1.524, .532],

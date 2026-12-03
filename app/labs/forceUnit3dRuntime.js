@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -552,7 +553,7 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -836,7 +837,7 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -1148,7 +1149,7 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 
@@ -1473,7 +1474,7 @@ export async function mountRamp3D(canvas, { initialValue = {}, onChange, onHint,
   function tick(now) {
     if (disposed) return;
     frameId = requestAnimationFrame(tick);
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
 

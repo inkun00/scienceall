@@ -1,3 +1,4 @@
+import { elapsedSeconds } from './frameTime.js';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createLiftMotion, equilibrateLift, initializeLift, liftLoads, liftMaxPush, liftMinTrialPush, liftTarget, liftTimestep, measureLift } from '../physics/pilot-lift.js';
 import { clampLift } from './gasLiftGesture.js';
@@ -5,7 +6,6 @@ import { SceneRetry } from './SceneRetry.jsx';
 import './gas-lift-pilot.css';
 
 const emptyPilot = { push: 0, jointFit: 0, sealed: false, cargo: 'light', leak: null, sealedTrial: null, delivered: false };
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const formatHeight = (height) => height.toFixed(1);
 
 function usePistonMotion(sealed, displacement, load) {
@@ -23,7 +23,7 @@ function usePistonMotion(sealed, displacement, load) {
 
     function animate(now) {
       frame = 0;
-      lag = Math.min(4 * liftTimestep, lag + (last ? (now - last) / 1000 : liftTimestep));
+      lag += last ? elapsedSeconds(now, last) : liftTimestep;
       last = now;
       let active = true;
       while (lag >= liftTimestep && active) {
@@ -43,7 +43,7 @@ function usePistonMotion(sealed, displacement, load) {
 
     control.current = (next) => {
       current = next;
-      if (!model || reducedMotion()) {
+      if (!model) {
         model?.update(next);
         model?.settle();
         if (frame) cancelAnimationFrame(frame);

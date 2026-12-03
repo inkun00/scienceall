@@ -1,3 +1,4 @@
+import { InstrumentDial } from './InstrumentDial.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
@@ -93,6 +94,10 @@ function Plant3DShell({
             aria-label={ariaLabel}
             onKeyDown={(e) => {
               if (e.ctrlKey || e.altKey || e.metaKey) return;
+              if (controlsRef.current?.moveGrip && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                e.preventDefault();
+                controlsRef.current.moveGrip(e.key === 'ArrowRight' ? 1 : -1);
+              }
               if (e.key === 'r' || e.key === 'R') {
                 e.preventDefault();
                 controlsRef.current?.resetCamera?.();
@@ -191,15 +196,14 @@ export function PlantLeaves3DLab({ value = {}, change }) {
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
-            <span>돋보기 배율</span>
-            <input
-              type="range"
+            <span>돋보기 배율 · 돌리기</span>
+            <InstrumentDial
+              label="돋보기 배율 조절" valueText={`${mag}배`}
               min={2}
               max={5}
               step={1}
               value={mag}
-              onChange={(e) => {
-                const next = Number(e.target.value);
+              onChange={(next) => {
                 setMag(next);
                 controlsRef.current?.setMagnification?.(next);
               }}
@@ -232,19 +236,18 @@ export function PlantField3DLab({ value = {}, change }) {
       loadingText="숲가 길 줄기·뿌리 시험대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="바람 세기를 정한 뒤 바람발생기를 옮겨 놓거나 [바람 불기]를 눌러 두 줄기의 휘어짐을 비교해 보세요."
+      defaultHint="소나무 왼쪽 화단에 바람발생기를 놓으면 켜져요. 두 줄기에 바람이 닿도록 위치를 바꿔 보세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
-            <span>바람 세기</span>
-            <input
-              type="range"
+            <span>바람 세기 · 돌리기</span>
+            <InstrumentDial
+              label="바람 세기 조절" valueText={`${speed} m/s`}
               min={1}
               max={6}
               step={1}
               value={speed}
-              onChange={(e) => {
-                const next = Number(e.target.value);
+              onChange={(next) => {
                 setSpeed(next);
                 controlsRef.current?.setWindSpeed?.(next);
               }}
@@ -252,17 +255,18 @@ export function PlantField3DLab({ value = {}, change }) {
             <strong>{speed} m/s</strong>
           </label>
           <button type="button" className="button primary small" onClick={() => controlsRef.current?.startWindTest?.()}>
-            바람 불기
+            바람 켜기
           </button>
+          <button type="button" className="button light small" onClick={() => controlsRef.current?.stopWind?.()}>바람 끄기</button>
         </div>
       )}
       guideItems={[
         '앞쪽 유리 단면에서 소나무와 민들레 모두 땅속에 뿌리를 내리고 있음을 먼저 확인해 보세요.',
-        '바람발생기를 옮겨 놓거나 [바람 불기]를 누르면 단단한 목질 줄기(소나무)와 부드러운 초본 줄기(민들레)의 휘어짐 차이가 바로 드러나요.',
+        '줄기마다 도달하는 풍속이 달라요. 풍속이 비슷할 때 두 줄기의 휘어짐을 비교해 보세요.',
       ]}
       logItems={[
-        { label: '소나무 (목질 줄기)', val: records.pine ? `휘어짐 ${records.pine.bendMm} mm ✓` : '관찰 전' },
-        { label: '민들레 (초본 줄기)', val: records.dandelion ? `휘어짐 ${records.dandelion.bendMm} mm ✓` : '관찰 전' },
+        { label: '소나무 (목질 줄기)', val: records.pine ? `${records.pine.speed} m/s · ${records.pine.bendMm} mm ✓` : '관찰 전' },
+        { label: '민들레 (초본 줄기)', val: records.dandelion ? `${records.dandelion.speed} m/s · ${records.dandelion.bendMm} mm ✓` : '관찰 전' },
       ]}
     />
   );
@@ -277,7 +281,7 @@ export function PlantPond3DLab({ value = {}, change }) {
       loadingText="정원의 세 층 연못 수조를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="앞쪽 4가지 식물을 직접 들어 유리 연못 안에 놓아 보세요. 뿌리와 공기주머니에 따라 자라는 층이 달라져요."
+      defaultHint="앞쪽 식물을 유리 벽보다 높이 들어 연못 안에 놓아 보세요. 뿌리와 공기주머니에 따라 자라는 층이 달라져요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
           {Object.values(POND_PLANTS).map((p) => (
@@ -288,7 +292,7 @@ export function PlantPond3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '부들·수련·부레옥잠·나사말을 마우스로 집어 유리 연못 물 위에 떨어뜨려 보세요.',
+        '식물을 유리 벽보다 높이 들어 물 위에 놓으세요. 가라앉는 식물은 뿌리 쪽에 흙이 붙어 있는 모형이에요.',
         '부레옥잠은 볼록한 공기주머니 덕분에 뿌리까지 물 위에 뜨고, 수련은 바닥에 뿌리를 둔 채 잎만 수면에 떠요.',
       ]}
       logItems={Object.values(POND_PLANTS).map((p) => ({
@@ -307,23 +311,23 @@ export function PlantDesert3DLab({ value = {}, change }) {
       loadingText="모래 정원 사막 온실을 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="[7일 관찰 시작]을 눌러 같은 물 100 g에서 선인장과 넓은 잎 식물이 잃는 물의 양과 잎 시듦을 비교해 보세요."
+      defaultHint="화분을 눌러 관찰을 시작하세요. 같은 물 100 g에서 선인장과 넓은 잎 식물이 잃는 물의 양과 잎 시듦을 비교해 보세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
           <button type="button" className="button primary small" onClick={() => controlsRef.current?.startSim?.()}>
-            7일 관찰 시작
+            실시간 관찰 시작
           </button>
           <button type="button" className="button light small" onClick={() => controlsRef.current?.stepDay?.()}>
-            하루 지나기 (+1일)
+            하루 앞당겨 보기 (+24시간)
           </button>
         </div>
       )}
       guideItems={[
-        '두 화분 모두 처음 물 100 g과 같은 뜨겁고 건조한 사막 온실 조건에서 시작해요.',
+        '닫아도 시간이 흘러요. 이 모형은 25 °C, 습도 35%, 처음 물 100 g으로 계산해요. 실제 수분 손실은 식물과 환경마다 달라요.',
         '날짜가 지남에 따라 유리관의 남은 물 높이와 넓은 잎 식물의 잎이 처지는 모습을 선인장과 비교해 보세요.',
       ]}
       logItems={[
-        { label: '관찰 기간', val: `${Number(value.days ?? 0).toFixed(1)} / 7.0일` },
+        { label: value.desertOffset ? `미리 보기 +${value.desertOffset}일` : '실시간 관찰', val: `${Number(value.days ?? 0).toFixed(1)} / 7.0일` },
         { label: '선인장 남은 물', val: value.cactusWaterG != null ? `${value.cactusWaterG} g` : '100.0 g' },
         { label: '넓은 잎 남은 물', val: value.broadWaterG != null ? `${value.broadWaterG} g` : '100.0 g' },
       ]}
@@ -349,13 +353,10 @@ export function PlantDesign3DLab({ value = {}, change }) {
           <button type="button" className="button light small" onClick={() => controlsRef.current?.selectHooks?.(15)}>
             갈고리 15개 장착{records[15] ? ' ✓' : ''}
           </button>
-          <button type="button" className="button primary small" onClick={() => controlsRef.current?.autoPull?.()}>
-            당겨서 떼어 보기
-          </button>
         </div>
       )}
       guideItems={[
-        '앞쪽 갈고리 5개/15개 패드를 눌러 교체한 뒤, 빨간 손잡이를 마우스로 잡고 오른쪽으로 당겨 보세요.',
+        '앞쪽 갈고리 5개/15개 패드를 눌러 교체한 뒤, 빨간 손잡이를 오른쪽으로 당기세요. 실험대에 초점을 맞추고 좌우 방향키로 반 칸씩 움직일 수도 있어요.',
         '도꼬마리 열매처럼 갈고리가 많을수록 천에 더 단단히 걸려 떼어 내는 데 더 큰 힘 눈금이 필요해요.',
       ]}
       logItems={[
