@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, seedling } from '../app/physics/biology-motion.js';
 import { areaCount, incline, couponDepth, noiseMeter } from '../app/physics/materials-earth-sound.js';
-import { warmLarva, growPair, heatDish, meterIntensity, scanGrid, slideBox } from '../app/physics/grade3-observations.js';
+import { butterflyChambers, warmButterflyPair, warmLarva, growPair, heatDish, meterIntensity, scanGrid, slideBox } from '../app/physics/grade3-observations.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} ≠ ${b}`);
 
@@ -79,4 +79,23 @@ test('moving the heater preserves phase, cools the water and accounts for reheat
   near(dish.energy,single.energy);
   heatDish(dish,20000,35);
   near(dish.energy,226000);
+});
+
+test('same-time butterfly chambers agree at equal lamp distance and reverse when the lamp changes sides', () => {
+  const initial = butterflyChambers();
+  const centered = warmButterflyPair(initial, 0, 60*DAY, {x:200,y:45});
+  assert.deepEqual(centered[0],centered[1]);
+  assert.deepEqual(initial.map(c=>c.dates),[[0],[0]]);
+  const early = warmButterflyPair(initial, 0, 10*DAY, {x:110,y:48});
+  const left = warmButterflyPair(early, 10*DAY, 50*DAY, {x:110,y:48});
+  const right = warmButterflyPair(initial, 0, 60*DAY, {x:290,y:48});
+  assert.ok(left[0].temp > left[1].temp);
+  for (let i=1;i<4;i++) {
+    assert.ok(left[0].dates[i] < left[1].dates[i]);
+    assert.ok(Math.abs(left[0].dates[i]-right[1].dates[i]) < 1e-7);
+    assert.ok(Math.abs(left[1].dates[i]-right[0].dates[i]) < 1e-7);
+  }
+  const switched = warmButterflyPair(early, 10*DAY, 50*DAY, {x:290,y:48});
+  assert.ok(switched[0].temp < switched[1].temp);
+  assert.equal(switched[0].dates[1],early[0].dates[1], 'moving the lamp does not rewrite a stage already observed');
 });

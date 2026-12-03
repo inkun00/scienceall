@@ -21,6 +21,21 @@ export function warmLarva(s, dt, target) {
   s.temp=target+delta*Math.exp(-dt/tau);
 }
 
+// A shared observation clock, independent heat exposure and transition dates.
+export function butterflyChambers() {
+  return Array.from({length: 2}, () => ({temp: 15, dd: 0, dates: [0]}));
+}
+
+export function warmButterflyPair(chambers, t, dt, lamp) {
+  return chambers.map((chamber, i) => {
+    const x = i === 0 ? 110 : 290;
+    const distance = Math.hypot(lamp.x - x, lamp.y - 92);
+    const next = {...chamber, dates: [...chamber.dates], t};
+    warmLarva(next, dt, 15 + 10 / (1 + (distance / 90) ** 2));
+    return {temp: next.temp, dd: next.dd, dates: next.dates};
+  });
+}
+
 export function growPair(s,dt,light) {
   light.forEach((lux,i)=>{
     s.heights[i]+=seedling(s.t+dt,lux)-seedling(s.t,lux);
