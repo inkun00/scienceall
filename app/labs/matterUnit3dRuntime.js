@@ -1775,7 +1775,13 @@ export async function mountProperties3D(canvas, options = {}) {
       const b = bodyOf(picked.part);
       if (!b) return { mode: 'orbit', cursor: 'orbit' };
       draggingPart = picked.part;
-      if (picked.part === `strip:${clampedKey}`) clampedKey = null;
+      if (picked.part === `strip:${clampedKey}`) {
+        clampedKey = null;
+        if (weightSeatedOnTip) {
+          weightSeatedOnTip = false;
+          weightBody.wakeUp();
+        }
+      }
       if (picked.part === 'torch') torchAimedLock = false;
       if (picked.part === 'nail') {
         nailSweep.active = false;
@@ -1804,7 +1810,11 @@ export async function mountProperties3D(canvas, options = {}) {
           tx = clamp(tx, TANK_X - 0.18, TANK_X + 0.18);
           tz = clamp(tz, TANK_Z - 0.12, TANK_Z + 0.12);
         }
-        const yTarget = draggingPart === 'torch' ? 0.378 : approachingTank ? 0.72 : 0.42;
+        const yTarget = draggingPart === 'torch'
+          ? 0.378
+          : draggingPart === 'weight' && Math.hypot(tx - CLAMP_POS.x, tz - CLAMP_POS.z) < 0.42
+            ? 0.49
+            : approachingTank ? 0.72 : 0.42;
         dragTarget.set(tx, yTarget, tz);
       }
     },
@@ -1814,9 +1824,29 @@ export async function mountProperties3D(canvas, options = {}) {
         const p = specBodies[key].translation();
         // Snap into left clamp if released near clamp jaws
         if (Math.hypot(p.x - CLAMP_POS.x, p.z - CLAMP_POS.z) < 0.44 && p.y > 0.12) {
+          if (clampedKey && clampedKey !== key) {
+            const prev = clampedKey;
+            specBodies[prev].setTranslation(specHomes[prev], true);
+            specBodies[prev].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+            specBodies[prev].setLinvel({ x: 0, y: 0, z: 0 }, true);
+            specBodies[prev].setAngvel({ x: 0, y: 0, z: 0 }, true);
+          }
+          if (weightSeatedOnTip) {
+            weightSeatedOnTip = false;
+            weightBody.setTranslation(toolHomes.weight, true);
+            weightBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+            weightBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+            weightBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          }
+          currentBendAngle = 0;
           clampedKey = key;
           const lbl = MATTER_SPECIMENS[SPEC_KEYS.indexOf(key)].label;
           emitState(`${lbl} 시편을 시험대에 고정했어요! 손전등·추·쇠못으로 성질을 시험해 보세요.`);
+        }
+      } else if (draggingPart === 'weight' && clampedKey) {
+        const wp = weightBody.translation();
+        if (Math.hypot(wp.x - (CLAMP_POS.x + 0.14), wp.z - CLAMP_POS.z) < 0.34 && wp.y > 0.20) {
+          weightSeatedOnTip = true;
         }
       } else if (draggingPart === 'torch') {
         const tp = torchBody.translation();
@@ -1895,6 +1925,7 @@ export async function mountProperties3D(canvas, options = {}) {
   }
 
   let weightSeatedOnTip = false;
+  let currentBendAngle = 0;
 
   function animate(now) {
     raf = requestAnimationFrame(animate);
@@ -1961,24 +1992,26 @@ export async function mountProperties3D(canvas, options = {}) {
         torchLight.intensity = 0;
       }
 
-      // 2. Brass Weight bending test (seats physically onto free tip of clamped specimen!)
-      const wp = weightBody.translation();
-      const nearTip = Math.hypot(wp.x - (CLAMP_POS.x + 0.14), wp.z - CLAMP_POS.z) < 0.34 && wp.y > 0.20;
-      if (nearTip && draggingPart !== 'weight') weightSeatedOnTip = true;
-      if (nearTip || weightSeatedOnTip) {
-        bendAngle = clampedKey === 'Rubber' ? -0.38 : clampedKey === 'Wood' ? -0.05 : -0.01;
-        if (weightSeatedOnTip && draggingPart !== 'weight') {
-          const tipY = CLAMP_POS.y + bendAngle * 0.28 + 0.075;
-          weightBody.setTranslation({ x: CLAMP_POS.x + 0.14, y: tipY, z: CLAMP_POS.z }, true);
-          weightBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-          weightBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      // 2. Brass Weight bending test — ONLY bends AFTER brass weight is actually placed/released onto the free tip!
+      const targetBend = (weightSeatedOnTip && draggingPart !== 'weight')
+        ? (clampedKey === 'Rubber' ? -0.38 : clampedKey === 'Wood' ? -0.05 : -0.01)
+        : 0;
+      currentBendAngle += (targetBend - currentBendAngle) * Math.min(1, dt * 11);
+      bendAngle = currentBendAngle;
+      if (weightSeatedOnTip && draggingPart !== 'weight') {
+        const tipY = CLAMP_POS.y + bendAngle * 0.28 + 0.075;
+        weightBody.setTranslation({ x: CLAMP_POS.x + 0.14, y: tipY, z: CLAMP_POS.z }, true);
+        weightBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        weightBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        weightBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        if (Math.abs(bendAngle - targetBend) < 0.08) {
+          recordTest(
+            clampedKey,
+            'bend',
+            `${info.bendMm} mm`,
+            `${info.label} 굽힘 시험: 같은 추를 올렸을 때 ${info.bendMm >= 5 ? '눈에 띄게 쑥 휘어요!' : '거의 휘지 않아요.'} (${info.bendMm} mm)`,
+          );
         }
-        recordTest(
-          clampedKey,
-          'bend',
-          `${info.bendMm} mm`,
-          `${info.label} 굽힘 시험: 같은 추를 올렸을 때 ${info.bendMm >= 5 ? '눈에 띄게 쑥 휘어요!' : '거의 휘지 않아요.'} (${info.bendMm} mm)`,
-        );
       }
 
       // 3. Iron Nail physical scratch test (angled tip scrapes top surface + debris/spark + progressive groove!)
@@ -2083,6 +2116,7 @@ export async function mountProperties3D(canvas, options = {}) {
         torchLight.intensity = 0;
       }
       weightSeatedOnTip = false;
+      currentBendAngle = 0;
     }
 
     paintPattern(lightPctNow);
@@ -2180,6 +2214,7 @@ export async function mountProperties3D(canvas, options = {}) {
       draggingPart = null;
       torchAimedLock = false;
       weightSeatedOnTip = false;
+      currentBendAngle = 0;
       nailSweep.active = false;
       scratchProgress = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
       room.showHand(null);
