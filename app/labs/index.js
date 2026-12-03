@@ -29,6 +29,13 @@ import {
   PlantLeaves3DLab,
   PlantPond3DLab,
 } from './PlantUnit3DLabs.jsx';
+import {
+  Butterfly3DLab,
+  NurseryAnimals3DLab,
+  PlantGrowth3DLab,
+  PlantSeasons3DLab,
+  SeedsGermination3DLab,
+} from './LifeCycles3DLabs.jsx';
 
 const forceUnit3DLabs = {
   'g3-1-force/move': {
@@ -129,6 +136,39 @@ const plantUnit3DLabs = {
   },
 };
 
+const lifeCyclesUnit3DLabs = {
+  'g3-1-life-cycles/butterfly': {
+    title: '배추흰나비 3D 사육장',
+    prompt: '사육 온도를 정하고 배추흰나비가 알·애벌레·번데기·어른벌레로 자라는 날짜를 기록해 보세요.',
+    mode: '3D',
+    Component: Butterfly3DLab,
+  },
+  'g3-1-life-cycles/animals': {
+    title: '사계절 관찰소 3D 보육실',
+    prompt: '관찰경으로 병아리·강아지·개구리의 자람을 살펴보고 태어나는 방법의 차이를 비교해 보세요.',
+    mode: '3D',
+    Component: NurseryAnimals3DLab,
+  },
+  'g3-1-life-cycles/seeds': {
+    title: '콩 씨 3D 발아 비교 실험대',
+    prompt: '스포이트로 한쪽 접시만 촉촉하게 적셔 물이 씨가 싹 트는 데 필요한지 확인해 보세요.',
+    mode: '3D',
+    Component: SeedsGermination3DLab,
+  },
+  'g3-1-life-cycles/growth': {
+    title: '빛·물 3D 생장실',
+    prompt: '두 화분에 같은 물을 주고 차광 상자로 햇빛만 다르게 하여 7일 동안 자람을 비교해 보세요.',
+    mode: '3D',
+    Component: PlantGrowth3DLab,
+  },
+  'g3-1-life-cycles/plant-cycles': {
+    title: '사계절 3D 온실 달력',
+    prompt: '다시 씨를 뿌리지 않고 두 해를 보내며 한해살이 콩과 여러해살이 나무의 차이를 관찰해 보세요.',
+    mode: '3D',
+    Component: PlantSeasons3DLab,
+  },
+};
+
 const pilotArtwork = { 'weigh-air': 'scale', 'gas-uses': 'uses' };
 const gasPilot = Object.fromEntries(Object.entries({ ...gasWorkbenchLabs, ...gasCylinderLabs, ...gasLiftLabs }).map(([key, lab]) => {
   const id = key.split('/').at(-1);
@@ -163,6 +203,7 @@ const labs = {
   ...forceUnit3DLabs,
   ...animalUnit3DLabs,
   ...plantUnit3DLabs,
+  ...lifeCyclesUnit3DLabs,
   ...gasPilot,
   ...upperLabs,
 };
