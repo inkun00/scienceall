@@ -53,6 +53,39 @@ import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab,
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
 import { lessons as healthLessons } from '../physics/healthUnit3d.js';
 
+import * as term2B from './G4Term2BUnit3DLabs.jsx';
+import { lessons as term2BLessons } from '../physics/g4Term2BUnit3d.js';
+
+function term2BEntry(quest,Component) {
+  const {title,guide}=term2BLessons[quest];
+  return {title,prompt:guide,mode: '3D',version:'g4-2-b-3d',Component};
+}
+const term2BLabs={
+  'g4-2-climate-change/climate-records': term2BEntry('climate-records',term2B.G4ClimateRecords3DLab),
+  'g4-2-climate-change/human-activities': term2BEntry('human-activities',term2B.G4ClimateActivities3DLab),
+  'g4-2-climate-change/rising-sea': term2BEntry('rising-sea',term2B.G4ClimateSea3DLab),
+  'g4-2-climate-change/climate-impacts': term2BEntry('climate-impacts',term2B.G4ClimateImpacts3DLab),
+  'g4-2-climate-change/climate-plan': term2BEntry('climate-plan',term2B.G4ClimatePlan3DLab),
+};
+
+import * as term2A from './G4Term2AUnit3DLabs.jsx';
+import { lessons as term2ALessons } from '../physics/g4Term2AUnit3d.js';
+
+function term2AEntry(quest,Component) {
+  const {title,guide}=term2ALessons[quest];
+  return {title,prompt:guide,mode: '3D',version:'g4-2-a-3d',Component};
+}
+const term2ALabs={
+  'g4-2-night-sky/moon-surface': term2AEntry('moon-surface',term2A.G4SkyMoonSurface3DLab),
+  'g4-2-night-sky/moon-calendar': term2AEntry('moon-calendar',term2A.G4SkyMoonCalendar3DLab),
+  'g4-2-night-sky/planet-map': term2AEntry('planet-map',term2A.G4SkyPlanetMap3DLab),
+  'g4-2-night-sky/polaris-route': term2AEntry('polaris-route',term2A.G4SkyPolaris3DLab),
+  'g4-2-ecosystems/pond-components': term2AEntry('pond-components',term2A.G4EcoComponents3DLab),
+  'g4-2-ecosystems/pond-roles': term2AEntry('pond-roles',term2A.G4EcoRoles3DLab),
+  'g4-2-ecosystems/pond-food-web': term2AEntry('pond-food-web',term2A.G4EcoFoodWeb3DLab),
+  'g4-2-ecosystems/pond-protection': term2AEntry('pond-protection',term2A.G4EcoProtection3DLab),
+};
+
 import * as term1B from './G4Term1BUnit3DLabs.jsx';
 import { lessons as term1BLessons } from '../physics/g4Term1BUnit3d.js';
 
@@ -321,6 +354,8 @@ const labs = {
   ...upperLabs,
   ...term1Labs,
   ...term1BLabs,
+  ...term2ALabs,
+  ...term2BLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
@@ -330,7 +365,7 @@ export function activityKeyFor(profile, unit, quest) {
   const lab = labFor(unit, quest);
   if (lab?.version === 'gas-pilot') return `lab/${unit.id}/${quest.id}`;
   const key = `${profile}/${unit.id}/${quest.id}`;
-  if (lab?.version === 'g4-1-a-3d' || lab?.version === 'health-3d' || lab?.version === 'sound-3d') return `${key}/${lab.version}`;
+  if (lab?.version === 'g4-2-b-3d' || lab?.version === 'g4-2-a-3d' || lab?.version === 'g4-1-a-3d' || lab?.version === 'health-3d' || lab?.version === 'sound-3d') return `${key}/${lab.version}`;
   if (quest.activity?.kind === 'sound' || benchLessons[`${unit.id}/${quest.id}`]) return key;
   return lab ? `${key}/${lab.version ?? 'visual'}` : key;
 }
