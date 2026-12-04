@@ -53,6 +53,44 @@ import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab,
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
 import { lessons as healthLessons } from '../physics/healthUnit3d.js';
 
+import * as g6Term1B from './G6Term1BUnit3DLabs.jsx';
+import { lessons as g6Term1BLessons } from '../physics/g6Term1BUnit3d.js';
+
+function g6Term1BEntry(quest,Component) {
+  const [title,prompt]=g6Term1BLessons[quest];
+  return {title,prompt,mode: '3D',version:'g6-1-b-3d',Component};
+}
+const g6Term1BLabs={
+  'g6-1-plant-structures/cells': g6Term1BEntry('cells',g6Term1B.G6PlantCells3DLab),
+  'g6-1-plant-structures/roots': g6Term1BEntry('roots',g6Term1B.G6PlantRoots3DLab),
+  'g6-1-plant-structures/stems': g6Term1BEntry('stems',g6Term1B.G6PlantStems3DLab),
+  'g6-1-plant-structures/leaves': g6Term1BEntry('leaves',g6Term1B.G6PlantLeaves3DLab),
+  'g6-1-plant-structures/flower-fruit': g6Term1BEntry('flower-fruit',g6Term1B.G6PlantFlower3DLab),
+  'g6-1-earth-motion/sun-path': g6Term1BEntry('sun-path',g6Term1B.G6EarthSunPath3DLab),
+  'g6-1-earth-motion/star-path': g6Term1BEntry('star-path',g6Term1B.G6EarthStarPath3DLab),
+  'g6-1-earth-motion/day-night': g6Term1BEntry('day-night',g6Term1B.G6EarthDayNight3DLab),
+  'g6-1-earth-motion/orbit': g6Term1BEntry('orbit',g6Term1B.G6EarthOrbit3DLab),
+};
+
+import * as g6Term1A from './G6Term1AUnit3DLabs.jsx';
+import { lessons as g6Term1ALessons } from '../physics/g6Term1AUnit3d.js';
+
+function g6Term1AEntry(quest,Component) {
+  const [title,prompt]=g6Term1ALessons[quest];
+  return {title,prompt,mode: '3D',version:'g6-1-a-3d',Component};
+}
+const g6Term1ALabs={
+  'g6-1-acids/indicator': g6Term1AEntry('indicator',g6Term1A.G6AcidIndicator3DLab),
+  'g6-1-acids/carbonate': g6Term1AEntry('carbonate',g6Term1A.G6AcidCarbonate3DLab),
+  'g6-1-acids/mixing': g6Term1AEntry('mixing',g6Term1A.G6AcidMixing3DLab),
+  'g6-1-acids/daily-use': g6Term1AEntry('daily-use',g6Term1A.G6AcidDailyUse3DLab),
+  'g6-1-acids/acidification': g6Term1AEntry('acidification',g6Term1A.G6AcidLake3DLab),
+  'g6-1-motion/position-time': g6Term1AEntry('position-time',g6Term1A.G6MotionPosTime3DLab),
+  'g6-1-motion/speed-gates': g6Term1AEntry('speed-gates',g6Term1A.G6MotionGates3DLab),
+  'g6-1-motion/compare': g6Term1AEntry('compare',g6Term1A.G6MotionCompare3DLab),
+  'g6-1-motion/braking': g6Term1AEntry('braking',g6Term1A.G6MotionBraking3DLab),
+};
+
 import * as g5Term2B from './G5Term2BUnit3DLabs.jsx';
 import { lessons as g5Term2BLessons } from '../physics/g5Term2BUnit3d.js';
 
@@ -438,6 +476,8 @@ const labs = {
   ...g5Term1BLabs,
   ...g5Term2ALabs,
   ...g5Term2BLabs,
+  ...g6Term1ALabs,
+  ...g6Term1BLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
