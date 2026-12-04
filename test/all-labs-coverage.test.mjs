@@ -47,8 +47,13 @@ test('the app resolves a dedicated interactive experiment for every quest', asyn
           missing.push(key);
         } else if (unit.grade >= 5) {
           const html = renderToStaticMarkup(createElement(lab.Component, { value: {} }));
-          assert.match(html, /data-part="[^"]+"/, key);
-          assert.match(html, /upper-lab-readings/, key);
+          if (lab.version === 'upper-lab') {
+            assert.match(html, /data-part="[^"]+"/, key);
+            assert.match(html, /upper-lab-readings/, key);
+          } else {
+            assert.match(html, /<canvas\b/, key);
+            assert.match(html, /air-scale-log/, key);
+          }
         }
       }
     }

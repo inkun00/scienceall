@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { initializePhysics } from '../app/physics/piston3d.js';
+import * as s from '../app/physics/g5Term1AUnit3d.js';
+
+const close=(actual,expected,epsilon=1e-8)=>assert.ok(Math.abs(actual-expected)<epsilon,actual+' ≠ '+expected);
+const optics=(quest,patch)=>s.recordOptics(quest,s.record(quest,patch));
+
+test('ordered pours and material-dependent compression',()=>{
+  const entries=['14 cm','','',''];
+  assert.ok(s.canPour(entries,1,61,0,-.22));
+  assert.ok(!s.canPour(entries,1,60,0,-.22));
+  assert.ok(!s.canPour(entries,1,75,.9,-.22));
+  assert.ok(!s.canPour(entries,2,75,0,-.22));
+  close(s.stackThickness(2,0),.245);
+  close(s.stackThickness(3,0),.335);
+  close(s.stackThickness(3,1),.14*.80+.105*.68+.09*.55);
+});
+test('three internal boundaries measured from the upper surface',()=>{
+  [.57,.42,.20].forEach((h,i)=>{
+    assert.equal(s.boundaryAt(h+.01),i);
+    assert.ok(s.boundaryReading(i).endsWith([19,34,56][i]+' cm'));
+  });
+  assert.equal(s.boundaryAt(.50),-1);
+});
+test('grain size identifies mudstone, sandstone and conglomerate',()=>{
+  assert.deepEqual(s.grainSizes.map(s.classifyGrain),s.rockNames);
+  assert.equal(s.classifyGrain(1/16),'사암');
+  assert.equal(s.classifyGrain(2),'역암');
+});
+test('press, lift and cover form the mold in order',()=>{
+  assert.equal(s.advanceMold(0,'덮기'),0);
+  assert.equal(s.advanceMold(1,'덮기'),1);
+  assert.equal(s.moldSteps.reduce(s.advanceMold,0),3);
+});
+test('each fossil provides evidence about its environment',()=>{
+  for (let i=0;i<3;i++) for (let j=0;j<3;j++)
+    assert.equal(s.inferEnvironment(i,s.environments[j]),i===j);
+});
+test('sample illumination and occlusion require an aligned lamp',()=>{
+  const lit=optics('visibility',{lamp:0,block:.4});
+  assert.equal(lit.ready,false);
+  assert.ok(optics('visibility',{...lit,block:0}).ready);
+  assert.equal(s.visibility(.35,0),'빛이 빗나감');
+  assert.ok(!optics('visibility',{...lit,lamp:.4,block:.4}).ready);
+});
+test('a straight beam stops at the first misaligned gate',()=>{
+  assert.equal(s.firstObstruction([.48,.53,.31]),1);
+  assert.ok(optics('straight',{heights:[.46,.48,.50]}).ready);
+});
+test('angle of reflection equals incidence and only a target hit records it',()=>{
+  for (const a of [0,15,30,45,60]) close(s.reflectionAngle(a),a);
+  close(s.reflectedX(-.54),.56);
+  assert.ok(optics('reflection',{x:-.54}).ready);
+  assert.ok(!optics('reflection',{x:-.16}).ready);
+});
+test('air to water follows Snell’s law at two incidences',()=>{
+  close(s.refractionAngle(0),0);
+  close(s.refractionAngle(30),22.0824,.001);
+  close(1.33*Math.sin(s.refractionAngle(60)*Math.PI/180),Math.sqrt(3)/2);
+  const low=optics('refraction',{x:-.23});
+  assert.ok(!low.ready);
+  assert.ok(optics('refraction',{...low,x:-.54}).ready);
+});
+test('parallel rays converge at f and diverge beyond it',()=>{
+  close(s.spotRadius(s.focalLength),0);
+  close(s.spotRadius(.5*s.focalLength),s.spotRadius(1.5*s.focalLength));
+  assert.ok(optics('lens',{distance:s.focalLength}).ready);
+  assert.ok(!optics('lens',{distance:.36}).ready);
+});
+
+const files={
+  'strata-deposition':['Cup0','Cup1','Cup2','Bed0','Bed1','Bed2','Press'],
+  'strata-layers':['Ruler'], 'strata-grains':['Lens','Tag0','Tag1','Tag2','Slot0','Slot1','Slot2'],
+  'strata-mold':['Shell','Clay','Imprint','Cover'], 'strata-clues':['Brush','Dust0','Dust1','Dust2'],
+  'light-visibility':['Lamp','Block','Sample'], 'light-straight':['Lamp','Gate0','Gate1','Gate2','Screen'],
+  'light-reflection':['Laser','Mirror','Target'], 'light-refraction':['Laser'], 'light-lens':['Emitter','Screen'],
+};
+function model(key) {
+  const bytes=readFileSync(new URL('../public/models/g5-'+key+'.glb',import.meta.url));
+  assert.equal(bytes.toString('ascii',0,4),'glTF');
+  assert.equal(bytes.readUInt32LE(8),bytes.length);
+  return JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)));
+}
+test('ten apparatus assets and ten registered 3D components',()=>{
+  const index=readFileSync(new URL('../app/labs/index.js',import.meta.url),'utf8');
+  assert.match(index,/function g5Entry[\s\S]*?mode: '3D'/);
+  assert.ok(index.lastIndexOf('...g5Term1ALabs')>index.lastIndexOf('...upperLabs'));
+  assert.equal(Object.keys(s.lessons).length,10);
+  for (const [key,parts] of Object.entries(files)) {
+    const doc=model(key),nodes=new Map(doc.nodes.map(n=>[n.name,n]));
+    for (const part of parts) assert.ok(nodes.has(part),key+' '+part);
+    const tray=nodes.get('Tray');
+    assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
+    assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
+    const [unit,quest]=key.split('-');
+    assert.ok(index.includes("'g5-1-"+unit+'/'+quest+"': g5Entry('"+quest+"'"));
+    assert.ok(!s.record(quest,{ready:true}).ready);
+  }
+});
+test('Rapier sediment grain settles on accumulated beds',async()=>{
+  await initializePhysics();
+  const world=new RAPIER.World({x:0,y:-9.81,z:0});
+  try {
+    world.timestep=1/120;
+    const bed=model('strata-deposition').nodes.find(n=>n.name==='Bed0');
+    const surface=bed.translation[1]+s.stackThickness(2,0);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(.615,.018,.285).setTranslation(0,surface-.018,-.22));
+    const rb=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0,.78,-.22));
+    world.createCollider(RAPIER.ColliderDesc.ball(.02),rb);
+    for (let i=0;i<200;i++) {
+      rb.resetForces(true);
+      rb.resetTorques(true);
+      world.step();
+    }
+    close(rb.translation().y,surface+.02,.005);
+    close(rb.linvel().y,0,.02);
+  } finally {world.free();}
+});

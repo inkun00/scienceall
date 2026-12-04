@@ -53,6 +53,46 @@ import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab,
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
 import { lessons as healthLessons } from '../physics/healthUnit3d.js';
 
+import * as g5Term1B from './G5Term1BUnit3DLabs.jsx';
+import { lessons as g5Term1BLessons } from '../physics/g5Term1BUnit3d.js';
+
+function g5BEntry(quest,Component) {
+  const [title,prompt]=g5Term1BLessons[quest];
+  return {title,prompt,mode: '3D',version:'g5-1-b-3d',Component};
+}
+const g5Term1BLabs={
+  'g5-1-solutions/dissolve': g5BEntry('dissolve',g5Term1B.G5SolDissolve3DLab),
+  'g5-1-solutions/solute-type': g5BEntry('solute-type',g5Term1B.G5SolType3DLab),
+  'g5-1-solutions/temperature': g5BEntry('temperature',g5Term1B.G5SolTemp3DLab),
+  'g5-1-solutions/concentration': g5BEntry('concentration',g5Term1B.G5SolConc3DLab),
+  'g5-1-solutions/compare': g5BEntry('compare',g5Term1B.G5SolCompare3DLab),
+  'g5-1-human-body/muscles': g5BEntry('muscles',g5Term1B.G5BodyMuscles3DLab),
+  'g5-1-human-body/digestion': g5BEntry('digestion',g5Term1B.G5BodyDigestion3DLab),
+  'g5-1-human-body/breathing': g5BEntry('breathing',g5Term1B.G5BodyBreathing3DLab),
+  'g5-1-human-body/circulation': g5BEntry('circulation',g5Term1B.G5BodyCirculation3DLab),
+  'g5-1-human-body/excretion': g5BEntry('excretion',g5Term1B.G5BodyExcretion3DLab),
+};
+
+import * as g5Term1A from './G5Term1AUnit3DLabs.jsx';
+import { lessons as g5Term1ALessons } from '../physics/g5Term1AUnit3d.js';
+
+function g5Entry(quest, Component) {
+  const [title,prompt]=g5Term1ALessons[quest];
+  return {title,prompt,mode: '3D',version:'g5-1-a-3d',Component};
+}
+const g5Term1ALabs={
+  'g5-1-strata/deposition': g5Entry('deposition',g5Term1A.G5StrataDeposition3DLab),
+  'g5-1-strata/layers': g5Entry('layers',g5Term1A.G5StrataLayers3DLab),
+  'g5-1-strata/grains': g5Entry('grains',g5Term1A.G5StrataGrains3DLab),
+  'g5-1-strata/mold': g5Entry('mold',g5Term1A.G5StrataMold3DLab),
+  'g5-1-strata/clues': g5Entry('clues',g5Term1A.G5StrataClues3DLab),
+  'g5-1-light/visibility': g5Entry('visibility',g5Term1A.G5LightVisibility3DLab),
+  'g5-1-light/straight': g5Entry('straight',g5Term1A.G5LightStraight3DLab),
+  'g5-1-light/reflection': g5Entry('reflection',g5Term1A.G5LightReflection3DLab),
+  'g5-1-light/refraction': g5Entry('refraction',g5Term1A.G5LightRefraction3DLab),
+  'g5-1-light/lens': g5Entry('lens',g5Term1A.G5LightLens3DLab),
+};
+
 import * as term2B from './G4Term2BUnit3DLabs.jsx';
 import { lessons as term2BLessons } from '../physics/g4Term2BUnit3d.js';
 
@@ -356,6 +396,8 @@ const labs = {
   ...term1BLabs,
   ...term2ALabs,
   ...term2BLabs,
+  ...g5Term1ALabs,
+  ...g5Term1BLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
