@@ -1,0 +1,279 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { initializePhysics } from '../physics/piston3d.js';
+import * as science from '../physics/g6Term2AUnit3d.js';
+import { bindPointerController, createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
+
+const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const dt = 1/120;
+const clamp = THREE.MathUtils.clamp;
+const toolNames = { Tilted:'자전축 23.5°', Straight:'자전축 0°', Fossil:'화석 연료', Solar:'태양광', Wind:'풍력' };
+
+function magnify(ctx,w,h,index) {
+  ctx.fillStyle='#edf5ef';
+  ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='#193f49';
+  ctx.font='bold 32px sans-serif';
+  if(index<0) { ctx.fillText('렌즈를 표본 위에 놓으세요',90,120); return; }
+  ctx.fillText(index ? '철과 종이' : '얼음',90,44);
+  ctx.fillText(index ? '산화 철과 재' : '물',485,44);
+  ctx.fillText('→',365,132);
+  if(!index) {
+    for(let i=0;i<3;i++){
+      ctx.fillStyle=['#78b7ce','#a1d6e2','#c7eef3'][i];
+      ctx.fillRect(90+i*38,83+(i%2)*26,70,70);
+    }
+    ctx.fillStyle='#67b6d1';ctx.beginPath();ctx.ellipse(560,151,104,27,0,0,Math.PI*2);ctx.fill();
+  } else {
+    for(const x of [95,490]){
+      ctx.fillStyle=x===95?'#878d91':'#ad5b39';ctx.fillRect(x,81,160,25);
+      for(let i=0;i<22 && x===490;i++){ctx.fillStyle='#784124';ctx.fillRect(x+(i*47)%150,83+(i*7)%19,8,4);}
+    }
+    ctx.fillStyle='#fff';ctx.fillRect(101,132,139,59);
+    for(let i=0;i<26;i++){ctx.fillStyle=i%2?'#424748':'#828585';ctx.fillRect(480+(i*41)%160,139+(i*11)%43,16,9);}
+  }
+}
+
+async function mount(canvas, q, options={}) {
+  await initializePhysics();
+  const ids=science.toolsByQuest[q], [title,guide,labels]=science.lessons[q];
+  const prefix=['solar-shadow','daylength','heating-angle','axis-tilt'].includes(q)?'season':'comb';
+  const model=(await new GLTFLoader().loadAsync('/models/g6-'+prefix+'-'+q+'.glb')).scene;
+  const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.53,0,-1.52),vec(1.53,1.94,1.18)),
+    {direction:vec(.25,4.7,6.8),minZoom:.35,maxPolar:1.565});
+  bench.scene.add(model);
+  const nodes=new Map();
+  model.traverse(n=>nodes.set(n.name,n));
+  const node=id=>nodes.get(id);
+  const world=new RAPIER.World(vec(0,-9.81,0));
+  world.timestep=dt;
+  const targets=[], highlights={}, items={};
+  const plaque=(label,x,z)=>bench.createPlaque(label,'#245363',x,.105,z,.59,.09,-1);
+  const stations=science.stationLabels[q].map((label,i)=>{
+    const p=node('Station'+i).position;
+    science.createSupport(RAPIER,world,p);
+    plaque(label,p.x,p.z+.29);
+    return p;
+  });
+  bench.preparePart(model,null,targets,highlights);
+  for(const id of ids){
+    const mesh=node(id), home=mesh.position.clone();
+    const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(...home.toArray()).lockRotations().setCcdEnabled(true));
+    if(id!=='Time') science.createFoot(RAPIER,world,body);
+    items[id]={id,mesh,home,body,slot:-1};
+    bench.preparePart(mesh,id,targets,highlights);
+    if(toolNames[id]) plaque(toolNames[id],home.x,home.z+.26);
+  }
+  if(q==='solar-shadow') labels.forEach((l,i)=>plaque(l,(i-1)*.78,.99));
+  const board=bench.createWallBoard(0,1.63,-1.43,2.84,.55);
+  const screen=q==='material-change'?bench.createWallBoard(0,.77,-.81,1.45,.47):null;
+  const windows=q==='air-impact'?Array.from({length:5},(_,i)=>node('Window'+i)):[];
+
+  if(windows.length){
+    const glass=windows[0].material.clone();
+    windows.forEach(win=>{win.material=glass;});
+  }
+  let saved,held,candle,ajar,elapsed,timeEngaged,current,frame,last,acc=0;
+  const plane=new THREE.Plane(),hit=vec(),offset=vec();
+  function park(item){
+    item.slot=-1;
+    item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+    item.mesh.position.copy(item.home);
+    item.mesh.rotation.set(0,0,0);
+    item.body.setTranslation(item.home,true);
+    item.body.setNextKinematicTranslation(item.home);
+  }
+  function reset(value){
+    held=null; ajar=false; elapsed=0; timeEngaged=false; candle=science.freshCandle();
+    ids.forEach(id=>park(items[id]));
+    bench.setHighlights(highlights,null);bench.showHand(null);
+    saved=science.record(q,value);
+    options.onChange?.(saved);
+  }
+  function log(i,message){
+    if(saved.entries[i]===message) return;
+    const entries=[...saved.entries];entries[i]=message;
+    saved=science.record(q,{entries});options.onChange?.(saved);
+  }
+  function landed(item){
+    if(item.slot<0) return false;
+    return Math.abs(item.mesh.position.y-stations[item.slot].y)<.009 && Math.abs(item.body.linvel().y)<.05;
+  }
+  function drop(item,i){
+    const p=stations[i];
+    for(const other of Object.values(items)) if(other!==item && other.slot===i) park(other);
+    item.slot=i;
+    item.mesh.position.set(p.x,p.y+.10,p.z);
+    item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+    item.body.setTranslation(item.mesh.position,true);
+    item.body.setLinvel(vec(),true);
+  }
+  let candidate=-1;
+  const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
+    onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
+    onItemDown(pick){
+      held=items[pick.part];candidate=held.slot;
+      held.slot=-1;
+      held.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+      elapsed=0;ajar=false;
+      plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
+      offset.copy(held.mesh.position).sub(pick.point);
+      if(held.id==='Time') timeEngaged=true;
+    },
+    onItemMove(ray){
+      if(!held || !ray.ray.intersectPlane(plane,hit)) return;
+      hit.add(offset);
+      if(held.id==='Time'){
+        const x=clamp(hit.x,-.78,.78), tick=.78*Math.round(x/.78);
+        held.mesh.position.x=Math.abs(x-tick)<.04?tick:x;
+        return;
+      }
+      let closest=.29;
+      candidate=-1;
+      stations.forEach((p,i)=>{
+        const distance=Math.min(ray.ray.distanceToPoint(p),Math.hypot(hit.x-p.x,hit.z-p.z));
+        if(distance<closest){closest=distance;candidate=i;}
+      });
+      if(candidate>=0){
+        held.mesh.position.copy(stations[candidate]);held.mesh.position.y+=.12;
+      } else held.mesh.position.set(clamp(hit.x,-1.33,1.33),Math.max(.26,held.home.y+.15),clamp(hit.z,-1,1));
+    },
+    onItemUp(){
+      if(!held) return;
+      if(held.id!=='Time'){
+        if(candidate<0) park(held);else drop(held,candidate);
+      }
+      held=null;bench.showHand(null);
+    },
+  });
+
+  function observe(){
+    current=guide;
+    const item=items[ids[0]], slot=landed(item)?item.slot:-1;
+    if(q==='solar-shadow'){
+      const t=clamp((item.mesh.position.x+.78)/1.56,0,1), hour=8+8*t, s=science.sunPath(hour);
+      node('Sun').position.set(.95*s.x,.10+.95*s.y,.95*s.z);
+      const shadow=node('Shadow');
+      shadow.scale.z=s.length;shadow.rotation.y=Math.atan2(s.shadowX,s.shadowZ);
+      shadow.position.set(s.shadowX/2,.108,s.shadowZ/2);
+      const reading=s.altitude.toFixed(0)+'° · 그림자 '+(100*s.length).toFixed(1)+' cm';
+      current=hour.toFixed(1)+'시 · 고도 '+reading;
+      const i=Math.round(t*2);
+      if(timeEngaged && Math.abs(t-i/2)<.0001) log(i,reading);
+    } else if(q==='daylength'){
+      const s=slot>=0?science.season(slot):null;
+      for(const [id,f] of [['Altitude',s?s.altitude/90:0],['Daylight',s?s.daylight/24:0]]){
+        const m=node(id);m.scale.y=.50*f;m.position.y=.11+.25*f;
+      }
+      if(s){
+        current='남중 고도 '+s.altitude+'° · 낮 '+s.daylight.toFixed(1)+'시간';
+        log(slot,current);
+      }
+    } else if(q==='axis-tilt'){
+      const readings=[];
+      ids.forEach((id,j)=>{
+        const globe=items[id];
+        if(!landed(globe)) return;
+        const i=globe.slot, s=science.season(i===0?1:3,j===0?23.5:0);
+        const reading='남중 고도 '+s.altitude+'°';log(j*2+i,reading);
+        readings.push(labels[j*2+i]+' '+reading);
+      });
+      if(readings.length) current=readings.join(' / ');
+    } else if(q==='heating-angle'){
+      const angle=slot===0?75:30;
+      if(slot>=0) elapsed=Math.min(5,elapsed+dt);
+      item.mesh.rotation.z=slot<0?0:(slot===0?1:-1)*(90-angle)*Math.PI/180;
+      const s=science.heating(angle,elapsed), spot=node('Footprint');
+      spot.visible=slot>=0;spot.scale.x=.15*s.area;
+      const mercury=node('Mercury');mercury.scale.y=.12+.046*(s.temperature-20);
+      mercury.position.y=.12+mercury.scale.y/2;
+      if(slot>=0){
+        const reading=s.temperature.toFixed(1)+' °C · '+Math.round(s.irradiance)+' W/m²';
+        current=angle+'° · '+elapsed.toFixed(1)+'초 · '+reading;
+        if(elapsed===5) log(slot,reading);
+      }
+    } else if(q==='material-change'){
+      screen(String(slot),(ctx,w,h)=>magnify(ctx,w,h,slot));
+      if(slot>=0){
+        current=slot===0?science.materialChange('ice').evidence:
+          science.materialChange('iron').evidence+' / '+science.materialChange('paper').evidence;
+        log(slot,current);
+      }
+    } else if(q==='oxygen-cover'){
+      const mode=ajar?'ajar':slot===0?'sealed':'open';
+      candle=science.stepCandle(candle,mode,dt);
+      const f=clamp((candle.oxygen-15)/6,0,1), flame=node('Flame');
+      flame.visible=candle.lit;flame.scale.set(.046*f,.083*f,.046*f);flame.position.y=.44+.083*f;
+      const gauge=node('Oxygen');gauge.scale.y=.63*candle.oxygen/21;gauge.position.y=.105+gauge.scale.y/2;
+      current='산소 '+candle.oxygen.toFixed(1)+'% · '+(candle.lit?'타는 중':'꺼짐');
+      if(mode==='ajar' && candle.lit){elapsed+=dt;if(elapsed>=1) log(0,'틈으로 공기가 들어와 계속 탐');}
+      if(mode==='sealed' && !candle.lit) log(1,'산소 감소로 불꽃이 꺼짐');
+      if(!held && item.slot<0 && !candle.lit && candle.oxygen>20.8) log(2,'산소가 회복되어도 꺼진 채 유지');
+    } else if(q==='products'){
+      if(slot>=0) elapsed+=dt;
+      const tested=slot>=0 && elapsed>=1, s=science.gasSample(slot===1);
+      node('Cloud').visible=tested && s.cloudy;
+      for(let j=0;j<9;j++) node('Drop'+j).visible=tested && s.droplets;
+      if(tested){
+        current='H₂O '+s.water+'% · CO₂ '+s.co2+'% · '+(s.cloudy?'물방울 · 석회수 혼탁':'물방울 없음 · 맑음');log(slot,current);
+      } else if(slot>=0) current='시료 분석 중…';
+    } else if(q==='air-impact'){
+      const sources=ids.filter(id=>landed(items[id])), s=science.generation(sources);
+      if(windows.length){
+        windows[0].material.color.set(s.target?'#ffce60':sources.length?'#aa9052':'#3a464b');
+        windows[0].material.emissive.set(s.target?'#aa6818':'#000000');
+      }
+      current='밝기 '+s.brightness+' / 목표 100 · 작동 중 배출 '+s.emissions.toFixed(1)+' g';
+      if(s.target) log(s.emissions?0:1,current);
+    }
+  }
+
+  function advance(){
+    for(const {body,mesh} of Object.values(items)){
+      body.resetForces(true);body.resetTorques(true);
+      if(body.isKinematic()) body.setNextKinematicTranslation(mesh.position);
+    }
+    world.step();
+    for(const {body,mesh} of Object.values(items)) if(body.isDynamic()) mesh.position.copy(body.translation());
+    observe();
+  }
+  function animate(now){
+    acc+=Math.min(.075,(now-(last??now))/1000);last=now;
+    while(acc>=dt){advance();acc-=dt;}
+    if(held){
+      const p=held.mesh.position;bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.06,pose:'grab'});
+    }
+    const lines=[current,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
+    board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
+    bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
+  }
+  reset(options.initialValue);current=guide;frame=requestAnimationFrame(animate);
+  return {
+    toggleGap(){
+      const item=items.Cover;
+      if(!item || held || item.slot<0) {options.onHint?.('먼저 덮개를 촛불에 놓으세요.');return;}
+      if(ajar){ajar=false;drop(item,0);}
+      else {
+        ajar=true;elapsed=0;
+        item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+        item.mesh.position.y=stations[0].y+.065;
+      }
+      options.onHint?.(ajar?'덮개 아래에 틈이 생겼어요.':'덮개를 내렸어요.');
+    },
+    freshTrial(){park(items.Cover);ajar=false;held=null;elapsed=0;candle=science.freshCandle();bench.showHand(null);},
+    eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.93,targetWorld:{x:0,y:.59,z:0}});},
+    resetCamera:bench.cameraRig.reset,
+    resetApparatus(){reset();options.onHint?.(guide);},
+    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
+  };
+}
+export const mountG6SeasonShadow3D=(canvas,options)=>mount(canvas,'solar-shadow',options);
+export const mountG6SeasonDaylength3D=(canvas,options)=>mount(canvas,'daylength',options);
+export const mountG6SeasonHeating3D=(canvas,options)=>mount(canvas,'heating-angle',options);
+export const mountG6SeasonAxis3D=(canvas,options)=>mount(canvas,'axis-tilt',options);
+export const mountG6CombChange3D=(canvas,options)=>mount(canvas,'material-change',options);
+export const mountG6CombOxygen3D=(canvas,options)=>mount(canvas,'oxygen-cover',options);
+export const mountG6CombProducts3D=(canvas,options)=>mount(canvas,'products',options);
+export const mountG6CombImpact3D=(canvas,options)=>mount(canvas,'air-impact',options);

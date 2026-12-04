@@ -53,6 +53,43 @@ import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab,
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
 import { lessons as healthLessons } from '../physics/healthUnit3d.js';
 
+import * as g6Term2B from './G6Term2BUnit3DLabs.jsx';
+import { lessons as g6Term2BLessons } from '../physics/g6Term2BUnit3d.js';
+
+function g6Term2BEntry(quest,Component) {
+  const [title,prompt]=g6Term2BLessons[quest];
+  return {title,prompt,mode: '3D',version:'g6-2-b-3d',Component};
+}
+const g6Term2BLabs={
+  'g6-2-electricity/closed-loop': g6Term2BEntry('closed-loop',g6Term2B.G6ElecLoop3DLab),
+  'g6-2-electricity/conductor': g6Term2BEntry('conductor',g6Term2B.G6ElecConductor3DLab),
+  'g6-2-electricity/series': g6Term2BEntry('series',g6Term2B.G6ElecSeries3DLab),
+  'g6-2-electricity/electromagnet': g6Term2BEntry('electromagnet',g6Term2B.G6ElecMagnet3DLab),
+  'g6-2-electricity/efficient': g6Term2BEntry('efficient',g6Term2B.G6ElecEfficient3DLab),
+  'g6-2-careers/heat-survey': g6Term2BEntry('heat-survey',g6Term2B.G6CareerHeat3DLab),
+  'g6-2-careers/rain-design': g6Term2BEntry('rain-design',g6Term2B.G6CareerRain3DLab),
+  'g6-2-careers/job-tools': g6Term2BEntry('job-tools',g6Term2B.G6CareerTools3DLab),
+  'g6-2-careers/career-plan': g6Term2BEntry('career-plan',g6Term2B.G6CareerPlan3DLab),
+};
+
+import * as g6Term2A from './G6Term2AUnit3DLabs.jsx';
+import { lessons as g6Term2ALessons } from '../physics/g6Term2AUnit3d.js';
+
+function g6Term2AEntry(quest,Component) {
+  const [title,prompt]=g6Term2ALessons[quest];
+  return {title,prompt,mode: '3D',version:'g6-2-a-3d',Component};
+}
+const g6Term2ALabs={
+  'g6-2-seasons/solar-shadow': g6Term2AEntry('solar-shadow',g6Term2A.G6SeasonShadow3DLab),
+  'g6-2-seasons/daylength': g6Term2AEntry('daylength',g6Term2A.G6SeasonDaylength3DLab),
+  'g6-2-seasons/heating-angle': g6Term2AEntry('heating-angle',g6Term2A.G6SeasonHeating3DLab),
+  'g6-2-seasons/axis-tilt': g6Term2AEntry('axis-tilt',g6Term2A.G6SeasonAxis3DLab),
+  'g6-2-combustion/material-change': g6Term2AEntry('material-change',g6Term2A.G6CombChange3DLab),
+  'g6-2-combustion/oxygen-cover': g6Term2AEntry('oxygen-cover',g6Term2A.G6CombOxygen3DLab),
+  'g6-2-combustion/products': g6Term2AEntry('products',g6Term2A.G6CombProducts3DLab),
+  'g6-2-combustion/air-impact': g6Term2AEntry('air-impact',g6Term2A.G6CombImpact3DLab),
+};
+
 import * as g6Term1B from './G6Term1BUnit3DLabs.jsx';
 import { lessons as g6Term1BLessons } from '../physics/g6Term1BUnit3d.js';
 
@@ -478,6 +515,8 @@ const labs = {
   ...g5Term2BLabs,
   ...g6Term1ALabs,
   ...g6Term1BLabs,
+  ...g6Term2ALabs,
+  ...g6Term2BLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
