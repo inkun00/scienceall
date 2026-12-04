@@ -22,6 +22,8 @@ export const lessons = {
     {Flat:'평평한 뚜껑',Hole:'구멍 뚫린 뚜껑',Slope:'기울어진 뚜껑'}],
 };
 
+export const defaultMagnetGripHeight=quest=>quest==='compass-bench' ? .12 : .18;
+
 export function record(quest, saved={}) {
   const entries = {};
   for (const key of Object.keys(lessons[quest][2])) {

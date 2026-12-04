@@ -100,13 +100,16 @@ async function mount(canvas,quest,options={}) {
   }
   const target=new THREE.Vector3(),hit=new THREE.Vector3(),offset=new THREE.Vector3();
   const plane=new THREE.Plane(new THREE.Vector3(0,1,0));
-  function release() {
+  function release(cancelled) {
     sliding=false;
     bench.showHand(null);
     if (!held) return;
     const item=held,id=item.id;
     held=null;
-    bench.showHand(null);
+    if (cancelled) {
+      place(item,item.home,Fixed);
+      return;
+    }
     if (id==='Probe') {
       const [site,p]=nearest(sites,target);
       place(item,item.home,Fixed);

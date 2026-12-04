@@ -145,6 +145,7 @@ async function mount(canvas,quest,options={}) {
     onItemDown(pick,ray) {
       if(state.entries[pick.part] || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
       held=items.get(pick.part);
+      held.startPosition=held.mesh.position.clone();
       plane.constant=-pick.point.y;
       ray.ray.intersectPlane(plane,hit);
       offset.copy(held.mesh.position).sub(hit);
@@ -156,8 +157,13 @@ async function mount(canvas,quest,options={}) {
       target.x=THREE.MathUtils.clamp(hit.x+offset.x,-1.42,1.42);
       target.z=THREE.MathUtils.clamp(hit.z+offset.z,-.70,.69);
     },
-    onItemUp() {
-      if(held) release(held,target);
+    onItemUp(cancelled) {
+      if(held) {
+        if(cancelled) {
+          const p=held.startPosition;
+          move(held,p,fixed);
+        } else release(held,target);
+      }
       held=null;bench.showHand(null);
     }
   });

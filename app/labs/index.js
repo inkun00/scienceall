@@ -171,7 +171,7 @@ import { lessons as g5Term1BLessons } from '../physics/g5Term1BUnit3d.js';
 
 function g5BEntry(quest,Component) {
   const [title,prompt]=g5Term1BLessons[quest];
-  return {title,prompt,mode: '3D',version:'g5-1-b-3d',Component};
+  return {title,prompt,mode: '3D',version:quest==='solute-type' ? 'g5-solute-comparison-3d' : 'g5-1-b-3d',Component};
 }
 const g5Term1BLabs={
   'g5-1-solutions/dissolve': g5BEntry('dissolve',g5Term1B.G5SolDissolve3DLab),

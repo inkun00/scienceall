@@ -81,7 +81,39 @@ test('both solutes can enter either vessel and saturate independently',async t=>
   assert.deepEqual(lab.state.saved.entries,['남은 양 14.0 g','남은 양 0.0 g']);
   lab.refill(); pour(lab,'Sugar',1,5);
   assert.ok(right.sugar>=5); near(right.salt,50,.001);
+  assert.equal(lab.state.saved.comparisonStatus,'mixed');
+  assert.equal(lab.state.saved.ready,false);
+  assert.deepEqual(lab.state.saved.entries,['','']);
   pour(lab,'Salt',0,6); assert.ok(left.salt>=6 && left.sugar>49.9);
+});
+
+test('solute comparison rejects unequal separate samples and rechecks saved entries',async t=>{
+  let snapshot;
+  const lab=await setup(t,'solute-type',{onChange:s=>{snapshot=s;}});
+  pour(lab,'Salt',0,40); pour(lab,'Sugar',1,50);
+  stir(lab,0); stir(lab,1);
+  assert.equal(lab.state.saved.comparisonStatus,'unequal');
+  assert.equal(lab.state.saved.ready,false);
+  const restored=await setup(t,'solute-type',{initialValue:{...snapshot,entries:['old salt','old sugar'],ready:true}});
+  assert.equal(restored.state.saved.ready,false);
+  assert.deepEqual(restored.state.saved.entries,['','']);
+  pour(lab,'Salt',0,50-lab.state.beakers[0].salt);
+  stir(lab,0);
+  assert.equal(lab.state.saved.ready,true);
+  lab.reset();
+  assert.equal(lab.state.saved.comparisonStatus,'dose');
+  assert.equal(lab.state.saved.ready,false);
+  assert.ok(lab.state.beakers.every(b=>b.water===100 && b.salt===0 && b.sugar===0));
+});
+
+test('two 50 g doses in one beaker remain observable but never complete the comparison',async t=>{
+  const lab=await setup(t,'solute-type');
+  pour(lab,'Salt',0,50); pour(lab,'Sugar',0,50); stir(lab,0);
+  near(lab.state.beakers[0].salt,50,.001);
+  near(lab.state.beakers[0].sugar,50,.001);
+  assert.equal(lab.state.saved.comparisonStatus,'mixed');
+  assert.equal(lab.state.saved.ready,false);
+  assert.deepEqual(lab.state.saved.entries,['','']);
 });
 
 test('tilt threshold, ballistic flight and spilled mass survive a saved-state round trip',async t=>{

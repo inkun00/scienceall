@@ -1,6 +1,6 @@
 export const lessons = {
   dissolve: ['보이지 않는 설탕의 질량', '설탕 컵을 비커 위로 옮겨 기울인 뒤 막대를 물 안에서 좌우로 저으세요.', ['붓기 전', '부은 직후', '저은 뒤']],
-  'solute-type': ['소금과 설탕이 녹는 양', '왼쪽에는 소금, 오른쪽에는 설탕을 50 g씩 붓고 각각 막대로 저으세요.', ['소금 · 물 100 g', '설탕 · 물 100 g']],
+  'solute-type': ['소금과 설탕이 녹는 양', '소금과 설탕을 서로 다른 비커에 같은 양씩 붓고 각각 저으세요.', ['소금 · 물 100 g', '설탕 · 물 100 g']],
   temperature: ['가열판 위의 설탕 용액', '설탕을 붓고 가열판 손잡이를 양 끝으로 밀어 두 온도에서 남는 설탕을 비교하세요.', ['20 °C', '80 °C']],
   concentration: ['소금물의 진하기 맞추기', '소금을 더한 뒤 주사기 손잡이를 왼쪽으로 밀어 물을 더하세요. 파란색은 진하기를 나타내는 모형 색입니다.', ['소금 추가', '물 추가']],
   compare: ['부표 눈금으로 비교하기', '같은 부표를 두 비커에 번갈아 놓고 움직임이 멎을 때 잠긴 길이를 읽으세요.', ['묽은 소금물', '진한 소금물']],
@@ -10,6 +10,8 @@ export const lessons = {
   circulation: ['심장 옆 혈액 순환 지도', '손잡이를 휴식, 걷기, 달리기 눈금에 놓고 혈액의 이동과 박동을 비교하세요.', ['휴식', '걷기', '달리기']],
   excretion: ['콩팥에서 갈라지는 두 길', '탐침 끝을 콩팥, 혈액이 돌아가는 혈관, 방광에 대 보세요.', ['콩팥', '혈관', '방광']],
 };
+export const soluteComparisonTolerance = .5; // Grams; continuous pouring is not a discrete dose.
+export const soluteComparisonMinimum = 40; // Enough to exceed the salt capacity in this setup.
 export const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 export const totalMass=(water,solute)=>water+solute;
 // Approximate grams per 100 g water at 20, 40, 60 and 80 °C.

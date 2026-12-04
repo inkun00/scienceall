@@ -20,6 +20,34 @@ test('gnomon projection shortens toward local noon and reverses east-west direct
   close(am.length,pm.length);
   for(const p of [am,noon,pm]) close(p.length,.30/Math.tan(p.altitude*Math.PI/180));
 });
+test('solar observation requires horizontal movement and an uncancelled release at an observation tick',()=>{
+  const dial=s.createSolarShadowGesture();
+  dial.begin(-.78);
+  assert.deepEqual(dial.end(),{position:-.78,tick:null});
+  dial.begin(-.78);
+  assert.equal(dial.move(-.77),-.78);
+  assert.deepEqual(dial.end(),{position:-.78,tick:null});
+  dial.begin(-.78);
+  assert.equal(dial.move(.02),0); // preview snaps but does not finish the gesture
+  assert.equal(dial.move(.30),.30);
+  assert.deepEqual(dial.end(),{position:.30,tick:null});
+  dial.begin(.30);
+  assert.equal(dial.move(.02),0);
+  assert.deepEqual(dial.end(),{position:0,tick:1});
+  dial.begin(0);
+  assert.equal(dial.move(.76),.78);
+  assert.deepEqual(dial.end(true),{position:0,tick:null});
+  assert.equal(dial.end(),null);
+  dial.begin(0);
+  dial.move(-.5);
+  assert.equal(dial.move(-.76),-.78);
+  assert.deepEqual(dial.end(),{position:-.78,tick:0});
+  dial.begin(-.78);
+  dial.move(.78);
+  dial.reset();
+  assert.equal(dial.end(),null);
+});
+
 test('solstice noon altitude and day length at 37.5° N',()=>{
   const seasons=[0,1,2,3].map(i=>s.season(i));
   assert.deepEqual(seasons.map(v=>v.altitude),[52.5,76,52.5,29]);

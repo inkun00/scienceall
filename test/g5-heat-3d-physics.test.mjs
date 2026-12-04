@@ -140,7 +140,9 @@ test('bottom heating drives a decaying circulation; ray coverage controls contin
     assert.ok(Math.hypot(p.position.x+.65,p.position.z+.24)<.32);
     assert.ok(p.position.y>.21 && p.position.y<.58);
   }
-  assert.ok(state.saved.entries[0] && state.saved.entries[1]);
+  assert.ok(state.saved.entries[0]);
+  assert.equal(state.saved.entries[1],'');
+  assert.equal(state.absorberTemperature,22);
   lab.grab('Heater');
   move(lab,-.65,.08,.49,1);
   assert.equal(state.heating,false);
@@ -150,8 +152,11 @@ test('bottom heating drives a decaying circulation; ray coverage controls contin
   assert.ok(state.convectionSpeed<coasting);
   carry(lab,'Shield',.65,.47,-.24,false);
   close(state.coverage,1,.00001);
+  lab.toggleLamp();
   run(lab,5);
-  assert.ok(state.absorberTemperature<34 && state.saved.ready);
+  assert.ok(state.absorberTemperature<34);
+  assert.match(state.saved.entries[2],/모형 4초/);
+  assert.equal(state.saved.ready,false);
   const opaque=state.absorberTemperature;
   lab.toggleShieldType();
   assert.equal(state.absorberTemperature,opaque);
@@ -165,6 +170,66 @@ test('bottom heating drives a decaying circulation; ray coverage controls contin
   assert.equal(state.coverage,0);
   run(lab,7);
   close(state.absorberTemperature,60,.3);
+});
+
+test('radiation is off until switched on and only records matched, uninterrupted exposures',async t=>{
+  const lab=await experiment(t,'heat-paths'),{state}=lab;
+  run(lab,10);
+  assert.equal(state.lampPowered,false);
+  assert.equal(state.absorberTemperature,22);
+  assert.deepEqual(state.saved.entries,['','','']);
+
+  lab.toggleLamp();
+  run(lab,3.9);
+  assert.ok(state.absorberTemperature>22);
+  assert.equal(state.saved.entries[1],'');
+  lab.toggleLamp();
+  run(lab,10);
+  assert.equal(state.saved.entries[1],'');
+  run(lab,2);
+  lab.toggleLamp();
+  run(lab,4.05);
+  assert.match(state.saved.entries[1],/모형 4초/);
+  const open=parseFloat(state.saved.entries[1]);
+
+  // Placing or changing a screen while powered cannot start a new comparison.
+  carry(lab,'Shield',.65,.56,-.24);
+  assert.ok(state.coverage>.99);
+  run(lab,5);
+  assert.ok(state.coverage>.99);
+  assert.equal(state.saved.entries[2],'');
+  lab.toggleLamp();
+  run(lab,12);
+  lab.toggleLamp();
+  run(lab,1);
+  lab.toggleShieldType();
+  run(lab,.15);
+  lab.toggleShieldType();
+  run(lab,5);
+  assert.equal(state.saved.entries[2],'');
+  lab.toggleLamp();
+  run(lab,12);
+  lab.toggleLamp();
+  run(lab,4.05);
+  assert.match(state.saved.entries[2],/모형 4초/);
+  assert.ok(parseFloat(state.saved.entries[2])+25<open);
+  assert.ok(state.lampPowered);
+
+  lab.reset();
+  run(lab,10);
+  assert.equal(state.lampPowered,false);
+  assert.equal(state.absorberTemperature,22);
+  assert.deepEqual(state.saved.entries,['','','']);
+});
+
+test('legacy radiation entries are discarded without dropping a convection observation',async t=>{
+  const lab=await createHeatApparatus('heat-paths',{initialValue:{entries:['대류','자동 기록','자동 기록']}});
+  t.after(()=>lab.dispose());
+  assert.deepEqual(lab.state.saved.entries,['대류','','']);
+  assert.equal(lab.state.lampPowered,false);
+  lab.reset({radiationProtocol:1,entries:['대류','55.8 °C · 모형 4초','24.7 °C · 모형 4초'],lampPowered:true});
+  assert.equal(lab.state.saved.ready,true);
+  assert.equal(lab.state.lampPowered,false);
 });
 
 test('removable sleeve and seated lid reduce independent cooling losses across four refills',async t=>{

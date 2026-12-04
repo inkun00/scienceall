@@ -1,7 +1,7 @@
 export { sunPath } from './g6Term1BUnit3d.js';
 
 export const lessons = {
-  'solar-shadow': ['태양 고도와 그림자 재기', '태양시 손잡이를 8시, 12시, 16시 눈금으로 옮겨 보세요.', ['8시', '12시', '16시']],
+  'solar-shadow': ['태양 고도와 그림자 재기', '태양시 손잡이를 움직여 8시, 12시, 16시 눈금 위에서 각각 놓으세요.', ['8시', '12시', '16시']],
   daylength: ['계절별 남중 고도와 낮 길이', '지구를 네 계절 받침에 놓아 보세요.', ['봄', '여름', '가을', '겨울']],
   'heating-angle': ['같은 빛을 받는 두 지표', '램프를 두 받침에 놓고 각각 5초 동안 비춰 보세요.', ['높은 자리 75°', '낮은 자리 30°']],
   'axis-tilt': ['자전축과 계절 변화', '각 지구본을 여름과 겨울 받침에 모두 놓아 보세요.', ['23.5° 여름', '23.5° 겨울', '0° 여름', '0° 겨울']],
@@ -23,6 +23,36 @@ export const stationLabels = {
 export function record(quest, value) {
   const entries = lessons[quest][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
   return { entries, ready: entries.every(Boolean) };
+}
+const solarTickSpacing = .78;
+const solarSnapRadius = .04;
+export function solarShadowDial(x) {
+  const position = Math.max(-solarTickSpacing, Math.min(solarTickSpacing, x));
+  const tick = Math.round(position / solarTickSpacing) || 0;
+  return Math.abs(position - tick * solarTickSpacing) < solarSnapRadius
+    ? { position: tick * solarTickSpacing, tick: tick + 1 }
+    : { position, tick: null };
+}
+export function createSolarShadowGesture() {
+  let gesture;
+  return {
+    begin(position) { gesture = { start: position, position, tick: null, moved: false }; },
+    move(x) {
+      if (!gesture || !Number.isFinite(x)) return null;
+      const dial = solarShadowDial(x);
+      gesture.position = dial.position;
+      gesture.tick = dial.tick;
+      gesture.moved ||= Math.abs(dial.position - gesture.start) >= solarSnapRadius;
+      return dial.position;
+    },
+    end(cancelled = false) {
+      if (!gesture) return null;
+      const { start, position, tick, moved } = gesture;
+      gesture = undefined;
+      return cancelled ? { position: start, tick: null } : { position, tick: moved ? tick : null };
+    },
+    reset() { gesture = undefined; },
+  };
 }
 const rad = Math.PI / 180;
 export function season(index, tilt = 23.5) {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
-import { lessons, record, poles, ironForce, barForce, compassTarget, needleTorque, doorStep,
+import { lessons, record,
   phaseFor, freezingReading, vaporTrial, condensed, collectorTrial, liquidHeight } from '../physics/g4Term1AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 
@@ -10,175 +10,6 @@ const dt=1/120, zero={x:0,y:0,z:0};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=THREE.MathUtils.clamp;
 const dynamic=RAPIER.RigidBodyType.Dynamic, fixed=RAPIER.RigidBodyType.Fixed;
-
-function setupMagnets(lab,quest) {
-  const {node,body,tool,move,mark,seen,plaque,hint}=lab;
-  const sort=quest==='metal-sort';
-  const bar=tool('Magnet');
-  const iron=(sort?['Clip','Screw']:Array.from({length:8},(_,i)=>'Clip'+i))
-    .map(id=>body(id,.038,.013,.025));
-  const attached=new Map(), stored=new Set(), stickers=new Map();
-  const ends=()=>poles(node('Magnet').position);
-  const others=['Can','Button','Wood'];
-  if (sort) {
-    plaque('철 부품',1,.25,.55);
-    for (const [i,id] of others.entries()) {
-      const p=node(id).position;
-      plaque(['알루미늄','단추','나무'][i],p.x,.11,p.z-.16,.34);
-    }
-  } else {
-    for (const id of ['Mark0','Mark1']) tool(id,{height:.24});
-  }
-  function step() {
-    const tips=ends();
-    for (const item of iron) {
-      if (stored.has(item.id)) continue;
-      const p=item.body.translation();
-      let side=attached.get(item.id);
-      if (side===undefined) {
-        side=distance(p,tips[0])<distance(p,tips[1])?0:1;
-        const tip=tips[side], gap=distance(p,tip);
-        if (gap>.34) continue;
-        if (gap>.073) {
-          item.body.addForce(ironForce(item.id,item.body.mass(),p,tip),true);
-          continue;
-        }
-        attached.set(item.id,side);
-      }
-      const tip=tips[side], index=iron.indexOf(item);
-      move(item,{x:tip.x+(side?1:-1)*.028,y:tip.y-.033,z:tip.z+.019*(index%4-1.5)},fixed);
-      if (sort && distance(bar.mesh.position,node('Basket').position)<.26) {
-        move(item,{x:1+(index-.5)*.14,y:.116,z:.31},fixed);
-        stored.add(item.id);
-        mark(item.id,'자석에 붙어 바구니로 이동');
-      }
-    }
-    for (const [id,side] of stickers) {
-      const tip=tips[side];
-      lab.put(id,{x:tip.x,y:tip.y+.052,z:tip.z});
-    }
-    if (sort && lab.held()==='Magnet') {
-      for (const id of others) if (tips.some(t=>distance(t,node(id).position)<.16)) mark(id,'자석에 붙지 않음');
-    }
-  }
-  return {
-    step,
-    release(id) {
-      if (!id.startsWith('Mark')) return;
-      const side=ends().findIndex(t=>distance(t,node(id).position)<.135);
-      if (side>=0 && ![...stickers.values()].includes(side) && [...attached.values()].includes(side)) {
-        stickers.set(id,side);
-        mark(side?'right':'left','클립이 모인 끝');
-      } else {lab.home(id);hint('클립이 모인 빈 끝에 표시해요.');}
-    },
-    canGrab:id=>!stickers.has(id),
-    reset() {
-      attached.clear(); stored.clear(); stickers.clear();
-      if(sort) for(const [i,item] of iron.entries()) if(seen(item.id)) {
-        stored.add(item.id);
-        move(item,{x:1+(i-.5)*.14,y:.116,z:.31},fixed);
-      }
-    },
-  };
-}
-
-function setupCompass(lab) {
-  const {node,tool,mark,plaque}=lab;
-  const bars=['BarA','BarB'].map(id=>tool(id,{dynamic:true,half:[.22,.04,.055]}));
-  for(const {mesh} of bars) {
-    for(const [side,label] of [[-1,'S'],[1,'N']]) {
-      const tag=plaque(label,0,0,0,.085).mesh;
-      tag.position.set(side*.15,.042,0);tag.rotation.x=-Math.PI/2;
-      tag.scale.y=.65;mesh.add(tag);
-    }
-  }
-  tool('Compass');
-  let selected='BarA', speed=0, angle=0;
-  const dial=node('Compass'), needle=node('Needle');
-  const dialLabel=plaque('북',0,.12,-.53,.20);
-  const dialMark=plaque('N',0,0,0,.07).mesh;
-  dialMark.position.set(0,.054,-.16);dialMark.rotation.x=-Math.PI/2;
-  dial.add(dialMark);
-  const bearing=plaque('자침 0°',0,.14,.56);
-  function rotate(id,radians) {
-    const mesh=node(id);
-    mesh.rotation.y+=radians;
-    lab.items.get(id).body.setRotation(mesh.quaternion,true);
-  }
-  return {
-    down(id){selected=id;},
-    action(id) {if(id==='rotate') rotate(selected,selected==='Compass'?Math.PI/4:Math.PI);},
-    step() {
-      const [a,b]=bars.map(({body,mesh})=>({...body.translation(),angle:mesh.rotation.y}));
-      const separation=distance(a,b);
-      bars.forEach((item,i)=>{
-        if(!item.body.isDynamic()) return;
-        const f=barForce(i?b:a,i?a:b,item.body.mass());
-        item.body.addForce(f,true);
-        if(separation<.72 && Math.abs(f.x*(a.x-b.x)+f.z*(a.z-b.z))>.00001) {
-          const radial=f.x*(i?b.x-a.x:a.x-b.x)+f.z*(i?b.z-a.z:a.z-b.z);
-          mark(radial>0?'repel':'attract',Math.round(separation*100)+' cm');
-        }
-      });
-      const target=compassTarget(dial.position,[a,b]);
-      speed+=needleTorque(angle,target,speed)*dt;
-      angle+=speed*dt;
-      needle.rotation.y=angle-dial.rotation.y;
-      dialLabel.mesh.position.set(dial.position.x,.14,dial.position.z-.27);
-      if(Math.abs(Math.sin(angle/2))>.18 && Math.min(distance(a,dial.position),distance(b,dial.position))<.65)
-        mark('turn',Math.round(-angle*180/Math.PI)+'°');
-      if(lab.pulse()) bearing.update('자침 '+Math.round((-angle*180/Math.PI+360)%360)+'°','#285260');
-    },
-    reset(){speed=angle=0;selected='BarA';}
-  };
-}
-
-function setupDoor(lab) {
-  const {node,tool,mark,hint,plaque}=lab;
-  const materials={Magnet:'자석',Plate:'철판',Wood:'나무',Rubber:'고무'};
-  for(const [id,label] of Object.entries(materials)) {
-    tool(id,{height:.43});
-    plaque(label,node(id).position.x,.10,.63,.35);
-  }
-  lab.pick('Handle');
-  let material, action, elapsed, state={}, windPassed=false;
-  const fan=node('Fan'), door=node('Door');
-  function test(mode) {
-    if(!material){hint('먼저 재료를 손잡이 옆에 놓아요.');return;}
-    action=mode; elapsed=0; state={}; door.rotation.y=0;
-  }
-  return {
-    action(id){if(id==='wind') test('wind');},
-    drag(id,p,start){if(id==='Handle' && p.z-start.z>.09 && action!=='pull') test('pull');},
-    release(id) {
-      if(!(id in materials)) return;
-      if(distance(node(id).position,node('Strike').position)>.27){lab.home(id);return;}
-      if(material && material!==id) lab.home(material);
-      material=id; action=null; windPassed=false; state={}; door.rotation.y=0;
-      lab.clear(['wind','pull']);
-      lab.put(id,{x:.24,y:.44,z:-.13});
-      hint(materials[id]+' 설치 · 바람 시험을 눌러요.');
-    },
-    step() {
-      if(!action)return;
-      state=doorStep(state,material,action,dt);
-      door.rotation.y=-Math.asin(state.opening/.24*.94);
-      if(material) {
-        const p=new THREE.Vector3(.76,.35,.09).applyMatrix4(door.matrixWorld);
-        lab.put(material,p);
-      }
-      if(action==='wind') fan.rotation.z+=dt*14;
-      if((elapsed+=dt)<.8)return;
-      if(action==='wind') {
-        windPassed=state.opening<.01;
-        if(windPassed)mark('wind',materials[material]+' · 문이 닫혀 있어요');
-        else hint('바람에 열렸어요. 다른 재료로 바꾸어 보세요.');
-      } else if(windPassed && state.opening>.12) mark('pull','손잡이를 당기면 열려요');
-      action=null;
-    },
-    reset(){material=action=null;windPassed=false;door.rotation.y=fan.rotation.z=0;}
-  };
-}
 
 function setupForms(lab) {
   const {node,tool,mark}=lab;
@@ -382,14 +213,12 @@ function setupCollector(lab) {
   };
 }
 
-const setups={'metal-sort':setupMagnets,'pole-inspection':setupMagnets,'compass-bench':setupCompass,
-  'magnetic-latch':setupDoor,'water-forms':setupForms,'freezing-measurement':setupFreezing,
+const setups={'water-forms':setupForms,'freezing-measurement':setupFreezing,
   'vapor-route':setupVapor,'condensation-trail':setupCondensation,'collector-design':setupCollector};
 
 async function mount(canvas,quest,options={}) {
   await initializePhysics();
-  const prefix=['metal-sort','pole-inspection','compass-bench','magnetic-latch'].includes(quest)?'mag':'water';
-  const model=(await new GLTFLoader().loadAsync('/models/g4-'+prefix+'-'+quest+'.glb')).scene;
+  const model=(await new GLTFLoader().loadAsync('/models/g4-water-'+quest+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(new THREE.Vector3(-1.55,0,-1.42),
     new THREE.Vector3(1.55,1.35,.88)),{direction:new THREE.Vector3(.5,5.9,7.2),minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
@@ -543,10 +372,7 @@ async function mount(canvas,quest,options={}) {
   };
 }
 
-export const mountG4MagMetalSort3D = (canvas,options) => mount(canvas,'metal-sort',options);
-export const mountG4MagPoleInspection3D = (canvas,options) => mount(canvas,'pole-inspection',options);
-export const mountG4MagCompassBench3D = (canvas,options) => mount(canvas,'compass-bench',options);
-export const mountG4MagLatch3D = (canvas,options) => mount(canvas,'magnetic-latch',options);
+export { mountG4MagMetalSort3D, mountG4MagPoleInspection3D, mountG4MagCompassBench3D, mountG4MagLatch3D } from './g4Magnets3dRuntime.js';
 export const mountG4WaterForms3D = (canvas,options) => mount(canvas,'water-forms',options);
 export const mountG4WaterFreezing3D = (canvas,options) => mount(canvas,'freezing-measurement',options);
 export const mountG4WaterVapor3D = (canvas,options) => mount(canvas,'vapor-route',options);

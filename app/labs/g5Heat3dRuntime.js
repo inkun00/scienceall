@@ -15,6 +15,7 @@ const pos = item => item.body.translation();
 const temp = t => t.toFixed(1)+' °C';
 const {clamp} = THREE.MathUtils;
 const experiments = {thermometer, contact, conduction, 'heat-paths':heatPaths, insulation};
+const shieldRailXs=[.39,.91], shieldRailY=.43, shieldRailHalf=[.015,.02,.16];
 
 export async function createHeatApparatus(q, options={}) {
   const build = experiments[q];
@@ -35,8 +36,10 @@ export async function createHeatApparatus(q, options={}) {
     state.saved = s.record(q,{entries});
   }
   function publish() {
-    const next = JSON.stringify(state.saved.entries);
-    if (next !== signature) options.onChange?.({...state.saved,entries:[...state.saved.entries]});
+    const snapshot={...state.saved,entries:[...state.saved.entries]};
+    if (q==='heat-paths') Object.assign(snapshot,{radiationProtocol:1,lampPowered:state.lampPowered});
+    const next = JSON.stringify(snapshot);
+    if (next !== signature) options.onChange?.(snapshot);
     signature = next;
   }
   function warn(message) {
@@ -64,6 +67,8 @@ export async function createHeatApparatus(q, options={}) {
   function reset(saved) {
     release();
     state.saved = s.record(q,saved);
+    if (q==='heat-paths' && saved?.radiationProtocol!==1)
+      state.saved = s.record(q,{entries:state.saved.entries.slice(0,1)});
     for (const part of Object.values(items)) {
       part.body.setTranslation(part.home,true);
       part.body.setLinvel(v(),true);
@@ -87,7 +92,9 @@ export async function createHeatApparatus(q, options={}) {
     return state;
   }
   reset(options.initialValue);
-  return {items,physics,state,grab,move,release,step,reset,...experiment.controls,dispose:physics.dispose};
+  return {items,physics,state,grab,move,release,step,reset,...experiment.controls,
+    toggleLamp:experiment.controls?.toggleLamp && (()=>{experiment.controls.toggleLamp();publish();}),
+    dispose:physics.dispose};
 }
 
 function thermometer({physics,item,state,observe,warn}) {
@@ -226,10 +233,27 @@ function conduction({physics,item,state,observe}) {
   };
 }
 
-function heatPaths({physics,item,state,observe}) {
+function heatPaths({physics,item,state,observe,warn}) {
+  const exposureSeconds=4, ambient=22;
+  let trial;
+  function condition(shade=coverage()) {
+    if (shade<=.01) return 1;
+    if (!state.glass && shade>=.99) return 2;
+    return null;
+  }
+  function toggleLamp() {
+    state.lampPowered=!state.lampPowered;
+    const mode=condition();
+    trial=state.lampPowered && mode!==null && state.absorberTemperature<=ambient+.1
+      ? {mode,seconds:0,measured:false}:null;
+  }
   physics.addHollowVessel(-.65,.20,z,.37,.48,.015,20);
   for (const x of [-.91,-.39]) physics.addStaticBox(x,.139,z,.0425,.061,.225);
   physics.addStaticBox(.65,.125,z,.30,.045,.24);
+  for (const x of shieldRailXs) {
+    physics.addStaticBox(x,shieldRailY,z,...shieldRailHalf);
+    physics.addStaticBox(x,.26,z-.15,.015,.165,.013);
+  }
   const heater=item('Heater',-.72,.08,.49,RAPIER.ColliderDesc.cylinder(.032,.110).setTranslation(0,.032,0));
   physics.world.createCollider(RAPIER.ColliderDesc.cylinder(.024,.085).setTranslation(0,.072,0),heater.body);
   const shield=item('Shield',.64,.09,.50,box(.28,.024,.19).setTranslation(0,.025,0));
@@ -250,14 +274,15 @@ function heatPaths({physics,item,state,observe}) {
     return clamp(width*depth/(4*hx*hz),0,1);
   }
   return {
-    controls:{tracers,toggleShieldType() {state.glass=!state.glass;}},
+    controls:{tracers,toggleLamp,toggleShieldType() {state.glass=!state.glass;}},
     reset() {
-      Object.assign(state,{glass:false,absorberTemperature:22,convectionSpeed:0,gradient:0});
+      Object.assign(state,{glass:false,lampPowered:false,absorberTemperature:ambient,convectionSpeed:0,gradient:0,
+        lampReading:'열등 꺼짐'});
+      trial=null;
       tracers.forEach((p,i)=>{
         p.radius=.5+.42*Math.cos(2*Math.PI*i/24);
         p.height=.5+.38*Math.sin(2*Math.PI*i/24);
       });
-      state.openHeated=false;
     },
     advance(dt) {
       const p=pos(heater);
@@ -281,15 +306,28 @@ function heatPaths({physics,item,state,observe}) {
       state.coverage=coverage();
       state.transmittance=state.glass?.80:.08;
       const effective=1-state.coverage*(1-state.transmittance);
-      state.absorberTemperature=s.equilibrate(state.absorberTemperature,22+38*effective,.55,dt);
-      state.reading='검은 판 '+temp(state.absorberTemperature)+' · '+(state.glass?'유리':'불투명')+' · 복사 차단 '+Math.round(100*(1-effective))+'%';
+      const target=ambient+(state.lampPowered?38*effective:0);
+      const mode=condition(state.coverage);
+      if (trial && trial.mode!==mode) trial=null;
+      if (trial && !trial.measured) {
+        const remaining=Math.max(0,exposureSeconds-trial.seconds);
+        const elapsed=Math.min(remaining,dt);
+        trial.seconds+=elapsed;
+        state.absorberTemperature=s.equilibrate(state.absorberTemperature,target,.55,elapsed);
+        if (trial.seconds>=exposureSeconds-1e-9) {
+          observe(trial.mode,temp(state.absorberTemperature)+' · 모형 4초');
+          trial.measured=true;
+        }
+        state.absorberTemperature=s.equilibrate(state.absorberTemperature,target,.55,dt-elapsed);
+      } else state.absorberTemperature=s.equilibrate(state.absorberTemperature,target,.55,dt);
+      state.reading='검은 판 '+temp(state.absorberTemperature)+' · 차단 '+Math.round(100*(1-effective))+'%';
+      state.lampReading=state.lampPowered
+        ? '열등 켜짐'+(trial?' · 모형 '+(Math.floor(trial.seconds*10+1e-8)/10).toFixed(1)+'초':'')
+        : '열등 꺼짐';
+      warn(!state.lampPowered
+        ? (state.absorberTemperature>ambient+.1?'검은 판이 22 °C 부근까지 식으면 다시 켜세요.':'가림판 없이 또는 불투명 가림판으로 완전히 가린 채 열등을 켜세요.')
+        : (!trial?'비교 조건이 달라졌어요. 열등을 끄고 검은 판을 식힌 뒤 다시 켜세요.':'조건을 그대로 두고 모형에서 4초 동안 온도를 관찰하세요.'));
       if (state.heating && state.convectionSpeed>.8) observe(0,'중심에서 상승 · 벽을 따라 하강');
-      if (!state.coverage && state.absorberTemperature>46) {
-        state.openHeated=true;
-        observe(1,temp(state.absorberTemperature));
-      }
-      if (state.openHeated && !state.glass && state.coverage>.8 && state.absorberTemperature<34)
-        observe(2,temp(state.absorberTemperature));
     },
   };
 }
@@ -335,8 +373,9 @@ function insulation({physics,item,state,observe}) {
       state.pair[0]=s.equilibrate(state.pair[0],22,.10,minutes);
       state.pair[1]=s.equilibrate(state.pair[1],22,.057*(state.wrapped?.32:1)+evaporation,minutes);
       state.minutes+=minutes;
-      state.reading=state.minutes.toFixed(1)+'분 · 기준 '+temp(state.pair[0])+' / 실험 '+temp(state.pair[1]);
-      if (state.minutes>=5 && trialMode===mode)
+      const minutesShown=Math.floor((state.minutes+1e-10)*10)/10;
+      state.reading='모형 '+minutesShown.toFixed(1)+'분 · 기준 '+temp(state.pair[0])+' / 실험 '+temp(state.pair[1]);
+      if (state.minutes>=5-1e-10 && trialMode===mode)
         observe(mode,s.lessons.insulation[2][mode]+' · '+state.reading);
     },
   };
@@ -373,6 +412,24 @@ async function mount(canvas,q,options={}) {
     mesh(sphere,0xe6f4fa,{transparent:true,depthWrite:false})):null;
   const divider=q==='contact'?mesh(new THREE.BoxGeometry(1,1,1),0xede3ba):null;
   const shieldPlate=q==='heat-paths'?node('Detail15'):null;
+  let lampButton,lampGlow;
+  if (q==='heat-paths') {
+    for (const x of shieldRailXs) {
+      const rail=mesh(new THREE.BoxGeometry(...shieldRailHalf.map(n=>2*n)),0x637782);
+      rail.position.set(x,shieldRailY,z);
+      mesh(new THREE.BoxGeometry(.03,.33,.026),0x637782).position.set(x,.26,z-.15);
+    }
+    const base=mesh(new THREE.BoxGeometry(.26,.04,.20),0x303b46);
+    base.position.set(1.25,.10,.31);
+    lampButton=mesh(new THREE.BoxGeometry(.18,.056,.135),0x874433);
+    lampButton.position.set(1.25,.147,.31);
+    lampButton.userData.part='LampSwitch';
+    targets.push(lampButton);
+    bench.createPlaque('열등 스위치','#245363',1.22,.082,.46,.31,.087,-1);
+    lampGlow=mesh(new THREE.SphereGeometry(1,16,10),0xffa641,{emissive:0xeb7414,emissiveIntensity:1.6});
+    lampGlow.position.set(.65,.80,z);
+    lampGlow.scale.set(.103,.078,.103);
+  }
   const rodColors=q==='conduction'?[0,1].map(row=>Array.from({length:15},(_,i)=>{
     const m=node('Rod'+row+'_'+i);
     m.material=bag.track(m.material.clone());
@@ -397,7 +454,11 @@ async function mount(canvas,q,options={}) {
   let carryHeight=.58,drag,previous,frame;
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
-    onItemDown({part,point}) {
+    onItemDown({part,point},_ray,event) {
+      if (part==='LampSwitch') {
+        drag={switchStart:{x:event.clientX,y:event.clientY}};
+        return;
+      }
       lab.grab(part);
       const goal=v().copy(pos(items[part]));
       plane.setFromNormalAndCoplanarPoint(up,point);
@@ -405,7 +466,12 @@ async function mount(canvas,q,options={}) {
       goal.y=carryHeight;
       lab.move(goal);
     },
-    onItemMove(ray) {
+    onItemMove(ray,event) {
+      if (drag?.switchStart) {
+        const start=drag.switchStart;
+        drag.switchMoved ||= Math.hypot(event.clientX-start.x,event.clientY-start.y)>8;
+        return;
+      }
       if (!drag || !ray.ray.intersectPlane(plane,hit)) return;
       hit.add(drag.offset);
       drag.goal.x=hit.x;
@@ -413,11 +479,16 @@ async function mount(canvas,q,options={}) {
       lab.move(drag.goal);
     },
     onTilt(direction) {
-      if (!drag) return;
+      if (!drag?.goal) return;
       drag.goal.y=clamp(drag.goal.y+.04*direction,floorY,1.2);
       lab.move(drag.goal);
     },
-    onItemUp() {lab.release(); drag=null; bench.showHand(null);},
+    onItemUp(cancelled,event) {
+      const start=drag?.switchStart;
+      if (start && !drag.switchMoved && !cancelled && event &&
+          Math.hypot(event.clientX-start.x,event.clientY-start.y)<=8) lab.toggleLamp();
+      lab.release(); drag=null; bench.showHand(null);
+    },
   });
   function render(now) {
     lab.step(Math.min(.1,(now-(previous??now))/1000));
@@ -449,6 +520,11 @@ async function mount(canvas,q,options={}) {
       m.material.color.copy(cool).lerp(warm,tracer.warmth);
       m.scale.setScalar(.015);
     });
+    if (lampButton) {
+      lampButton.position.y=state.lampPowered?.129:.147;
+      lampButton.material.color.set(state.lampPowered?0xe7773e:0x874433);
+      lampGlow.visible=state.lampPowered;
+    }
     if (shieldPlate) {
       const mat=shieldPlate.material;
       mat.color.set(state.glass?0xadddec:0xaaaaa4);
@@ -468,7 +544,7 @@ async function mount(canvas,q,options={}) {
       const p=pos(items[state.held]);
       bench.showHand({x:p.x+.05,y:p.y+.08,z:p.z+.05,pose:'grab'});
     }
-    const lines=[state.reading??'', '관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length];
+    const lines=[state.reading??'',state.lampReading,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length].filter(Boolean);
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,s.lessons[q][0],lines));
     bench.renderer.render(bench.scene,bench.camera);
     frame=requestAnimationFrame(render);
@@ -480,9 +556,9 @@ async function mount(canvas,q,options={}) {
     resetApparatus() {lab.reset(); drag=null; bench.showHand(null); bench.setHighlights(highlights,null);},
     setCarryHeight(height) {
       carryHeight=height;
-      if (drag) {drag.goal.y=height; lab.move(drag.goal);}
+      if (drag?.goal) {drag.goal.y=height; lab.move(drag.goal);}
     },
-    toggleSpacer:lab.toggleSpacer,toggleShieldType:lab.toggleShieldType,refillHotWater:lab.refillHotWater,
+    toggleSpacer:lab.toggleSpacer,toggleShieldType:lab.toggleShieldType,toggleLamp:lab.toggleLamp,refillHotWater:lab.refillHotWater,
     dispose() {cancelAnimationFrame(frame); unbind(); lab.dispose(); bag.dispose(); bench.dispose();},
   };
 }

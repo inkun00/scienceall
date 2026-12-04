@@ -76,6 +76,29 @@ export async function createSolutionsApparatus(q,options={}) {
   const level=i=>q==='compare'?s.surface:base(i).y+(q==='concentration' ? .27*state.beakers[i].water/100:.27);
   const fullCup=q==='temperature'?68:q==='solute-type'?50:q==='dissolve'?24:60;
 
+  // Keep free pouring, but recompute formal evidence from the two current samples.
+  // Stored strings alone do not prove that the trial was fair.
+  function updateSoluteComparison() {
+    const [left,right]=state.beakers, entries=state.saved.entries;
+    const mixed=state.beakers.some(b=>b.salt>0 && b.sugar>0);
+    const salt=left.salt>0 ? left : right, sugar=left.sugar>0 ? left : right;
+    const distinct=salt!==sugar && salt.salt>0 && sugar.sugar>0;
+    let status;
+    if (mixed) status='mixed';
+    else if (!distinct || Math.min(salt.salt,sugar.sugar)+1e-6<s.soluteComparisonMinimum) status='dose';
+    else if (Math.abs(salt.water-sugar.water)>1e-6) status='water';
+    else if (Math.abs(salt.salt-sugar.sugar)>s.soluteComparisonTolerance+1e-6) status='unequal';
+    else if (state.particles.length || (cup(state.held) && state.cups[state.held]>0 && Math.abs(items[state.held].tilt)>38*rad)) status='pouring';
+    else if (![salt,sugar].every((b,i)=>{
+      const k=kinds[i], equilibrium=Math.min(b[k],s.capacity(k,b.water,state.waterTemp));
+      return b.mixed[k]>.1 && Math.abs(equilibrium-b.dissolved[k])<.045;
+    })) status='stir';
+    else status='ready';
+    state.saved.comparisonStatus=status;
+    kinds.forEach((k,i)=>{
+      entries[i]=status==='ready' ? '남은 양 '+Math.max(0,remaining([salt,sugar][i],k)).toFixed(1)+' g' : '';
+    });
+  }
   function publish(force=false) {
     const b=state.beakers[0];
     Object.assign(state.saved,{water:b.water,temp:state.waterTemp,dose:b.salt+b.sugar,
@@ -125,7 +148,9 @@ export async function createSolutionsApparatus(q,options={}) {
     lastPiston=items.Piston?.body.translation().x??1.2;
     target=null; publishTime=0; serial=0;
     scaleDwell.reset(); floatDwells.forEach(d=>d.reset());
-    world.propagateModifiedBodyPositionsToColliders(); publish(true);
+    world.propagateModifiedBodyPositionsToColliders();
+    if (q==='solute-type') updateSoluteComparison();
+    publish(true);
   }
   function release() {
     if (state.held) physics.pullBodyToward(items[state.held].body,null);
@@ -233,10 +258,9 @@ export async function createSolutionsApparatus(q,options={}) {
         const equilibrium=Math.min(b[k],s.capacity(k,b.water,state.waterTemp));
         const rate=rod?1.8*(.08+1.8*speed):1.4;
         b.dissolved[k]+=(equilibrium-b.dissolved[k])*(1-Math.exp(-rate*dt));
-        if (q==='solute-type' && b[k]>=40 && b.mixed[k]>.1 && Math.abs(equilibrium-b.dissolved[k])<.045)
-          entries[kinds.indexOf(k)]='남은 양 '+remaining(b,k).toFixed(1)+' g';
       }
     });
+    if (q==='solute-type') updateSoluteComparison();
     if (q==='dissolve' && state.onScale && b.sugar>=10 && !state.particles.length) {
       entries[1]=state.scaleGrams.toFixed(1)+' g';
       if (b.stirred>.05 && remaining(b,'sugar')<.2) entries[2]=entries[1]+' · 알갱이 없음';
@@ -277,6 +301,7 @@ export async function createSolutionsApparatus(q,options={}) {
     });
   }
   function step(dt=STEP) {
+    const wasReady=state.saved.ready;
     physics.stepFixed(dt,seconds=>{
       driveTools(); grains(seconds);
       if (q!=='compare') chemistry(seconds);
@@ -284,7 +309,7 @@ export async function createSolutionsApparatus(q,options={}) {
       state.saved.ready=state.saved.entries.every(Boolean);
       publishTime+=seconds;
     });
-    if (publishTime>=.3) {publishTime=0; publish();}
+    if (publishTime>=.3 || (q==='solute-type' && state.saved.ready!==wasReady)) {publishTime=0; publish();}
     return state;
   }
   function refill() {
@@ -449,7 +474,7 @@ async function mount(canvas,q,options={}) {
   return {setHeat:lab.setHeat,rinseBeaker:lab.rinseBeaker,refill:lab.refill,
     eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.39,z:0}});},
     resetCamera:bench.cameraRig.reset,
-    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(q==='solute-type'?'두 비커에 소금과 설탕을 자유롭게 부어 보세요.':q==='concentration'?'소금을 넣고 주사기로 물을 더해 작은 부표의 높이를 비교하세요.':guide);},
+    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(q==='solute-type'?'비교하려면 소금과 설탕을 서로 다른 비커에 같은 양씩 넣으세요.':q==='concentration'?'소금을 넣고 주사기로 물을 더해 작은 부표의 높이를 비교하세요.':guide);},
     dispose(){cancelAnimationFrame(frame);unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
   };
 }

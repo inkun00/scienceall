@@ -243,7 +243,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     hovered = null;
     cursor('idle');
-    if (mode === 'item') handlers.onItemUp?.(cancelled);
+    if (mode === 'item') handlers.onItemUp?.(cancelled, e);
   }
 
   function wheel(e) {

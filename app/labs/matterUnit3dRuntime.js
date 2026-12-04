@@ -466,7 +466,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
       mode = 'pan';
       lastX = e.clientX;
       lastY = e.clientY;
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
       updateCursor('pan');
       return;
     }
@@ -517,14 +517,25 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     }
   }
 
-  function onUp(e) {
+  function finishPointer(e, cancelled) {
     if (e.pointerId !== activeId) return;
-    if (mode === 'item') handlers.onItemUp?.();
+    const wasItem = mode === 'item';
+    // Clear first: releasing capture can trigger another termination event.
     activeId = null;
     mode = null;
-    if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (canvas.hasPointerCapture?.(e.pointerId)) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    }
+    if (cancelled) {
+      hoveredPart = null;
+      handlers.onHover?.(null);
+    }
+    // Consumers can restore held tools without recording a drop when cancelled.
+    if (wasItem) handlers.onItemUp?.(cancelled);
     updateCursor(hoveredPart ? (handlers.hoverCursor?.(hoveredPart) ?? 'hover') : 'idle');
   }
+  const onUp = e => finishPointer(e, false);
+  const onCancel = e => finishPointer(e, true);
 
   function onWheel(e) {
     e.preventDefault();
@@ -537,7 +548,8 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointercancel', onCancel);
+  canvas.addEventListener('lostpointercapture', onCancel);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', onContextMenu);
 
@@ -545,7 +557,8 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     canvas.removeEventListener('pointerdown', onDown);
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerup', onUp);
-    canvas.removeEventListener('pointercancel', onUp);
+    canvas.removeEventListener('pointercancel', onCancel);
+    canvas.removeEventListener('lostpointercapture', onCancel);
     canvas.removeEventListener('wheel', onWheel);
     canvas.removeEventListener('contextmenu', onContextMenu);
   };
