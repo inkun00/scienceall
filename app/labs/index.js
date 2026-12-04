@@ -53,6 +53,44 @@ import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab,
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
 import { lessons as healthLessons } from '../physics/healthUnit3d.js';
 
+import * as g5Term2B from './G5Term2BUnit3DLabs.jsx';
+import { lessons as g5Term2BLessons } from '../physics/g5Term2BUnit3d.js';
+
+function g5Term2BEntry(quest,Component) {
+  const [title,prompt]=g5Term2BLessons[quest];
+  return {title,prompt,mode: '3D',version:'g5-2-b-3d',Component};
+}
+const g5Term2BLabs={
+  'g5-2-heat/thermometer': g5Term2BEntry('thermometer',g5Term2B.G5HeatThermometer3DLab),
+  'g5-2-heat/contact': g5Term2BEntry('contact',g5Term2B.G5HeatContact3DLab),
+  'g5-2-heat/conduction': g5Term2BEntry('conduction',g5Term2B.G5HeatConduction3DLab),
+  'g5-2-heat/heat-paths': g5Term2BEntry('heat-paths',g5Term2B.G5HeatPaths3DLab),
+  'g5-2-heat/insulation': g5Term2BEntry('insulation',g5Term2B.G5HeatInsulation3DLab),
+  'g5-2-resources/resource-stocks': g5Term2BEntry('resource-stocks',g5Term2B.G5ResStocks3DLab),
+  'g5-2-resources/renewable-site': g5Term2BEntry('renewable-site',g5Term2B.G5ResSite3DLab),
+  'g5-2-resources/reuse': g5Term2BEntry('reuse',g5Term2B.G5ResReuse3DLab),
+  'g5-2-resources/efficient-home': g5Term2BEntry('efficient-home',g5Term2B.G5ResEfficient3DLab),
+};
+
+import * as g5Term2A from './G5Term2AUnit3DLabs.jsx';
+import { lessons as g5Term2ALessons } from '../physics/g5Term2AUnit3d.js';
+
+function g5Term2AEntry(quest,Component) {
+  const [title,prompt]=g5Term2ALessons[quest];
+  return {title,prompt,mode: '3D',version:'g5-2-a-3d',Component};
+}
+const g5Term2ALabs={
+  'g5-2-mixtures/sieve': g5Term2AEntry('sieve',g5Term2A.G5MixSieve3DLab),
+  'g5-2-mixtures/magnet-sort': g5Term2AEntry('magnet-sort',g5Term2A.G5MixMagnet3DLab),
+  'g5-2-mixtures/layers': g5Term2AEntry('layers',g5Term2A.G5MixLayers3DLab),
+  'g5-2-mixtures/salt-sand': g5Term2AEntry('salt-sand',g5Term2A.G5MixSaltSand3DLab),
+  'g5-2-mixtures/clean-water': g5Term2AEntry('clean-water',g5Term2A.G5MixCleanWater3DLab),
+  'g5-2-weather/station': g5Term2AEntry('station',g5Term2A.G5WxStation3DLab),
+  'g5-2-weather/dew-fog-cloud': g5Term2AEntry('dew-fog-cloud',g5Term2A.G5WxDewFogCloud3DLab),
+  'g5-2-weather/sea-breeze': g5Term2AEntry('sea-breeze',g5Term2A.G5WxSeaBreeze3DLab),
+  'g5-2-weather/pressure-map': g5Term2AEntry('pressure-map',g5Term2A.G5WxPressureMap3DLab),
+};
+
 import * as g5Term1B from './G5Term1BUnit3DLabs.jsx';
 import { lessons as g5Term1BLessons } from '../physics/g5Term1BUnit3d.js';
 
@@ -398,6 +436,8 @@ const labs = {
   ...term2BLabs,
   ...g5Term1ALabs,
   ...g5Term1BLabs,
+  ...g5Term2ALabs,
+  ...g5Term2BLabs,
 };
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
