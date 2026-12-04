@@ -8,13 +8,11 @@ import { bindPointerController, createMatterWorkshop, drawBoard } from './matter
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const dt=1/120;
 const clamp=THREE.MathUtils.clamp;
-const magnetQuest='electromagnet', planQuest='career-plan';
-const coilContact=i=>vec((i-1)*.072,.30,-.17);
+const planQuest='career-plan';
 
 async function mount(canvas,q,options={}) {
   await initializePhysics();
-  const prefix=['closed-loop','conductor','series',magnetQuest,'efficient'].includes(q)?'elec':'career';
-  const model=(await new GLTFLoader().loadAsync('/models/g6-'+prefix+'-'+q+'.glb')).scene;
+  const model=(await new GLTFLoader().loadAsync('/models/g6-career-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.55,0,-1.48),vec(1.55,1.84,1.15)),
     {direction:vec(.25,4.8,6.8),minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
@@ -37,35 +35,12 @@ async function mount(canvas,q,options={}) {
       .setTranslation(...home.toArray()).lockRotations().setCcdEnabled(true));
     science.createFoot(RAPIER,world,body).setMass(.009);
     bench.preparePart(mesh,id,targets,highlights);
-    if(q!==magnetQuest) plaque(science.toolLabels[id],home.x,home.z+(q===planQuest ? .145 : .23));
-    return {id,i,mesh,home,body,slot:-1,attached:false};
+    plaque(science.toolLabels[id],home.x,home.z+(q===planQuest ? .145 : .23));
+    return {id,i,mesh,home,body,slot:-1};
   });
-  if(q===magnetQuest) {
-    for(const [id,label] of [['Power','전원'],['Turns','감은 수']]){
-      const button=node(id);
-      bench.preparePart(button,id,targets,highlights);
-      plaque(label,button.position.x,button.position.z+.20,.39);
-    }
-  }
-  const wires=[];
-  if(q==='closed-loop'){
-    for(const item of items){
-      const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.016,.016,1,12),
-        new THREE.MeshStandardMaterial({color:item.i?'#292825':'#bd4437'}));
-      model.add(mesh);
-      wires.push({mesh,item,anchor:vec(item.i?-1.12:-.58,.19,-.47)});
-    }
-  }
-  const bulb=node('Bulb');
-  if(bulb) bulb.material=bulb.material.clone();
-  if(q==='efficient') for(const id of ['Light0','Light1']){
-    const light=node(id);
-    light.material=light.material.clone();
-    light.material.emissive.setHex(0xffc660);
-  }
   const [title,guide,labels]=science.lessons[q];
   const board=bench.createWallBoard(0,1.5,-1.4,2.84,.55);
-  let saved,held,candidate,power,turns,plugged,rainTime,released;
+  let saved,held,candidate,rainTime;
   let reading=guide,frame,last,acc=0;
   const plane=new THREE.Plane(), hit=vec(), offset=vec();
   function move(item,p,dynamic){
@@ -76,11 +51,11 @@ async function mount(canvas,q,options={}) {
     if(!dynamic) item.body.setNextKinematicTranslation(p);
   }
   function park(item){
-    item.slot=-1; item.attached=false;
-    move(item,item.home,q===magnetQuest);
+    item.slot=-1;
+    move(item,item.home,false);
   }
   function reset(value){
-    held=null; power=false; turns=30; plugged=true; released=[]; rainTime=-1;
+    held=null; rainTime=-1;
     items.forEach(park);
     saved=science.record(q,value);
     if(q===planQuest) saved.entries.forEach((label,i)=>{
@@ -97,25 +72,16 @@ async function mount(canvas,q,options={}) {
     saved=science.record(q,{entries});options.onChange?.(saved);
   }
   function land(item,i){
-    if(q!=='closed-loop') for(const other of items) if(other!==item && other.slot===i){
+    for(const other of items) if(other!==item && other.slot===i){
       if(q===planQuest) log(i,'');
       park(other);
     }
     item.slot=i;
     const p=stations[i].clone();
-    if(q==='closed-loop') p.x+=item.i ? .065 : -.065;
     p.y+=.10;
     move(item,p,true);
   }
   const settled=item=>item.slot>=0 && Math.abs(item.mesh.position.y-stations[item.slot].y)<.009 && Math.abs(item.body.linvel().y)<.06;
-  function togglePower(){
-    power=!power;
-    if(!power){
-      released=items.filter(item=>item.attached);
-      for(const item of released){item.attached=false;move(item,item.mesh.position,true);}
-    } else released=[];
-  }
-  function toggleTurns(){turns=turns===30?60:30;}
   function startRain(){
     if(!items.some(settled)){options.onHint?.('먼저 바닥 블록을 시험 구역에 놓으세요.');return;}
     rainTime=0;options.onHint?.('같은 양의 비를 내리고 있어요.');
@@ -124,14 +90,11 @@ async function mount(canvas,q,options={}) {
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick){
-      if(pick.part==='Power'){togglePower();return;}
-      if(pick.part==='Turns'){toggleTurns();return;}
       held=items.find(it=>it.id===pick.part);
       candidate=held.slot;
       if(q===planQuest && held.slot>=0) log(held.slot,'');
       if(q==='rain-design' && held.slot>=0) rainTime=-1;
-      released=released.filter(it=>it!==held);
-      held.slot=-1;held.attached=false;move(held,held.mesh.position,false);
+      held.slot=-1;move(held,held.mesh.position,false);
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
       offset.copy(held.mesh.position).sub(pick.point);
     },
@@ -149,8 +112,7 @@ async function mount(canvas,q,options={}) {
     },
     onItemUp(){
       if(!held) return;
-      if(q===magnetQuest) move(held,held.mesh.position,true);
-      else if(candidate>=0 && (q!==planQuest || science.planGroups[candidate].includes(held.id))){
+      if(candidate>=0 && (q!==planQuest || science.planGroups[candidate].includes(held.id))){
         if(q==='rain-design') rainTime=-1;
         land(held,candidate);
       } else {
@@ -161,42 +123,10 @@ async function mount(canvas,q,options={}) {
     },
   });
 
-  function attract(item){
-    if(!power || item===held || item.attached) return;
-    const target=coilContact(item.i), delta=target.clone().sub(item.mesh.position);
-    const r=delta.length();
-    if(r<.05){move(item,target,false);item.attached=true;return;}
-    item.body.addForce(delta.multiplyScalar(science.magneticForce(power,turns,r)/r),true);
-  }
   function observe(){
     const landed=items.filter(settled), first=landed[0], slot=first?.slot;
     reading=guide;
-    let glow=0;
-    if(q==='closed-loop' && landed.length===2){
-      glow=Number(science.loopClosed(items[0].slot,items[1].slot));
-      reading=glow?'닫힌 회로 · 전구 켜짐':'같은 단자 · 전구 꺼짐';log(glow,reading);
-    } else if(q==='conductor' && first){
-      const current=science.conductorCurrent(first.id);
-      glow=current*12;
-      reading=(current*1000).toFixed(1)+' mA · '+(current?'전구 켜짐':'전구 꺼짐');log(first.i,reading);
-    } else if(q==='series' && first){
-      const s=science.seriesCircuit(first.id); glow=s.power*3;
-      reading=s.voltage.toFixed(1)+' V · '+(s.current*1000).toFixed(1)+' mA · '+(first.i?'더 밝음':'기준 밝기');log(first.i,reading);
-    } else if(q===magnetQuest){
-      node('Power').position.y=power ? .164 : .19;
-      node('ExtraWinding').visible=turns===60;
-      node('Turns').rotation.z=turns===60 ? .20 : -.20;
-      const count=items.filter(it=>it.attached).length;
-      reading=(power?'전원 켜짐':'전원 꺼짐')+' · '+turns+'회 · 붙은 철 '+count+'개';
-      if(count) log(turns===30?0:1,'철 조각 흡착');
-      if(released.some(it=>it.mesh.position.y<.09)){log(2,'철 조각이 바닥에 떨어짐');released=[];}
-    } else if(q==='efficient'){
-      node('Plug').position.x=plugged?1.21:1.34;
-      if(first){
-        reading=science.devicePower(slot,plugged)+' W · '+(slot<2?'같은 밝기의 조명':plugged?'TV 대기 중':'플러그 뽑힘');
-        log(slot===2 && !plugged?3:slot,reading);
-      }
-    } else if(q==='heat-survey' && first){
+    if(q==='heat-survey' && first){
       reading='오후 2시 · 표면 온도 '+science.surfaceTemperature(slot)+' °C';log(slot,reading);
     } else if(q==='rain-design'){
       if(first && rainTime>=0) rainTime=Math.min(2,rainTime+dt);
@@ -225,16 +155,10 @@ async function mount(canvas,q,options={}) {
       for(const it of landed){choices[it.slot]=it.id;log(it.slot,science.toolLabels[it.id]);}
       if(science.proposalComplete(choices)) reading=choices.map(id=>science.toolLabels[id]).join(' · ');
     }
-    if(bulb){
-      bulb.material.emissive.setHex(glow?0xffa12d:0);
-      bulb.material.emissiveIntensity=glow*2;
-      bulb.material.color.setHex(glow?0xffdb84:0x889399);
-    }
   }
   function step(){
     for(const it of items){
       it.body.resetForces(true);it.body.resetTorques(true);
-      if(q===magnetQuest) attract(it);
       if(it.body.isKinematic()) it.body.setNextKinematicTranslation(it.mesh.position);
     }
     world.step();
@@ -244,12 +168,6 @@ async function mount(canvas,q,options={}) {
   function animate(now){
     acc+=Math.min(.075,(now-(last??now))/1000);last=now;
     while(acc>=dt){step();acc-=dt;}
-    for(const {mesh,item,anchor} of wires){
-      const end=item.mesh.position.clone();end.y+=.045;
-      const direction=end.clone().sub(anchor);
-      mesh.position.copy(anchor).lerp(end,.5);mesh.scale.y=direction.length();
-      mesh.quaternion.setFromUnitVectors(vec(0,1,0),direction.normalize());
-    }
     if(held){
       const p=held.mesh.position;
       bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
@@ -260,17 +178,14 @@ async function mount(canvas,q,options={}) {
   }
   reset(options.initialValue);frame=requestAnimationFrame(animate);
   return {
-    togglePower,toggleTurns,startRain,togglePlug(){plugged=!plugged;},
+    startRain,
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.94,targetWorld:{x:0,y:.47,z:0}});},
     resetCamera:bench.cameraRig.reset,resetApparatus(){reset();options.onHint?.(guide);},
     dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
   };
 }
-export const mountG6ElecLoop3D=(canvas,options)=>mount(canvas,'closed-loop',options);
-export const mountG6ElecConductor3D=(canvas,options)=>mount(canvas,'conductor',options);
-export const mountG6ElecSeries3D=(canvas,options)=>mount(canvas,'series',options);
-export const mountG6ElecMagnet3D=(canvas,options)=>mount(canvas,'electromagnet',options);
-export const mountG6ElecEfficient3D=(canvas,options)=>mount(canvas,'efficient',options);
+export { mountG6ElecLoop3D, mountG6ElecConductor3D, mountG6ElecSeries3D,
+  mountG6ElecMagnet3D, mountG6ElecEfficient3D } from './g6Electricity3dRuntime.js';
 export const mountG6CareerHeat3D=(canvas,options)=>mount(canvas,'heat-survey',options);
 export const mountG6CareerRain3D=(canvas,options)=>mount(canvas,'rain-design',options);
 export const mountG6CareerTools3D=(canvas,options)=>mount(canvas,'job-tools',options);

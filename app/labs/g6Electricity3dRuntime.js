@@ -1,0 +1,486 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as s from '../physics/g6Term2BUnit3d.js';
+import { createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
+import { createPhysicsBenchWorld, bindSafePointerController, createResourceBag,
+  syncMeshFromBody, STEP } from './labPhysicsBench3d.js';
+
+const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const floorY = .078;
+const bounds = {xMin:-1.46,xMax:1.46,zMin:-1.10,zMax:1.10};
+const upright = {x:0,y:0,z:0,w:1};
+
+export async function createElectricityApparatus(q, options={}) {
+  const physics = await createPhysicsBenchWorld({gravity:-9.81, floorY, bounds});
+  const items = {}, stations = [], posts = [];
+  let core;
+  function part(id, home, size, center, extra={}) {
+    const shape = RAPIER.ColliderDesc.cuboid(size.x/2,size.y/2,size.z/2)
+      .setTranslation(center.x,center.y,center.z);
+    items[id] = {...physics.addDynamicBody({...home,shape,mass:.05,lockRotations:true,
+      restitution:0,...extra}),home,marginX:size.x/2,marginZ:size.z/2+Math.abs(center.z)};
+  }
+  function station(x,y,z,radius) {
+    stations.push(physics.addStaticCylinder(x,y-.015,z,radius,.03));
+  }
+  const leads = q==='closed-loop';
+  if (leads || q==='series' || q==='conductor') {
+    physics.addStaticBox(-.85,.183,-.47,.285,.103,.125);
+    physics.addStaticCylinder(.65,.14,-.47,.19,.12);
+    physics.addStaticCylinder(.65,.255,-.47,.095,.13);
+    if (leads) {
+      station(.32,.27,-.15,.13);
+      station(.98,.15,-.15,.13);
+      for (const [i,id] of s.toolsByQuest[q].entries()) {
+        part(id,v(-.48+i*.8,.085,.6),v(.10,.09,.23),v(0,.046,.04));
+        items[id].jaw=physics.world.createCollider(RAPIER.ColliderDesc.cuboid(.029,.017,.07)
+          .setTranslation(0,.04,-.07).setMass(.005),items[id].body);
+      }
+    } else {
+      station(0,.15,0,.23);
+      for (const x of [-.21,.21]) posts.push(physics.addStaticBox(x,.143,0,.03,.05,.08));
+      const ids = s.toolsByQuest[q];
+      ids.forEach((id,i)=>{
+        const cell=id==='Cell';
+        part(id,v((i-(ids.length-1)/2)*.72,.084,.61),
+          cell?v(.57,.24,.25):v(.46,.09,.15),v(0,cell ? .12 : .045,0));
+      });
+    }
+  } else if (q==='electromagnet') {
+    core=physics.addStaticCylinder(0,.59,-.17,.068,.44);
+    physics.addStaticCylinder(0,.465,-.61,.06,.77);
+    [-.16,0,.36].forEach((x,i)=>part('Iron'+i,v(x,.08,.025+i*.035),v(.095,.07,.095),
+      v(0,.035,0),{mass:[.012,.016,.022][i],lockRotations:false,linearDamping:2.5,angularDamping:2.2,friction:.42}));
+  } else if (q==='efficient') {
+    for (const x of [-.86,0,.86]) station(x,.12,.02,.15);
+    part('Meter',v(0,.08,.58),v(.16,.22,.085),v(0,.11,0));
+    items.Meter.probe=physics.world.createCollider(RAPIER.ColliderDesc.cuboid(.024,.024,.08)
+      .setTranslation(0,.025,-.11).setMass(.005),items.Meter.body);
+    part('Plug',v(1.21,.12,-.32),v(.14,.08,.10),v());
+  } else {
+    physics.dispose();
+    throw new RangeError('Unknown electricity quest '+q);
+  }
+
+  let state,target,plugTarget;
+  const falling=new Set();
+  const pos=id=>items[id].body.translation();
+  const touches=(id,solid)=>physics.hasContact(items[id].collider,solid);
+  function release() {
+    if (state?.held) physics.pullBodyToward(items[state.held].body,null);
+    if (state) state.held=null;
+    target=null;
+  }
+  function reset(initial) {
+    release();
+    plugTarget=null;
+    falling.clear();
+    for (const {body,home} of Object.values(items)) {
+      physics.pullBodyToward(body,null);
+      body.setTranslation(home,true);
+      body.setRotation(upright,true);
+      body.setLinvel(v(),true);
+      body.setAngvel(v(),true);
+    }
+    state={saved:s.record(q,initial),message:s.lessons[q][1],held:null,time:0,
+      voltage:0,current:0,lampPower:0,shorted:false,temperature:24,polarity:1,
+      power:false,turns:30,attached:[],compassAngle:0,plugged:true,slot:-1,watts:0,energyWh:0};
+    options.onChange?.(state.saved);
+  }
+  function log(i,message) {
+    if (state.saved.entries[i]===message) return;
+    const entries=state.saved.entries.slice();
+    entries[i]=message;
+    state.saved=s.record(q,{entries});
+    options.onChange?.(state.saved);
+  }
+  function grab(id) {
+    if (!items[id]) return;
+    release();
+    if (id==='Plug') plugTarget=null;
+    state.held=id;
+    target=v().copy(pos(id));
+  }
+  function move(p) {
+    if (!state.held) return;
+    const {marginX,marginZ}=items[state.held];
+    target=v(THREE.MathUtils.clamp(p.x,bounds.xMin+marginX,bounds.xMax-marginX),
+      THREE.MathUtils.clamp(p.y,floorY,1.35),
+      THREE.MathUtils.clamp(p.z,bounds.zMin+marginZ,bounds.zMax-marginZ));
+  }
+  function flipCell() {
+    if (!items.Cell) return;
+    state.polarity*=-1;
+    items.Cell.body.setRotation(state.polarity===1?upright:{x:0,y:1,z:0,w:0},true);
+  }
+  function togglePower() {
+    state.power=!state.power;
+    falling.clear();
+    if (!state.power) state.attached.forEach(id=>falling.add(id));
+  }
+  function togglePlug() {
+    if (!items.Plug) return;
+    if (state.held==='Plug') release();
+    const unplug=plugTarget ? plugTarget.x<1.28 : state.plugged;
+    plugTarget=v(unplug?1.36:1.21,.12,-.32);
+  }
+  function lamp(voltage,current) {
+    Object.assign(state,{voltage,current,lampPower:current*voltage});
+  }
+  function loop(dt) {
+    const clips=['Red','Black'];
+    const [a,b]=clips.map(id=>stations.findIndex(pad=>touches(id,pad) || physics.hasContact(items[id].jaw,pad)));
+    const closed=s.loopClosed(a,b);
+    const red=items.Red,black=items.Black;
+    const contact=[red.collider,red.jaw].some(c=>[black.collider,black.jaw].some(d=>physics.hasContact(c,d)));
+    const near=v().copy(red.jaw.translation()).distanceTo(black.jaw.translation())<.11;
+    state.shorted=!closed && (contact || near);
+    state.temperature+=((state.shorted?75:24)-state.temperature)*(1-Math.exp(-dt/(state.shorted?5:9)));
+    lamp(closed?1.5:0,closed?1.5/18:state.shorted?3:0);
+    if (a===b && a>=0) log(0,'같은 단자 · 전구 꺼짐');
+    if (state.shorted) state.message='단락(합선) 경고! 전지가 뜨거워져요 ('+state.temperature.toFixed(1)+' °C)';
+    else if (closed) {state.message='서로 다른 단자 · 83.3 mA · 전구 켜짐';log(1,state.message);}
+    else if (a===b && a>=0) state.message=state.saved.entries[0];
+  }
+  function slotCircuit() {
+    const bridges=[];
+    let single=false;
+    for (const id of s.toolsByQuest[q]) {
+      const [left,right]=posts.map(post=>touches(id,post));
+      if (left && right) bridges.push(id);
+      else if (left || right) single=true;
+    }
+    lamp(0,0);
+    if (!bridges.length) {
+      if (single) state.message='한쪽 접점만 닿아 회로가 열려 있어요';
+      return;
+    }
+    const id=bridges[0];
+    if (q==='conductor') {
+      // Parallel samples share the same two posts, in series with the lamp.
+      const conductance=bridges.reduce((sum,name)=>{
+        const amps=s.conductorCurrent(name);
+        return amps ? sum+1/(1.5/amps-18) : sum;
+      },0);
+      const amps=conductance ? 1.5/(18+1/conductance) : 0;
+      lamp(18*amps,amps);
+      state.message=bridges.map(name=>s.toolLabels[name]).join(' + ')+' · '+(amps*1000).toFixed(1)+' mA · '+(amps?'전구 켜짐':'전구 꺼짐');
+      if (bridges.length===1) log(s.toolsByQuest[q].indexOf(id),state.message);
+    } else if (bridges.length>1) {
+      state.message='도선과 전지를 하나씩 연결하세요';
+    } else if (id==='Cell' && state.polarity<0) {
+      state.message='극이 반대로 연결됨 (0.0 V) · 전지를 뒤집어 보세요';
+    } else {
+      const {voltage,current,power}=s.seriesCircuit(id);
+      lamp(voltage,current);
+      state.message=voltage.toFixed(1)+' V · '+(1000*current).toFixed(1)+' mA · '+power.toFixed(3)+' W · '+
+        (id==='Cell'?'4배 전력 · 더 밝음':'기준 밝기');
+      log(id==='Cell'?1:0,state.message);
+    }
+  }
+  function attract() {
+    if (!state.power) return;
+    for (const [id,{body}] of Object.entries(items)) {
+      if (state.held===id) continue;
+      const p=body.translation();
+      // Pull radially toward the cylindrical core's lower pole wall so dynamic pieces wrap around it in 3D.
+      const radial=Math.hypot(p.x,p.z+.17);
+      const scale=radial>1e-4 ? Math.max(0,radial-.112)/radial : 0;
+      const delta=v(-p.x*scale,.48-(p.y+.035),-(p.z+.17)*scale);
+      const r=delta.length();
+      if (r>.0001) body.addForce(delta.multiplyScalar(Math.min(.75,s.magneticForce(true,state.turns,r))/r),true);
+    }
+  }
+  function magnet(dt) {
+    const names=Object.keys(items);
+    const attached=new Set(names.filter(id=>touches(id,core)));
+    let grew=true;
+    while (grew) {
+      grew=false;
+      for (const id of names) if (!attached.has(id) && [...attached].some(other=>touches(id,items[other].collider))) {
+        attached.add(id);
+        grew=true;
+      }
+    }
+    state.attached=[...attached];
+    const count=state.attached.length;
+    state.message=(state.power?'전원 켜짐':'전원 꺼짐')+' · '+state.turns+'회 · 붙은 철 '+count+'개';
+    if (state.power && count) log(state.turns===30?0:1,'철 조각 '+count+'개 흡착');
+    for (const id of falling) if (touches(id,physics.floor)) {
+      log(2,'철 조각이 바닥에 떨어짐');
+      falling.delete(id);
+    }
+    // North is -Z. At higher current the coil dominates the local earth field.
+    const bearing=Math.atan2(.36,.62);
+    const angle=state.power ? bearing*(state.turns===60?1:.72)+(state.polarity<0?Math.PI:0) : 0;
+    const error=angle-state.compassAngle;
+    state.compassAngle+=Math.atan2(Math.sin(error),Math.cos(error))*(1-Math.exp(-5*dt));
+  }
+  function efficiency(dt) {
+    const x=pos('Plug').x;
+    if (x>1.28) state.plugged=false;
+    else if (x<=1.26) state.plugged=true;
+    if (plugTarget && v().copy(pos('Plug')).distanceTo(plugTarget)<.003) {
+      physics.pullBodyToward(items.Plug.body,null);
+      plugTarget=null;
+    }
+    const slot=stations.findIndex(pad=>touches('Meter',pad)||physics.hasContact(items.Meter.probe,pad));
+    state.slot=slot;
+    state.watts=slot<0?0:s.devicePower(slot,state.plugged);
+    state.energyWh+=state.watts*dt/3600;
+    if (slot<0) return;
+    const sample=state.watts+' W · '+(slot<2?'같은 밝기의 조명':state.plugged?'TV 대기 중':'플러그 뽑힘');
+    log(slot===2 && !state.plugged?3:slot,sample);
+    state.message=sample+' · '+state.energyWh.toFixed(3)+' Wh';
+  }
+  let accumulator=0;
+  function step(dt=STEP) {
+    if (!Number.isFinite(dt) || dt<=0) return;
+    accumulator=Math.min(8*STEP,accumulator+dt);
+    while (accumulator+1e-12>=STEP) {
+      physics.stepFixed(STEP,()=>{
+        if (state.held) physics.pullBodyToward(items[state.held].body,target);
+        if (plugTarget) physics.pullBodyToward(items.Plug.body,plugTarget);
+        if (core) attract();
+      });
+      state.time+=STEP;
+      state.message=s.lessons[q][1];
+      if (leads) loop(STEP);
+      else if (posts.length) slotCircuit();
+      else if (core) magnet(STEP);
+      else efficiency(STEP);
+      accumulator=Math.max(0,accumulator-STEP);
+    }
+  }
+  reset(options.initialValue);
+  return {physics,items,stations,posts,core,step,grab,move,release,flipCell,togglePower,togglePlug,
+    toggleTurns(){state.turns=state.turns===30?60:30;},
+    flipPolarity(){state.polarity*=-1;},
+    reset(initial){accumulator=0;reset(initial);},
+    get state(){return state;},dispose:physics.dispose};
+}
+
+async function mount(canvas,q,options={}) {
+  const model=(await new GLTFLoader().loadAsync('/models/g6-elec-'+q+'.glb')).scene;
+  const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.55,0,-1.48),v(1.55,1.84,1.15)),
+    {direction:v(.25,4.8,6.8),minZoom:.35,maxPolar:1.565});
+  bench.scene.add(model);
+  const lab=await createElectricityApparatus(q,options);
+  const bag=createResourceBag(), effects=new THREE.Group();
+  bench.scene.add(effects);
+  // preparePart clones highlight materials. Own both the GLB originals and the
+  // final materials, including those isolated for live emission changes.
+  function trackModelResources() {
+    model.traverse(object=>{
+      if (!object.isMesh) return;
+      bag.track(object.geometry);
+      for (const material of [].concat(object.material)) bag.track(material);
+    });
+  }
+  trackModelResources();
+  const targets=[],highlights={},meshes={};
+  const node=id=>model.getObjectByName(id);
+  const plaque=(label,x,z,w=.54)=>bench.createPlaque(label,'#245363',x,.104,z,w,.10,-1.13);
+  bench.preparePart(model,null,targets,highlights);
+  for (const [id,{home}] of Object.entries(lab.items)) {
+    meshes[id]=node(id);
+    bench.preparePart(meshes[id],id,targets,highlights);
+    if (s.toolLabels[id] && !id.startsWith('Iron')) plaque(s.toolLabels[id],home.x,home.z+.23);
+  }
+  s.stationLabels[q].forEach((label,i)=>{
+    const p=node('Station'+i).position;
+    plaque(label,p.x,p.z+.25);
+  });
+  if (lab.core) for (const [id,label] of [['Power','전원'],['Turns','감은 수']]) {
+    bench.preparePart(node(id),id,targets,highlights);
+    plaque(label,node(id).position.x,node(id).position.z+.2,.38);
+  }
+  const [title,guide,labels]=s.lessons[q];
+  const board=bench.createWallBoard(0,1.5,-1.4,2.84,.55);
+  const standard=color=>new THREE.MeshStandardMaterial({color});
+  function mesh(geometry,material,parent=effects) {
+    const m=new THREE.Mesh(bag.track(geometry),bag.track(material));
+    parent.add(m);
+    return m;
+  }
+  function isolate(id) {
+    const m=node(id);
+    if (m) m.material=m.material.clone();
+    return m?.material;
+  }
+  const bulb=isolate('Bulb');
+  const wires=[],sparks=[];
+  function wire(anchor,id,offset,color) {
+    const rod=new THREE.CylinderGeometry(.012,.012,1,8);
+    const material=standard(color);
+    const segments=Array.from({length:9},()=>mesh(rod,material));
+    const points=Array.from({length:10},()=>v());
+    const end=v(),direction=v(),up=v(0,1,0);
+    wires.push(()=>{
+      end.copy(meshes[id].position).add(offset);
+      const sag=.2+.14*anchor.distanceTo(end);
+      for (let i=0;i<points.length;i++) {
+        const t=i/9,p=points[i].lerpVectors(anchor,end,t);
+        p.y=Math.max(floorY+.014,p.y-sag*(1-Math.cosh(2*t-1)/Math.cosh(1)));
+        p.z+=.11*Math.sin(Math.PI*t);
+      }
+      segments.forEach((m,i)=>{
+        m.position.lerpVectors(points[i],points[i+1],.5);
+        direction.subVectors(points[i+1],points[i]);
+        m.scale.y=direction.length()+.005;
+        m.quaternion.setFromUnitVectors(up,direction.normalize());
+      });
+    });
+  }
+  if (q==='closed-loop') {
+    wire(v(-.58,.19,-.47),'Red',v(0,.05,.145),0xb83d30);
+    wire(v(-1.12,.19,-.47),'Black',v(0,.05,.145),0x292929);
+    for (let i=0;i<12;i++) {
+      sparks.push(mesh(new THREE.OctahedronGeometry(.011),new THREE.MeshBasicMaterial({color:i%2?0xffe357:0xff8f18})));
+    }
+  }
+  function instrument(x,z,radius,compass) {
+    const group=new THREE.Group();
+    effects.add(group);
+    group.position.set(x,floorY,z);
+    mesh(new THREE.CylinderGeometry(radius,radius,.025,40),standard(0x33434a),group).position.y=.013;
+    mesh(new THREE.CylinderGeometry(radius*.93,radius*.93,.008,40),standard(0xf1eedc),group).position.y=.029;
+    const sweep=compass?Math.PI*2:Math.PI*.8;
+    for (let i=0;i<(compass?12:11);i++) {
+      const angle=compass?i*sweep/12:(i/10-.5)*sweep;
+      const mark=mesh(new THREE.BoxGeometry(.006,.006,.025),standard(0x273639),group);
+      mark.position.set(radius*.76*Math.sin(angle),.035,-radius*.76*Math.cos(angle));
+      mark.rotation.y=-angle;
+    }
+    const needle=new THREE.Group();
+    group.add(needle);
+    for (const sign of (compass?[-1,1]:[1])) {
+      const pointer=mesh(new THREE.ConeGeometry(.014,radius*.75,4),standard(sign===1?0xd74739:0x344976),needle);
+      pointer.rotation.x=-sign*Math.PI/2;
+      pointer.position.set(0,.043,-sign*radius*.375);
+    }
+    return needle;
+  }
+  const ammeter=q==='conductor'?instrument(.77,.42,.19,false):null;
+  if (ammeter) plaque('0–80 mA',.77,.71);
+  const compass=lab.core?instrument(-.36,.45,.14,true):null;
+  if (compass) plaque('나침반 · N',-.36,.66);
+  let screen,standby;
+  if (q==='efficient') {
+    wire(v(.99,.15,-.4),'Plug',v(-.065,0,0),0x302d2b);
+    screen=isolate('Detail23');
+    standby=mesh(new THREE.SphereGeometry(.013,10,8),new THREE.MeshBasicMaterial());
+    standby.position.set(1.11,.221,-.349);
+    const led=isolate('Light0'),incandescent=isolate('Light1');
+    led.emissive.setHex(0xbadfff);
+    incandescent.emissive.setHex(0xffa34d);
+    const warmth=new THREE.PointLight(0xff9d42,.38,.85);
+    warmth.position.set(0,.46,-.38);
+    effects.add(warmth);
+    bag.track(warmth);
+  }
+  trackModelResources();
+  const dropSurfaces=lab.stations.map((_,i)=>node('Station'+i));
+  if (lab.posts.length) dropSurfaces.push(node('Detail24'),node('Detail25'));
+  const plane=new THREE.Plane(),offset=v(),hit=v(),up=v(0,1,0);
+  let drag=null,frame,previous;
+  const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
+    onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
+    onItemDown({part,point}) {
+      if (part==='Power') {lab.togglePower();return;}
+      if (part==='Turns') {lab.toggleTurns();return;}
+      lab.grab(part);
+      const origin=lab.items[part].body.translation();
+      plane.setFromNormalAndCoplanarPoint(up,point);
+      offset.copy(origin).sub(point);
+      drag={target:v().copy(origin),height:Math.max(origin.y,.37)};
+    },
+    onItemMove(ray) {
+      if (!drag || !ray.ray.intersectPlane(plane,hit)) return;
+      const [surface]=ray.intersectObjects(dropSurfaces,true);
+      drag.target.copy(surface?.point??hit).add(offset);
+      drag.target.y=drag.height;
+      lab.move(drag.target);
+    },
+    onTilt(direction,event) {
+      if (!drag) return;
+      if (event.code==='KeyQ' || event.code==='KeyE') {
+        if (lab.state.held==='Cell' && !event.repeat) lab.flipCell();
+        return;
+      }
+      drag.height=THREE.MathUtils.clamp(drag.height-direction*.06,floorY,1.35);
+      drag.target.y=drag.height;
+      lab.move(drag.target);
+    },
+    onItemUp(){drag=null;lab.release();bench.showHand(null);},
+  });
+  const keys=new AbortController();
+  window.addEventListener('keydown',e=>{
+    if (lab.state.held==='Cell' && e.code==='KeyR' && !e.repeat) {e.preventDefault();lab.flipCell();}
+  },{signal:keys.signal});
+  function animate(now) {
+    const dt=(now-(previous??now))/1000;
+    previous=now;
+    lab.step(dt);
+    const state=lab.state;
+    for (const [id,m] of Object.entries(meshes)) syncMeshFromBody(m,lab.items[id].body);
+    for (const update of wires) update();
+    if (bulb) {
+      bulb.emissive.setHex(0xffa12d);
+      bulb.emissiveIntensity=q==='conductor'?state.current*14:state.lampPower*8;
+      bulb.color.setHex(state.lampPower>0?0xffdb94:0x889399);
+    }
+    sparks.forEach((spark,i)=>{
+      const phase=(state.time*4+i*.371)%1;
+      spark.visible=state.shorted && phase<.75;
+      if (!spark.visible) return;
+      spark.position.lerpVectors(meshes.Red.position,meshes.Black.position,.5);
+      spark.position.x+=.13*phase*Math.cos(i*2.4);
+      spark.position.z+=.13*phase*Math.sin(i*2.4)-.07;
+      spark.position.y+=.04+.16*phase;
+      spark.scale.setScalar(1-phase);
+    });
+    if (ammeter) {
+      const angle=.8*Math.PI*(.5-Math.min(1,state.current/.08));
+      ammeter.rotation.y+=(angle-ammeter.rotation.y)*(1-Math.exp(-12*dt));
+    }
+    if (compass) {
+      compass.rotation.y=-state.compassAngle;
+      node('Power').position.y=state.power ? .164 : .19;
+      node('Turns').rotation.z=state.turns===60 ? .20 : -.20;
+      node('ExtraWinding').visible=state.turns===60;
+    }
+    if (screen) {
+      screen.emissive.setHex(state.plugged?0x142e42:0);
+      screen.color.setHex(state.plugged?0x233640:0x101518);
+      standby.material.color.setHex(state.plugged?0xff5741:0x361e1d);
+    }
+    if (state.held) {
+      const p=meshes[state.held].position;
+      bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
+    }
+    const lines=[state.message,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+labels.length];
+    board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
+    bench.renderer.render(bench.scene,bench.camera);
+    frame=requestAnimationFrame(animate);
+  }
+  frame=requestAnimationFrame(animate);
+  return {
+    togglePower:lab.togglePower,toggleTurns:lab.toggleTurns,flipCell:lab.flipCell,
+    flipPolarity:lab.flipPolarity,togglePlug:lab.togglePlug,
+    eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.94,targetWorld:{x:0,y:.47,z:0}});},
+    resetCamera:bench.cameraRig.reset,
+    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(guide);},
+    dispose(){
+      cancelAnimationFrame(frame);keys.abort();unbind();effects.removeFromParent();
+      model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();
+    },
+  };
+}
+
+export const mountG6ElecLoop3D=(canvas,options)=>mount(canvas,'closed-loop',options);
+export const mountG6ElecConductor3D=(canvas,options)=>mount(canvas,'conductor',options);
+export const mountG6ElecSeries3D=(canvas,options)=>mount(canvas,'series',options);
+export const mountG6ElecMagnet3D=(canvas,options)=>mount(canvas,'electromagnet',options);
+export const mountG6ElecEfficient3D=(canvas,options)=>mount(canvas,'efficient',options);

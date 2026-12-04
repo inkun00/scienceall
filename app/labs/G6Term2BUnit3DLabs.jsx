@@ -13,9 +13,11 @@ function Lab({quest,mountName,value,change}) {
     logItems={labels.map((label,i)=>({label,value:entries[i] || '관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {quest==='series' && <button type="button" onClick={()=>controls.current?.flipCell?.()}>전지 방향 뒤집기 (±)</button>}
       {quest==='electromagnet' && <>
         <button type="button" onClick={()=>controls.current?.togglePower()}>전원 켜기 / 끄기</button>
         <button type="button" onClick={()=>controls.current?.toggleTurns()}>30회 / 60회 전환</button>
+        <button type="button" onClick={()=>controls.current?.flipPolarity?.()}>전지 극성 반전 (±)</button>
       </>}
       {quest==='efficient' && <button type="button" onClick={()=>controls.current?.togglePlug()}>TV 플러그 뽑기 / 꽂기</button>}
       {quest==='rain-design' && <button type="button" onClick={()=>controls.current?.startRain()}>비 30 L 내리기</button>}

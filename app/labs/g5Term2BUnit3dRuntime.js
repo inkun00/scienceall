@@ -6,11 +6,6 @@ import * as science from '../physics/g5Term2BUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 
 const exhibits = {
-  thermometer:['heat-thermometer',['Thermo'],['찬물','미지근한 물','따뜻한 물']],
-  contact:['heat-contact',['Hot'],['따뜻한 물','찬물']],
-  conduction:['heat-conduction',['Clamp','Probe'],['구리 · 뒤쪽','나무 · 앞쪽']],
-  'heat-paths':['heat-paths',['Heater','Shield'],['대류 수조','복사 흡수판']],
-  insulation:['heat-insulation',['Wrap','Lid'],['기준 컵','실험 컵']],
   'resource-stocks':['res-stocks',['Plug'],['화석연료','태양광']],
   'renewable-site':['res-site',['Solar','Wind'],science.terrains.map(t=>t.name)],
   reuse:['res-reuse',['Timber','Used'],['투입구','상자 제작 라인']],
@@ -19,7 +14,6 @@ const exhibits = {
 const z=-.24, dt=1/120;
 const vector=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const near=(p,x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
-const temp=t=>t.toFixed(1)+' °C';
 
 async function mount(canvas,q,options={}) {
   await initializePhysics();
@@ -37,7 +31,6 @@ async function mount(canvas,q,options={}) {
     world.createCollider(RAPIER.ColliderDesc.cuboid(...half).setTranslation(x,top-half[1],z));
   }
   support({x:0,z:0,top:.078,half:[1.49,.031,.75]});
-  if(q==='insulation') support(science.cupSeat);
   if(q==='renewable-site') science.terrainSeats.forEach(support);
   const tools={},targets=[],highlights={};
   for(const id of ids) {
@@ -52,43 +45,21 @@ async function mount(canvas,q,options={}) {
   }
   const plaque=(label,x,y,z,w,h,rotation=-1)=>bench.createPlaque(label,'#245363',x,y,z,w,h,rotation);
   labels.forEach((label,i)=>plaque(label,(i-(labels.length-1)/2)*(labels.length===3?.94:1.32),.10,.24,.64,.093));
-  if(q==='thermometer'||q==='contact'||q==='insulation') {
-    for(const name of (q==='thermometer'?['Thermo']:['Gauge0','Gauge1'])) {
-      for(let i=0;i<=7;i++){
-        const {mesh}=plaque(String(i*10),.056,.052+i*.06,.025,.035,.022,0);
-        node(name).add(mesh);
-      }
-    }
-  }
   const board=bench.createWallBoard(0,1.10,-1.30,2.76,.58);
   const [title,guide]=science.lessons[q];
-  const palette=new THREE.Color(),hotColor=new THREE.Color('#ff4928');
-  if(q==='conduction') for(let r=0;r<2;r++) for(let i=0;i<15;i++) {
-    const mesh=node('Rod'+r+'_'+i);
-    mesh.material=mesh.material.clone();
-    mesh.userData.baseColor=mesh.material.color.clone();
-  }
-  const particles=[];
-  if(q==='heat-paths') {
-    const geometry=new THREE.SphereGeometry(.018,10,8);
-    for(let i=0;i<32;i++){
-      const dot=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial());
-      particles.push(dot);model.add(dot);
-    }
-  }
   let cable;
   if(q==='resource-stocks') {
     cable=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,1,10),new THREE.MeshStandardMaterial({color:0x273842}));
     model.add(cable);
   }
   const meters=q==='efficient-home'?[-.65,.65].map(x=>plaque('대기',x,.203,.08,.46,.088,-1)):[];
-  let fuel,runFuel,heatingTime;
-  let saved,held,elapsed,temperature,pair,profiles,phase,current,previous,acc=0,frame;
+  let fuel,runFuel;
+  let saved,held,elapsed,current,previous,acc=0,frame;
   const plane=new THREE.Plane(),hit=vector(),offset=vector(),up=vector(0,1,0);
   const slot=id=>tools[id].slot;
   const atRest=id=>slot(id)>=0 && (!tools[id].dynamic ||
     Math.abs(tools[id].mesh.position.y-seat(id).top-science.feet[id][1])<.009);
-  function seat(id){return id==='Lid'?science.cupSeat:science.terrainSeats[slot(id)];}
+  function seat(id){return science.terrainSeats[slot(id)];}
   function observe(i,value) {
     if(saved.entries[i]) return;
     const entries=saved.entries.slice();entries[i]=value;
@@ -105,29 +76,15 @@ async function mount(canvas,q,options={}) {
     tools[id].slot=index;setPosition(id,vector(x,y,z),fall);
   }
   function resetTrial(id) {
-    if(id==='Probe'||id==='Hot'||id==='Thermo'||id==='Heater') return;
     elapsed=0;
     if(id==='Plug') runFuel=fuel;
-    if(id==='Clamp') profiles=[Array(15).fill(22),Array(15).fill(22)];
   }
   function release() {
     if(!held) return;
     const id=held,p=tools[id].mesh.position.clone();
     const zones=(xs,zz=z,r=.36)=>xs.findIndex(x=>near(p,x,zz,r));
     let i;
-    if(id==='Thermo' && (i=zones([-.94,0,.94]))>=0) dock(id,i,(i-1)*.94,.20,z);
-    else if(id==='Hot' && near(p,.17,z,.42)) dock(id,0,.17,.08,z);
-    else if(id==='Clamp'||id==='Probe') {
-      const row=[-.42,.07].findIndex(zz=>Math.abs(p.z-zz)<.21);
-      if(row>=0 && (id==='Clamp'?Math.abs(p.x+.98)<.35:Math.abs(p.x)<1.14)) {
-        const x=id==='Clamp'?-.98:THREE.MathUtils.clamp(p.x,-.98,.98);
-        dock(id,row,x,id==='Clamp'?.22:.33,[-.42,.07][row]);
-      }
-    } else if(id==='Heater' && near(p,-.65,z,.38)) dock(id,0,-.65,.08,z);
-    else if(id==='Shield' && near(p,.65,z,.40)) dock(id,0,.65,.50,z);
-    else if(id==='Wrap' && near(p,.65,z,.36)) dock(id,0,.65,.104,z);
-    else if(id==='Lid' && near(p,.65,z,.36)) dock(id,0,.65,.61,z,true);
-    else if(id==='Plug' && (i=zones([-.76,.76],.01))>=0) dock(id,i,i?.76:-.76,.14,.01);
+    if(id==='Plug' && (i=zones([-.76,.76],.01))>=0) dock(id,i,i?.76:-.76,.14,.01);
     else if((id==='Solar'||id==='Wind') && (i=zones(science.terrains.map(t=>t.x),z,.45))>=0) {
       const site=science.terrains[i];dock(id,i,site.x+(id==='Wind'?.18:-.18),site.top+.12,z,true);
     } else if((id==='Timber'||id==='Used') && near(p,-.83,z,.41)) {
@@ -150,20 +107,12 @@ async function mount(canvas,q,options={}) {
       if(!held||!ray.ray.intersectPlane(plane,hit)) return;
       const p=tools[held].mesh.position;
       hit.add(offset);
-      p.set(THREE.MathUtils.clamp(hit.x,-1.31,1.31),held==='Hot'?.08:.53,THREE.MathUtils.clamp(hit.z,-.64,.65));
-      if(held==='Hot') {
-        p.z=z;p.x=Math.min(.17,p.x);
-      }
+      p.set(THREE.MathUtils.clamp(hit.x,-1.31,1.31),.53,THREE.MathUtils.clamp(hit.z,-.64,.65));
     },
     onItemUp:release,
   });
-  function column(name,t) {
-    const m=node(name+'Column'),height=.006*Math.max(.1,t);
-    m.scale.y=height;m.position.y=.052+height/2;
-  }
   function reset(initial) {
-    saved=science.record(q,initial);held=null;elapsed=0;fuel=40;runFuel=40;temperature=22;pair=[60,15];phase=0;
-    profiles=[Array(15).fill(22),Array(15).fill(22)];current='';heatingTime=0;
+    saved=science.record(q,initial);held=null;elapsed=0;fuel=40;runFuel=40;current='';
     for(const id of ids){tools[id].slot=-1;setPosition(id,tools[id].home);}
     bench.showHand(null);bench.setHighlights(highlights,null);
     options.onChange?.(saved);
@@ -177,52 +126,6 @@ async function mount(canvas,q,options={}) {
     for(const {body,mesh,dynamic} of Object.values(tools)) if(dynamic) mesh.position.copy(body.translation());
     elapsed+=dt;
     switch(q) {
-      case 'thermometer': {
-        const i=slot('Thermo'),target=science.baths[i]??22;
-        temperature=science.equilibrate(temperature,target,.95,dt);
-        column('Thermo',temperature);current='온도계  '+temp(temperature);
-        if(i>=0 && Math.abs(temperature-target)<.05) observe(i,temp(temperature));
-        break;
-      }
-      case 'contact': {
-        if(near(tools.Hot.mesh.position,.65,z,.483)) {
-          observe(0,'따뜻한 물 60 °C · 찬물 15 °C');
-          pair=science.contact(...pair,dt);
-          if(pair[0]<55) observe(1,pair.map(temp).join(' / '));
-          if(pair[0]-pair[1]<.05) observe(2,pair.map(temp).join(' / '));
-        }
-        pair.forEach((t,i)=>column('Gauge'+i,t));
-        current='따뜻한 물 '+temp(pair[0])+'   찬물 '+temp(pair[1]);
-        break;
-      }
-      case 'conduction': {
-        const r=slot('Clamp'),probe=slot('Probe');
-        if(r>=0 && elapsed<=5+dt/2) profiles[r]=science.conduct(profiles[r],r===0,true,dt);
-        const i=THREE.MathUtils.clamp(Math.round((tools.Probe.mesh.position.x+.98)/.14),0,14);
-        const measured=probe>=0?temp(profiles[probe][i]):'막대 위에 탐침을 놓으세요';
-        current=(r>=0?Math.min(5,elapsed).toFixed(1):'0')+'초 · '+measured;
-        if(r>=0 && probe===r && i===7 && elapsed>=5) observe(r,measured);
-        break;
-      }
-      case 'heat-paths': {
-        const heating=slot('Heater')>=0,shield=slot('Shield')>=0;
-        const result=science.heatPaths(elapsed,shield,heating);
-        heatingTime=heating?heatingTime+dt:0;
-        phase+=science.heatPaths(heatingTime,false,heating).speed*dt;
-        current='검은 판 '+temp(result.plate)+' · 복사 차단 '+Math.round(result.blocked*100)+'%';
-        if(heating && phase>.8) observe(0,'가열판 위로 상승 · 반대쪽에서 하강');
-        if(!held && elapsed>=4) observe(shield?2:1,'4초 후 '+temp(science.heatPaths(4,shield,heating).plate));
-        break;
-      }
-      case 'insulation': {
-        const wrap=slot('Wrap')>=0,lid=atRest('Lid');
-        if(held || slot('Lid')>=0 && !lid) elapsed=0;
-        const minutes=Math.min(5,elapsed),a=science.cooling(minutes,false,false),b=science.cooling(minutes,wrap,lid);
-        column('Gauge0',a);column('Gauge1',b);
-        current=minutes.toFixed(1)+'분 · 기준 '+temp(a)+' / 실험 '+temp(b);
-        if(minutes===5) observe(Number(wrap)+2*Number(lid),current);
-        break;
-      }
       case 'resource-stocks': {
         const i=slot('Plug'),seconds=i<0?0:elapsed*120;
         const data=science.generator(i===0,seconds,runFuel);
@@ -282,15 +185,6 @@ async function mount(canvas,q,options={}) {
     }
   }
   function visuals() {
-    if(q==='conduction') profiles.forEach((cells,r)=>cells.forEach((t,i)=>{
-      const mesh=node('Rod'+r+'_'+i);
-      mesh.material.color.copy(mesh.userData.baseColor).lerp(hotColor,(t-22)/58);
-    }));
-    if(q==='heat-paths') particles.forEach((dot,i)=>{
-      const angle=phase*2+i*Math.PI/8,depth=i<16?-.065:.065;
-      dot.position.set(-.65-.21*Math.cos(angle),.405+.15*Math.sin(angle),z+depth+.03*Math.sin(2*angle));
-      dot.material.color.copy(palette.set('#379edf')).lerp(hotColor,(1+Math.cos(angle))/2);
-    });
     if(cable) {
       const end=tools.Plug.mesh.position,start=vector(0,.13,-.32),delta=end.clone().sub(start);
       cable.position.copy(start).addScaledVector(delta,.5);
@@ -319,11 +213,8 @@ async function mount(canvas,q,options={}) {
   };
 }
 
-export const mountG5HeatThermometer3D=(canvas,options)=>mount(canvas,'thermometer',options);
-export const mountG5HeatContact3D=(canvas,options)=>mount(canvas,'contact',options);
-export const mountG5HeatConduction3D=(canvas,options)=>mount(canvas,'conduction',options);
-export const mountG5HeatPaths3D=(canvas,options)=>mount(canvas,'heat-paths',options);
-export const mountG5HeatInsulation3D=(canvas,options)=>mount(canvas,'insulation',options);
+export { mountG5HeatThermometer3D, mountG5HeatContact3D, mountG5HeatConduction3D,
+  mountG5HeatPaths3D, mountG5HeatInsulation3D } from './g5Heat3dRuntime.js';
 export const mountG5ResStocks3D=(canvas,options)=>mount(canvas,'resource-stocks',options);
 export const mountG5ResSite3D=(canvas,options)=>mount(canvas,'renewable-site',options);
 export const mountG5ResReuse3D=(canvas,options)=>mount(canvas,'reuse',options);

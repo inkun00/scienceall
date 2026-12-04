@@ -18,6 +18,18 @@ function Lab({quest,mountName,value,change}) {
     defaultHint={guide} guideItems={[guide]}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {quest==='visibility' && <button type="button" aria-pressed={Boolean(value?.translucent)}
+        onClick={()=>controls.current?.toggleBlocker?.()}>{value?.translucent?'반투명 가림판':'불투명 가림판'}</button>}
+      {quest==='reflection' && <button type="button" aria-pressed={Boolean(value?.diffuse)}
+        onClick={()=>controls.current?.toggleSurface?.()}>{value?.diffuse?'거친 마분지 (난반사)':'평면 거울 (정반사)'}</button>}
+      {quest==='refraction' && <>
+        <button type="button" onClick={()=>controls.current?.cycleMedium?.()}>
+          {['물 n=1.33','아크릴 n=1.50','공기 n=1.00'][value?.medium??0]}</button>
+        <button type="button" aria-pressed={Boolean(value?.underwater)} onClick={()=>controls.current?.toggleSide?.()}>
+          {value?.underwater?'매질 → 공기 (전반사)':'공기 → 매질'}</button>
+      </>}
+      {quest==='lens' && <button type="button" aria-pressed={Boolean(value?.concave)}
+        onClick={()=>controls.current?.toggleLens?.()}>{value?.concave?'오목 렌즈 (f=-84 cm)':'볼록 렌즈 (f=+84 cm)'}</button>}
       {quest==='clues' && fossils.map((name,i)=><label key={name}>{name}
         <select disabled={state.dust[i]<1 || Boolean(state.entries[i])} value={state.entries[i]}
           onChange={e=>controls.current?.infer(i,e.target.value)}>

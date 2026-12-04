@@ -8,8 +8,6 @@ import { createMatterWorkshop, bindPointerController, drawBoard } from './matter
 const toolsByQuest={
   deposition:['Cup0','Cup1','Cup2','Press'], layers:['Ruler'],
   grains:['Lens','Tag0','Tag1','Tag2'], mold:['Shell','Cover'], clues:['Brush'],
-  visibility:['Lamp','Block'], straight:['Gate0','Gate1','Gate2'],
-  reflection:['Laser'], refraction:['Laser'], lens:['Screen'],
 };
 const {clamp}=science;
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -19,8 +17,7 @@ const deg=Math.PI/180;
 
 async function mount(canvas,quest,options={}) {
   await initializePhysics();
-  const light=['visibility','straight','reflection','refraction','lens'].includes(quest);
-  const model=(await new GLTFLoader().loadAsync('/models/g5-'+(light?'light-':'strata-')+quest+'.glb')).scene;
+  const model=(await new GLTFLoader().loadAsync('/models/g5-strata-'+quest+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.56,0,-1.40),vec(1.56,1.34,.87)),
     {direction:vec(.65,5,6.7),minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
@@ -44,29 +41,7 @@ async function mount(canvas,quest,options={}) {
   const board=bench.createWallBoard(0,1.03,-1.33,2.55,.48);
   const effects=new THREE.Group();
   bench.scene.add(effects);
-  const beams=[],up=vec(0,1,0);
-  const beamCount=quest==='lens'?18:light?2:0;
-  for (let i=0;i<beamCount;i++) {
-    const beam=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,10),
-      new THREE.MeshBasicMaterial({color:quest==='visibility'?0xffe4a4:0xff673f}));
-    effects.add(beam);
-    beams.push(beam);
-  }
-  function segment(i,a,b,r=.009) {
-    const mesh=beams[i],dir=b.clone().sub(a);
-    mesh.position.copy(a).lerp(b,.5);
-    mesh.scale.set(r,dir.length(),r);
-    mesh.quaternion.setFromUnitVectors(up,dir.normalize());
-    mesh.visible=true;
-  }
-  const spot=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:0xffca48}));
-  effects.add(spot);
-  let torch;
-  if (quest==='visibility') {
-    torch=new THREE.SpotLight(0xffecc3,4,3,.14,.5);
-    effects.add(torch,torch.target);
-    node('Sample').material=node('Sample').material.clone();
-  }
+  const up=vec(0,1,0);
   const plaque=(label,x,y,z,width)=>bench.createPlaque(label,'#325661',x,y,z,width,.09,-.95).mesh;
   const tagLabels=[];
   if (quest==='grains') science.rockNames.forEach((name,i)=>{
@@ -88,60 +63,7 @@ async function mount(canvas,quest,options={}) {
     items[id].rb.setNextKinematicTranslation(p);
   }
   function home(id) {move(id,items[id].home);}
-  function opticalView() {
-    beams.forEach(b=>{b.visible=false;});
-    spot.visible=false;
-    if (quest==='visibility') {
-      move('Lamp',vec(-1.10,.32,state.lamp));
-      move('Block',vec(-.10,.33,state.block));
-      reading=science.visibility(state.lamp,state.block);
-      const end=reading==='가려짐'?-.13:reading==='보임'?.77:1.24;
-      segment(0,vec(-.95,.32,state.lamp),vec(end,.32,state.lamp),.018);
-      torch.position.set(-.95,.32,state.lamp);
-      torch.target.position.set(1,.32,state.lamp);
-      torch.intensity=reading==='가려짐'?0:4;
-      node('Sample').material.color.setHex(reading==='보임'?0xffb435:0x171916);
-    } else if (quest==='straight') {
-      state.heights.forEach((y,i)=>move('Gate'+i,vec((i-1)*.60,y,0)));
-      const i=science.firstObstruction(state.heights),end=i===-1?1.216:(i-1)*.60-.023;
-      segment(0,vec(-1.08,.48,0),vec(end,.48,0));
-      spot.visible=i===-1;
-      spot.position.set(end,.48,0);
-      spot.scale.set(.014,.04,.04);
-      reading=i===-1?'스크린에 닿았어요':(i+1)+'번 구멍판에서 멈췄어요';
-    } else if (quest==='lens') {
-      const x=state.distance;
-      move('Screen',vec(x+.021,.42,0));
-      for (let i=0;i<9;i++) {
-        const a=i*Math.PI/4,r=i===8?0:.17;
-        const y=r*Math.cos(a),z=r*Math.sin(a);
-        segment(i*2,vec(-1,.42+y,z),vec(0,.42+y,z),.006);
-        const factor=1-x/science.focalLength;
-        segment(i*2+1,vec(0,.42+y,z),vec(x,.42+y*factor,z*factor),.006);
-      }
-      const radius=science.spotRadius(x);
-      spot.visible=true;
-      spot.position.set(x-.005,.42,0);
-      spot.scale.set(.008,Math.max(.012,radius),Math.max(.012,radius));
-      reading='거리 '+(100*x).toFixed(1)+' cm · 빛 반지름 '+(100*radius).toFixed(1)+' cm';
-    } else {
-      const a=science.incidentAngle(state.x),reflect=quest==='reflection';
-      const b=reflect?science.reflectionAngle(a):science.refractionAngle(a);
-      move('Laser',vec(state.x,.30,.54));
-      node('Laser').rotation.y=(90-a)*deg;
-      const origin=vec(0,.30,0),source=node('Laser').position;
-      segment(0,source.clone().lerp(origin,.15/source.length()),origin);
-      segment(1,origin,vec((reflect?.56:.60)*Math.tan(b*deg),.30,reflect?.56:-.60));
-      if (reflect && Math.abs(science.reflectedX(state.x)-.55)<=.08) {
-        spot.visible=true;
-        spot.position.set(science.reflectedX(state.x),.30,.545);
-        spot.scale.set(.026,.026,.009);
-      }
-      reading='입사 '+a.toFixed(1)+'° · '+(reflect?'반사 ':'굴절 ')+b.toFixed(1)+'°';
-    }
-  }
   function strataView() {
-    spot.visible=false;
     if (quest==='deposition') {
       let top=.12;
       science.sediments.forEach((_,i)=>{
@@ -187,7 +109,7 @@ async function mount(canvas,quest,options={}) {
     }
   }
   function refresh() {
-    if (light) opticalView(); else strataView();
+    strataView();
     const lines=[reading,'기록 '+state.entries.filter(Boolean).length+' / '+state.entries.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
   }
@@ -227,11 +149,6 @@ async function mount(canvas,quest,options={}) {
     if (held==='Press') {
       if (state.entries.slice(0,3).every(Boolean)) state.pressure=clamp((.71-target.y)/.34,0,1);
     } else if (held==='Ruler') state.height=clamp(target.y,.16,.76);
-    else if (held.startsWith('Gate')) state.heights[Number(held.at(-1))]=clamp(target.y,.32,.66);
-    else if (held==='Lamp') state.lamp=target.z;
-    else if (held==='Block') state.block=target.z;
-    else if (held==='Laser') state.x=clamp(target.x,-1.12,-.04);
-    else if (held==='Screen') state.distance=clamp(target.x-.021,.23,1.26);
     else {
       target.y=held.startsWith('Cup')?.78:held==='Lens'?.34:held==='Brush'?.34:.41;
       move(held,target);
@@ -252,8 +169,7 @@ async function mount(canvas,quest,options={}) {
     const id=held, i=Number(id.at(-1));
     held=null;
     bench.showHand(null);
-    if (light) state=science.recordOptics(quest,state);
-    else if (id.startsWith('Cup')) {node(id).rotation.z=0;home(id);}
+    if (id.startsWith('Cup')) {node(id).rotation.z=0;home(id);}
     else if (id==='Press' && state.pressure>.85) {
       const before=science.stackThickness(3,0),after=science.stackThickness(3,state.pressure);
       log(3,(before*100).toFixed(1)+' cm → '+(after*100).toFixed(1)+' cm');
@@ -286,7 +202,7 @@ async function mount(canvas,quest,options={}) {
       held=id;
       tilt=0;
       target.copy(node(id).position);
-      const vertical=id==='Ruler' || id==='Press' || id.startsWith('Gate');
+      const vertical=id==='Ruler' || id==='Press';
       const normal=vertical?bench.camera.getWorldDirection(vec()):up.clone();
       if (vertical) {normal.y=0;normal.normalize();}
       plane.setFromNormalAndCoplanarPoint(normal,pick.point);
@@ -359,8 +275,5 @@ export const mountG5StrataLayers3D=(canvas,options)=>mount(canvas,'layers',optio
 export const mountG5StrataGrains3D=(canvas,options)=>mount(canvas,'grains',options);
 export const mountG5StrataMold3D=(canvas,options)=>mount(canvas,'mold',options);
 export const mountG5StrataClues3D=(canvas,options)=>mount(canvas,'clues',options);
-export const mountG5LightVisibility3D=(canvas,options)=>mount(canvas,'visibility',options);
-export const mountG5LightStraight3D=(canvas,options)=>mount(canvas,'straight',options);
-export const mountG5LightReflection3D=(canvas,options)=>mount(canvas,'reflection',options);
-export const mountG5LightRefraction3D=(canvas,options)=>mount(canvas,'refraction',options);
-export const mountG5LightLens3D=(canvas,options)=>mount(canvas,'lens',options);
+export { mountG5LightVisibility3D, mountG5LightStraight3D, mountG5LightReflection3D,
+  mountG5LightRefraction3D, mountG5LightLens3D } from './g5Light3dRuntime.js';

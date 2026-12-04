@@ -4,15 +4,22 @@ import { lessons, record } from '../physics/g5Term2AUnit3d.js';
 
 const loadRuntime=()=>import('./g5Term2AUnit3dRuntime.js');
 
+const refills={sieve:'시료 다시 담기', layers:'분별 깔때기 다시 채우기',
+  'salt-sand':'처음 혼합물로 다시 채우기', 'clean-water':'흙탕물 다시 채우기'};
+
 function Lab({quest,mountName,value,change}) {
-  const [title,guide,labels]=lessons[quest];
+  const [title,originalGuide,labels]=lessons[quest];
+  const guide=quest==='clean-water'?'여과층을 원하는 순서로 겹쳐 넣고 흙탕물을 부어 보세요.':originalGuide;
+  const handling='잡은 채 Alt를 누르고 위아래로 움직이면 높이가 바뀌어요. Q/E 또는 Shift+휠로 통을 기울이거나 꼭지를 조절하세요.';
   const state=record(quest,value);
   return <Matter3DShell {...{mountName,loadRuntime,value,change}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={[guide]}
+    defaultHint={guide} guideItems={refills[quest] || quest==='magnet-sort'?[guide,handling]:[guide]}
     logItems={labels.map((label,i)=>({label,value:state.entries[i]||'관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {quest==='layers' && <button type="button" onClick={()=>controls.current?.toggleValve?.()}>꼭지 열기 / 닫기</button>}
+      {refills[quest] && <button type="button" onClick={()=>controls.current?.refill?.()}>{refills[quest]}</button>}
     </div>}/>;
 }
 

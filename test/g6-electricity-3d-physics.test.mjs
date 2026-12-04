@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createElectricityApparatus } from '../app/labs/g6Electricity3dRuntime.js';
+import { STEP } from '../app/labs/labPhysicsBench3d.js';
+
+async function apparatus(t,quest,options) {
+  const lab=await createElectricityApparatus(quest,options);
+  t.after(()=>lab.dispose());
+  return lab;
+}
+function advance(lab,steps=90) {
+  for (let i=0;i<steps;i++) lab.step();
+}
+function position(lab,id) {
+  return lab.items[id].body.translation();
+}
+function place(lab,id,x,z) {
+  const origin=position(lab,id);
+  lab.grab(id);
+  lab.move({x:origin.x,y:.65,z:origin.z});
+  advance(lab,35);
+  lab.move({x,y:.65,z});
+  advance(lab,50);
+  lab.release();
+  advance(lab);
+}
+function near(actual,expected,tolerance=.001) {
+  assert.ok(Math.abs(actual-expected)<tolerance,`expected ${actual} within ${tolerance} of ${expected}`);
+}
+function verifyDynamic(lab) {
+  for (const [id,{body}] of Object.entries(lab.items)) {
+    assert.ok(body.isDynamic(),id);
+    assert.ok(body.isCcdEnabled(),id);
+  }
+}
+
+test('the two bulb nodes, a direct clip short, and battery heating and cooling',async t=>{
+  const lab=await apparatus(t,'closed-loop');
+  verifyDynamic(lab);
+  place(lab,'Red',.24,-.15);
+  place(lab,'Black',.40,-.15);
+  assert.equal(lab.state.voltage,0);
+  assert.equal(lab.state.current,0);
+  assert.equal(lab.state.saved.entries[0],'같은 단자 · 전구 꺼짐');
+  place(lab,'Black',.98,-.15);
+  near(lab.state.current,1.5/18);
+  assert.equal(lab.state.voltage,1.5);
+  assert.equal(lab.state.saved.entries[1],'서로 다른 단자 · 83.3 mA · 전구 켜짐');
+  assert.ok(lab.state.saved.ready);
+  place(lab,'Red',-.30,.35);
+  // Stack the clip housings with jaws farther apart than the proximity threshold.
+  place(lab,'Black',-.30,.54);
+  assert.ok(lab.physics.hasContact(lab.items.Red.collider,lab.items.Black.collider));
+  assert.ok(lab.state.shorted);
+  // Side by side with a small air gap exercises the separate jaw-distance rule.
+  place(lab,'Black',-.198,.35);
+  assert.ok(lab.state.shorted);
+  advance(lab,600);
+  assert.equal(lab.state.current,3);
+  assert.equal(lab.state.lampPower,0);
+  assert.match(lab.state.message,/단락\(합선\) 경고/);
+  const hot=lab.state.temperature;
+  assert.ok(hot>65 && hot<=75);
+  place(lab,'Black',.5,.8);
+  assert.equal(lab.state.shorted,false);
+  assert.equal(lab.state.current,0);
+  assert.ok(lab.state.temperature<hot);
+  near(position(lab,'Black').z,.8,.01);
+});
+
+test('both brass posts must touch a sample, parked samples remain where released',async t=>{
+  const lab=await apparatus(t,'conductor');
+  verifyDynamic(lab);
+  place(lab,'Copper',-.31,0);
+  assert.ok(lab.physics.hasContact(lab.items.Copper.collider,lab.posts[0]));
+  assert.equal(lab.state.current,0);
+  assert.match(lab.state.message,/한쪽 접점/);
+  for (const [id,amps] of [['Copper',1.5/19],['Graphite',1.5/35],['Plastic',0]]) {
+    place(lab,id,0,0);
+    assert.ok(lab.posts.every(post=>lab.physics.hasContact(lab.items[id].collider,post)));
+    near(lab.state.current,amps);
+    near(lab.state.lampPower,18*amps**2);
+    place(lab,id,id==='Copper'?-.8:id==='Graphite'?0:.8,.84);
+    assert.equal(lab.state.current,0);
+  }
+  assert.ok(lab.state.saved.ready);
+  near(position(lab,'Copper').x,-.8,.01);
+  near(position(lab,'Copper').z,.84,.01);
+  near(position(lab,'Graphite').z,.84,.01);
+});
+
+test('series lamp power quadruples and reversing a connected cell cancels its voltage',async t=>{
+  const lab=await apparatus(t,'series');
+  verifyDynamic(lab);
+  place(lab,'Bridge',0,0);
+  assert.equal(lab.state.voltage,1.5);
+  near(lab.state.current,1.5/18);
+  near(lab.state.lampPower,.125);
+  place(lab,'Bridge',-.8,.78);
+  place(lab,'Cell',0,0);
+  assert.equal(lab.state.voltage,3);
+  near(lab.state.current,3/18);
+  near(lab.state.lampPower,.5);
+  lab.flipCell();
+  advance(lab);
+  near(Math.abs(lab.items.Cell.body.rotation().y),1);
+  assert.ok(lab.posts.every(post=>lab.physics.hasContact(lab.items.Cell.collider,post)));
+  assert.equal(lab.state.voltage,0);
+  assert.equal(lab.state.current,0);
+  assert.equal(lab.state.lampPower,0);
+  assert.match(lab.state.message,/극이 반대로 연결됨/);
+  lab.grab('Cell');lab.flipCell();lab.release();
+  advance(lab);
+  assert.equal(lab.state.voltage,3);
+  assert.ok(lab.state.saved.ready);
+});
+
+test('coil turns change physical pickup, polarity reverses the compass, power loss releases iron',async t=>{
+  const lab=await apparatus(t,'electromagnet');
+  advance(lab);
+  const ids=Object.keys(lab.items);
+  const touchingCore=id=>lab.physics.hasContact(lab.items[id].collider,lab.core);
+  const onTray=id=>lab.physics.hasContact(lab.items[id].collider,lab.physics.floor);
+  assert.ok(ids.every(onTray));
+  lab.togglePower();
+  advance(lab,480);
+  const first=ids.filter(touchingCore);
+  assert.ok(first.length>=1 && first.length<=2,'30 turns: '+first);
+  assert.ok(onTray('Iron2'));
+  const angle30=lab.state.compassAngle;
+  lab.toggleTurns();
+  advance(lab,600);
+  assert.ok(lab.state.attached.length===3 && ids.every(id=>!onTray(id)),'60 turns: '+lab.state.attached);
+  verifyDynamic(lab);
+  const angle60=lab.state.compassAngle;
+  assert.ok(angle60>angle30 && angle30>0);
+  lab.flipPolarity();
+  advance(lab,180);
+  near(Math.cos(lab.state.compassAngle-angle60),-1);
+  const before=position(lab,'Iron1').y;
+  lab.togglePower();
+  advance(lab,5);
+  assert.ok(position(lab,'Iron1').y<before);
+  advance(lab,240);
+  assert.ok(ids.every(onTray));
+  assert.equal(lab.state.attached.length,0);
+  near(Math.cos(lab.state.compassAngle),1);
+  assert.ok(lab.state.saved.ready);
+});
+
+test('meter contact integrates Wh and both hand and toolbar operate the physical TV plug',async t=>{
+  const lab=await apparatus(t,'efficient');
+  verifyDynamic(lab);
+  for (const [i,watts] of [9,60,4].entries()) {
+    place(lab,'Meter',[-.86,0,.86][i],.07);
+    assert.equal(lab.state.slot,i);
+    assert.equal(lab.state.watts,watts);
+    const previous=lab.state.energyWh;
+    advance(lab,120);
+    near(lab.state.energyWh-previous,watts*120*STEP/3600,1e-8);
+  }
+  place(lab,'Plug',1.37,-.32);
+  assert.equal(lab.state.plugged,false);
+  assert.equal(lab.state.watts,0);
+  assert.ok(lab.state.saved.ready);
+  const idleEnergy=lab.state.energyWh;
+  advance(lab);
+  assert.equal(lab.state.energyWh,idleEnergy);
+  place(lab,'Plug',1.27,-.32);
+  assert.equal(lab.state.plugged,false);
+  place(lab,'Plug',1.22,-.32);
+  assert.equal(lab.state.plugged,true);
+  lab.togglePlug();
+  advance(lab);
+  assert.ok(position(lab,'Plug').x>1.28);
+  assert.equal(lab.state.watts,0);
+  lab.togglePlug();
+  advance(lab);
+  assert.ok(position(lab,'Plug').x<=1.26);
+  assert.equal(lab.state.watts,4);
+  place(lab,'Meter',.65,.7);
+  assert.equal(lab.state.slot,-1);
+  near(position(lab,'Meter').x,.65,.01);
+});
+
+test('observations persist independently of live physics and explicit reset releases a held part',async t=>{
+  const changes=[];
+  const lab=await apparatus(t,'series',{initialValue:{entries:['기록','']},onChange:value=>changes.push(value)});
+  lab.grab('Cell');
+  const start=position(lab,'Cell');
+  lab.move({x:-.9,y:.8,z:.2});
+  near(position(lab,'Cell').x,start.x);
+  lab.step(STEP/2);
+  near(position(lab,'Cell').x,start.x);
+  lab.step(STEP/2);
+  assert.ok(position(lab,'Cell').x<start.x && position(lab,'Cell').x>-.9);
+  lab.flipCell();
+  lab.reset();
+  advance(lab);
+  assert.deepEqual(changes.map(change=>change.entries),[['기록',''],['','']]);
+  assert.equal(lab.state.held,null);
+  assert.equal(lab.state.polarity,1);
+  assert.ok(lab.physics.hasContact(lab.items.Cell.collider,lab.physics.floor));
+});
