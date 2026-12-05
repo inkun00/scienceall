@@ -1,6 +1,6 @@
 /* Run from the repository root with node scripts/check-strata-touch.cjs [quest ...].
  * PLAYWRIGHT_MODULE and CHROME_PATH can point to external installations.
- * Vite adds read-only probes in memory. All 3D actions enter via Chrome touch events.
+ * Vite adds read-only probes in memory. All 3D actions enter via Chrome touch or mouse events.
  */
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -15,6 +15,12 @@ function observe() {
   window.strata = {
     state: () => state,
     held: () => held,
+    cup() {
+      const mesh = node(held);
+      // Measure the visible GLB rim independently of the physics helper.
+      const { x, y, z } = mesh.localToWorld(new THREE.Vector3(.14, .23, 0));
+      return { x, y, z, tilt: -mesh.rotation.z * 180 / Math.PI };
+    },
     surface: point => project(new THREE.Vector3(...point)),
     scale: () => project(new THREE.Vector3(1,0,0)).x - project(new THREE.Vector3()).x,
     clayDented() {
@@ -52,16 +58,16 @@ function observe() {
 
 const tests = {
   async deposition({ page, grab, move, end, touch, state, initial, reset }) {
-    const { bedHeight, cellCenter, cellHeight, floorY } = await import('../app/physics/g5Sediment.js');
+    const { bedHeight, cellCenter, cellHeight, floorY, waterY } = await import('../app/physics/g5Sediment.js');
     const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 });
     const button = name => page.getByRole('button', { name, exact: true });
-    const mass = (stack, i) => stack.reduce((n, part) => n + (part.i === i ? part.n : 0), 0);
+    const mass = (stack, i) => stack.reduce((n, p) => n + (p.i === i ? p.n ?? 1 : 0), 0);
     async function inventory() {
       const s = await state();
       const rows = [0,1,2].map(i => {
-        const moving = s.sinking.filter(p => p.i === i).length;
+        const moving = mass(s.sinking, i);
         const settled = mass(s.cells.flat(), i);
-        assert.equal(s.spilled[i], s.spills.filter(p => p.i === i).length);
+        assert.equal(s.spilled[i], mass(s.spills, i));
         assert.equal(s.remaining[i] + moving + settled + s.spilled[i], 20);
         return [s.remaining[i], moving, settled, s.spilled[i]];
       });
@@ -94,15 +100,69 @@ const tests = {
     await wait(() => window.strata.state().spilled[2] > 0);
     await move([.75, .20]);
     const upright = (await state()).remaining[2];
+    assert.ok(upright > 0 && upright < 20, 'Right the cup during a partial spill');
     await page.waitForTimeout(450); // More than two bundles at the maximum flow rate.
     assert.equal((await state()).remaining[2], upright);
     await end(true);
     const spill = await inventory();
+    assert.equal(spill.remaining[2], upright, 'Touch cancel keeps all material already poured');
+    assert.ok(spill.spills.every(p => p.n === 1/8));
     assert.deepEqual(spill.cells, initial.cells);
     assert.equal(spill.sinking.length, 0);
     await reset.tap();
     assert.deepEqual(await inventory(), initial);
     await speed(600);
+
+    // Follow the stream across the tank, including a sideways drag after a wheel adjustment.
+    const mouseTo = ({ x, y }) => page.mouse.move(x, y);
+    await page.locator('.air-scale-surface canvas').evaluate(el =>
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await mouseTo(await page.evaluate(() => window.strata.pick('Cup0')));
+    await page.mouse.down();
+    assert.equal(await page.evaluate(() => window.strata.held()), 'Cup0');
+    async function samplePour(x) {
+      await mouseTo(await page.evaluate(x => window.strata.aim([x, -.28]), x));
+      const left = await page.evaluate(() => window.strata.state().remaining[0]);
+      // At least three new particles must have come out since this move.
+      const sample = await wait(({ left, waterY }) => {
+        const s = window.strata.state();
+        if (s.remaining[0] > left - 3/8 && s.remaining[0]) return false;
+        const air = s.sinking.filter(p => p.y > waterY).slice(-3);
+        return { rim: window.strata.cup(), air: structuredClone(air) };
+      }, { left, waterY });
+      const { rim, air } = await sample.jsonValue();
+      await sample.dispose();
+      assert.equal(air.length, 3, 'A visible stream remains in the air at 600×');
+      // At full tilt six bundles per second give a real 1/48 s between grains.
+      if (rim.tilt > 89.99) {
+        assert.ok(Math.abs((air[1].v - air[2].v) / 9.81 - 1/48) < 1e-5,
+          'Free fall still uses real seconds at 600×');
+      }
+      for (const p of air) {
+        assert.equal(p.n, 1/8);
+        const startY = p.y + p.v ** 2 / (2 * 9.81);
+        assert.ok(Math.hypot(p.x - rim.x, startY - rim.y, p.z - rim.z) < 1e-6,
+          'Each particle falls from the current cup rim');
+      }
+      return rim;
+    }
+    const first = await samplePour(-.63);
+    await page.mouse.wheel(0, -100);
+    await wait(tilt => window.strata.cup().tilt < tilt - 5, first.tilt);
+    const wheelTilt = await page.evaluate(() => window.strata.cup().tilt);
+    const last = await samplePour(.17);
+    assert.ok(last.x - first.x > .7, 'Stream follows the moving cup');
+    assert.ok(Math.abs(last.tilt - wheelTilt) < 2, 'Sideways drag retains wheel tilt');
+    await wait(() => !window.strata.state().remaining[0] && !window.strata.state().sinking.length);
+    await page.waitForTimeout(250);
+    await page.mouse.up();
+    const empty = await inventory();
+    assert.equal(mass(empty.cells.flat(), 0), 20, 'An empty cup stops emitting');
+    await grab('Cup0', true);
+    await end();
+    await reset.tap();
+    await speed(600);
+
     // At full tilt the right lip lands 23 cm from the cup's origin.
     // Sand on the left, gravel on the right, then mud over the gravel.
     for (const i of [1,0,2]) {
@@ -112,9 +172,9 @@ const tests = {
       await wait(i => window.strata.state().remaining[i] <= 16, i);
       await end(i === 0);
       const remaining = (await state()).remaining[i];
-      assert.ok(remaining > 0, 'Expect a partial pour');
+      assert.ok(remaining > 0 && remaining <= 16, 'Release or cancel keeps the partial pour');
       if (i === 2) {
-        assert.equal((await inventory()).sinking.length + remaining, 20);
+        assert.equal(mass((await inventory()).sinking, i) + remaining, 20);
         await grab('Hand', true);
         await end();
         await speed(600);
@@ -169,6 +229,12 @@ const tests = {
     assert.equal(packed.comparison.kind, 'tamp');
     assert.match(await page.locator('.strata-compare').innerText(), /다지기/);
     assert.match(await page.locator('.strata-inventory ol').innerText(), /진흙/);
+    const bands = await page.locator('.strata-section span').evaluateAll(nodes => nodes.map(el => ({
+      color: getComputedStyle(el).backgroundColor, y: el.getBoundingClientRect().top,
+    })));
+    assert.equal(bands.length, 2, 'Both materials show at the pressed spot');
+    assert.notEqual(bands[0].color, bands[1].color);
+    assert.ok(bands[0].y > bands[1].y, 'The earlier layer appears below the later one');
     assert.ok((await page.locator('.strata-inventory').innerText()).includes(packed.entries[3]));
 
     await button('시점 초기화').tap();

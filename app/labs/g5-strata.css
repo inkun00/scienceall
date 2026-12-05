@@ -49,7 +49,18 @@
   .strata-inventory th span { display: block; }
 }
 .strata-inventory p { margin: .35rem 0 0; }
+.strata-detail { display: flex; align-items: center; gap: .8rem; margin-top: .35rem; }
+.strata-section {
+  display: flex;
+  flex-direction: column-reverse;
+  flex: 0 0 3.5rem;
+  height: 5.5rem;
+  outline: 1px solid #637479;
+}
+.strata-detail li { border-left: .4rem solid; padding-left: .45rem; margin-bottom: .2rem; }
 .strata-inventory ol {
+  display: flex;
+  flex-direction: column-reverse;
   margin: .35rem 0;
   padding: 0;
   list-style: none;

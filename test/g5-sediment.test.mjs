@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as tank from '../app/physics/g5Sediment.js';
 import { record } from '../app/physics/g5Term1AUnit3d.js';
+import { Mesh } from 'three';
+import { createCupFill } from '../app/labs/g5CupFill.js';
 
 const fresh = () => record('deposition');
 const resume = state => record('deposition', JSON.parse(JSON.stringify(state)));
@@ -29,8 +31,9 @@ function inventory(state) {
     settled[i] += n;
   }
   for (let i = 0; i < 3; i++) {
-    const falling = state.sinking.filter(p => p.i === i).length;
-    assert.equal(state.spilled[i], state.spills.filter(p => p.i === i).length);
+    const total = particles => particles.reduce((sum, p) => sum + (p.i === i ? p.n : 0), 0);
+    const falling = total(state.sinking);
+    assert.equal(state.spilled[i], total(state.spills));
     assert.ok(state.remaining[i] >= 0);
     assert.equal(state.remaining[i] + state.spilled[i] + settled[i] + falling, tank.capacity);
   }
@@ -42,27 +45,92 @@ function range(state) {
   return Math.max(...heights) - Math.min(...heights);
 }
 
-test('partial flow stops on untilting and spills only when the rim misses the opening', () => {
-  const state = fresh(), c = cup(2, {x: .68, z: -.26});
-  assert.equal(tank.cupLip(c.position, c.tilt).inside, false);
-  tank.advancePour(state, .1, c);
-  assert.equal(state.remaining[2], 20);
-  tank.advancePour(state, .4, c);
-  assert.equal(state.spilled[2], 3);
-  c.tilt = 25;
-  tank.advancePour(state, 5, c);
-  assert.equal(state.remaining[2], 17);
-  c.position.x = -.74;
-  c.tilt = 90;
+test('cup contents slide towards the pouring rim, flatten when righted and disappear when empty', () => {
+  const mesh = new Mesh();
+  const fill = createCupFill(mesh, tank.soilColors[0]);
+  for (const n of [20, 8, tank.pourUnit]) {
+    fill(n, 66);
+    const pos = mesh.geometry.attributes.position;
+    close(pos.getY(pos.count - 1), .23);
+    assert.ok(pos.getY(3) < pos.getY(pos.count - 1));
+    if (n === tank.pourUnit) assert.ok(mesh.geometry.boundingBox.min.x > 0);
+    fill(n, 0);
+    close(pos.getY(3), .015 + .17 * n / tank.capacity);
+    close(pos.getY(3), pos.getY(pos.count - 1));
+  }
+  fill(0, 90);
+  assert.equal(mesh.visible, false);
+  fill(20, 0);
+  assert.equal(mesh.visible, true);
+});
+
+test('the stream follows the moving lip and pauses when the tilt drops to the threshold', () => {
+  const state = fresh(), c = cup(2, left);
+  assert.equal(tank.pourUnit, 1 / 8);
+  const interval = tank.pourUnit / 6;
+  tank.advancePour(state, 1.5 * interval, c);
+  assert.equal(state.sinking[0].n, tank.pourUnit);
+  close(c.credit, tank.pourUnit / 2);
+  c.tilt = 42;
   tank.advancePour(state, 1, c);
-  assert.equal(state.sinking.length, 6);
-  close(state.sinking[0].x, -.51);
-  assert.deepEqual(inventory(state), [0, 0, 0]);
+  assert.equal(state.remaining[2], 20 - tank.pourUnit);
+  close(c.credit, tank.pourUnit / 2);
+  c.tilt = 66; // half rate
+  c.position = cup(2, right).position;
+  const lip = tank.cupLip(c.position, c.tilt);
+  tank.advancePour(state, interval, c);
+  close(c.credit, 0);
+  assert.equal(state.sinking.length, 2);
+  close(state.sinking[0].x, left.x);
+  close(state.sinking[1].x, lip.x);
+  c.position.z = .07;
+  assert.equal(tank.cupLip(c.position, c.tilt).inside, false);
+  tank.advancePour(state, 2 * interval, c);
+  assert.equal(state.spilled[2], tank.pourUnit);
+  close(state.spills[0].z, c.position.z);
+  tank.advancePour(state, 1);
+  assert.equal(state.remaining[2], 20 - 3 * tank.pourUnit);
   const restored = resume(state);
-  tank.advancePour(restored, 20, c);
-  assert.equal(restored.sinking.length, 17);
+  assert.deepEqual(inventory(restored), [0, 0, 0]);
   tank.settle(restored, 6000);
-  assert.deepEqual(inventory(resume(restored)), [0, 0, 17]);
+  assert.deepEqual(inventory(resume(restored)), [0, 0, 2 * tank.pourUnit]);
+  assert.ok(tank.cellHeight(restored, index(left)) > 0);
+  assert.ok(tank.cellHeight(restored, index(lip)) > 0);
+});
+
+test('moving a tilted cup spreads a single bundle over successive landing sites', () => {
+  const state = fresh(), c = cup(0);
+  const sites = Array.from({length: 8}, (_, j) => tank.cellCenter(index(center) - 4 + j));
+  for (const p of sites) {
+    c.position = cup(0, p).position;
+    tank.advancePour(state, tank.pourUnit / 6, c);
+  }
+  assert.equal(state.remaining[0], 19);
+  assert.equal(state.sinking.length, sites.length);
+  state.sinking.forEach((p, j) => {
+    close(p.x, sites[j].x);
+    if (j > 0) assert.ok(p.y > state.sinking[j - 1].y);
+  });
+  tank.settle(state, 2);
+  for (const p of sites) assert.equal(state.cells[index(p)][0].n, tank.pourUnit);
+  assert.deepEqual(inventory(state), [1, 0, 0]);
+});
+
+test('an empty cup stops emitting and long streams survive a save in flight', () => {
+  const state = fresh(), outside = cup(0, {x: .68, z: -.26});
+  tank.advancePour(state, 20 / 6, cup(2));
+  tank.advancePour(state, 20 / 6, outside);
+  const saved = resume(state);
+  assert.deepEqual(saved.remaining, [0, 20, 0]);
+  assert.deepEqual(saved.sinking, state.sinking);
+  assert.deepEqual(saved.spills, state.spills);
+  tank.advancePour(saved, 1, outside);
+  tank.advancePour(saved, 1, cup(2));
+  assert.equal(saved.spills.length, 20 / tank.pourUnit);
+  assert.equal(saved.sinking.length, 20 / tank.pourUnit);
+  assert.deepEqual(inventory(saved), [0, 0, 0]);
+  tank.settle(saved, 6000);
+  assert.deepEqual(inventory(resume(saved)), [0, 0, 20]);
 });
 
 test('a full cup of gravel across the tank leaves the 82-minute mud fall unchanged', () => {
@@ -74,7 +142,7 @@ test('a full cup of gravel across the tank leaves the 82-minute mud fall unchang
     if (at) tank.advancePour(state, 20 / 6, cup(0, at));
     tank.settle(state, 10);
     assert.deepEqual(inventory(state), [at ? 20 : 0, 0, 0]);
-    assert.equal(state.sinking.length, 1);
+    assert.equal(state.sinking.length, 1 / tank.pourUnit);
     tank.settle(state, 6000);
     assert.equal(inventory(state)[2], 1);
     return state.elapsed;
@@ -112,7 +180,7 @@ test('grains overtake one another above a local stack, including across save and
   const mud = state.sinking.find(p => p.i === 2), y = mud.y;
   tank.settle(state, 10);
   close(mud.y, y - 10 * tank.settlingSpeed(.01));
-  assert.equal(state.sinking.length, 1);
+  assert.equal(state.sinking.length, 1 / tank.pourUnit);
   tank.settle(state, 6000);
   tank.settle(copy, 6012);
   close(copy.elapsed, state.elapsed);
@@ -125,13 +193,33 @@ test('the fast clock preserves cup flow and lets mud settle before later gravel'
   state.speed = 600;
   tank.advancePour(state, 1, cup(2));
   tank.advancePour(slow, 1, cup(2));
-  close(state.elapsed, slow.elapsed * 600);
+  const air = Math.sqrt(2 * (tank.cupLip(cup(2).position, 90).y - tank.waterY) / 9.81);
+  close(state.elapsed, air + (slow.elapsed - air) * 600);
   assert.deepEqual(state.remaining, slow.remaining);
   tank.advancePour(state, 9);
   tank.advancePour(state, .5, cup(0));
   tank.advancePour(state, 1);
   assert.deepEqual(state.cells[index(center)].map(l => l.i), [2, 0]);
   assert.deepEqual(inventory(resume(state)), [3, 0, 6]);
+});
+
+test('gravity acts in real time inside and outside the tank at either speed', () => {
+  for (const speed of [1, 600]) for (const inside of [true, false]) {
+    const state = fresh(), c = cup(2, inside ? center : {x: .68, z: -.26});
+    state.speed = speed;
+    const y = tank.cupLip(c.position, c.tilt).y;
+    tank.advancePour(state, tank.pourUnit / 6, c);
+    const p = (inside ? state.sinking : state.spills)[0];
+    tank.advancePour(state, .1);
+    close(p.y, y - .5 * 9.81 * .1 ** 2);
+    close(p.v, 9.81 * .1);
+    tank.advancePour(state, .4);
+    if (inside) {
+      const air = Math.sqrt(2 * (y - tank.waterY) / 9.81);
+      close(p.y, tank.waterY - (.5 - air) * speed * tank.settlingSpeed(.01));
+    } else close(p.y, tank.spillY);
+    close(p.v, 0);
+  }
 });
 
 test('sweeping a mound moves the surface, levels peaks and preserves buried layers and volume', () => {
@@ -155,7 +243,7 @@ test('sweeping a mound moves the surface, levels peaks and preserves buried laye
   assert.ok(!resume(state).entries[3]);
 });
 
-test('back-and-forth strokes in both directions can level a pile across the whole floor', () => {
+test('strokes across the floor followed by local holds leave a level, packed layer', () => {
   const state = fresh();
   deposit(state, 0, 20, {x: -.5, z: -.22});
   function stroke(start, axis, steps) {
@@ -170,7 +258,12 @@ test('back-and-forth strokes in both directions can level a pile across the whol
   assert.ok(state.cells.every(stack => stack.length));
   assert.ok(range(state) < .005);
   close(tank.bedHeight(state), tank.layerThickness(0, 0));
-  assert.deepEqual(inventory(resume(state)), [20, 0, 0]);
+  for (let k = 0; k < state.cells.length; k++) tank.compact(state, tank.cellCenter(k), 1.5);
+  const saved = resume(state);
+  close(saved.pressBefore, tank.layerThickness(0, 0));
+  close(tank.bedHeight(saved), tank.layerThickness(0, 1));
+  assert.ok(range(saved) < .005);
+  assert.deepEqual(inventory(saved), [20, 0, 0]);
 });
 
 test('holding compresses local pore space without moving grains or pressing the far pile', () => {
@@ -210,18 +303,19 @@ test('holding compresses local pore space without moving grains or pressing the 
 
 test('holding to the packing limit is irreversible and new grains remain loose', () => {
   const state = fresh();
-  deposit(state, 1, 2);
+  deposit(state, 1, 2 + tank.pourUnit);
   tank.compact(state, center, 5);
   const k = index(center), base = structuredClone(state.cells[k][0]);
   const expected = pressure => tank.layerThickness(1, pressure) * state.cells.length / tank.capacity;
   close(base.height / base.n, expected(1));
   tank.compact(state, center, 5);
   assert.deepEqual(state.cells[k][0], base);
-  deposit(state, 1, 2);
-  assert.deepEqual(state.cells[k][0], base);
-  const top = state.cells[k].at(-1);
+  const restored = resume(state);
+  deposit(restored, 1, 2);
+  assert.deepEqual(restored.cells[k][0], base);
+  const top = restored.cells[k].at(-1);
   close(top.height / top.n, expected(0));
-  assert.deepEqual(inventory(state), [0, 4, 0]);
+  assert.deepEqual(inventory(resume(restored)), [0, 4 + tank.pourUnit, 0]);
 });
 
 test('many strokes and holds conserve each material through repeated saves', () => {
@@ -315,6 +409,8 @@ test('old full-cup and partial saves migrate once and reset starts with an empty
     assert.ok(state.migrated);
     assert.deepEqual(resume(state), state);
   }
+  tank.settle(partial, 6000);
+  assert.deepEqual(inventory(resume(partial)), [3, 10, 1]);
   const reset = fresh();
   assert.deepEqual(inventory(reset), [0, 0, 0]);
   assert.deepEqual(reset.remaining, [20, 20, 20]);

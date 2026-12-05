@@ -7,8 +7,10 @@ export function settlingSpeed(mm) {
 }
 
 export const capacity = 20;
-export const floorY = .12, waterY = .56;
+export const pourUnit = 1/8, pourAngle = 42;
+export const floorY = .12, waterY = .56, spillY = .10;
 export const diameters = [8, .6, .01];
+export const soilColors = ['#595c60', '#e6ac4f', '#984b30'];
 const speeds = diameters.map(settlingSpeed);
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
@@ -89,8 +91,9 @@ export function depositionRecord(saved={}) {
         state.remaining[i]-=n;
       }
     });
-    // An incomplete bundle in a damaged save cannot go back through the rim.
-    for (const i of indices) if (!Number.isInteger(state.remaining[i])) {
+    // Individual cells can hold finer fractions, but the total deposited
+    // must still be a whole number of pour units.
+    for (const i of indices) if (!Number.isInteger(state.remaining[i]/pourUnit)) {
       state.cells=state.cells.map(stack=>stack.filter(l=>l.i!==i));
       state.remaining[i]=capacity;
       before=0;
@@ -107,12 +110,14 @@ export function depositionRecord(saved={}) {
   const counts=state.remaining.map(n=>capacity-n);
   for (const key of ['sinking','spills']) {
     if (!Array.isArray(saved?.[key])) continue;
-    for (const p of saved[key].slice(0,3*capacity)) {
-      if (!indices.includes(p?.i) || !state.remaining[p.i] || ![p.x,p.y,p.z].every(Number.isFinite)) continue;
+    for (const p of saved[key].slice(0,3*capacity/pourUnit)) {
+      if (!indices.includes(p?.i) || ![p.x,p.y,p.z].every(Number.isFinite)) continue;
+      const {n=1}=p; // Older particles represented a whole bundle.
+      if ((n!==pourUnit && n!==1) || n>state.remaining[p.i]) continue;
       if (key==='sinking' && cellIndex(p.x,p.z)<0) continue;
-      state[key].push({i:p.i,x:p.x,y:p.y,z:p.z,v:finite(p.v,0)});
-      state.remaining[p.i]--;
-      if (key==='spills') state.spilled[p.i]++;
+      state[key].push({i:p.i,n,x:p.x,y:p.y,z:p.z,v:finite(p.v,0)});
+      state.remaining[p.i]-=n;
+      if (key==='spills') state.spilled[p.i]+=n;
     }
   }
   const loose = counts.reduce((sum,n,i)=>sum+heightAt(i,n,0),0)/size;
@@ -137,27 +142,32 @@ export function cupLip(p, tilt) {
 
 function emit(state,i,lip) {
   const {x,y,z,inside}=lip;
-  state.remaining[i]--;
+  const p={i,n:pourUnit,x,y,z,v:0};
+  state.remaining[i]-=p.n;
   if (inside) {
-    state.sinking.push({i,x,y,z,v:0});
+    state.sinking.push(p);
     state.pressBefore=0;
     state.comparison=null;
   } else {
-    state.spilled[i]++;
-    state.spills.push({i,x,y,z,v:0});
+    state.spilled[i]+=p.n;
+    state.spills.push(p);
   }
 }
 
 const airTime = p => p.y<=waterY ? 0 :
   (Math.sqrt(p.v*p.v+2*9.81*(p.y-waterY))-p.v)/9.81;
 
-function advanceParticle(p,dt) {
+function fall(p,dt) {
+  p.y -= dt*(p.v+4.905*dt);
+  p.v += 9.81*dt;
+}
+
+function advanceParticle(p,dt,speed) {
   const air = airTime(p);
   if (dt<air) {
-    p.y -= dt*(p.v+4.905*dt);
-    p.v += 9.81*dt;
+    fall(p,dt);
   } else {
-    p.y = Math.min(p.y,waterY)-(dt-air)*speeds[p.i];
+    p.y = Math.min(p.y,waterY)-(dt-air)*speed*speeds[p.i];
     p.v = 0;
   }
 }
@@ -173,9 +183,9 @@ const neighbors = Array.from({length:size},(_,k)=>{
 
 // Roll incoming grains down the steepest adjacent slope until stable.
 // The illustrative repose slope and the walls bound each pile locally.
-function deposit(state,{i,x,z}) {
+function deposit(state,{i,n=1,x,z}) {
   const origin=cellIndex(x,z), h=heightAt(i,part,0);
-  for (let j=0;j<1/part;j++) {
+  for (let j=0;j<n/part;j++) {
     let k=origin;
     for (;;) {
       let next=k, steepest=.62;
@@ -193,40 +203,50 @@ function deposit(state,{i,x,z}) {
 
 // Recompute the next contact whenever the bed rises. This preserves arrival
 // order even when a coarse grain overtakes a fine one within one fast frame.
-export function settle(state,dt) {
+export function settle(state,dt,speed=1) {
+  const count=state.sinking.length;
+  for (const p of state.spills) {
+    if (p.y<=spillY) continue;
+    fall(p,dt);
+    if (p.y<=spillY) {p.y=spillY;p.v=0;}
+  }
   while (state.sinking.length) {
-    let first = 0, contact = Infinity;
+    let first = 0, contact = Infinity, firstEntry = Infinity;
     state.sinking.forEach((p,j)=>{
       const top = floorY+cellHeight(state,cellIndex(p.x,p.z));
-      const t = airTime(p)+Math.max(0,Math.min(waterY,p.y)-top)/speeds[p.i];
+      const air = airTime(p);
+      firstEntry = Math.min(firstEntry,air);
+      const t = air+Math.max(0,Math.min(waterY,p.y)-top)/(speed*speeds[p.i]);
       if (t<contact) {contact=t;first=j;}
     });
     const step = Math.min(dt,contact);
-    state.sinking.forEach(p=>advanceParticle(p,step));
-    state.elapsed += step;
+    state.sinking.forEach(p=>advanceParticle(p,step,speed));
+    // Run the model clock faster only while grains are in the water.
+    state.elapsed += step + Math.max(0,step-firstEntry)*(speed-1);
     if (contact>dt) break;
     dt -= step;
     deposit(state,state.sinking.splice(first,1)[0]);
   }
+  return state.sinking.length<count;
 }
 
-// Hand motion and cup flow use real seconds. Only free fall and settling
-// advance on the model clock. Credit is a fraction of the next bundle still
+// Flow and free fall use real seconds. Credit is measured in bundles still
 // in the cup and may be discarded on release without losing any material.
 export function advancePour(state,seconds,cup) {
-  const rate = cup && state.remaining[cup.i] ? 6*clamp((cup.tilt-42)/48,0,1) : 0;
+  let landed=false;
+  const rate = cup && state.remaining[cup.i] ? 6*clamp((cup.tilt-pourAngle)/(90-pourAngle),0,1) : 0;
   if (rate) {
     const lip = cupLip(cup.position,cup.tilt);
     while (state.remaining[cup.i] && seconds>0) {
-      const wait = (1-cup.credit)/rate;
+      const wait = (pourUnit-cup.credit)/rate;
       if (wait>seconds+eps) {cup.credit+=seconds*rate;break;}
-      settle(state,wait*state.speed);
+      if (settle(state,wait,state.speed)) landed=true;
       seconds=Math.max(0,seconds-wait);
       cup.credit=0;
       emit(state,cup.i,lip);
     }
   }
-  settle(state,seconds*state.speed);
+  return settle(state,seconds,state.speed) || landed;
 }
 
 // Sample by travel, carrying sub-step motion across pointer events.

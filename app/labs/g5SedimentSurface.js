@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { cellCenter, cellHeight, cols, rows, dx, dz, floorY } from '../physics/g5Sediment.js';
-
-export const soilColors=[0x595c60,0xe6ac4f,0x984b30];
+import { cellCenter, cellHeight, cols, rows, dx, dz, floorY, soilColors } from '../physics/g5Sediment.js';
 
 // Repeating grain marks at different scales make exposed strata legible
 // even when the materials look similar in colour through the water.

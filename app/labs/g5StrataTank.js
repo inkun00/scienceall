@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { sediments, clamp } from '../physics/g5Term1AUnit3d.js';
 import {
   advancePour, brushRadius, capacity, cellCenter, cellHeight, cellIndex,
-  cupLip, compact, floorY, sweepStride, sweepTo, waterY,
+  cupLip, compact, floorY, pourAngle, pourUnit, soilColors, spillY, sweepStride, sweepTo, waterY,
 } from '../physics/g5Sediment.js';
-import { createSurface, soilColors } from './g5SedimentSurface.js';
+import { createSurface } from './g5SedimentSurface.js';
+import { createCupFill } from './g5CupFill.js';
 
 const cm=h=>(100*h).toFixed(2)+' cm';
 const within=p=>({x:clamp(p.x,-.614,.614),z:clamp(p.z,-.504,.064)});
@@ -13,8 +14,15 @@ const holdTime=.24;
 
 export function createTank({node,home,move,plaque,effects,options,bench,targets,highlights}) {
   const renderSoil=createSurface(effects,targets,bench.ownedTex);
-  const grains=[], grainShape=new THREE.IcosahedronGeometry(1,0);
-  const colors=soilColors.map(color=>new THREE.MeshStandardMaterial({color}));
+  const grainShape=new THREE.IcosahedronGeometry(1,0);
+  const matrix=new THREE.Matrix4();
+  const grains=soilColors.map(color=>{
+    const mesh=new THREE.InstancedMesh(grainShape,new THREE.MeshStandardMaterial({color}),capacity/pourUnit);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled=false;
+    effects.add(mesh);
+    return mesh;
+  });
   function ring(radius,color) {
     const mesh=new THREE.Mesh(new THREE.TorusGeometry(radius,.008,6,40),
       new THREE.MeshBasicMaterial({color}));
@@ -23,10 +31,10 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
   }
   const mark=ring(.054,0x127349);
   effects.add(mark);
-  sediments.forEach((name,i)=>{
+  const fills=sediments.map((name,i)=>{
     plaque(name,(i-1)*.75,.13,.66,.35);
     node('Bed'+i).visible=false;
-    node('Fill'+i).material=colors[i];
+    return createCupFill(node('Fill'+i),soilColors[i]);
   });
   node('Press').visible=false;
   node('Water').material.opacity=.10;
@@ -64,30 +72,19 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
       maximum=Math.max(...heights);
       range=maximum-Math.min(...heights);
     }
-    state.remaining.forEach((n,i)=>{
-      const fill=node('Fill'+i);
-      fill.visible=n>0;
-      fill.scale.y=.17*Math.max(1,n)/capacity;
-      fill.position.y=.015+fill.scale.y/2;
-    });
-    let j=0;
-    function grain(p,y) {
-      if (!grains[j]) {
-        grains[j]=new THREE.Mesh(grainShape,colors[p.i]);
-        effects.add(grains[j]);
-      }
-      const mesh=grains[j++];
-      mesh.visible=true;
-      mesh.material=colors[p.i];
-      mesh.scale.setScalar([.025,.019,.015][p.i]);
-      mesh.position.set(p.x,y,p.z);
+    state.remaining.forEach((n,i)=>fills[i](n,cup?.i===i ? cup.tilt : 0));
+    grains.forEach(mesh=>{mesh.count=0;});
+    function grain(p,z) {
+      const mesh=grains[p.i];
+      const r=[.016,.013,.011][p.i]*(p.n===1 ? 1.5 : 1);
+      // Short motion streaks only in free fall. Once released, each grain
+      // stays on its own vertical path even as the lip moves away.
+      matrix.makeScale(r,r+Math.min(.012,.006*p.v),r).setPosition(p.x,p.y,z);
+      mesh.setMatrixAt(mesh.count++,matrix);
     }
-    state.sinking.forEach(p=>grain(p,p.y));
-    state.spills.forEach((p,k)=>{
-      grain(p,Math.max(.10,p.y));
-      if (p.y<=.10) grains[j-1].position.z+=.033*Math.sin(k*2.4);
-    });
-    while (j<grains.length) grains[j++].visible=false;
+    state.sinking.forEach(p=>grain(p,p.z));
+    state.spills.forEach((p,k)=>grain(p,p.z+(p.y<=spillY ? .033*Math.sin(k*2.4) : 0)));
+    grains.forEach(mesh=>{if (mesh.count) mesh.instanceMatrix.needsUpdate=true;});
     const pos=state.hand ?? (maximum ? cellCenter(heights.indexOf(maximum)) : {x:0,z:-.22});
     const height=heights[index(pos)];
     hand.visible=!cup && maximum>0;
@@ -100,9 +97,11 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
       const lip=cupLip(cup.position,cup.tilt);
       mark.position.set(lip.x,lip.inside?waterY+.006:.105,lip.z);
       mark.material.color.setHex(lip.inside?0x087354:0xe23326);
-      return (lip.inside?'수조 안':'수조 밖')+' · '+Math.round(cup.tilt)+'° · 남은 양 '+state.remaining[cup.i]+'묶음';
+      const n=state.remaining[cup.i];
+      const action=!n?'빈 컵':cup.tilt>pourAngle?'붓는 중':'멈춤';
+      return (lip.inside?'수조 안':'수조 밖')+' · '+Math.round(cup.tilt)+'° · '+action+' · '+n+'묶음 남음';
     }
-    if (state.sinking.length) return '가라앉는 중 '+state.sinking.length+'묶음 · 가장 두꺼운 곳 '+cm(maximum);
+    if (state.sinking.length) return '이동 중 '+state.sinking.reduce((sum,p)=>sum+p.n,0)+'묶음 · 가장 두꺼운 곳 '+cm(maximum);
     if (!maximum) return '컵을 잡고 수조 쪽으로 밀어 보세요.';
     const action=stroke?.sweeping?'미는 중 · ':stroke?.pressed?'다지는 중 · ':'';
     return action+'손 아래 '+cm(height)+' · 높이 차 '+cm(range);
@@ -152,26 +151,22 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
     },
     drag(state,id,p) {
       if (id==='Hand') return dragHand(state,p);
-      p.y=.08+.70*clamp((.45-p.z)/.21,0,1);
+      p.y=cup.uprightZ!==undefined ? .78 : .08+.70*clamp((.45-p.z)/.21,0,1);
       p.x=clamp(p.x,-1.28,1.15);
       move(id,p);
       // Reach even the front row by touch. Passing the back rim spills.
-      setTilt(id,(.225-p.z)*330);
+      setTilt(id,((cup.uprightZ??.225)-p.z)*330);
     },
     wheel(id,delta) {
       if (!cup) return Boolean(stroke);
       cup.position.y=.78;
       setTilt(id,cup.tilt+Math.sign(delta)*12);
+      // Keep the wheel adjustment on lateral drags. Pulling back still rights the cup.
+      cup.uprightZ=cup.position.z+cup.tilt/330;
       return true;
     },
     step(state,dt) {
       let changed=false;
-      for (const p of state.spills) {
-        if (p.y<=.10) continue;
-        changed=true;
-        p.y=Math.max(.10,p.y-dt*(p.v+4.905*dt));
-        p.v+=9.81*dt;
-      }
       if (stroke && !stroke.sweeping) {
         stroke.time+=dt;
         const contact=Math.min(dt,stroke.time-holdTime);
@@ -180,10 +175,9 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
           stroke.pressed=changed=true;
         }
       }
-      if (state.sinking.length || (cup && cup.tilt>42 && state.remaining[cup.i])) {
-        const inFlight=state.sinking.length, left=cup && state.remaining[cup.i];
-        advancePour(state,dt,cup);
-        if (inFlight!==state.sinking.length || (cup && left!==state.remaining[cup.i])) heights=null;
+      if (state.sinking.length || state.spills.some(p=>p.y>spillY)
+          || (cup && cup.tilt>pourAngle && state.remaining[cup.i])) {
+        if (advancePour(state,dt,cup)) heights=null;
         changed=true;
       }
       return changed;
@@ -213,6 +207,6 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
       if (state.spilled[i]===capacity) return '이 재료를 모두 흘렸어요. 기구를 초기화하면 다시 부을 수 있어요.';
       return sediments[i]+' · 컵에 '+state.remaining[i]+'묶음 남음 · 흘린 양 '+state.spilled[i]+'묶음';
     },
-    dispose() {grainShape.dispose();colors.forEach(m=>m.dispose());},
+    dispose() {grains.forEach(mesh=>mesh.dispose());},
   };
 }

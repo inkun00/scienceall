@@ -55,6 +55,7 @@ async function mount(canvas,quest,options={}) {
   let state,held=null,frame,lastStep,lastSave,dirty=false;
   const target=vec(),hit=vec(),offset=vec(),plane=new THREE.Plane();
   function refresh(message) {
+    if (tank) canvas.toggleAttribute('data-strata-cup-held', Boolean(held && held!=='Hand'));
     const reading=activity.view(state,held);
     const lines=[message || reading,'기록 '+state.entries.filter(Boolean).length+' / '+state.entries.length];
     board?.(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
@@ -186,6 +187,7 @@ async function mount(canvas,quest,options={}) {
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(guide);},
     dispose(){
+      if (tank) canvas.removeAttribute('data-strata-cup-held');
       cancelAnimationFrame(frame);
       unbind();
       window.removeEventListener('blur',interrupt);
