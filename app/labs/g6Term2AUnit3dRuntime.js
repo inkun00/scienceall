@@ -187,19 +187,7 @@ async function mount(canvas, q, options={}) {
         readings.push(labels[j*2+i]+' '+reading);
       });
       if(readings.length) current=readings.join(' / ');
-    } else if(q==='heating-angle'){
-      const angle=slot===0?75:30;
-      if(slot>=0) elapsed=Math.min(5,elapsed+dt);
-      item.mesh.rotation.z=slot<0?0:(slot===0?1:-1)*(90-angle)*Math.PI/180;
-      const s=science.heating(angle,elapsed), spot=node('Footprint');
-      spot.visible=slot>=0;spot.scale.x=.15*s.area;
-      const mercury=node('Mercury');mercury.scale.y=.12+.046*(s.temperature-20);
-      mercury.position.y=.12+mercury.scale.y/2;
-      if(slot>=0){
-        const reading=s.temperature.toFixed(1)+' °C · '+Math.round(s.irradiance)+' W/m²';
-        current=angle+'° · '+elapsed.toFixed(1)+'초 · '+reading;
-        if(elapsed===5) log(slot,reading);
-      }
+
     } else if(q==='material-change'){
       screen(String(slot),(ctx,w,h)=>magnify(ctx,w,h,slot));
       if(slot>=0){
@@ -277,7 +265,7 @@ async function mount(canvas, q, options={}) {
 }
 export const mountG6SeasonShadow3D=(canvas,options)=>mount(canvas,'solar-shadow',options);
 export const mountG6SeasonDaylength3D=(canvas,options)=>mount(canvas,'daylength',options);
-export const mountG6SeasonHeating3D=(canvas,options)=>mount(canvas,'heating-angle',options);
+export { mountG6SeasonHeating3D } from './g6HeatingAngle3dRuntime.js';
 export const mountG6SeasonAxis3D=(canvas,options)=>mount(canvas,'axis-tilt',options);
 export const mountG6CombChange3D=(canvas,options)=>mount(canvas,'material-change',options);
 export const mountG6CombOxygen3D=(canvas,options)=>mount(canvas,'oxygen-cover',options);

@@ -3,7 +3,7 @@ export { sunPath } from './g6Term1BUnit3d.js';
 export const lessons = {
   'solar-shadow': ['태양 고도와 그림자 재기', '태양시 손잡이를 움직여 8시, 12시, 16시 눈금 위에서 각각 놓으세요.', ['8시', '12시', '16시']],
   daylength: ['계절별 남중 고도와 낮 길이', '지구를 네 계절 받침에 놓아 보세요.', ['봄', '여름', '가을', '겨울']],
-  'heating-angle': ['같은 빛을 받는 두 지표', '램프를 두 받침에 놓고 각각 5초 동안 비춰 보세요.', ['높은 자리 75°', '낮은 자리 30°']],
+  'heating-angle': ['같은 빛을 받는 두 지표', '램프를 손으로 움직여 각도를 바꾸고, 두 지표에 같은 시간 동안 비춰 보세요.', ['왼쪽 지표 중심의 온도 변화', '오른쪽 지표 중심의 온도 변화']],
   'axis-tilt': ['자전축과 계절 변화', '각 지구본을 여름과 겨울 받침에 모두 놓아 보세요.', ['23.5° 여름', '23.5° 겨울', '0° 여름', '0° 겨울']],
   'material-change': ['표본의 변화 전후', '렌즈를 각 표본대에 놓고 확대 화면에서 변화 전후를 비교하세요.', ['얼음과 물', '철과 종이']],
   'oxygen-cover': ['덮개 속 가상 불꽃', '촛불을 덮고 살짝 들어 본 뒤 다시 덮으세요. 불꽃이 꺼지면 덮개를 치우세요.', ['틈을 열었을 때', '완전히 덮었을 때', '꺼진 뒤 열었을 때']],
@@ -16,12 +16,13 @@ export const toolsByQuest = {
   'oxygen-cover': ['Cover'], products: ['Probe'], 'air-impact': ['Fossil', 'Solar', 'Wind'],
 };
 export const stationLabels = {
-  'solar-shadow': [], daylength: lessons.daylength[2], 'heating-angle': lessons['heating-angle'][2],
+  'solar-shadow': [], daylength: lessons.daylength[2], 'heating-angle': [],
   'axis-tilt': ['여름', '겨울'], 'material-change': lessons['material-change'][2],
   'oxygen-cover': ['촛불'], products: lessons.products[2], 'air-impact': ['발전기 1', '발전기 2'],
 };
 export function record(quest, value) {
-  const entries = lessons[quest][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
+  const entries = quest==='heating-angle' ? heatingObservationEntries(value?.heat) :
+    lessons[quest][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
   return { entries, ready: entries.every(Boolean) };
 }
 const solarTickSpacing = .78;
@@ -62,10 +63,112 @@ export function season(index, tilt = 23.5) {
     daylight: 24 / Math.PI * Math.acos(-Math.tan(37.5 * rad) * Math.tan(declination * rad)),
   };
 }
-export function heating(angle, seconds, incident = 1000) {
-  const projection = Math.sin(angle * rad);
-  const irradiance = incident * projection;
-  return { irradiance, area: 1 / projection, temperature: 20 + irradiance * Math.min(5, Math.max(0, seconds)) / 500 };
+
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+export const HEATING_AMBIENT=20;
+export const HEATING_ARC_RADIUS=.72;
+export const HEATING_ANGLES=[15,90];
+export const HEATING_MIN_TIME=2;
+export const HEATING_START_TOLERANCE=.05;
+const HEATING_COOLING=.085, HEATING_K=1/500, HEATING_DIFF=5;
+const validHeatingTrial=t=>t && (t.plate===0||t.plate===1) &&
+  [t.angle,t.start,t.elapsed,t.end].every(Number.isFinite) &&
+  t.angle>=15&&t.angle<=90&&t.elapsed>=HEATING_MIN_TIME-1e-8&&
+  Math.abs(t.start-HEATING_AMBIENT)<=HEATING_START_TOLERANCE;
+
+function validHeatingPair(a,b){
+  return validHeatingTrial(a)&&validHeatingTrial(b)&&a.plate!==b.plate&&
+    Math.abs(a.start-b.start)<=HEATING_START_TOLERANCE&&
+    Math.abs(a.angle-b.angle)>=HEATING_DIFF&&Math.abs(a.elapsed-b.elapsed)<1e-7;
+}
+export function heatingObservationEntries(value) {
+  const ref=value?.reference, pair=value?.matched;
+  const entries=['',''];
+  const format=t=>t.angle.toFixed(1)+'° · '+t.elapsed.toFixed(1)+'초 · '+t.start.toFixed(1)+' → '+t.end.toFixed(1)+' °C (+'+(t.end-t.start).toFixed(1)+' °C)';
+  if(validHeatingTrial(ref)) entries[ref.plate]=format(ref);
+  if(validHeatingPair(ref,pair)) entries[pair.plate]=format(pair);
+  return entries;
+}
+export function heatingBeam(angle,active=true) {
+  const projection=Math.sin(clamp(angle,...HEATING_ANGLES)*rad);
+  return {projection, area:1/projection, irradiance:active?1000*projection:0};
+}
+// Read equal-size sensor patches at the centre, not the whole illuminated area.
+// Plate conduction is not modelled; the loss term transfers heat to ambient air.
+export function heatPlateStep(temp,irradiance,seconds){
+  const equilibrium=HEATING_AMBIENT+HEATING_K*irradiance/HEATING_COOLING;
+  return temp+(equilibrium-temp)*(-Math.expm1(-HEATING_COOLING*seconds));
+}
+export function createHeatingBench(value) {
+  const restoredTemps=Array.isArray(value?.temperatures)&&value.temperatures.length===2&&value.temperatures.every(Number.isFinite);
+  const reference=validHeatingTrial(value?.reference)?{...value.reference}:null;
+  const matched=validHeatingPair(reference,value?.matched)?{...value.matched}:null;
+  const state={
+    angles:[0,1].map(i=>Number.isFinite(value?.angles?.[i])?clamp(value.angles[i],...HEATING_ANGLES):55),
+    temperatures:restoredTemps?value.temperatures.map(t=>clamp(t,HEATING_AMBIENT,HEATING_AMBIENT+24)):[HEATING_AMBIENT,HEATING_AMBIENT],
+    selected:value?.selected===1?1:0, power:false, aligned:value?.aligned!==false,
+    illuminated:[0,1].map(i=>Number.isFinite(value?.illuminated?.[i])?Math.max(0,value.illuminated[i]):0),
+    reference, matched, active:null
+  };
+  const angle=()=>state.angles[state.selected];
+  const finish=(t,elapsed,end)=>({plate:t.plate,angle:t.angle,start:t.start,elapsed,end});
+  function select(plate){
+    if((plate!==0&&plate!==1)||plate===state.selected)return;
+    state.selected=plate;state.aligned=true;
+  }
+  function setAim(next,aligned){
+    const a=Number.isFinite(next)?clamp(next,...HEATING_ANGLES):angle();
+    state.angles[state.selected]=a;state.aligned=aligned;
+  }
+  function step(seconds){
+    if(!(Number.isFinite(seconds)&&seconds>0)) return;
+    const lit=state.power&&state.aligned, chosen=state.selected, t=state.active;
+    const beam=heatingBeam(angle(),lit);
+    if(t && (!lit||t.plate!==chosen||Math.abs(t.angle-angle())>1e-7))t.valid=false;
+    if(lit){
+      state.illuminated[chosen]+=seconds;
+      if(t?.valid){
+        const end=t.elapsed+seconds, ref=state.reference;
+        if(ref&&t.plate!==ref.plate&&!t.sample&&end>=ref.elapsed-1e-8){
+          const endTemp=heatPlateStep(state.temperatures[chosen],beam.irradiance,Math.max(0,ref.elapsed-t.elapsed));
+          t.sample=finish(t,ref.elapsed,endTemp);
+        }
+        t.elapsed=end;
+      }
+    }
+    state.temperatures.forEach((temp,i)=>{
+      state.temperatures[i]=heatPlateStep(temp,lit&&i===chosen?beam.irradiance:0,seconds);
+    });
+  }
+  function togglePower(){
+    state.power=!state.power;
+    if(state.power){
+      state.active={plate:state.selected,angle:angle(),start:state.temperatures[state.selected],elapsed:0,valid:state.aligned,sample:null};
+      return 'power-on';
+    }
+    const trial=state.active;state.active=null;
+    if(!trial?.valid)return 'unstable';
+    if(trial.elapsed<HEATING_MIN_TIME-1e-8)return 'too-short';
+    if(!state.reference){
+      if(trial.start>HEATING_AMBIENT+HEATING_START_TOLERANCE)return 'warm';
+      state.reference=finish(trial,trial.elapsed,state.temperatures[trial.plate]);
+      return 'reference';
+    }
+    if(trial.plate===state.reference.plate)return 'same-plate';
+    if(Math.abs(trial.start-HEATING_AMBIENT)>HEATING_START_TOLERANCE ||
+      Math.abs(trial.start-state.reference.start)>HEATING_START_TOLERANCE)return 'warm';
+    if(Math.abs(trial.angle-state.reference.angle)<HEATING_DIFF)return 'angle';
+    if(!trial.sample)return 'need-time';
+    state.matched=trial.sample;
+    return 'matched';
+  }
+  function snapshot(){
+    const {angles,temperatures,illuminated,selected,power,aligned,reference,matched,active}=state;
+    return {angles:[...angles],temperatures:[...temperatures],illuminated:[...illuminated],selected,power,aligned,reference,matched,
+      elapsed:active?.valid?active.elapsed:0,comparable:active?.valid??true,
+      sampleReady:!!(active?.valid&&active.sample&&validHeatingPair(reference,active.sample))};
+  }
+  return {state,select,setAim,step,togglePower,snapshot};
 }
 export function materialChange(sample) {
   if (sample === 'ice') return { newSubstance: false, evidence: '얼음 → 물 · 상태가 변해도 같은 물질' };

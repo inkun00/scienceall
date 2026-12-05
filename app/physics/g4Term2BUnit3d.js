@@ -1,3 +1,5 @@
+import { coastalLevel, coastalState } from './g4CoastalBasin3d.js';
+
 export const annualTemperatures = Array.from({length:30}, (_,i) => ({
   year:1991+i, temperature:12.6+.05*i+[0,.24,-.12,.08,-.2][i%5]
 }));
@@ -16,8 +18,7 @@ export function carbonBalance(sites) {
   return [...new Set(sites)].reduce((sum,id)=>sum+flux[id],0);
 }
 export const elevations={Walk:3, House:7, Hall:12};
-export const floodedSites=level=>Object.keys(elevations).filter(id=>level>=elevations[id]);
-export const waterLevel=value=>Math.max(0,Math.min(14,Math.round(Number(value))||0));
+export const floodedSites=level=>Object.keys(elevations).filter(id=>level+1e-9>=elevations[id]);
 
 export const lessons={
   'climate-records':{
@@ -31,7 +32,7 @@ export const lessons={
     rows:[['Car','연료 자동차','Increase'],['Forest','자라는 숲','Decrease'],['Plant','석탄 발전소','Increase']]
   },
   'rising-sea':{
-    model:'rising-sea', title:'해안 마을 침수 수조', guide:'육지 빙하가 녹는 모형의 수위를 올려 보세요. 물이 닿은 장소에 잠기는 순서대로 깃발을 꽂으세요.',
+    model:'rising-sea', title:'해안 마을 침수 수조', guide:'얼음을 육지 받침에 놓고 전등 스위치를 켜요. 물이 닿는 곳에 낮은 곳부터 깃발을 꽂아요.',
     zones:{Walk:'해안 산책로',House:'주택',Hall:'언덕 마을회관'},
     rows:[['First','첫째 깃발','Walk'],['Second','둘째 깃발','House'],['Third','셋째 깃발','Hall']]
   },
@@ -57,14 +58,15 @@ export function accepts(quest,id,zone,{entries={},measured={},level=0}={}) {
 }
 
 export function record(quest,saved={}) {
-  const entries={}, measured={}, level=waterLevel(saved?.level);
+  const entries={}, measured={};
+  const coastal=quest==='rising-sea'?coastalState(saved?.coastal):undefined;
+  const level=coastal?coastalLevel(coastal):0;
   if (quest==='human-activities')
     for (const id of Object.keys(flux)) if (saved?.measured?.[id]===true) measured[id]=true;
   for (const [id,,zone] of lessons[quest].rows) {
-    // A pin records past flooding even after the water is lowered again.
-    if (saved?.entries?.[id]===zone && accepts(quest,id,zone,{entries,measured,level:14})) entries[id]=zone;
+    if (saved?.entries?.[id]===zone && accepts(quest,id,zone,{entries,measured,level})) entries[id]=zone;
   }
-  return {entries,measured,level,ready:lessons[quest].rows.every(([id])=>Boolean(entries[id]))};
+  return {entries,measured,level,...(coastal?{coastal}:{}),ready:lessons[quest].rows.every(([id])=>Boolean(entries[id]))};
 }
 
 export function observation(quest,state) {
@@ -74,7 +76,7 @@ export function observation(quest,state) {
     const net=carbonBalance(Object.keys(state.measured));
     return '측정한 곳의 CO₂ 수지(모형 단위) '+(net>0?'+':'')+net;
   }
-  if (quest==='rising-sea') return '수위 '+state.level+' cm · 침수 지점 '+
+  if (quest==='rising-sea') return '모형 수위 '+(Math.floor((state.level+1e-9)*10)/10).toFixed(1)+' cm · 물이 닿은 곳 '+
     (floodedSites(state.level).map(id=>lessons[quest].zones[id]).join(', ') || '없음');
   return state.ready ? '마을 조사 기록을 완성했어요.' : '';
 }

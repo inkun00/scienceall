@@ -77,7 +77,7 @@ import { lessons as g6Term2ALessons } from '../physics/g6Term2AUnit3d.js';
 
 function g6Term2AEntry(quest,Component) {
   const [title,prompt]=g6Term2ALessons[quest];
-  return {title,prompt,mode: '3D',version:'g6-2-a-3d',Component};
+  return {title,prompt,mode: '3D',version:quest==='heating-angle' ? 'g6-radiation-thermal-3d' : 'g6-2-a-3d',Component};
 }
 const g6Term2ALabs={
   'g6-2-seasons/solar-shadow': g6Term2AEntry('solar-shadow',g6Term2A.G6SeasonShadow3DLab),
@@ -211,7 +211,7 @@ import { lessons as term2BLessons } from '../physics/g4Term2BUnit3d.js';
 
 function term2BEntry(quest,Component) {
   const {title,guide}=term2BLessons[quest];
-  return {title,prompt:guide,mode: '3D',version:'g4-2-b-3d',Component};
+  return {title,prompt:guide,mode: '3D',version:quest==='rising-sea' ? 'g4-sea-level-melt-3d' : 'g4-2-b-3d',Component};
 }
 const term2BLabs={
   'g4-2-climate-change/climate-records': term2BEntry('climate-records',term2B.G4ClimateRecords3DLab),

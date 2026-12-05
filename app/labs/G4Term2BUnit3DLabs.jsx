@@ -2,6 +2,8 @@ import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record, observation, flux, annualTemperatures } from '../physics/g4Term2BUnit3d.js';
 
+import { floatingCupLevel, TIME_ACCELERATION } from '../physics/g4CoastalBasin3d.js';
+
 const loadRuntime=()=>import('./g4Term2BUnit3dRuntime.js');
 
 function Lab({quest,mountName,value,change}) {
@@ -19,15 +21,20 @@ function Lab({quest,mountName,value,change}) {
     }
     return {label,value:result};
   });
+  if (state.coastal) {
+    const s=state.coastal;
+    logItems.push({label:'전등과 얼음',value:(s.lamp?'켜짐':'꺼짐')+' · 남은 얼음 '+s.ice.map(b=>b.grams.toFixed(1)+' g').join(' / ')});
+    logItems.push({label:'육지에서 마을 수조로 들어온 물',value:s.seaGrams.toFixed(1)+' mL'});
+    logItems.push({label:'떠 있는 얼음 비교 컵',value:'모형 수위 '+floatingCupLevel(s).toFixed(1)+' cm · 녹은 물 '+s.cupGrams.toFixed(1)+' mL'});
+  }
   const summary=observation(quest,state);
   if (summary) logItems.push({label:'조사 결과',value:summary});
+  const guideItems=state.coastal?[guide,
+    '받침이 비면 새 얼음을 올리세요. 비교 컵에 띄운 얼음은 마을 수조에 물을 더하지 않아요.',
+    '시간을 '+TIME_ACCELERATION+'배 빠르게 나타낸 모형이며 실제 바다의 높이와 녹는 속도는 아니에요.']:[guide];
   return <Matter3DShell {...{value,change,mountName,loadRuntime,logItems}}
-    ariaLabel={title+' 3D 실험대'} defaultHint={guide} guideItems={[guide]} loadingText="마을 모형을 준비하고 있어요…"
+    ariaLabel={title+' 3D 실험대'} defaultHint={guide} guideItems={guideItems} loadingText="마을 모형을 준비하고 있어요…"
     toolbar={controls=><div className="story-controls-row">
-      {quest==='rising-sea' && <label>모형 해수면 {state.level} cm
-        <input type="range" min="0" max="14" step="1" value={state.level}
-          onChange={e=>controls.current?.setLevel(e.target.value)}/>
-      </label>}
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
     </div>}/>;
 }

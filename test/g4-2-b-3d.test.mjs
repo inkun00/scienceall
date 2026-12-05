@@ -5,7 +5,7 @@ import {Box3,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {initializePhysics} from '../app/physics/piston3d.js';
-import {annualTemperatures,temperatureSlope,carbonBalance,flux,elevations,floodedSites,waterLevel,
+import {annualTemperatures,temperatureSlope,carbonBalance,flux,elevations,floodedSites,
   lessons,accepts,record} from '../app/physics/g4Term2BUnit3d.js';
 
 test('weather diary and three decades of annual means',()=>{
@@ -28,11 +28,10 @@ test('village emissions and uptake require a probe reading before classification
 test('connected coastal sites flood at their elevation and pins preserve observed order',()=>{
   for (const [cm,expected] of [[0,[]],[3,['Walk']],[6,['Walk']],[7,['Walk','House']],[12,Object.keys(elevations)]])
     assert.deepEqual(floodedSites(cm),expected);
-  assert.equal(waterLevel(23),14);
   assert.ok(!accepts('rising-sea','Second','House',{level:12}));
   assert.ok(!accepts('rising-sea','Second','House',{level:6,entries:{First:'Walk'}}));
   assert.ok(accepts('rising-sea','Second','House',{level:7,entries:{First:'Walk'}}));
-  assert.equal(record('rising-sea',{level:0,entries:{First:'Walk'}}).entries.First,'Walk');
+  assert.deepEqual(record('rising-sea',{level:14,entries:{First:'Walk'}}).entries,{});
 });
 test('drought affects pond habitat and harvest, while a hot roof increases health risk',()=>{
   for (const [id,zone] of [['Habitat','Pond'],['Harvest','Field'],['Health','Roof']])

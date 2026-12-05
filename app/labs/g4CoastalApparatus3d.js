@@ -1,0 +1,192 @@
+import * as THREE from 'three';
+import { coastalIceIds, coastalLevel, floatingCupLevel, ICE_GRAMS, TIME_ACCELERATION,
+  placeCoastalIce, stepCoastal } from '../physics/g4CoastalBasin3d.js';
+
+const v=(x,y,z)=>new THREE.Vector3(x,y,z);
+const land=v(-1.03,.61,-.48), cup=v(1.18,.081,.46);
+const onBench=[v(-1.32,.16,.53),v(-1.02,.16,.53)];
+const resting=[v(.33,.081,.61),v(.59,.081,.64)];
+const lampSwitch=v(-.30,.151,.26);
+const size=.192;
+// Rounded approximation to the ice/freshwater density ratio (0 °C, g/cm³).
+const iceDensity=.917;
+const waterSurface=(s,held)=>cup.y+.033+.052*floatingCupLevel(s,held);
+
+export function createCoastalApparatus(bench, model, targets, highlights, getState, setState, tip) {
+  model.getObjectByName('Slider').visible=false;
+  model.getObjectByName('Glacier').visible=false;
+  // Remove the unlabelled runner of the retired shortcut.
+  for (const obj of model.children)
+    if (Math.abs(obj.position.z-.283)<.002 && Math.abs(obj.position.y-.105)<.002) obj.visible=false;
+  const water=model.getObjectByName('Water');
+  const apparatus=new THREE.Group();
+  apparatus.name='CoastalApparatus';
+  bench.scene.add(apparatus);
+  bench.owned.push(apparatus);
+  const materials = {
+    metal:new THREE.MeshStandardMaterial({color:0x536b77,roughness:.53}),
+    rock:new THREE.MeshStandardMaterial({color:0xa17851,roughness:.9}),
+    ice:new THREE.MeshStandardMaterial({color:0xd3f7ff,roughness:.23,metalness:.05}),
+    glass:new THREE.MeshStandardMaterial({color:0xbfeeff,transparent:true,opacity:.23,roughness:.12,depthWrite:false,side:THREE.DoubleSide}),
+    liquid:new THREE.MeshStandardMaterial({color:0x64b5e2,transparent:true,opacity:.64,depthWrite:false}),
+    light:new THREE.MeshStandardMaterial({color:0xffe787,emissive:0xffab25,emissiveIntensity:0}),
+    switch:new THREE.MeshStandardMaterial({color:0xe37b44,emissive:0xff761d,emissiveIntensity:0}),
+  };
+  function add(geometry,mat,p,parent=apparatus) {
+    const mesh=new THREE.Mesh(geometry,materials[mat]);
+    mesh.position.copy(p);
+    parent.add(mesh);
+    return mesh;
+  }
+  const box=(mat,p,x,y,z,parent)=>add(new THREE.BoxGeometry(x,y,z),mat,p,parent);
+  const tube=(mat,p,r,h,open=false)=>add(new THREE.CylinderGeometry(r,r,h,24,1,open),mat,p);
+  box('rock',v(land.x,.347,land.z),.27,.51,.25);
+  box('metal',v(land.x,land.y-.012,land.z),.34,.024,.30);
+  for(const x of [-.16,.16]) box('metal',v(land.x+x,land.y+.016,land.z),.02,.045,.30);
+  box('metal',v(land.x,land.y+.016,land.z-.14),.32,.045,.02);
+  const drain=box('metal',v(land.x,land.y-.064,land.z+.225),.09,.023,.22);
+  drain.rotation.x=.46;
+  box('metal',v(land.x-.28,.47,land.z-.18),.035,.78,.04);
+  box('metal',v(land.x-.135,.855,land.z-.18),.31,.04,.036);
+  tube('metal',v(land.x,.825,land.z-.08),.125,.07);
+  const bulbLand=tube('light',v(land.x,.78,land.z-.08),.088,.026);
+
+  tube('metal',v(cup.x,cup.y+.018,cup.z),.179,.036);
+  tube('glass',v(cup.x,cup.y+.187,cup.z),.175,.305,true);
+  const cupWater=tube('liquid',v(cup.x,0,cup.z),.166,1);
+  box('metal',v(cup.x+.22,.38,cup.z-.13),.027,.61,.04);
+  box('metal',v(cup.x+.11,.68,cup.z-.13),.23,.028,.03);
+  tube('metal',v(cup.x,.656,cup.z-.055),.104,.062);
+  const bulbCup=tube('light',v(cup.x,.611,cup.z-.055),.072,.022);
+  // Gauge ticks fixed to the cup and both water surfaces remain visible.
+  const cupTickX=cup.x-.183;
+  for(let i=0;i<=5;i++) box('metal',v(cupTickX,cup.y+.033+i*.052,cup.z+.085),.033,.008,.01);
+  box('metal',v(lampSwitch.x,.11,lampSwitch.z),.22,.063,.16);
+  const toggle=box('switch',lampSwitch,.157,.041,.113);
+  bench.preparePart(toggle,'LampSwitch',targets,highlights);
+  bench.addGrabHitbox(toggle,.19,.066,.135,'LampSwitch',targets);
+
+  const ice = coastalIceIds.map((id,i)=>{
+    box('metal',v(onBench[i].x,.109,onBench[i].z),.24,.10,.25);
+    const mesh=add(new THREE.IcosahedronGeometry(.132,1),'ice',onBench[i].clone());
+    mesh.scale.setScalar(1);
+    bench.preparePart(mesh,id,targets,highlights);
+    return mesh;
+  });
+  const drops=Array.from({length:7},()=>add(new THREE.SphereGeometry(.012,8,6),'liquid',v(0,0,0)));
+  for(const [label,x,y,z,width] of [
+    ['육지 위 얼음 받침',land.x,.61,land.z-.149,.37],
+    ['떠 있는 얼음 비교 컵',cup.x,.133,cup.z+.17,.37],
+    ['전등 스위치',lampSwitch.x,.119,lampSwitch.z+.13,.26],
+    ['예비 얼음 · 각 70 g',-1.17,.117,.70,.30]
+  ]) bench.createPlaque(label,'#294f60',x,y,z,width,.077,-.68);
+
+  const plane=new THREE.Plane(v(0,1,0)), hit=v(0,0,0);
+  let drag=null,fall=null;
+  const placeOf=(block,i,s,held) => {
+    const factor=Math.cbrt(block.grams/ICE_GRAMS);
+    if(block.at==='land') return land.clone().add(v(0,size*.5*factor,0));
+    if(block.at==='floating') return v(cup.x,waterSurface(s,held)+size*(.5-iceDensity)*factor,cup.z);
+    return (block.at==='bench'?resting[i]:onBench[i]).clone().add(v(0,size*.5*factor,0));
+  };
+  function onDown(pick, pointerId) {
+    const i=coastalIceIds.indexOf(pick.part);
+    if(pick.part==='LampSwitch') {
+      plane.constant=-pick.point.y;
+      drag={i,pointerId,at:pick.point.clone(),goal:pick.point.clone()};
+    } else if(i>=0 && getState().ice[i].grams>0 && fall?.i!==i) {
+      const goal=ice[i].position.clone();
+      plane.constant=-pick.point.y;
+      drag={i,pointerId,goal,offset:goal.clone().sub(pick.point)};
+      goal.y=.74;
+    } else return {mode:'orbit',cursor:'orbit'};
+  }
+  function onMove(ray) {
+    if(!drag||!ray.ray.intersectPlane(plane,hit)) return;
+    if(drag.i<0) drag.goal.copy(hit);
+    else {
+      drag.goal.x=THREE.MathUtils.clamp(hit.x+drag.offset.x,-1.43,1.43);
+      drag.goal.z=THREE.MathUtils.clamp(hit.z+drag.offset.z,-.63,.68);
+    }
+  }
+  const finalRay=new THREE.Raycaster(), ndc=new THREE.Vector2();
+  function finalPointer(e,canvas) {
+    if(!drag||e.pointerId!==drag.pointerId) return;
+    const rect=canvas.getBoundingClientRect();
+    ndc.set(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
+    finalRay.setFromCamera(ndc,bench.camera);
+    onMove(finalRay);
+  }
+  function onUp(cancelled) {
+    if(!drag) {bench.showHand(null);return;}
+    const {i,goal,at}=drag;
+    drag=null;
+    bench.showHand(null);
+    if(cancelled) return;
+    const state=getState();
+    if(i<0) {
+      if(goal.distanceTo(at)>.13) return;
+      setState({...state,lamp:!state.lamp});
+      tip(state.lamp?'전등을 껐어요. 이미 녹은 물은 계속 흘러요.':'전등을 켰어요. 받침과 비교 컵의 얼음이 녹아요.');
+      return;
+    }
+    const over=p=>Math.abs(goal.x-p.x)<.16 && Math.abs(goal.z-p.z)<.14;
+    const occupied=at=>state.ice.some((b,j)=>j!==i&&b.grams>0&&b.at===at) || fall?.at===at;
+    let destination=over(land)&&!occupied('land')?'land':over(cup)&&!occupied('floating')?'floating':
+      over(onBench[i])?'rack':'bench';
+    if(destination==='bench') tip('받침이나 비교 컵의 입구 위에 얼음을 내려놓아 보세요.');
+    const placed=placeCoastalIce(state,i,destination);
+    const end=placeOf(placed.ice[i],i,placed,-1);
+    if(!fall) {
+      fall={i,at:destination,goal:goal.clone(),end,t:0};
+      setState(placeCoastalIce(state,i,'bench'));
+    } else setState(placed);
+  }
+  function step(seconds) {
+    let st=getState();
+    if(fall) {
+      fall.t+=seconds;
+      if(fall.goal.y-4.905*fall.t**2<=fall.end.y) {
+        st=placeCoastalIce(st,fall.i,fall.at);
+        fall=null;
+      }
+    }
+    return stepCoastal(st,seconds,drag?.i??-1);
+  }
+  function render(now) {
+    const s=getState(), held=drag?.i??-1;
+    bulbLand.material.emissiveIntensity=s.lamp?1.15:0;
+    bulbCup.material.emissiveIntensity=s.lamp?1.15:0;
+    toggle.rotation.x=s.lamp?-.28:.28;
+    toggle.material.emissiveIntensity=s.lamp?.7:0;
+    const height=Math.max(.002,coastalLevel(s)*.025);
+    water.scale.y=height;
+    water.position.y=.08+height/2;
+    const cupHeight=waterSurface(s,held)-cup.y-.032;
+    cupWater.scale.y=cupHeight;cupWater.position.y=cup.y+.032+cupHeight/2;
+    ice.forEach((mesh,i)=>{
+      const b=s.ice[i];
+      mesh.visible=b.grams>.00001;
+      const targetIndex=targets.indexOf(mesh);
+      if(!mesh.visible&&targetIndex>=0) targets.splice(targetIndex,1);
+      if(mesh.visible&&targetIndex<0) targets.push(mesh);
+      mesh.scale.setScalar(Math.max(.001,Math.cbrt(b.grams/ICE_GRAMS)));
+      if(held===i) mesh.position.copy(drag.goal);
+      else if(fall?.i===i) {
+        const t=Math.min(1,fall.t/.3);
+        mesh.position.copy(fall.goal).lerp(fall.end,t);
+        mesh.position.y=Math.max(fall.end.y,fall.goal.y-4.905*fall.t**2);
+      } else mesh.position.copy(placeOf(b,i,s,held));
+    });
+    if(held>=0) bench.showHand({x:drag.goal.x+.04,y:drag.goal.y+.09,z:drag.goal.z+.045,pose:'grab'});
+    const count=Math.min(drops.length,Math.ceil(s.runoffGrams*4));
+    drops.forEach((drop,i)=>{
+      drop.visible=i<count;
+      const phase=(now*.0023+i*.15)%1;
+      drop.position.set(land.x+.007*Math.sin(i*7),drain.position.y-.025-
+        phase**2*Math.max(.043,drain.position.y-.15-height),land.z+.324+.09*phase);
+    });
+  }
+  return {handles:id=>id==='LampSwitch'||coastalIceIds.includes(id),onDown,onMove,onUp,finalPointer,step,render,
+    reset(){drag=null;fall=null;},guide:'시간은 '+TIME_ACCELERATION+'배 빠른 모형입니다. 받침에서 녹은 물만 마을 수조로 흐르고 비교 컵은 따로 있습니다.'};
+}

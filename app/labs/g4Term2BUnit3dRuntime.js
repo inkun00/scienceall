@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
-import { accepts, flux, lessons, observation, record, waterLevel } from '../physics/g4Term2BUnit3d.js';
+import { accepts, flux, lessons, observation, record } from '../physics/g4Term2BUnit3d.js';
+import { coastalLevel, TIME_ACCELERATION } from '../physics/g4CoastalBasin3d.js';
+import { createCoastalApparatus } from './g4CoastalApparatus3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 
 const timestep=1/120;
@@ -49,6 +51,10 @@ async function mount(canvas,quest,options={}) {
       .setTranslation(offset.x,offset.y,offset.z).setFriction(.8),rb);
     items.set(id,{id,mesh,home,rb,bottom:home.y-bounds.min.y});
     bench.preparePart(mesh,id,targets,highlights);
+    if(quest==='rising-sea') {
+      bench.addGrabHitbox(mesh,.22,.23,.15,id,targets);
+      targets.at(-1).position.set(.035,.14,0);
+    }
     plaque(label,home.x,.14,home.z+.16,id==='Probe'?.31:.55);
   }
   for (const [id,label] of lesson.rows) {
@@ -60,27 +66,21 @@ async function mount(canvas,quest,options={}) {
     }
   }
   if (sites.size) addItem('Probe','CO₂ 탐침');
-  const slider=node('Slider');
-  if (slider) bench.preparePart(slider,'Slider',targets,highlights);
-  let state,held=null,sliding=false,frame;
+  let state,held=null,coastalDrag=false,frame,publishElapsed=0;
+  const setCoastal=coastalState=>{
+    state={...state,coastal:coastalState,level:coastalLevel(coastalState)};
+    publish(lesson.guide);
+  };
+  const coastal=quest==='rising-sea'?createCoastalApparatus(bench,model,targets,highlights,
+    ()=>state.coastal,setCoastal,message=>options.onHint?.(message)):null;
   function publish(message) {
-    const lines=[message,observation(quest,state) || '기록 '+Object.keys(state.entries).length+' / '+lesson.rows.length];
+    const lines=coastal?[
+      (state.coastal.lamp?'전등 켜짐':'전등 꺼짐')+' · 모형 시간 '+TIME_ACCELERATION+'배',
+      '더해진 물 '+state.coastal.seaGrams.toFixed(1)+' mL · 모형 수위 '+(Math.floor((state.level+1e-9)*10)/10).toFixed(1)+' cm',
+      '침수 기록 '+Object.keys(state.entries).length+' / '+lesson.rows.length
+    ]:[message,observation(quest,state) || '기록 '+Object.keys(state.entries).length+' / '+lesson.rows.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,lesson.title,lines));
-    if (quest==='rising-sea') {
-      slider.position.x=-.54+1.08*state.level/14;
-      const height=Math.max(.002,state.level*.025);
-      const water=node('Water');
-      water.scale.y=height;
-      water.position.y=.08+height/2;
-      node('Glacier').scale.setScalar(1-.92*state.level/14);
-    }
     options.onChange?.(state);
-  }
-  function setLevel(value) {
-    const level=waterLevel(value);
-    if (state.level===level) return;
-    state={...state,level};
-    publish('육지 빙하가 녹을 때의 수위');
   }
   function place(item,p,type) {
     item.rb.setBodyType(type,true);
@@ -101,7 +101,7 @@ async function mount(canvas,quest,options={}) {
   const target=new THREE.Vector3(),hit=new THREE.Vector3(),offset=new THREE.Vector3();
   const plane=new THREE.Plane(new THREE.Vector3(0,1,0));
   function release(cancelled) {
-    sliding=false;
+    if(coastalDrag) {coastalDrag=false;coastal.onUp(cancelled);return;}
     bench.showHand(null);
     if (!held) return;
     const item=held,id=item.id;
@@ -131,15 +131,16 @@ async function mount(canvas,quest,options={}) {
     place(item,drop,Dynamic);
     falling.set(id,zone);
   }
+  const finalPointer=e=>coastal?.finalPointer(e,canvas);
+  if(coastal) canvas.addEventListener('pointerup',finalPointer,true);
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,
     onHover:id=>bench.setHighlights(highlights,id),
-    onItemDown(pick) {
-      if (pick.part==='Slider') {
-        sliding=true;
-        plane.constant=-pick.point.y;
-        offset.x=slider.position.x-pick.point.x;
-        return;
+    onItemDown(pick,_ray,e) {
+      if (coastal?.handles(pick.part)) {
+        const result=coastal.onDown(pick,e.pointerId);
+        coastalDrag=result?.mode!=='orbit';
+        return result;
       }
       if (state.entries[pick.part] || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
       held=items.get(pick.part);
@@ -150,8 +151,8 @@ async function mount(canvas,quest,options={}) {
       place(held,target,KinematicPositionBased);
     },
     onItemMove(ray) {
+      if (coastalDrag) {coastal.onMove(ray);return;}
       if (!ray.ray.intersectPlane(plane,hit)) return;
-      if (sliding) {setLevel((hit.x+offset.x+.54)*14/1.08);return;}
       if (!held) return;
       target.x=THREE.MathUtils.clamp(hit.x+offset.x,-1.42,1.42);
       target.z=THREE.MathUtils.clamp(hit.z+offset.z,-.70,.69);
@@ -159,6 +160,14 @@ async function mount(canvas,quest,options={}) {
     onItemUp:release
   });
   function step() {
+    if(coastal) {
+      const before=state.coastal, after=coastal.step(timestep);
+      if(after!==before) {
+        state={...state,coastal:after,level:coastalLevel(after)};
+        publishElapsed+=timestep;
+        if(publishElapsed>=.24) {publishElapsed=0;publish(lesson.guide);}
+      } else if(publishElapsed>0) {publishElapsed=0;publish(lesson.guide);}
+    }
     for (const {rb} of items.values()) {
       rb.resetForces(true);
       rb.resetTorques(true);
@@ -176,7 +185,9 @@ async function mount(canvas,quest,options={}) {
     }
   }
   function reset(saved) {
-    sliding=false;
+    coastalDrag=false;
+    coastal?.reset();
+    publishElapsed=0;
     held=null;
     falling.clear();
     bench.showHand(null);
@@ -191,7 +202,7 @@ async function mount(canvas,quest,options={}) {
     acc+=Math.min(.08,(now-(previous??now))/1000);
     previous=now;
     while (acc>=timestep) {step();acc-=timestep;}
-    if (sliding) bench.showHand({x:slider.position.x+.04,y:.25,z:.32,pose:'grab'});
+    coastal?.render(now);
     if (held) bench.showHand({x:target.x+.05,y:target.y+.13,z:target.z+.06,pose:'grab'});
     bench.renderer.render(bench.scene,bench.camera);
     frame=requestAnimationFrame(animate);
@@ -199,11 +210,10 @@ async function mount(canvas,quest,options={}) {
   reset(options.initialValue);
   frame=requestAnimationFrame(animate);
   return {
-    setLevel,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.31,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(lesson.guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);}
+    dispose(){cancelAnimationFrame(frame);canvas.removeEventListener('pointerup',finalPointer,true);unbind();world.free();bench.dispose([model]);}
   };
 }
 
