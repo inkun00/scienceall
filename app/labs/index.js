@@ -167,13 +167,17 @@ const g5Term2ALabs={
 };
 
 import * as g5Term1B from './G5Term1BUnit3DLabs.jsx';
-import { lessons as g5Term1BLessons, record as g5Term1BRecord } from '../physics/g5Term1BUnit3d.js';
-import { solutionQuests, solutionReady } from '../physics/g5SolutionsEvidence.js';
+import * as bodyEvidence from '../physics/g5BodyEvidence.js';
+import { lessons as g5Term1BLessons } from '../physics/g5Term1BUnit3d.js';
+import { solutionReady } from '../physics/g5SolutionsEvidence.js';
 
 function g5BEntry(quest,Component) {
+  const body=bodyEvidence.models[quest];
+  if (body) return {title:body.title,prompt:body.guideItems[0],mode: '3D',Component,
+    version:bodyEvidence.version,isReady:saved=>bodyEvidence.ready(quest,saved)};
   const [title,prompt]=g5Term1BLessons[quest];
   return {title,prompt,mode: '3D',version:quest==='solute-type' ? 'g5-solute-comparison-3d' : 'g5-1-b-3d',Component,
-    isReady:saved=>solutionQuests.includes(quest)?solutionReady(quest,saved):g5Term1BRecord(quest,saved).ready};
+    isReady:saved=>solutionReady(quest,saved)};
 }
 const g5Term1BLabs={
   'g5-1-solutions/dissolve': g5BEntry('dissolve',g5Term1B.G5SolDissolve3DLab),

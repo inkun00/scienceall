@@ -1,0 +1,16 @@
+.body-lab { width: min(100%, 740px); margin: auto; color: #243e57; font-size: 1rem; line-height: 1.55; padding: 8px; background: #fff; border-radius: 16px; word-break: keep-all; overflow-wrap: anywhere; }
+.body-fixed, .body-live { padding: 9px 14px; font-weight: 700; }
+.body-fixed { color: #155d66; background: #e1f4f2; border-radius: 12px 12px 0 0; }
+.body-live { color: white; background: #243e57; border-radius: 0 0 12px 12px; font-variant-numeric: tabular-nums; }
+.body-lab .body-scene { position: relative; pointer-events:auto; margin: auto; width: 100%; height: auto; aspect-ratio: 480/340; min-height: 0; padding: 0; background: radial-gradient(white,#e7f0f6); }
+.body-scene > :is(canvas,svg) { position: absolute; inset: 0; display:block; width:100%; height:100%; touch-action:none; user-select:none; }
+.body-scene text { font-family: inherit; font-weight:700; pointer-events:none; }
+.body-lab p { margin: .65em 0; }
+.body-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.body-actions button { touch-action: manipulation; min-height:44px; border-radius:10px; padding:6px 12px; border:1px solid #7891a7; color:#243e57; background:white; font-weight:bold; }
+.body-actions button:last-child { background:#116965; color:white; }
+.body-actions button:disabled { background:#e8edf1; color:#546472; }
+.body-lab ol { display:block; list-style:decimal; margin-bottom:12px; padding-left:28px; }
+.body-lab li { margin:4px 0; padding:6px; background:#f0f6fa; border-radius:6px; }
+.body-lab details { margin-top:12px; }
+.body-lab summary { color:#116965; font-weight:700; cursor:pointer; }
