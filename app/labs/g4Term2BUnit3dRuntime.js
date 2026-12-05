@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
-import { accepts, flux, lessons, observation, record } from '../physics/g4Term2BUnit3d.js';
+import { accepts, advanceClimateProbe, climateProbeReady, flux, lessons, observation, record, PROBE_ALIGNMENT_RADIUS, PROBE_SAMPLE_SECONDS } from '../physics/g4Term2BUnit3d.js';
+import { incheonDecades } from '../content/incheonClimate.js';
 import { coastalLevel, TIME_ACCELERATION } from '../physics/g4CoastalBasin3d.js';
 import { createCoastalApparatus } from './g4CoastalApparatus3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
@@ -11,6 +12,35 @@ const timestep=1/120;
 const {Fixed,Dynamic,KinematicPositionBased}=RAPIER.RigidBodyType;
 const zero={x:0,y:0,z:0};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+
+function drawClimateChart(ctx,w,h,state) {
+  ctx.fillStyle='#f8fbf9'; ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle='#266573'; ctx.lineWidth=8; ctx.strokeRect(8,8,w-16,h-16);
+  ctx.fillStyle='#11252a'; ctx.font='bold 27px "Malgun Gothic", sans-serif';
+  ctx.fillText('인천 관측소 · 10년 평균 기온 (°C)',30,42);
+  const left=86, bottom=178, top=66, max=14, height=bottom-top;
+  ctx.font='bold 18px "Malgun Gothic", sans-serif';
+  for(const tick of [0,7,14]) {
+    const y=bottom-height*tick/max;
+    ctx.fillStyle='#264b53'; ctx.textAlign='right'; ctx.fillText(tick,left-10,y+6);
+    ctx.strokeStyle='#a9c5cc'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(w-25,y); ctx.stroke();
+  }
+  ctx.textAlign='center';
+  incheonDecades.forEach(({id,years,mean},i)=>{
+    const x=left+110+i*206;
+    ctx.fillStyle='#264b53'; ctx.fillText(years,x,206);
+    if(!state.entries[id]) {
+      ctx.fillText('카드를 놓으세요',x,153);
+      return;
+    }
+    const barHeight=height*mean/max;
+    ctx.fillStyle=['#6da8bd','#deaa63','#7ba895'][i];
+    ctx.fillRect(x-50,bottom-barHeight,100,barHeight);
+    ctx.fillStyle='#11252a'; ctx.fillText(mean.toFixed(1),x,bottom-barHeight+24);
+  });
+  ctx.textAlign='start';
+}
 
 async function mount(canvas,quest,options={}) {
   await initializePhysics();
@@ -31,6 +61,8 @@ async function mount(canvas,quest,options={}) {
   const plaque=(label,x,y,z,width)=>bench.createPlaque(label,'#294f60',x,y,z,width,.092,-.68);
   const board=bench.createWallBoard(0,1.05,-1.40,2.72,.58);
   const bins=Object.keys(lesson.zones).length===2;
+  const probeTipZ=-.205;
+  const portHeight=.33;
   for (const [id,label] of Object.entries(lesson.zones)) {
     const p=node(id).position;
     zones.set(id,p);
@@ -61,12 +93,29 @@ async function mount(canvas,quest,options={}) {
     addItem(id,label);
     if (quest==='human-activities') {
       const p=node('Site'+id).position;
-      sites.set(id,p);
+      const port = new THREE.Mesh(new THREE.CylinderGeometry(.102,.102,.022,20),
+        new THREE.MeshStandardMaterial({color:0x287daa,emissive:0x1c7099,emissiveIntensity:.45}));
+      port.name='ClimateProbePort'+id;
+      port.position.set(p.x,portHeight,p.z+.19);
+      bench.scene.add(port);
+      bench.owned.push(port);
+      sites.set(id,port.position);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.017,.025,portHeight-p.y,12),
+        new THREE.MeshStandardMaterial({color:0x597986}));
+      stem.position.set(port.position.x,(portHeight+p.y)/2,port.position.z);
+      bench.scene.add(stem);
+      bench.owned.push(stem);
       plaque(label,p.x,.16,p.z+.14,.42);
     }
   }
   if (sites.size) addItem('Probe','CO₂ 탐침');
   let state,held=null,coastalDrag=false,frame,publishElapsed=0;
+  let probeSample=null,probeAlignedSince=0,pointerValid=true,lastLiveReading='';
+  function liveReading(text) {
+    if(text===lastLiveReading) return;
+    lastLiveReading=text;
+    options.onLiveReading?.(text);
+  }
   const setCoastal=coastalState=>{
     state={...state,coastal:coastalState,level:coastalLevel(coastalState)};
     publish(lesson.guide);
@@ -79,7 +128,9 @@ async function mount(canvas,quest,options={}) {
       '더해진 물 '+state.coastal.seaGrams.toFixed(1)+' mL · 모형 수위 '+(Math.floor((state.level+1e-9)*10)/10).toFixed(1)+' cm',
       '침수 기록 '+Object.keys(state.entries).length+' / '+lesson.rows.length
     ]:[message,observation(quest,state) || '기록 '+Object.keys(state.entries).length+' / '+lesson.rows.length];
-    board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,lesson.title,lines));
+    if(quest==='climate-records')
+      board(JSON.stringify(state.entries),(ctx,w,h)=>drawClimateChart(ctx,w,h,state));
+    else board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,lesson.title,lines));
     options.onChange?.(state);
   }
   function place(item,p,type) {
@@ -88,6 +139,7 @@ async function mount(canvas,quest,options={}) {
     item.rb.setLinvel(zero,true);
     if (type===KinematicPositionBased) item.rb.setNextKinematicTranslation(p);
     item.mesh.position.copy(p);
+    item.mesh.updateMatrixWorld(true);
   }
   function landing(id,zone) {
     const p=zones.get(zone).clone(), peers=lesson.rows.filter(row=>row[2]===zone);
@@ -100,22 +152,39 @@ async function mount(canvas,quest,options={}) {
   }
   const target=new THREE.Vector3(),hit=new THREE.Vector3(),offset=new THREE.Vector3();
   const plane=new THREE.Plane(new THREE.Vector3(0,1,0));
+  const probeTip=new THREE.Vector3();
+  function probeSite() {
+    probeTip.set(target.x,portHeight,target.z+probeTipZ);
+    const found=nearest(sites,probeTip);
+    return found && distance(found[1],probeTip)<=PROBE_ALIGNMENT_RADIUS ? found[0] : null;
+  }
+  function updateProbeSample(now) {
+    const site=pointerValid ? probeSite() : null;
+    if (!site || probeSample?.site!==site) probeAlignedSince=now;
+    probeSample=advanceClimateProbe(null,site,(now-probeAlignedSince)/1000);
+  }
   function release(cancelled) {
     if(coastalDrag) {coastalDrag=false;coastal.onUp(cancelled);return;}
     bench.showHand(null);
     if (!held) return;
     const item=held,id=item.id;
     held=null;
-    if (cancelled) {
+    if(id==='Probe') updateProbeSample(performance.now());
+    const sample=probeSample;
+    if(id==='Probe') {probeSample=null;liveReading('');}
+    if (cancelled || !pointerValid) {
       place(item,item.home,Fixed);
       return;
     }
     if (id==='Probe') {
-      const [site,p]=nearest(sites,target);
+      const site=probeSite();
       place(item,item.home,Fixed);
-      if (distance(target,p)>.30) {options.onHint?.(lesson.guide);return;}
+      if (!site || sample?.site!==site || !climateProbeReady(sample)) {
+        options.onHint?.('탐침 끝을 파란 지점에 맞춘 채 표시가 찰 때까지 기다려 보세요.');
+        return;
+      }
       state=record(quest,{...state,measured:{...state.measured,[site]:true}});
-      const reading=lesson.rows.find(row=>row[0]===site)[1]+' · CO₂ '+(flux[site]>0?'배출 +':'흡수 ')+flux[site]+' 모형 단위';
+      const reading=lesson.rows.find(row=>row[0]===site)[1]+' · CO₂ '+(flux[site]>0?'배출 +':'흡수 ')+flux[site]+' 모형 단위 (실제 측정값 아님)';
       publish(reading);
       options.onHint?.(reading);
       return;
@@ -129,10 +198,34 @@ async function mount(canvas,quest,options={}) {
     const drop=landing(id,zone);
     drop.y+=.27;
     place(item,drop,Dynamic);
-    falling.set(id,zone);
+    falling.set(id,{zone,elapsed:0});
   }
-  const finalPointer=e=>coastal?.finalPointer(e,canvas);
-  if(coastal) canvas.addEventListener('pointerup',finalPointer,true);
+  const finalRay=new THREE.Raycaster(), ndc=new THREE.Vector2();
+  function moveHeld(ray) {
+    if (!held) return;
+    pointerValid=Boolean(ray.ray.intersectPlane(plane,hit));
+    if(!pointerValid) {
+      probeSample=null;
+      return;
+    }
+    target.x=THREE.MathUtils.clamp(hit.x+offset.x,-1.42,1.42);
+    target.z=THREE.MathUtils.clamp(hit.z+offset.z,-.70,.69);
+    if (held.id==='Probe') {
+      const site=probeSite();
+      target.y=site ? portHeight+.003 : .41;
+      updateProbeSample(performance.now());
+    }
+  }
+  let heldPointer=null;
+  function finalPointer(e) {
+    if(coastalDrag) {coastal.finalPointer(e,canvas);return;}
+    if(!held || heldPointer!==e.pointerId) return;
+    const rect=canvas.getBoundingClientRect();
+    ndc.set(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
+    finalRay.setFromCamera(ndc,bench.camera);
+    moveHeld(finalRay);
+  }
+  canvas.addEventListener('pointerup',finalPointer,true);
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,
     onHover:id=>bench.setHighlights(highlights,id),
@@ -144,18 +237,18 @@ async function mount(canvas,quest,options={}) {
       }
       if (state.entries[pick.part] || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
       held=items.get(pick.part);
+      heldPointer=e.pointerId;
+      pointerValid=true;
+      probeSample=null;
       plane.constant=-pick.point.y;
       offset.copy(held.mesh.position).sub(pick.point);
       target.copy(held.mesh.position);
-      target.y=.66;
+      target.y=held.id==='Probe'?.41:.66;
       place(held,target,KinematicPositionBased);
     },
     onItemMove(ray) {
       if (coastalDrag) {coastal.onMove(ray);return;}
-      if (!ray.ray.intersectPlane(plane,hit)) return;
-      if (!held) return;
-      target.x=THREE.MathUtils.clamp(hit.x+offset.x,-1.42,1.42);
-      target.z=THREE.MathUtils.clamp(hit.z+offset.z,-.70,.69);
+      moveHeld(ray);
     },
     onItemUp:release
   });
@@ -165,8 +258,15 @@ async function mount(canvas,quest,options={}) {
       if(after!==before) {
         state={...state,coastal:after,level:coastalLevel(after)};
         publishElapsed+=timestep;
-        if(publishElapsed>=.24) {publishElapsed=0;publish(lesson.guide);}
+        if(publishElapsed>=.24 || after.ice.some((block,i)=>block.at!==before.ice[i].at)) {publishElapsed=0;publish(lesson.guide);}
       } else if(publishElapsed>0) {publishElapsed=0;publish(lesson.guide);}
+      liveReading('민물 컵 현재 수위 '+coastal.cupLevel().toFixed(1)+' 모형 cm');
+    }
+    if(held?.id==='Probe') {
+      updateProbeSample(performance.now());
+      if(climateProbeReady(probeSample)) liveReading('준비됐어요. 탐침을 놓아 기록하세요.');
+      else if(probeSample) liveReading('모형값 확인 중 '+Math.min(90,10*Math.floor(10*probeSample.elapsed/PROBE_SAMPLE_SECONDS))+'%');
+      else liveReading('탐침 끝을 파란 지점에 맞추세요.');
     }
     for (const {rb} of items.values()) {
       rb.resetForces(true);
@@ -175,13 +275,21 @@ async function mount(canvas,quest,options={}) {
     if (held) held.rb.setNextKinematicTranslation(target);
     world.step();
     for (const item of items.values()) item.mesh.position.copy(item.rb.translation());
-    for (const [id,zone] of falling) {
-      const item=items.get(id),p=landing(id,zone);
-      if (Math.abs(item.mesh.position.y-p.y)>.008 || Math.abs(item.rb.linvel().y)>.10) continue;
-      falling.delete(id);
-      place(item,p,Fixed);
-      state=record(quest,{...state,entries:{...state.entries,[id]:zone}});
-      publish(lesson.zones[zone]+'에 놓았어요.');
+    for (const [id,drop] of falling) {
+      const {zone}=drop;
+      const item=items.get(id),p=landing(id,zone), speed=item.rb.linvel();
+      drop.elapsed+=timestep;
+      if (distance(item.mesh.position,p)<.055 &&
+          Math.abs(item.mesh.position.y-p.y)<.012 && Math.hypot(speed.x,speed.y,speed.z)<.10) {
+        falling.delete(id);
+        place(item,p,Fixed);
+        state=record(quest,{...state,entries:{...state.entries,[id]:zone}});
+        publish(lesson.zones[zone]+'에 놓았어요.');
+      } else if(item.mesh.position.y<-.2 || drop.elapsed>1.3) {
+        falling.delete(id);
+        place(item,item.home,Fixed);
+        options.onHint?.('카드가 자리에 안착하지 않았어요. 다시 놓아 보세요.');
+      }
     }
   }
   function reset(saved) {
@@ -189,6 +297,9 @@ async function mount(canvas,quest,options={}) {
     coastal?.reset();
     publishElapsed=0;
     held=null;
+    heldPointer=null;
+    probeSample=null;
+    liveReading('');
     falling.clear();
     bench.showHand(null);
     state=record(quest,saved);

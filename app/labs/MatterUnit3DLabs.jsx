@@ -18,6 +18,7 @@ export function Matter3DShell({
   logItems,
   toolbar,
   resetLabel = '처음 자리로',
+  showLiveReading = false,
 }) {
   const canvas = useRef(null);
   const latest = useRef({ value, change });
@@ -26,6 +27,7 @@ export function Matter3DShell({
   const [fallback, setFallback] = useState(false);
   const [phase, setPhase] = useState('loading');
   const [hint, setHint] = useState('');
+  const [liveReading, setLiveReading] = useState('');
   const [handMode, setHandMode] = useState('idle');
 
   useEffect(() => {
@@ -36,6 +38,7 @@ export function Matter3DShell({
     let controls;
     setPhase('loading');
     setHint('');
+    setLiveReading('');
 
     function contextLost(e) {
       e.preventDefault();
@@ -54,6 +57,7 @@ export function Matter3DShell({
           initialValue: latest.current.value,
           onHint: (text) => { if (active) setHint(text); },
           onHandMode: (mode) => { if (active) setHandMode(mode); },
+          onLiveReading: showLiveReading ? (text) => { if (active && !lost) setLiveReading(text); } : undefined,
           onChange: (next) => {
             if (!active) return;
             latest.current.value = next;
@@ -76,7 +80,7 @@ export function Matter3DShell({
       controlsRef.current = null;
       active = false;
     };
-  }, [fallback, mountName, loadRuntime]);
+  }, [fallback, mountName, loadRuntime, showLiveReading]);
 
   const badge = HAND_MODE_LABELS[handMode];
 
@@ -103,6 +107,7 @@ export function Matter3DShell({
             }}
           />
           {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
+          {phase === 'ready' && liveReading && <p className="lab-3d-live-reading">{liveReading}</p>}
           {phase === 'ready' && (
             <div className="lab-3d-overlay-btns">
               <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>

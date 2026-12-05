@@ -1,3 +1,5 @@
+import { incheonDecades } from './incheonClimate.js';
+
 const firstTermSource = '초_과학4-1(정용재)_지도서_2쇄 (1).pdf';
 const secondTermSource = '초_과학4-2(정용재)_지도서_2쇄.pdf';
 
@@ -1216,15 +1218,15 @@ export const grade4 = [
         topics: ['기후변화 현상의 예', '지구 기온의 변화'],
         activity: {
           kind: 'compare',
-          prompt: '가상 관측소에서 기록한 두 기간의 평균 기온을 비교하세요.',
-          labels: ['이전 30년의 평균', '이후 30년의 평균'],
-          values: [12.6, 14.2],
+          prompt: '기상청 인천 관측소에서 관측한 세 기간의 10년 평균 기온을 비교하세요.',
+          labels: incheonDecades.map(record => record.years),
+          values: incheonDecades.map(record => record.mean),
           unit: '°C',
         },
         question: {
-          prompt: '가상 관측소의 두 기간을 비교하면 어느 쪽의 평균 기온이 높나요?',
-          options: ['나중 30년의 평균', '먼저 측정한 30년의 평균', '두 기간의 평균이 항상 같아요.'],
-          correct: 0,
+          prompt: '인천의 세 기간 중 평균 기온이 가장 높았던 때는 언제인가요?',
+          options: incheonDecades.map(record => record.years),
+          correct: 1,
         },
         transfer: {
           prompt: '어느 여름날 기온이 아주 낮았어요. 그 하루만으로 여러 해 동안 높아진 평균이 다시 낮아졌다고 할 수 있나요?',
@@ -1241,7 +1243,7 @@ export const grade4 = [
           options: ['두 날의 기온만 비교한 기록', '여러 해의 평균 기온을 비교한 기록', '눈으로 보기 더 화려한 기록'],
           correct: 1,
         },
-        guide: '자료에 나온 평균 기온의 방향을 읽고, 하루의 날씨 사례와 장기간 관찰의 차이를 설명한다. 가상 자료는 지구 전체의 관측값으로 해석하지 않는다.',
+        guide: '처음과 마지막 기간, 가운데와 마지막 기간을 각각 비교한다. 인천 한 관측소의 기록은 지구 전체의 평균 기온과 구별한다.',
         reward: 'thermometer',
       },
       {

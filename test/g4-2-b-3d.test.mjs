@@ -5,17 +5,32 @@ import {Box3,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {initializePhysics} from '../app/physics/piston3d.js';
-import {annualTemperatures,temperatureSlope,carbonBalance,flux,elevations,floodedSites,
-  lessons,accepts,record} from '../app/physics/g4Term2BUnit3d.js';
+import {grade4} from '../app/content/grade4.js';
+import {incheonDecades,incheonClimateSource} from '../app/content/incheonClimate.js';
+import {advanceClimateProbe,climateProbeReady,PROBE_SAMPLE_SECONDS,carbonBalance,flux,elevations,floodedSites,
+  lessons,accepts,record,observation} from '../app/physics/g4Term2BUnit3d.js';
 
-test('weather diary and three decades of annual means',()=>{
+test('Incheon source drives the quiz and chart; recent average is not the highest of the three',()=>{
   assert.ok(accepts('climate-records','Diary','Weather'));
   assert.ok(!accepts('climate-records','Early','Weather'));
-  assert.equal(annualTemperatures.length,30);
-  assert.ok(temperatureSlope(annualTemperatures)>0);
-  const points=[2000,2002,2008].map(year=>({year,temperature:20-(year-2000)*.2}));
-  assert.ok(Math.abs(temperatureSlope(points)+.2)<1e-9);
-  assert.equal(temperatureSlope(points.slice(0,1)),0);
+  assert.deepEqual(incheonDecades.map(p=>p.mean),[12.2,12.7,12.6]);
+  assert.match(incheonClimateSource,/^https:\/\/data\.kma\.go\.kr\//);
+  const card = grade4.find(u=>u.id==='g4-2-climate-change').quests.find(q=>q.id==='climate-records');
+  assert.deepEqual(card.activity.values,incheonDecades.map(p=>p.mean));
+  assert.equal(card.question.options[card.question.correct],incheonDecades[1].years);
+  assert.equal(observation('climate-records',{entries:{Early:'Climate',Middle:'Climate'}}),'');
+  const result=observation('climate-records',{entries:{Early:'Climate',Middle:'Climate',Late:'Climate'}});
+  assert.match(result,/0\.4 °C 높지만/);
+  assert.match(result,/0\.1 °C 낮아요/);
+});
+test('a probe must hold the same connection for a full sampling interval',()=>{
+  const first=advanceClimateProbe(null,'Car',PROBE_SAMPLE_SECONDS-.1);
+  assert.equal(climateProbeReady(first),false);
+  assert.equal(climateProbeReady(advanceClimateProbe(first,'Car',.11)),true);
+  assert.equal(climateProbeReady(advanceClimateProbe(first,'Plant',.11)),false);
+  assert.equal(advanceClimateProbe(first,null,2),null);
+  assert.equal(climateProbeReady(advanceClimateProbe(null,'Forest',NaN)),false);
+  assert.equal(observation('human-activities',{measured:{}}),'');
 });
 test('village emissions and uptake require a probe reading before classification',()=>{
   assert.equal(carbonBalance(['Car','Plant','Forest','Forest']),5);

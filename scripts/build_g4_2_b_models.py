@@ -27,13 +27,8 @@ def records(s):
             ball(s, 'rock', (0, .04, -.02), (.08, .035, .038), g)
             for j in range(3):
                 s.box(None, ((j-1)*.04, .021, .05), (.009, .007, .03), 'sea', g)
-        else:
-            for j in range(10):
-                year = 10*(i-1)+j
-                temp = 12.6+.05*year+[0, .24, -.12, .08, -.2][year % 5]
-                height = (temp-12)*.12
-                s.box(None, ((j-4.5)*.026, .018+height/2, 0),
-                      (.022, height, .09), ['sea', 'gold', 'red'][i-1], g)
+        # Draw temperature values at runtime from the same data as the
+        # activity and class questions, rather than baking them into the GLB.
 
 
 def vehicle(s, g, bus=False):

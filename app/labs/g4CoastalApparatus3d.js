@@ -76,7 +76,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
   const drops=Array.from({length:7},()=>add(new THREE.SphereGeometry(.012,8,6),'liquid',v(0,0,0)));
   for(const [label,x,y,z,width] of [
     ['육지 위 얼음 받침',land.x,.61,land.z-.149,.37],
-    ['떠 있는 얼음 비교 컵',cup.x,.133,cup.z+.17,.37],
+    ['민물 얼음 비교 컵',cup.x,.133,cup.z+.17,.37],
     ['전등 스위치',lampSwitch.x,.119,lampSwitch.z+.13,.26],
     ['예비 얼음 · 각 70 g',-1.17,.117,.70,.30]
   ]) bench.createPlaque(label,'#294f60',x,y,z,width,.077,-.68);
@@ -93,16 +93,18 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     const i=coastalIceIds.indexOf(pick.part);
     if(pick.part==='LampSwitch') {
       plane.constant=-pick.point.y;
-      drag={i,pointerId,at:pick.point.clone(),goal:pick.point.clone()};
-    } else if(i>=0 && getState().ice[i].grams>0 && fall?.i!==i) {
+      drag={i,pointerId,valid:true,at:pick.point.clone(),goal:pick.point.clone()};
+    } else if(i>=0 && getState().ice[i].grams>0 && !fall) {
       const goal=ice[i].position.clone();
       plane.constant=-pick.point.y;
-      drag={i,pointerId,goal,offset:goal.clone().sub(pick.point)};
+      drag={i,pointerId,valid:true,goal,offset:goal.clone().sub(pick.point)};
       goal.y=.74;
     } else return {mode:'orbit',cursor:'orbit'};
   }
   function onMove(ray) {
-    if(!drag||!ray.ray.intersectPlane(plane,hit)) return;
+    if(!drag) return;
+    drag.valid=Boolean(ray.ray.intersectPlane(plane,hit));
+    if(!drag.valid) return;
     if(drag.i<0) drag.goal.copy(hit);
     else {
       drag.goal.x=THREE.MathUtils.clamp(hit.x+drag.offset.x,-1.43,1.43);
@@ -119,10 +121,10 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
   }
   function onUp(cancelled) {
     if(!drag) {bench.showHand(null);return;}
-    const {i,goal,at}=drag;
+    const {i,goal,at,valid}=drag;
     drag=null;
     bench.showHand(null);
-    if(cancelled) return;
+    if(cancelled||!valid) return;
     const state=getState();
     if(i<0) {
       if(goal.distanceTo(at)>.13) return;
@@ -137,10 +139,9 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     if(destination==='bench') tip('받침이나 비교 컵의 입구 위에 얼음을 내려놓아 보세요.');
     const placed=placeCoastalIce(state,i,destination);
     const end=placeOf(placed.ice[i],i,placed,-1);
-    if(!fall) {
-      fall={i,at:destination,goal:goal.clone(),end,t:0};
-      setState(placeCoastalIce(state,i,'bench'));
-    } else setState(placed);
+    // Leave the stored pose alone until the block lands; a canceled page
+    // navigation cannot turn a floating block into a bench placement.
+    fall={i,at:destination,goal:goal.clone(),end,t:0};
   }
   function step(seconds) {
     let st=getState();
@@ -151,10 +152,11 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
         fall=null;
       }
     }
-    return stepCoastal(st,seconds,drag?.i??-1);
+    return stepCoastal(st,seconds,fall?.i??drag?.i??-1);
   }
   function render(now) {
     const s=getState(), held=drag?.i??-1;
+    const suspended=fall?.i??held;
     bulbLand.material.emissiveIntensity=s.lamp?1.15:0;
     bulbCup.material.emissiveIntensity=s.lamp?1.15:0;
     toggle.rotation.x=s.lamp?-.28:.28;
@@ -162,7 +164,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     const height=Math.max(.002,coastalLevel(s)*.025);
     water.scale.y=height;
     water.position.y=.08+height/2;
-    const cupHeight=waterSurface(s,held)-cup.y-.032;
+    const cupHeight=waterSurface(s,suspended)-cup.y-.032;
     cupWater.scale.y=cupHeight;cupWater.position.y=cup.y+.032+cupHeight/2;
     ice.forEach((mesh,i)=>{
       const b=s.ice[i];
@@ -176,7 +178,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
         const t=Math.min(1,fall.t/.3);
         mesh.position.copy(fall.goal).lerp(fall.end,t);
         mesh.position.y=Math.max(fall.end.y,fall.goal.y-4.905*fall.t**2);
-      } else mesh.position.copy(placeOf(b,i,s,held));
+      } else mesh.position.copy(placeOf(b,i,s,suspended));
     });
     if(held>=0) bench.showHand({x:drag.goal.x+.04,y:drag.goal.y+.09,z:drag.goal.z+.045,pose:'grab'});
     const count=Math.min(drops.length,Math.ceil(s.runoffGrams*4));
@@ -188,5 +190,6 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     });
   }
   return {handles:id=>id==='LampSwitch'||coastalIceIds.includes(id),onDown,onMove,onUp,finalPointer,step,render,
+    cupLevel(){return floatingCupLevel(getState(),fall?.i??drag?.i??-1);},
     reset(){drag=null;fall=null;},guide:'시간은 '+TIME_ACCELERATION+'배 빠른 모형입니다. 받침에서 녹은 물만 마을 수조로 흐르고 비교 컵은 따로 있습니다.'};
 }

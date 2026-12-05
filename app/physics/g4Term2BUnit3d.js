@@ -1,17 +1,15 @@
 import { coastalLevel, coastalState } from './g4CoastalBasin3d.js';
 
-export const annualTemperatures = Array.from({length:30}, (_,i) => ({
-  year:1991+i, temperature:12.6+.05*i+[0,.24,-.12,.08,-.2][i%5]
-}));
+import { incheonDecades } from '../content/incheonClimate.js';
 
-// Least-squares slope in degrees Celsius per year.
-export function temperatureSlope(points) {
-  if (points.length<2) return 0;
-  const mean=key=>points.reduce((sum,p)=>sum+p[key],0)/points.length;
-  const year=mean('year'), temperature=mean('temperature');
-  const variance=points.reduce((sum,p)=>sum+(p.year-year)**2,0);
-  return variance ? points.reduce((sum,p)=>sum+(p.year-year)*(p.temperature-temperature),0)/variance : 0;
+export const PROBE_SAMPLE_SECONDS = 1.2; // Interface feedback, not a real sensor duration.
+export const PROBE_ALIGNMENT_RADIUS = .12;
+export function advanceClimateProbe(previous, site, seconds) {
+  if (!Object.hasOwn(flux, site)) return null;
+  const elapsed = previous?.site === site ? previous.elapsed : 0;
+  return { site, elapsed: Math.min(PROBE_SAMPLE_SECONDS, elapsed + (Number.isFinite(seconds) ? Math.max(0, seconds) : 0)) };
 }
+export const climateProbeReady = sample => sample?.elapsed >= PROBE_SAMPLE_SECONDS;
 
 export const flux={Car:2, Plant:6, Forest:-3}; // Relative units in the village model.
 export function carbonBalance(sites) {
@@ -22,12 +20,12 @@ export const floodedSites=level=>Object.keys(elevations).filter(id=>level+1e-9>=
 
 export const lessons={
   'climate-records':{
-    model:'records', title:'기후 기록 분석대', guide:'날씨 일기와 10년씩 묶은 연평균 기온 막대를 분류하고 30년 동안의 변화를 읽어 보세요.',
+    model:'records', title:'기후 기록 분석대', guide:'하루 날씨 일기와 인천 관측소의 10년 평균 기온 카드 세 장을 나누어 놓으세요.',
     zones:{Weather:'단기 날씨 기록',Climate:'장기 기후 변화 자료'},
-    rows:[['Diary','오늘 비 18 °C','Weather'],['Early','1991~2000년','Climate'],['Middle','2001~2010년','Climate'],['Late','2011~2020년','Climate']]
+    rows:[['Diary','날씨 일기 예시','Weather'], ...incheonDecades.map(({id,years})=>[id,years,'Climate'])]
   },
   'human-activities':{
-    model:'human-activities', title:'마을 온실가스 조사', guide:'탐침을 자동차, 발전소, 숲에 대 보세요. 측정한 곳의 활동 블록을 증가함이나 감소함에 놓으세요.',
+    model:'human-activities', title:'마을 온실가스 조사', guide:'탐침 끝을 자동차, 발전소, 숲의 파란 지점에 대고, 표시가 차면 놓아 기록하세요.',
     zones:{Increase:'온실가스 증가',Decrease:'온실가스 감소'},
     rows:[['Car','연료 자동차','Increase'],['Forest','자라는 숲','Decrease'],['Plant','석탄 발전소','Increase']]
   },
@@ -71,10 +69,12 @@ export function record(quest,saved={}) {
 
 export function observation(quest,state) {
   if (quest==='climate-records' && ['Early','Middle','Late'].every(id=>state.entries[id]))
-    return '가상 관측소의 30년 추세 · 10년마다 약 '+(10*temperatureSlope(annualTemperatures)).toFixed(1)+' °C 상승';
+    return '인천: 첫 기간보다 마지막 기간이 '+(incheonDecades[2].mean-incheonDecades[0].mean).toFixed(1)+
+      ' °C 높지만, 가운데 기간보다는 '+(incheonDecades[1].mean-incheonDecades[2].mean).toFixed(1)+' °C 낮아요.';
   if (quest==='human-activities') {
+    if (!Object.keys(state.measured).length) return '';
     const net=carbonBalance(Object.keys(state.measured));
-    return '측정한 곳의 CO₂ 수지(모형 단위) '+(net>0?'+':'')+net;
+    return '확인한 곳의 CO₂ 모형값 합계 '+(net>0?'+':'')+net+' (실제 측정값 아님)';
   }
   if (quest==='rising-sea') return '모형 수위 '+(Math.floor((state.level+1e-9)*10)/10).toFixed(1)+' cm · 물이 닿은 곳 '+
     (floodedSites(state.level).map(id=>lessons[quest].zones[id]).join(', ') || '없음');
