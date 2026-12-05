@@ -1,4 +1,4 @@
-"""Build Y-up exhibits. Use --solutions [lesson] to rebuild only chemistry."""
+"""Build Y-up exhibits. Select lessons with --solutions or --body muscles excretion."""
 import json
 import struct
 from math import acos, cos, dist, hypot, pi, sin
@@ -132,18 +132,33 @@ def straw_hydrometer(s):
 
 
 def muscles(s):
-    tube(s,'white',(-.92,.28,-.20),(-.12,.28,-.20),.075)
-    ball(s,'sand',(-.12,.28,-.20),(.115,.108,.115))
-    g=s.group('Forearm',(-.12,.28,-.20))
-    for z in (-.045,.045):
-        tube(s,'white',(0,0,z),(.78,0,z*1.4),.039,g)
-        ball(s,'white',(.79,0,z*1.4),(.07,.05,.05),g)
-    for name,col,x in [('Flex','red',-.85),('Extend','sea',-.44)]:
-        g=s.group(name,(x,.16,.27))
-        s.part('ring',col,(0,0,0),(.10,.18,.10),g)
-        ball(s,col,(0,.015,-.085),(.07,.035,.04),g)
-        ball(s,col,(-.48,.30,-.20),(.30,.04,.04),name=name+'Band')
-        tube(s,col,(-.30,.30,-.20),(-.12,.30,-.20),.024,name=name+'Tendon')
+    # Opposed cords wind around a drum fixed to the forearm.
+    r=.32/(110*pi/180)
+    tube(s,'white',(-.50,.22,-.38),(.44,.22,-.38),.071)
+    ball(s,'white',(-.50,.22,-.38),(.09,.095,.095))
+    g=s.group('Forearm',(.44,.22,-.38))
+    s.part('tube','sand',(0,.045,0),(r-.019,.18,r-.019),g)
+    s.part('tube','gold',(0,.137,0),(.050,.035,.050),g)
+    for z in (-.051,.051):
+        tube(s,'white',(0,0,z),(.77,0,z*1.26),.040,g)
+        ball(s,'white',(.78,0,z*1.26),(.052,.047,.051),g)
+    ball(s,'sand',(.90,0,0),(.12,.061,.108),g)
+    ball(s,'sand',(.86,0,.10),(.067,.047,.052),g)
+    for name,col,x,side,pin in [('Flex','red',-.64,1,-40),('Extend','sea',-1.19,-1,-90)]:
+        t=pin*pi/180
+        ball(s,col,(r*cos(t),.10,r*sin(t)),(.030,.030,.030),g,name+'Pin')
+        z=-.38+side*r
+        h=s.group(name,(x,.32,.095))
+        tube(s,col,(-.15,0,0),(.15,0,0),.076,h)
+        for dx in (-.15,.15):
+            ball(s,col,(dx,0,0),(.062,.077,.077),h)
+        tube(s,col,(x,.32,.095),(x,.32,z),.026,name=name+'Cord')
+        s.part('tube','gold',(x,.20,z),(.050,.245,.050))
+        tube(s,col,(x,.32,z),(-.465,.32,z),.026)
+        ball(s,col,(-.18,.32,z),(.31,.067,.067),name=name+'Band')
+        tube(s,col,(.13,.32,z),(.44,.32,z),.023,name=name+'Tendon')
+        for i in range(12):
+            s.part('tube',col,(.44,.32,z),(.023,.025,.023),name=name+'Wrap'+str(i))
 
 
 def digestion(s):
@@ -201,15 +216,27 @@ def circulation(s):
 
 
 def excretion(s):
-    for x in (-.94,-.60):
-        g=s.group('Kidney'+str(abs(round(x*100))),(x,.22,-.22))
-        for j in (-1,0,1):
-            ball(s,'red',(.026*abs(j),.012,.072*j),(.105,.095,.077),g)
-    path(s,[(-.75,.23,-.23),(-.38,.26,-.41),(0,.25,-.22),(.26,.23,-.38)],'sea',.054)
-    for x in (-.94,-.6):
-        path(s,[(x,.18,-.18),(x+.08,.14,.05),(.50,.14,.07),(.84,.20,-.18)],'gold',.022)
-    ball(s,'pink',(.84,.21,-.20),(.19,.12,.145))
-    s.probe()
+    # Bend the two poles toward the vessels and indent the medial edge.
+    def bean(x,y,z):
+        return (x-.45*z*z+.38*min(x,0)**2*(1-z*z)**8, y, z)
+    SHAPES['bean']=[tuple(bean(*p) for p in tri) for tri in SHAPES['ball']]
+    vessel=s.group('RenalVein',(0,0,0))
+    s.group('RenalVeinAim',(0,.22,-.49),vessel)
+    path(s,[(0,.22,-.35),(0,.22,-.63)],'sea',.095,vessel)
+    for side,label in ((-1,'A'),(1,'B')):
+        x=.87*side
+        s.part('bean','red',(x,.22,-.29),(.235,.13,.30),name='Kidney'+label,angle=pi if side<0 else 0)
+        path(s,[(x,.22,-.35),(0,.22,-.35)],'sea',.082,vessel)
+        ureter=s.group('Ureter'+label,(0,0,0))
+        s.group('Ureter'+label+'Aim',(.555*side,.20,.04),ureter)
+        path(s,[(x,.20,-.18),(.60*side,.20,-.12),(.51*side,.20,.20),
+                (.41*side,.20,.29),(.14*side,.20,.35)],'gold',.070,ureter)
+    ball(s,'pink',(0,.22,.36),(.285,.14,.22),name='Bladder')
+    # The white tip is at the group origin. The grip sits clear of the organs.
+    p=s.group('Probe',(1.08,.09,.22))
+    tube(s,'white',(0,0,0),(0,.08,.23),.024,p)
+    s.box('ProbeGrip',(0,.105,.32),(.46,.145,.33),'trim',p)
+    s.box(None,(0,.18,.31),(.19,.016,.05),'white',p)
 
 
 def build():
@@ -221,11 +248,14 @@ def build():
               ('dissolve','solute-type','temperature','concentration','compare')}
     for make in (muscles,digestion,breathing,circulation,excretion):
         exhibits['body-'+make.__name__]=make
-    if '--solutions' in sys.argv:
-        requested = sys.argv[sys.argv.index('--solutions')+1:]
-        exhibits = {k:f for k,f in exhibits.items() if k.startswith('sol-')}
+    for flag, prefix in (('--solutions','sol-'),('--body','body-')):
+        if flag not in sys.argv:
+            continue
+        requested = sys.argv[sys.argv.index(flag)+1:]
+        exhibits = {k:f for k,f in exhibits.items() if k.startswith(prefix)}
         if requested:
-            exhibits = {'sol-'+q:exhibits['sol-'+q] for q in requested}
+            exhibits = {prefix+q:exhibits[prefix+q] for q in requested}
+        break
     for key,make in exhibits.items():
         s=Exhibit()
         s.box('Tray',(0,.047,0),(2.98,.062,1.50),'navy')

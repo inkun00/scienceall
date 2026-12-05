@@ -46,12 +46,49 @@ test('Archimedes equilibrium depends on liquid density',()=>{
 test('opposing contractions produce different elbow angles',()=>{
   assert.equal(s.elbowAngle(1),55);assert.equal(s.elbowAngle(0),165);
   assert.ok(experiment('muscles',['pull',1],['pull',0]).ready);
+  const q='muscles',partial=experiment(q,['pull',0],['pull',.75],['pull',Infinity]);
+  assert.equal(partial.flex,.75);assert.deepEqual(partial.entries,['','165°']);
+  const complete=s.observe(q,partial,'pull',1);
+  assert.deepEqual(s.record(q,JSON.parse(JSON.stringify(complete))).entries,['55°','165°']);
+  assert.ok(complete.ready);
+  assert.ok(!s.record(q,{...complete,elbowEndpoints:[0,1]}).ready);
+  assert.ok(!s.record(q,{...complete,flex:3}).ready);
+  assert.ok(!s.record(q,{quest:q,flex:.5,entries:['anything','165°'],ready:true}).ready);
+  assert.ok(s.record(q,{quest:q,flex:0,entries:['55°','165°']}).ready);
 });
 test('food only advances on its next station and shrinks',()=>{
   assert.equal(experiment('digestion',['land',2]).station,-1);
   assert.ok(s.digestion.every(([,size],i)=>!i||size<s.digestion[i-1][1]));
   const v=experiment('digestion',...[0,1,2,3].map(i=>['land',i]));
   assert.ok(v.ready);assert.match(v.entries[2],/영양소 흡수/);
+  assert.deepEqual(s.record('digestion',v).landings,[0,1,2,3]);
+  assert.ok(s.foodRadius(2)>.08);
+  assert.equal(s.record('digestion',{...v,landings:[0,2,1,3]}).station,0);
+  const legacy={quest:'digestion',entries:v.entries,station:2};
+  assert.equal(s.record('digestion',legacy).station,2);
+  assert.ok(s.observe('digestion',legacy,'land',3).ready);
+  assert.equal(s.record('digestion',{...legacy,station:200}).station,-1);
+  assert.deepEqual(legacy.entries,v.entries);
+});
+test('body activities reject ready flags and saved text without physical evidence',()=>{
+  for(const quest of ['digestion','breathing','muscles','circulation','excretion']){
+    const entries=s.lessons[quest][2].map(()=>'완료');
+    assert.ok(!s.record(quest,{quest,ready:true,entries}).ready);
+    assert.ok(!s.record(quest,{...s.record(quest),ready:true,entries}).ready);
+  }
+});
+test('breathing preserves valid prior observations and requires descent before ascent',()=>{
+  const partial=experiment('breathing',['breathe',0],['breathe',1]);
+  assert.deepEqual(partial.breathEndpoints,[1]);
+  const complete=s.observe('breathing',partial,'breathe',0);
+  assert.deepEqual(complete.breathEndpoints,[1,0]);
+  assert.deepEqual(partial.breathEndpoints,[1]);
+  assert.ok(s.record('breathing',complete).ready);
+  const legacy={quest:'breathing',entries:complete.entries};
+  assert.ok(!s.record('breathing',legacy).ready);
+  assert.ok(s.record('breathing',{...legacy,stroke:.5}).ready);
+  assert.ok(!s.record('breathing',{...complete,breathEndpoints:[0,1]}).ready);
+  assert.ok(!s.record('breathing',{...complete,stroke:2}).ready);
 });
 test('diaphragm descent lowers chamber pressure and expands both lungs',()=>{
   const a=s.breath(0),b=s.breath(1);
@@ -61,12 +98,64 @@ test('diaphragm descent lowers chamber pressure and expands both lungs',()=>{
 });
 test('respiration and heartbeat rise with each exercise level',()=>{
   assert.ok(s.rates.every((r,i)=>!i||r.every((v,j)=>v>s.rates[i-1][j])));
-  assert.ok(experiment('circulation',...[0,1,2].map(i=>['exercise',i])).ready);
+  const q='circulation',cycle=(load,seconds=s.breathSeconds(load))=>['cycle',{load,seconds}];
+  const swipe=[0,1,2].map(i=>['exercise',i]);
+  const unfinished=experiment(q,...swipe,cycle(0),cycle(2,1));
+  assert.deepEqual(unfinished.entries,['','','']);
+  const run=experiment(q,...swipe,cycle(2),cycle(2));
+  assert.deepEqual(run.entries,['','',s.modelRate(2)]);
+  assert.equal(run.ready,false);
+  const done=experiment(q,...[1,0,2].flatMap(i=>[['exercise',i],cycle(i)]));
+  assert.ok(done.ready);
+  assert.deepEqual(s.record(q,JSON.parse(JSON.stringify(done))),done);
+  for(const patch of [{cycles:undefined},{cycles:Array(3).fill(done.cycles[0])},
+    {cycles:done.cycles.map(c=>({...c,seconds:Infinity}))},{load:5},{quest:'breathing'}]) {
+    assert.ok(!s.record(q,{...done,...patch}).ready);
+  }
+  assert.deepEqual(s.record(q).entries,['','','']);
 });
-test('three distinct observations trace the two routes out of the kidney',()=>{
-  assert.ok(!experiment('excretion',['probe',1],['probe',1]).ready);
-  const v=experiment('excretion',...[2,0,1].map(i=>['probe',i]));
-  assert.deepEqual(v.entries,s.renal);assert.ok(s.record('excretion',v).ready);
+test('both ureters in the model enter the bladder separately, and each guide points to a surface',async()=>{
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const {Box3,Vector3,Raycaster}=await import('three');
+  const bytes=readFileSync(new URL('../public/models/g5-body-excretion.glb',import.meta.url));
+  const {scene}=await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer,'');
+  scene.updateMatrixWorld(true);
+  const organ=id=>scene.getObjectByName(id);
+  const bounds=id=>new Box3().setFromObject(organ(id),true);
+  const hits=(id,x,z)=>new Raycaster(new Vector3(x,1,z),new Vector3(0,-1,0))
+    .intersectObject(organ(id),true).map(hit=>hit.point.y);
+  assert.ok(!bounds('UreterA').intersectsBox(bounds('UreterB')));
+  for(const [side,sign] of [['A',-1],['B',1]]){
+    for(const [id,x,z] of [['Kidney'+side,.83,-.17],['Bladder',.19,.34]]){
+      for(const part of [id,'Ureter'+side]){
+        const ys=hits(part,sign*x,z);
+        assert.ok(Math.min(...ys)<.20 && .20<Math.max(...ys),part+' joins '+id);
+      }
+    }
+  }
+  for(const id of Object.keys(s.renalNames)){
+    const aim=(organ(id+'Aim')??organ(id)).getWorldPosition(new Vector3());
+    // Offset slightly from the sphere pole where all of the triangles meet.
+    assert.ok(Math.max(...hits(id,aim.x+.001,aim.z+.001))>bounds(id).max.y-.01,id);
+    assert.equal(hits(id,0,-.05).length,0);
+  }
+});
+test('renal observations distinguish blood return and each kidney’s own path to the bladder',()=>{
+  const q='excretion', blood=['KidneyA','RenalVein'];
+  const urine=side=>['Kidney'+side,'Ureter'+side,'Bladder'];
+  const run=(...sites)=>experiment(q,...sites.map(id=>['probe',id]));
+  assert.deepEqual(run(2,0,1,'Bladder','RenalVein').renalTrace,[]);
+  assert.deepEqual(run(...blood,'KidneyA','UreterB','Bladder').renalTrace,[...blood,'KidneyA']);
+  assert.ok(!run(...blood,...urine('A'),...urine('A')).ready);
+  for(const order of ['AB','BA']){
+    const sites=[...blood,...urine(order[0]),...urine(order[1])];
+    const partial=run(...sites.slice(0,-1));
+    assert.ok(!partial.ready);
+    const v=s.observe(q,s.record(q,partial),'probe','Bladder');
+    assert.deepEqual(v.entries,s.renal);assert.ok(s.record(q,v).ready);
+    assert.ok(!s.record(q,{...v,renalTrace:['Bladder',...sites]}).ready);
+    assert.ok(!s.record(q,{...v,renalTrace:undefined}).ready);
+  }
 });
 
 async function simulate(makeBody,force) {
@@ -111,9 +200,10 @@ test('Rapier food sample drops and rests on the station',async()=>{
 const parts={
   dissolve:['Sugar','Rod','Beaker0'],'solute-type':['Salt','Sugar','Rod','Beaker1'],
   temperature:['Sugar','Heat','Mercury'],concentration:['Salt','Piston','Liquid0'],
-  compare:['Float','Beaker0','Beaker1'],muscles:['Forearm','Flex','Extend'],
+  compare:['Float','Beaker0','Beaker1'],muscles:['Forearm',...['Flex','Extend'].flatMap(id=>
+    ['','Cord','Band','Tendon','Pin','Wrap11'].map(suffix=>id+suffix))],
   digestion:['Food','Organ0','Organ3'],breathing:['Membrane','Lung0','Lung1'],
-  circulation:['Heart','Lungs','Load','Route7','Cell7'],excretion:['Kidney94','Probe'],
+  circulation:['Heart','Lungs','Load','Route7','Cell7'],excretion:[...Object.keys(s.renalNames),'Probe','ProbeGrip'],
 };
 test('all ten GLBs contain their interactive parts and registry overrides',()=>{
   const index=readFileSync(new URL('../app/labs/index.js',import.meta.url),'utf8');

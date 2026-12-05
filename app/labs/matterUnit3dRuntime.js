@@ -335,7 +335,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     };
   }
 
-  function createPlaque(text, bg, x, y, z, w = 0.62, h = 0.14, rotX = -0.22) {
+  function createPlaque(text, bg, x, y, z, w = 0.62, h = 0.14, rotX = -0.22, fontSize) {
     const c = document.createElement('canvas');
     c.width = 320; c.height = 88;
     const ctx = c.getContext('2d');
@@ -349,7 +349,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
       ctx.lineWidth = 6;
       ctx.strokeRect(5, 5, 310, 78);
       ctx.fillStyle = '#ffffff';
-      ctx.font = label.length > 8 ? 'bold 26px "Malgun Gothic", sans-serif' : 'bold 34px "Malgun Gothic", sans-serif';
+      ctx.font = `bold ${fontSize ?? (label.length > 8 ? 26 : 34)}px "Malgun Gothic", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, 160, 45);
@@ -533,7 +533,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
       handlers.onHover?.(null);
     }
     // Consumers can restore held tools without recording a drop when cancelled.
-    if (wasItem) handlers.onItemUp?.(cancelled);
+    if (wasItem) handlers.onItemUp?.(cancelled, e);
     updateCursor(hoveredPart ? (handlers.hoverCursor?.(hoveredPart) ?? 'hover') : 'idle');
   }
   const onUp = e => finishPointer(e, false);
