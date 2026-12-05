@@ -8,10 +8,14 @@ import { createPhysicsBenchWorld, bindSafePointerController, syncMeshFromBody,
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const floorY = .078;
+const lensScreen = {hx:.021,hy:.265,hz:.27,y:.425};
+const underside=id=>id.startsWith('Gate')?.23:id==='Screen'?.275:id==='Mirror'?.185:id==='Target'?.11:.089;
+const supportRadius=.026;
 const bounds = {xMin:-1.46,xMax:1.46,zMin:-.73,zMax:.73};
 const rad = Math.PI/180;
-const indices = [1.33,1.50,1];
 const up = v(0,1,0);
+// A fixed observer keeps the experiment independent of the inspection camera.
+const eye = v(.29,.40,.79);
 const quat = (yaw,pitch=0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,pitch,'YXZ'));
 const box = (hx,hy,hz,x=0,y=0,z=0) => RAPIER.ColliderDesc.cuboid(hx,hy,hz).setTranslation(x,y,z);
 const angle = cosine => Math.acos(THREE.MathUtils.clamp(cosine,-1,1))/rad;
@@ -30,7 +34,8 @@ function cast(origin,dir,surfaces) {
 }
 
 const volume = new THREE.Box3(v(bounds.xMin,floorY,bounds.zMin),v(bounds.xMax,1.4,bounds.zMax));
-const tankVolume = new THREE.Box3(v(-.74,.10,-.64),v(.74,.36,0));
+// Detail41 (the fill) meets the idealized front interface at z=0.
+const tankVolume = new THREE.Box3(v(-.725,.125,-.63),v(.725,.335,0));
 function boundary(origin,dir,region=volume) {
   // Starting on the interface must select the far wall of the transmitted medium.
   const start=origin.clone().addScaledVector(dir,.00001);
@@ -88,7 +93,7 @@ export async function createLightApparatus(q,options={}) {
   } else if (q==='reflection' || q==='refraction') {
     lamp('Laser',v(-.23,.30,.54),Math.atan2(.54,.23));
     if (q==='reflection') {
-      part('Mirror',v(0,.30,-.017),[box(.475,.185,.017)],{directional:true,stand:true});
+      part('Mirror',v(0,.30,-.017),[box(.475,.185,.017),box(.485,.19,.006,0,0,-.023)],{directional:true,stand:true});
       part('Target',v(.55,.30,.56),[box(.085,.11,.0135)],{stand:true});
     } else {
       wall('TankBottom',0,.10,-.32,.74,.02,.32);
@@ -100,7 +105,7 @@ export async function createLightApparatus(q,options={}) {
   } else {
     for (const z of [-.24,.24]) wall('Rail',0,.13,z,1.30,.03,.02);
     for (const x of [-1.28,1.28]) wall('Stop',x,.16,0,.03,.08,.29);
-    wall('Stand',0,.18,0,.03,.09,.03);
+    wall('Stand',0,.129,0,.03,.051,.03);
     const vertices=[];
     for (let j=0;j<=16;j++) for (let i=0;i<28;i++) {
       const r=Math.sin(j*Math.PI/16),a=i*2*Math.PI/28;
@@ -108,15 +113,16 @@ export async function createLightApparatus(q,options={}) {
     }
     physics.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(vertices)).setTranslation(0,.42,0));
     part('Emitter',v(-1.16,.42,0),[box(.12,.089,.089),box(.02,.20,.20,.15),box(.055,.015,.255,0,-.245)]);
-    part('Screen',v(.36,.42,0),[box(.021,.265,.27)]);
+    part('Screen',v(.36,lensScreen.y,0),[box(lensScreen.hx,lensScreen.hy,lensScreen.hz)]);
+    for (const item of Object.values(items)) item.body.setEnabledTranslations(true,false,false,true);
   }
 
-  let state,target,transfer=[],engaged=false;
+  let state,target,transfer=[],pending;
   const pos=id=>v().copy(items[id].body.translation());
   const rotation=id=>new THREE.Quaternion().copy(items[id].body.rotation());
   const emitter=id=>{
-    const dir=v(1).applyQuaternion(rotation(id));
-    return {dir,origin:pos(id).addScaledVector(dir,.146)};
+    const dir=v(1).applyQuaternion(rotation(id)).normalize();
+    return {dir,origin:pos(id).addScaledVector(dir,.1505)};
   };
   function trace() {
     const rays=[],spots=[];
@@ -131,13 +137,25 @@ export async function createLightApparatus(q,options={}) {
     if (q==='visibility') {
       const {origin,dir}=emitter('Lamp');
       const behind=cast(origin,dir,[['Sample',sample],...walls]);
-      const block=cast(origin,dir,[['Block',items.Block.collider]]);
+      const panel=[['Block',items.Block.collider]];
+      const block=cast(origin,dir,panel);
       const intercepted=block && block.distance<(behind?.distance??Infinity);
+      // A lit facet can scatter light only into its outward hemisphere. Trace
+      // the unobstructed path first, so a panel across a miss earns no credit.
+      const towardEye=behind && eye.clone().sub(behind.point).normalize();
+      const facesEye=behind?.id==='Sample' && towardEye.dot(behind.normal)>1e-5;
+      const obstacle=facesEye && cast(behind.point,towardEye,
+        [...walls,...items.Lamp.surfaces.map(c=>['Lamp',c])]);
+      const hidden=obstacle && obstacle.distance<behind.point.distanceTo(eye);
+      result.eye=eye.clone();
+      result.eyeIntensity=0;
       let start=origin,intensity=1;
       if (intercepted) {
         segment('incident',origin,block.point);
         spot(block);
-        if (!state.translucent) return finish('가려짐',behind?.id==='Sample'?1:null);
+        if (!state.translucent) return facesEye && !hidden
+          ? finish('가림판이 표본으로 가는 빛을 막아요',1)
+          : finish('판을 치우고 눈 쪽 표본 면에 빛을 맞추세요');
         start=block.point;
         intensity=.38;
       }
@@ -145,106 +163,164 @@ export async function createLightApparatus(q,options={}) {
       if (behind) spot(behind,intensity);
       if (behind?.id!=='Sample') return finish('빛이 빗나감');
       result.sampleIntensity=intensity*Math.max(0,-dir.dot(behind.normal));
-      return intercepted?finish('반투명 통과'):finish('보임',0);
+      if (!facesEye) return finish('빛이 닿은 면이 눈 쪽을 향하지 않아요');
+      const stop=hidden?obstacle.point:eye;
+      const inView=cast(behind.point,towardEye,panel);
+      const crossesPanel=inView && inView.distance<behind.point.distanceTo(stop);
+      start=behind.point;
+      intensity=result.sampleIntensity;
+      if (crossesPanel) {
+        segment('scattered',start,inView.point,intensity);
+        spot(inView,intensity);
+        if (!state.translucent) return finish('가림판이 눈으로 가는 반사광을 막아요',hidden?null:1);
+        intensity*=.38;
+        start=inView.point;
+      }
+      segment('scattered',start,stop.clone(),intensity);
+      if (hidden) {
+        spot(obstacle,intensity);
+        return finish('표본과 눈 사이가 가려졌어요');
+      }
+      result.eyeIntensity=intensity;
+      return intercepted || crossesPanel
+        ? finish('반투명판을 거쳐 눈에 빛이 약하게 닿아요')
+        : finish('표본에서 반사된 빛이 눈에 닿아 보여요',0);
     }
     if (q==='straight') {
       const {origin,dir}=emitter('Lamp');
-      const hit=cast(origin,dir,[...gateSlabs,['Screen',items.Screen.collider]]);
+      let hit=cast(origin,dir,[...gateSlabs,['Screen',items.Screen.collider]]);
+      // The telescoping supports move with the frames and can intercept a low ray.
+      for (const id of ['Gate0','Gate1','Gate2','Screen']) {
+        const center=pos(id),height=center.y-underside(id)-floorY;
+        if (height<=0) continue;
+        center.y=floorY+height/2;
+        const pole=new RAPIER.Cylinder(height/2,supportRadius);
+        const touch=pole.castRayAndGetNormal(new RAPIER.Ray(origin,dir),center,quat(0),10,false);
+        if (touch && touch.timeOfImpact<(hit?.distance??Infinity)) {
+          hit={id:'Support',distance:touch.timeOfImpact,normal:v().copy(touch.normal),
+            point:origin.clone().addScaledVector(dir,touch.timeOfImpact)};
+        }
+      }
       segment('incident',origin,hit?.point??boundary(origin,dir));
-      if (hit) spot(hit);
-      const through=[0,1,2].every(i=>{
-        const p=pos('Gate'+i),t=(p.x-origin.x)/dir.x;
-        return t>0 && t<(hit?.distance??Infinity) && Math.abs(origin.y+t*dir.y-p.y)<=.042 &&
-          Math.abs(origin.z+t*dir.z-p.z)<=.042;
+      if (hit) spot(hit,1,.009);
+      if (hit?.id==='Support') return finish('빛이 받침대에서 멈췄어요');
+      if (hit?.id.startsWith('Gate')) return finish((Number(hit.id.at(-1))+1)+'번 구멍판에서 멈췄어요');
+      const skipped=[0,1,2].find(i=>{
+        const p=pos('Gate'+i);
+        // Both faces of the 43 mm thick gate must be crossed inside its 80 × 82 mm opening.
+        return [-.0215,.0215].some(dx=>{
+          const t=(p.x+dx-origin.x)/dir.x;
+          return !(t>0 && t<(hit?.distance??Infinity) && Math.abs(origin.y+t*dir.y-p.y)<.04 &&
+            Math.abs(origin.z+t*dir.z-p.z)<.041);
+        });
       });
-      if (hit?.id==='Screen' && through) return finish('세 구멍을 지나 스크린에 닿았어요',0);
-      return finish(hit?.id.startsWith('Gate')?(Number(hit.id.at(-1))+1)+'번 구멍판에서 멈췄어요':'빛이 빗나감');
+      if (!hit) return finish(skipped==null?'세 구멍은 통과했어요. 스크린을 옮겨 보세요':'빛이 스크린을 빗나갔어요');
+      if (Math.abs(hit.normal.x)<.99) return finish('빛이 스크린 옆면에 닿았어요');
+      if (skipped!=null) return finish('스크린에 닿았지만 '+(skipped+1)+'번 구멍을 지나지 않았어요');
+      return finish('세 구멍을 지나 스크린에 닿았어요',0);
     }
     if (q==='reflection') {
       const {origin,dir}=emitter('Laser');
       const targetSurface=[['Target',items.Target.collider]];
-      const hit=cast(origin,dir,[['Mirror',items.Mirror.collider],...targetSurface]);
+      const hit=cast(origin,dir,[['Mirror',items.Mirror.collider],['Backing',items.Mirror.surfaces[1]],...targetSurface]);
       const end=hit?.point??boundary(origin,dir);
       segment('incident',origin,end);
-      const normal=v(0,0,1).applyQuaternion(rotation('Mirror'));
-      if (hit?.id!=='Mirror' || hit.normal.dot(normal)<.999) {
+      const normal=v(0,0,1).applyQuaternion(rotation('Mirror')).normalize();
+      if (hit?.id!=='Mirror' || hit.normal.dot(normal)<.999 || dir.dot(normal)>=0) {
         spot(hit??{id:'Boundary',point:end,normal:dir.clone().negate()});
-        return finish('거울 앞면을 향해 빛을 비추세요');
+        if (hit?.id==='Target') return finish('반사되기 전에 빛받이에 닿았어요');
+        return finish((state.diffuse?'마분지':'거울')+' 앞면에 빛을 비추세요');
       }
       result.normal={point:end,dir:normal};
       result.incidence=angle(-dir.dot(normal));
       const reflected=dir.clone().reflect(normal);
-      result.reflection=angle(reflected.dot(normal));
+      if (!state.diffuse) result.reflection=angle(reflected.dot(normal));
       const outgoing=state.diffuse?Array.from({length:7},(_,i)=>normal.clone().applyAxisAngle(up,(i-3)*65*rad/3)):[reflected];
-      let onTarget=false;
+      const receivers=[...targetSurface,...items.Laser.surfaces.map(c=>['Laser',c])];
       outgoing.forEach(d=>{
-        const next=cast(end,d,targetSurface),point=next?.point??boundary(end,d);
+        const next=cast(end,d,receivers),point=next?.point??boundary(end,d);
         const intensity=state.diffuse?1/7:1;
         segment(state.diffuse?'diffuse':'reflected',end,point,intensity);
         spot(next??{id:'Boundary',point,normal:d.clone().negate()},intensity);
-        onTarget ||= next?.id==='Target';
       });
       if (state.diffuse) return finish('난반사 · 빛이 여러 방향으로 퍼져요');
-      return finish('입사각 '+result.incidence.toFixed(1)+'° = 반사각 '+result.reflection.toFixed(1)+'°',onTarget?0:null);
+      const receiver=spots[0],onTarget=receiver.id==='Target' && Math.abs(receiver.normal.z)>.999;
+      const arrival=onTarget?'빛받이에 닿음':receiver.id==='Target'?'빛받이 옆면':
+        receiver.id==='Laser'?'광원에 막힘':'빛받이 빗나감';
+      return finish('입사각 '+result.incidence.toFixed(1)+'° = 반사각 '+result.reflection.toFixed(1)+'° · '+arrival,onTarget?0:null);
     }
     if (q==='refraction') {
       const {origin,dir}=emitter('Laser'), inside=state.underwater;
-      const n=indices[state.medium],n1=inside?n:1,n2=inside?1:n;
+      dir.normalize();
+      const n=s.media[state.medium].n,n1=inside?n:1,n2=inside?1:n;
+      const path=s.lightPath(state.medium,inside)+' · ';
       const normal=v(0,0,inside?-1:1),cosI=-dir.dot(normal);
-      const t=-origin.z/dir.z,hit=origin.clone().addScaledVector(dir,t);
-      const valid=!transfer.length && cosI>0 && t>0 && Math.abs(hit.x)<=.74 && hit.y>=.12 && hit.y<=.36;
-      segment('incident',origin,valid?hit:boundary(origin,dir,inside?tankVolume:volume));
-      if (!valid) return finish('수조 앞면을 향해 빛을 비추세요');
+      if (transfer.length) return finish(path+'광원을 옮기고 있어요');
+      const t=-origin.z/dir.z,hit=origin.clone().addScaledVector(dir,t).setZ(0);
+      const valid=cosI>0 && t>0 && (inside?tankVolume:volume).containsPoint(origin) &&
+        tankVolume.containsPoint(hit) && Math.abs(hit.x)<tankVolume.max.x;
+      if (!valid) {
+        const edge=new THREE.Ray(origin,dir).intersectBox(tankVolume,v());
+        segment('incident',origin,edge??boundary(origin,dir));
+        return finish(path+'수조 앞면을 향해 빛을 비추세요');
+      }
+      segment('incident',origin,hit);
+      result.normal={point:hit,dir:normal};
       const ratio=n1/n2,k=1-ratio*ratio*(1-cosI*cosI);
       const reflected=dir.clone().reflect(normal);
       result.incidence=angle(cosI);
       result.criticalAngle=n1>n2?Math.asin(n2/n1)/rad:null;
-      result.tir=k<0;
-      const cosT=n1===n2?cosI:Math.sqrt(Math.max(0,k));
-      const power=n1===n2?0:k<0?1:.5*(((n1*cosI-n2*cosT)/(n1*cosI+n2*cosT))**2+
+      // A float32 body orientation can straddle the critical angle by a few ulps.
+      const critical=n1>n2 && Math.abs(k)<5e-7;
+      result.tir=!critical && k<0;
+      const cosT=n1===n2?cosI:critical?0:Math.sqrt(Math.max(0,k));
+      const power=n1===n2?0:cosT===0?1:.5*(((n1*cosI-n2*cosT)/(n1*cosI+n2*cosT))**2+
         ((n1*cosT-n2*cosI)/(n1*cosT+n2*cosI))**2);
       result.reflectance=power;
-      if (power>0) segment('reflected',hit,boundary(hit,reflected,inside?tankVolume:volume),power);
-      if (result.tir) return finish('전반사 발생! (임계각 '+result.criticalAngle.toFixed(1)+'° 초과)');
+      if (power>0) {
+        const end=boundary(hit,reflected,inside?tankVolume:volume);
+        const source=cast(hit,reflected,items.Laser.surfaces.map(c=>['Laser',c]));
+        if (source && source.distance<hit.distanceTo(end)) end.copy(source.point);
+        segment('reflected',hit,end,power);
+      }
+      if (result.tir) return finish(path+'입사각 '+result.incidence.toFixed(1)+'° · 전반사 발생! (임계각 '+result.criticalAngle.toFixed(1)+'° 초과)');
       const transmitted=dir.clone().multiplyScalar(ratio).addScaledVector(normal,ratio*cosI-cosT).normalize();
       segment('transmitted',hit,boundary(hit,transmitted,inside?volume:tankVolume),1-power);
       result.refraction=angle(cosT);
-      const a=result.incidence,entry=inside || n===1?null:a>=10 && a<=30?0:a>=40 && a<=65?1:null;
-      return finish('입사각 '+a.toFixed(1)+'° · 굴절각 '+result.refraction.toFixed(1)+'°',entry);
+      const trial={medium:state.medium,underwater:inside,incidence:result.incidence,refraction:result.refraction};
+      result.trial=trial;
+      const note=critical?' · 임계각':n1===n2?' · 꺾이지 않아요':'';
+      return finish(path+s.angleReading(trial)+note,s.waterTrialSlot(trial));
     }
 
-    const f=state.concave?-.84:.84, source=pos('Emitter'),screen=pos('Screen');
-    const impacts=[],axisY=.42,aperture=.17;
-    result.distance=screen.x-.021;
+    // The collimated beam stays coaxial and fits inside the lens at every rail position.
+    const f=state.concave?-s.focalLength:s.focalLength, source=pos('Emitter'),screen=pos('Screen');
+    const axisY=.42,aperture=.17;
+    result.distance=screen.x-lensScreen.hx;
+    const surfaces=[['Screen',items.Screen.collider],...walls];
     for (let i=0;i<13;i++) {
       const a=i*2*Math.PI/12,r=i===12?0:aperture;
       const start=source.clone().add(v(.17,r*Math.cos(a),r*Math.sin(a)));
       const lens=v(0,start.y,start.z);
-      if (start.x>=0 || Math.hypot(lens.y-axisY,lens.z)>.24) {
-        segment('incident',start,boundary(start,v(1)));
-        continue;
-      }
       segment('incident',start,lens);
       const dir=v(1,-(lens.y-axisY)/f,-lens.z/f).normalize();
-      const hit=cast(lens,dir,[['Screen',items.Screen.collider]]);
+      const hit=cast(lens,dir,surfaces);
       segment('refracted',lens,hit?.point??boundary(lens,dir));
-      if (hit && hit.normal.x<-.99) impacts.push(hit.point);
     }
-    if (!impacts.length) return finish('빛이 스크린을 벗어났어요');
-    const center=lensImageCenter(source,result.distance,f);
+    // The 13 lines sample a continuous beam. Even if every rim ray misses,
+    // the interior still lights the paper. Clip the projected disk to its face.
+    const center=v(result.distance,axisY,0);
     result.spotRadius=aperture*Math.abs(1-result.distance/f);
     result.irradiance=1/Math.max(.01,result.spotRadius)**2;
-    result.focused=!state.concave && impacts.length===13 && result.spotRadius<=.009;
-    // A partially intercepted beam leaves individual ray footprints at the paper edge.
-    if (impacts.length===13) spot({id:'Screen',point:center,normal:v(-1)},Math.min(1,result.irradiance/10000),result.spotRadius);
-    else impacts.forEach(point=>spot({id:'Screen',point,normal:v(-1)},.12,.009));
-    return finish('거리 '+(100*result.distance).toFixed(1)+' cm · 빛 반지름 '+(100*result.spotRadius).toFixed(1)+' cm',
+    const dy=Math.abs(screen.y-axisY)-lensScreen.hy,dz=Math.abs(screen.z)-lensScreen.hz;
+    result.clipped=Math.max(dy,dz)+result.spotRadius>0;
+    result.focused=!result.clipped && !state.concave && result.spotRadius<=.006;
+    if (Math.hypot(Math.max(0,dy),Math.max(0,dz))>result.spotRadius) return finish('빛이 받이판을 벗어났어요');
+    spot({id:'Screen',point:center,normal:v(-1)},Math.min(1,result.irradiance/10000),result.spotRadius);
+    const mode=state.concave?(result.clipped?'오목 · 판 밖까지 퍼짐':'오목 · 퍼짐'):
+      result.focused?'볼록 · 초점 부근':result.distance<f?'볼록 · 모임':'볼록 · 다시 퍼짐';
+    return finish(mode+' · 거리 '+(100*result.distance).toFixed(1)+' cm · 반지름 '+(100*result.spotRadius).toFixed(1)+' cm',
       result.focused?0:null);
-  }
-
-  function lensImageCenter(source,distance,f) {
-    const scale=1-distance/f;
-    return v(distance,.42+(source.y-.42)*scale,source.z*scale);
   }
   function publish(index,text) {
     const entries=[...state.saved.entries];
@@ -258,21 +334,32 @@ export async function createLightApparatus(q,options={}) {
       q==='straight'?{heights:[0,1,2].map(i=>poses['Gate'+i].y)}:
       q==='lens'?{distance:poses.Screen.x-.021}:{x:poses.Laser.x};
     const {translucent,diffuse,medium,underwater,concave}=state;
+    if (q==='refraction') {
+      legacy.trials=[...state.saved.trials];
+      legacy.rereadWater=state.saved.rereadWater;
+      if (index!=null) legacy.trials[index]=state.optics.trial;
+    }
     state.saved={...s.record(q,{...legacy,entries}),poses,translucent,diffuse,medium,underwater,concave};
     options.onChange?.(state.saved);
   }
   function observe() {
     state.optics=trace();
     state.message=state.optics.message;
+  }
+  function commit() {
     const obs=state.optics.observation;
-    if (engaged && obs && !state.saved.entries[obs.index]) publish(obs.index,obs.text);
+    publish(obs?.index,obs?.text);
+  }
+  // A quick flick can end before the first physics tick. Finish the pull
+  // against the real colliders, then read the resting beam, never its sweep.
+  function finishPending() {
+    while (pending) step(STEP);
   }
   function release(save=true) {
     if (!state?.held) return;
-    physics.pullBodyToward(items[state.held].body,null);
+    if (!save) return reset(state.saved,true);
+    pending={id:state.held,ticks:0};
     state.held=null;
-    target=null;
-    if (save) publish();
   }
   function adjustFoot(item) {
     if (!item.foot) return;
@@ -280,10 +367,9 @@ export async function createLightApparatus(q,options={}) {
     const local=v(0,.027-item.extension,0).applyQuaternion(new THREE.Quaternion().copy(item.body.rotation()).invert());
     item.foot.setTranslationWrtParent(local.add(v(com.x,0,com.z)));
   }
-  function reset(saved) {
-    release(false);
+  function reset(saved,rollback=false) {
+    target=pending=null;
     transfer=[];
-    engaged=false;
     state={saved:s.record(q,saved),held:null,translucent:saved?.translucent===true,
       diffuse:saved?.diffuse===true,concave:saved?.concave===true,underwater:q==='refraction' && saved?.underwater===true,
       medium:[0,1,2].includes(saved?.medium)?saved.medium:0};
@@ -296,8 +382,12 @@ export async function createLightApparatus(q,options={}) {
         if (q==='lens' && id==='Screen' && Number.isFinite(saved.distance)) home.x=saved.distance+.021;
       }
       if (p && [p.x,p.y,p.z].every(Number.isFinite)) home.copy(p);
-      item.yaw=Number.isFinite(p?.yaw)?p.yaw:item.initialYaw;
-      item.pitch=Number.isFinite(p?.pitch)?p.pitch:0;
+      if (q==='lens') {
+        // Older saves could leave either carriage off the rail or beyond the lens.
+        home.set(id==='Screen'?s.clamp(home.x,.086,1.229):s.clamp(home.x,-1.195,-.235),item.home.y,0);
+      }
+      item.yaw=item.directional && Number.isFinite(p?.yaw)?p.yaw:item.initialYaw;
+      item.pitch=item.directional && Number.isFinite(p?.pitch)?p.pitch:0;
       item.extension=Number.isFinite(p?.extension)?p.extension:home.y-(state.underwater ? .12:floorY);
       physics.pullBodyToward(item.body,null);
       item.body.setTranslation(home,true);
@@ -308,12 +398,13 @@ export async function createLightApparatus(q,options={}) {
     }
     physics.world.propagateModifiedBodyPositionsToColliders();
     observe();
-    publish();
+    if (rollback) state.saved=saved;
+    else publish();
   }
   function grab(id) {
     if (!items[id] || transfer.length) return false;
     release(false);
-    engaged=true;
+    finishPending();
     state.held=id;
     target=pos(id);
     return true;
@@ -328,13 +419,13 @@ export async function createLightApparatus(q,options={}) {
       target.z=state.underwater?s.clamp(target.z,-.63,-.005):Math.max(.005,target.z);
       if (state.underwater) target.x=s.clamp(target.x,-.735,.735);
     }
-    if (q==='lens') target.y=id==='Screen' ? .425 : .42;
+    if (q==='lens') { target.y=items[id].home.y; target.z=0; }
   }
   // Yaw is about world +Y. Pitch raises the local +X nozzle.
   function aim(id,yaw,pitch=0) {
     const item=items[id];
     if (!item?.directional || !Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
-    engaged=true;
+    if (!state.held && !transfer.length) pending={id,ticks:0};
     item.yaw=yaw;
     item.pitch=q==='straight'?s.clamp(pitch,-Math.PI/3,Math.PI/3):0;
   }
@@ -344,6 +435,7 @@ export async function createLightApparatus(q,options={}) {
   function flipSide() {
     if (q!=='refraction' || transfer.length) return;
     release(false);
+    finishPending();
     const p=pos('Laser'),inside=!state.underwater;
     const z=(inside?-1:1)*s.clamp(Math.abs(p.z),.22,.43),x=s.clamp(p.x,-.54,.54);
     // Lift over the glass, cross, then lower the instrument onto its foot.
@@ -355,21 +447,53 @@ export async function createLightApparatus(q,options={}) {
     publish();
   }
   function changeMode(key) {
-    engaged=true;
-    if (key==='medium') state.medium=(state.medium+1)%indices.length;
+    release(false);
+    finishPending();
+    if (key==='medium') state.medium=(state.medium+1)%s.media.length;
     else state[key]=!state[key];
     observe();
-    publish();
+    if (key==='medium') publish();
+    else commit();
   }
   function step(dt=STEP) {
     physics.stepFixed(dt,()=>{
+      if (pending) {
+        const {id}=pending, body=items[id].body;
+        pending.ticks++;
+        if (target && (pos(id).distanceTo(target)<.001 || pending.ticks>=60 ||
+            (pending.ticks>=6 && v().copy(body.linvel()).length()<.002))) {
+          physics.pullBodyToward(body,null);
+          body.setLinvel(v(),true);
+          target=null;
+          pending.ticks=0;
+        }
+        if (!target && pending.ticks>=6) {
+          const still=Object.values(items).every(({body})=>
+            v().copy(body.linvel()).length()<.01 && v().copy(body.angvel()).length()<.001);
+          if (still || pending.ticks>=100) {
+            pending=null;
+            if (still && q==='refraction') {
+              // Finish the last few thousandths of a degree of a free turn.
+              // A lamp blocked by a wall must keep its actual orientation.
+              const goal=quat(items[id].yaw);
+              if (rotation(id).normalize().angleTo(goal)<.005*rad) {
+                body.setRotation(goal,true);
+                physics.world.propagateModifiedBodyPositionsToColliders();
+              }
+            }
+            observe();
+            if (still) commit();
+            else publish();
+          }
+        }
+      }
       for (const [id,item] of Object.entries(items)) {
         if (item.directional) {
           const error=quat(item.yaw,item.pitch).multiply(rotation(id).invert());
           if (error.w<0) error.set(-error.x,-error.y,-error.z,-error.w);
           item.body.setAngvel(v(error.x,error.y,error.z).multiplyScalar(26).clampLength(0,5),true);
         }
-        if (state.held===id && target) {
+        if ((state.held??pending?.id)===id && target) {
           if (q==='straight') item.extension=Math.max(.10,Math.min(pos(id).y,target.y)-floorY);
           physics.pullBodyToward(item.body,target);
         }
@@ -396,8 +520,8 @@ export async function createLightApparatus(q,options={}) {
 
 async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-light-'+q+'.glb')).scene;
-  const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.56,0,-1.4),v(1.56,1.34,.87)),
-    {direction:v(q==='reflection' ? .65 : -2.2,5,6.7),minZoom:.35,maxPolar:1.565});
+  const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.5,0,-.74),v(1.5,.88,.74)),
+    {direction:v(q==='reflection' ? .65 : -2.2,5,6.7),padding:1.04,minPolar:.001});
   bench.scene.add(model);
   const lab=await createLightApparatus(q,options);
   const bag=createResourceBag(),effects=new THREE.Group();
@@ -411,8 +535,14 @@ async function mount(canvas,q,options={}) {
     });
   }
   trackModelResources();
+  // The movable gates now have individual telescoping supports.
+  if (q==='straight') for (const id of ['Detail10','Detail16','Detail22']) node(id).visible=false;
   if (q==='lens') node('Emitter').attach(node('Detail7'));
   if (q==='reflection') node('Mirror').attach(node('Detail37'));
+  if (q==='reflection' || q==='refraction') {
+    // The fixed protractor marks cannot measure angles at a moving hit point.
+    for (let i=1;i<=35;i++) node('Detail'+i).visible=false;
+  }
   const supportGeo=bag.track(new THREE.CylinderGeometry(1,1,1,12));
   const supportMat=bag.track(new THREE.MeshStandardMaterial({color:0x626e74,metalness:.3,roughness:.55}));
   for (const [id,item] of Object.entries(lab.items)) {
@@ -425,6 +555,15 @@ async function mount(canvas,q,options={}) {
   }
   let concaveGlass;
   if (q==='lens') {
+    const post=node('Detail9');
+    post.position.y=.129;
+    post.scale.y*=.102/.18;
+    const shoe=new THREE.Mesh(bag.track(new THREE.BoxGeometry(.11,.03,.51)),supportMat);
+    shoe.position.y=-.245;
+    const stem=new THREE.Mesh(supportGeo,supportMat);
+    stem.scale.set(supportRadius,.141,supportRadius);
+    stem.position.y=-.1595;
+    meshes.Emitter.add(shoe,stem);
     const stops=bag.track(new THREE.BoxGeometry(.06,.16,.58));
     for (const x of [-1.28,1.28]) {
       const stop=new THREE.Mesh(stops,supportMat);
@@ -455,15 +594,60 @@ async function mount(canvas,q,options={}) {
       return mesh;
     });
   }
-  const beams=pool(new THREE.CylinderGeometry(1,1,1,8),q==='lens'?26:q==='reflection'?8:3);
-  const patches=pool(new THREE.CircleGeometry(1,32),q==='lens'?13:q==='reflection'?7:2);
+  const beams=pool(new THREE.CylinderGeometry(1,1,1,8),q==='lens'?26:q==='reflection'?8:q==='visibility'?4:3);
+  const patches=pool(new THREE.CircleGeometry(1,64),q==='lens'?1:q==='reflection'?7:q==='visibility'?4:2);
+  if (q==='lens') {
+    bench.renderer.localClippingEnabled=true;
+    const {y,hy,hz}=lensScreen;
+    patches[0].material.clippingPlanes=[
+      new THREE.Plane(v(0,1,0),hy-y), new THREE.Plane(v(0,-1,0),hy+y),
+      new THREE.Plane(v(0,0,1),hz), new THREE.Plane(v(0,0,-1),hz),
+    ];
+  }
+  const arrows=['visibility','reflection','refraction'].includes(q)?pool(new THREE.ConeGeometry(.02,.064,12),beams.length):[];
+  const arcs=['reflection','refraction'].includes(q)?[0,1].map(()=>{
+    const geometry=bag.track(new THREE.BufferGeometry());
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(75),3));
+    const arc=new THREE.Line(geometry,bag.track(new THREE.LineBasicMaterial({color:0xffdb53})));
+    arc.frustumCulled=false;
+    effects.add(arc);
+    return arc;
+  }):[];
+  let observer;
+  if (q==='visibility') {
+    const icon=document.createElement('canvas');
+    icon.width=128;
+    icon.height=84;
+    const ctx=icon.getContext('2d');
+    ctx.beginPath();
+    ctx.moveTo(5,42);
+    ctx.quadraticCurveTo(64,-27,123,42);
+    ctx.quadraticCurveTo(64,111,5,42);
+    ctx.fillStyle='#ffffff';
+    ctx.fill();
+    ctx.lineWidth=7;
+    ctx.strokeStyle='#17364b';
+    ctx.stroke();
+    for (const [radius,color] of [[26,'#42d3c4'],[14,'#12354b']]) {
+      ctx.beginPath();
+      ctx.arc(64,42,radius,0,2*Math.PI);
+      ctx.fillStyle=color;
+      ctx.fill();
+    }
+    const map=bag.track(new THREE.CanvasTexture(icon));
+    map.colorSpace=THREE.SRGBColorSpace;
+    observer=new THREE.Sprite(bag.track(new THREE.SpriteMaterial({map,depthWrite:false})));
+    observer.position.copy(eye);
+    observer.scale.set(.20,.20*84/128,1);
+    effects.add(observer);
+  }
   const normalGeometry=bag.track(new THREE.BufferGeometry().setFromPoints([v(0,0,-.26),v(0,0,.26)]));
   const normal=new THREE.Line(normalGeometry,bag.track(new THREE.LineDashedMaterial({
-    color:0x267c88,dashSize:.032,gapSize:.018})));
+    color:0xffdb53,dashSize:.032,gapSize:.018})));
   normal.computeLineDistances();
   effects.add(normal);
   const faceAxis=v(0,0,1);
-  // A feathered amber halo around the pinpoint shows the heated area of the paper.
+  // A small halo keeps the concentrated light visible at the focal plane.
   const scorch=new THREE.Mesh(bag.track(new THREE.PlaneGeometry(.055,.055)),bag.track(new THREE.ShaderMaterial({
     side:THREE.DoubleSide,transparent:true,depthWrite:false,
     vertexShader:'varying vec2 p; void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -471,7 +655,13 @@ async function mount(canvas,q,options={}) {
   })));
   effects.add(scorch);
   const sample=q==='visibility'?node('Sample'):null;
+  const litFacet=sample && new THREE.PointLight(0xffd575,0,.14);
+  if (litFacet) effects.add(litFacet);
   const liquid=q==='refraction'?node('Detail41'):null;
+  if (liquid) {
+    tankVolume.getCenter(liquid.position);
+    tankVolume.getSize(liquid.scale);
+  }
   const mirror=meshes.Mirror?.material;
   const mirrorOpacity=mirror?.opacity;
   // These GLB materials are shared by other model nodes.
@@ -485,24 +675,34 @@ async function mount(canvas,q,options={}) {
     beams.forEach((mesh,i)=>{
       const ray=o.rays[i];
       mesh.visible=Boolean(ray);
+      const arrow=arrows[i];
+      if (arrow) arrow.visible=false;
       if (!ray) return;
       const d=ray.to.clone().sub(ray.from),length=d.length();
       mesh.position.lerpVectors(ray.from,ray.to,.5);
-      const radius=q==='lens' ? .0025 : .006;
+      // Avoid a dotted subpixel ray on phones. Only the centerline is traced.
+      const radius=q==='lens' ? .0045 : .006;
       mesh.scale.set(radius,length,radius);
       if (length) mesh.quaternion.setFromUnitVectors(up,d.divideScalar(length));
-      mesh.material.color.setHex(q==='visibility'?0xffda70:ray.kind==='transmitted'?0xff9d48:0xff482f);
+      mesh.material.color.setHex(ray.kind==='scattered'?0x46eddf:q==='visibility'?0xffbd25:ray.kind==='transmitted'?0xff9d48:0xff482f);
       mesh.material.opacity=Math.sqrt(ray.intensity);
+      if (arrow && length>.16) {
+        arrow.visible=true;
+        arrow.position.lerpVectors(ray.from,ray.to,.64);
+        arrow.quaternion.copy(mesh.quaternion);
+        arrow.material.color.copy(mesh.material.color);
+        arrow.material.opacity=mesh.material.opacity;
+      }
     });
     patches.forEach((mesh,i)=>{
       const p=o.spots[i];
-      mesh.visible=Boolean(p);
+      mesh.visible=Boolean(p && p.id!=='Boundary');
       if (!p) return;
       mesh.position.copy(p.point).addScaledVector(p.normal,.002);
       mesh.quaternion.setFromUnitVectors(faceAxis,p.normal);
       mesh.scale.setScalar(Math.max(.006,p.radius));
-      mesh.material.color.setHex(o.focused?0xff781a:0xffce55);
-      mesh.material.opacity=Math.max(.12,Math.sqrt(p.intensity));
+      mesh.material.color.setHex(o.focused?0xfff5bc:0xffce55);
+      mesh.material.opacity=q==='lens' ? .25+.75*Math.pow(p.intensity,.25) : Math.max(.12,Math.sqrt(p.intensity));
     });
     scorch.visible=Boolean(o.focused);
     if (o.focused) {
@@ -514,10 +714,30 @@ async function mount(canvas,q,options={}) {
       normal.position.copy(o.normal.point);
       normal.quaternion.setFromUnitVectors(faceAxis,o.normal.dir);
     }
+    arcs.forEach((arc,i)=>{
+      arc.visible=q==='refraction'?(i===0?o.incidence:o.refraction)>0.1:o.reflection>0.1;
+      if (!arc.visible) return;
+      const {point}=o.normal;
+      const dir=q==='refraction' && i===1?o.normal.dir.clone().negate():o.normal.dir;
+      const outgoing=q==='refraction'?o.rays.at(-1):o.rays[1];
+      const endpoints=[o.rays[0].from,outgoing.to];
+      const radius=Math.min(.18,...endpoints.map(p=>p.distanceTo(point)*.8));
+      const edge=endpoints[i].clone().sub(point).normalize();
+      const points=arc.geometry.attributes.position,p=v();
+      for (let j=0;j<points.count;j++) {
+        p.lerpVectors(dir,edge,j/(points.count-1)).setLength(radius).add(point);
+        points.setXYZ(j,p.x,p.y,p.z);
+      }
+      points.needsUpdate=true;
+    });
     if (sample) {
-      sample.material.color.setRGB(.045+.91*o.sampleIntensity,.041+.52*o.sampleIntensity,.035+.09*o.sampleIntensity);
-      sample.material.emissive.setHex(0xffa431);
-      sample.material.emissiveIntensity=.65*o.sampleIntensity;
+      // Illuminate the local facet, without making the whole stone emissive.
+      sample.material.color.setHex(0x5c4530);
+      sample.material.emissiveIntensity=0;
+      litFacet.intensity=.18*o.sampleIntensity;
+      const onStone=o.spots.find(p=>p.id==='Sample');
+      if (onStone) litFacet.position.copy(onStone.point).addScaledVector(onStone.normal,.05);
+      observer.material.color.setHex(o.eyeIntensity>0?0xffffff:0xabb8c8);
       const block=meshes.Block.material;
       block.transparent=lab.state.translucent;
       block.opacity=lab.state.translucent ? .62 : 1;
@@ -535,27 +755,58 @@ async function mount(canvas,q,options={}) {
       mirror.opacity=lab.state.diffuse?1:mirrorOpacity;
     }
   }
-  let drag=null,frame,previous;
+  let drag=null,frame,previous,reading,mode='move',showMode;
+  const modeHints={
+    move:guide,
+    turn:'광원'+(q==='reflection'?'이나 거울':'')+'을 잡고 좌우로 끌어 돌려요. 다른 기구는 끌어 옮길 수 있어요.',
+    height:'기구를 위아래로 끌어 높이만 바꿔요.',
+    pitch:'손전등을 위아래로 끌어 빛길을 기울여요. 구멍판과 스크린은 끌어 옮길 수 있어요.',
+  };
+  function setDragMode(next,notify=showMode) {
+    mode=next;
+    showMode=notify;
+    notify?.(mode);
+    options.onHint?.(modeHints[mode]);
+  }
   const plane=new THREE.Plane(),hit=v();
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
-    onItemDown({part,point}) {
+    // Edge-on plates can be only a few pixels wide. Prefer every real hit,
+    // then allow touch near the closest projected center, even in a hole.
+    pickMiss(ray,e) {
+      if (e.pointerType!=='touch') return;
+      const r=canvas.getBoundingClientRect();
+      let nearest,distance=18;
+      for (const [part,mesh] of Object.entries(meshes)) {
+        const p=mesh.position.clone().project(bench.camera);
+        const d=Math.hypot(r.left+(1+p.x)*r.width/2-e.clientX,r.top+(1-p.y)*r.height/2-e.clientY);
+        if (d<distance && Math.abs(p.z)<=1) {
+          nearest={part,point:ray.ray.closestPointToPoint(mesh.position,v())};
+          distance=d;
+        }
+      }
+      return nearest;
+    },
+    onItemDown({part,point},ray) {
       if (!lab.grab(part)) return {mode:'orbit',cursor:'orbit'};
       const origin=v().copy(lab.items[part].body.translation());
-      // Gates translate in their YZ plane. Oblique eye-level view also exposes depth.
+      // Looking edge-on along a gate plane makes ray/plane dragging singular.
+      // From above move depth only, and from the side move height only.
       const gate=part.startsWith('Gate');
-      plane.setFromNormalAndCoplanarPoint(gate?v(1):up,point);
-      drag={part,offset:origin.clone().sub(point),target:origin};
-      options.onHint?.(q==='straight'?'구멍판은 높이와 깊이를 바꿔요. 손전등은 Q/E로 회전, Shift+Q/E로 기울이고 Alt+드래그로 높이를 조절하세요.':
-        '기구를 끌어 옮기세요. 광원과 거울은 잡은 채 Q/E 또는 Shift+휠로 돌릴 수 있어요.');
+      const d=ray.ray.direction;
+      const axis=!gate?'table':Math.abs(d.y)>.91?'depth':Math.abs(d.x)<.16?'height':'gate';
+      plane.setFromNormalAndCoplanarPoint(axis==='gate'?v(1):up,point);
+      drag={part,mode,axis,offset:origin.clone().sub(point),target:origin};
     },
     onItemMove(ray,e,dx,dy) {
       if (!drag) return;
-      if (q==='straight' && e.altKey) drag.target.y-=dy*.003;
+      if (q==='straight' && (e.altKey || drag.mode==='height' || drag.axis==='height')) drag.target.y-=dy*.003;
+      else if (drag.mode==='turn' && lab.items[drag.part].directional) return lab.rotate(drag.part,-dx*.25*rad);
+      else if (drag.mode==='pitch' && drag.part==='Lamp') return lab.rotate('Lamp',0,-dy*.10*rad);
       else if (ray.ray.intersectPlane(plane,hit)) {
         const height=drag.target.y;
         drag.target.copy(hit).add(drag.offset);
-        if (!drag.part.startsWith('Gate')) drag.target.y=height;
+        if (drag.axis!=='gate') drag.target.y=height;
       }
       lab.move(drag.target);
     },
@@ -564,7 +815,7 @@ async function mount(canvas,q,options={}) {
       const pitch=q==='straight' && e.shiftKey && e.type==='keydown';
       lab.rotate(drag.part,pitch?0:sign*4*rad,pitch?sign*2*rad:0);
     },
-    onItemUp(){drag=null;lab.release();bench.showHand(null);},
+    onItemUp(cancelled){drag=null;lab.release(!cancelled);bench.showHand(null);},
   });
   function animate(now) {
     const o=lab.step((now-(previous??now))/1000);
@@ -573,14 +824,18 @@ async function mount(canvas,q,options={}) {
       const item=lab.items[id];
       syncMeshFromBody(mesh,item.body);
       if (supports[id]) {
-        const underside=id.startsWith('Gate')?.23:id==='Screen'?.275:id==='Mirror'?.185:id==='Target'?.11:.089;
-        const h=Math.max(.001,item.extension-underside);
+        const bottom=underside(id);
+        const h=Math.max(.001,(q==='straight'?mesh.position.y-floorY:item.extension)-bottom);
         supports[id].position.copy(mesh.position);
-        supports[id].position.y-=underside+h/2;
-        supports[id].scale.set(.026,h,.026);
+        supports[id].position.y-=bottom+h/2;
+        supports[id].scale.set(supportRadius,h,supportRadius);
       }
     }
     renderOptics(o);
+    const held=lab.state.held;
+    const height=q==='straight' && held ? '높이 '+((meshes[held].position.y-floorY)*100).toFixed(1)+' cm · ' : '';
+    const live=height+o.message+(held && o.observation?' · 놓으면 기록해요':'');
+    if (reading!==live) options.onLiveReading?.(reading=live);
     if (lab.state.held) {
       const p=meshes[lab.state.held].position;
       bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
@@ -592,11 +847,18 @@ async function mount(canvas,q,options={}) {
   }
   frame=requestAnimationFrame(animate);
   return {
+    setDragMode,
     toggleBlocker:lab.toggleBlocker,toggleSurface:lab.toggleSurface,cycleMedium:lab.cycleMedium,
     toggleSide:lab.toggleSide,toggleLens:lab.toggleLens,
     eyeLevel(){bench.cameraRig.setView({azimuth:q==='reflection' ? .35 : -.45,polar:1.47,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
+    overhead(){
+      bench.cameraRig.reset();
+      const {aspect,fov}=bench.camera;
+      const distance=.30+Math.max(1.6/aspect,1.04)/Math.tan(fov*rad/2);
+      bench.cameraRig.setView({azimuth:0,polar:.001,distance,targetWorld:{x:0,y:.30,z:-.18}});
+    },
     resetCamera:bench.cameraRig.reset,
-    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(guide);},
+    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);setDragMode('move');},
     dispose(){cancelAnimationFrame(frame);unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
   };
 }

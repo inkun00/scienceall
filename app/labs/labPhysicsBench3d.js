@@ -203,7 +203,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
     if (active || (e.button !== 0 && e.button !== 2)) return;
     e.preventDefault();
     setRay(e);
-    const picked = e.button === 0 && pick();
+    const picked = e.button === 0 && (pick() ?? handlers.pickMiss?.(ray, e));
     const result = picked && handlers.onItemDown?.(picked, ray, e);
     const mode = picked ? (result?.mode ?? 'item') : (e.button === 2 ? 'pan' : 'orbit');
     active = { id: e.pointerId, mode, x: e.clientX, y: e.clientY };

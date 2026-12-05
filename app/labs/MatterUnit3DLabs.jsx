@@ -108,7 +108,7 @@ export function Matter3DShell({
             }}
           />
           {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
-          {phase === 'ready' && liveReading && <p className="lab-3d-live-reading">{liveReading}</p>}
+          {showLiveReading !== 'below' && phase === 'ready' && liveReading && <p className="lab-3d-live-reading">{liveReading}</p>}
           {phase === 'ready' && (
             <div className="lab-3d-overlay-btns">
               <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
@@ -122,6 +122,8 @@ export function Matter3DShell({
           {phase !== 'ready' && <div className="air-scale-overlay" role="status">{loadingText}</div>}
         </div>
       )}
+      {showLiveReading === 'below' && phase === 'ready' && !fallback &&
+        <p className="lab-3d-live-reading" style={{position:'static',maxWidth:'none',marginTop:'.35rem',fontVariantNumeric:'tabular-nums'}}>{liveReading}</p>}
       <p className="air-scale-hint" role="status">{hint || defaultHint}</p>
       {!fallback && phase === 'ready' && activityControls?.(controlsRef)}
       {!fallback && (

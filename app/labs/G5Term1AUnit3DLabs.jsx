@@ -1,7 +1,7 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import {
-  lessons, record, environments, fossilClues, fossilConclusions, grainDescriptions, rockNames, sediments,
+  lessons, record, environments, fossilClues, fossilConclusions, grainDescriptions, rockNames, sediments, lightPath, media,
 } from '../physics/g5Term1AUnit3d.js';
 import { capacity, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed, soilColors } from '../physics/g5Sediment.js';
 import './g5-strata.css';
@@ -85,8 +85,18 @@ function FossilLog({controls,state,label,i}) {
   </div>;
 }
 
+function LightTools({quest,controls}) {
+  const [mode,setMode]=React.useState('move');
+  const modes=[['move','옮기기'],['turn','돌리기']];
+  if (quest==='straight') modes.push(['height','높이'],['pitch','기울기']);
+  return <div className="story-controls-row" role="group" aria-label="기구 끌기 방식" style={{width:'100%'}}>
+    {modes.map(([key,label])=><button key={key} type="button" aria-pressed={mode===key}
+      onClick={()=>controls.current?.setDragMode(key,setMode)}>{label}</button>)}
+  </div>;
+}
+
 function Lab({quest,mountName,value,change}) {
-  const [title,guide,labels]=lessons[quest];
+  const [title,guide,labels,details=[]]=lessons[quest];
   const state=record(quest,value);
   const deposition=quest==='deposition';
   const strata=mountName.startsWith('mountG5Strata');
@@ -100,13 +110,18 @@ function Lab({quest,mountName,value,change}) {
     if (quest==='clues') result=controls=><FossilLog key={state.dust[i]===1} {...{controls,state,label,i}}/>;
     return {label,value:result};
   });
-  return <Matter3DShell {...{value,change,mountName,loadRuntime,logItems}} showLiveReading={strata}
-    resetLabel={strata ? '기구·기록 초기화' : undefined}
+  const lightGuide=['손가락이나 마우스로 기구를 끌어요. 손을 놓고 기구가 멈추면 기록해요. 두 손가락을 벌리면 확대돼요.',
+    ...(quest==='lens'?[]:['‘돌리기’를 누르고 광원이나 거울을 좌우로 끌어요. PC에서는 기구를 잡은 채 Q/E 또는 Shift+휠로도 돌려요.']),
+    ...(quest==='straight'?['‘높이’에서 위아래로 끌면 깊이는 그대로예요. ‘기울기’에서는 손전등의 앞쪽을 올리거나 내려요. PC에서는 Alt+드래그와 Shift+Q/E로도 조절해요.']:[]),
+    ...details];
+  return <Matter3DShell {...{value,change,mountName,loadRuntime,logItems}} showLiveReading={strata || 'below'}
+    resetLabel="기구·기록 초기화"
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={deposition ? [guide,...depositionGuide] : [guide]}
+    defaultHint={guide} guideItems={[guide,...(deposition ? depositionGuide : strata ? [] : lightGuide)]}
     toolbar={controls=><div className={strata ? 'story-controls-row strata-toolbar' : 'story-controls-row'}>
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
-      {deposition && <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>}
+      {(deposition || !strata) && <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>}
+      {!strata && quest!=='lens' && <LightTools key={quest} {...{quest,controls}}/>}
       {deposition && <div className="strata-time" role="group" aria-label="가라앉는 과정 보기">
         <span>모형에서 흐른 시간 <b>{elapsedTime(state.elapsed)}</b></span>
         {[1,600].map(n=><button key={n} type="button" aria-pressed={state.speed===n}
@@ -123,9 +138,11 @@ function Lab({quest,mountName,value,change}) {
         onClick={()=>controls.current?.toggleSurface?.()}>{value?.diffuse?'거친 마분지 (난반사)':'평면 거울 (정반사)'}</button>}
       {quest==='refraction' && <>
         <button type="button" onClick={()=>controls.current?.cycleMedium?.()}>
-          {['물 n=1.33','아크릴 n=1.50','공기 n=1.00'][value?.medium??0]}</button>
-        <button type="button" aria-pressed={Boolean(value?.underwater)} onClick={()=>controls.current?.toggleSide?.()}>
-          {value?.underwater?'매질 → 공기 (전반사)':'공기 → 매질'}</button>
+          물질 바꾸기 · {media[state.medium].name} n={media[state.medium].n.toFixed(2)}</button>
+        <button type="button" aria-pressed={state.underwater} onClick={()=>controls.current?.toggleSide?.()}>
+          방향 바꾸기 · {lightPath(state.medium,state.underwater)}</button>
+        {(state.medium!==0 || state.underwater) && <small>자유 관찰 중이에요. 미션에는 공기에서 물로 들어간 빛만 기록해요.</small>}
+        {state.rereadWater && <small>예전 기록에서 공기와 물 사이의 두 각도를 확인할 수 없어요. 빈칸에 해당하는 입사각으로 다시 비춰 보세요.</small>}
       </>}
       {quest==='lens' && <button type="button" aria-pressed={Boolean(value?.concave)}
         onClick={()=>controls.current?.toggleLens?.()}>{value?.concave?'오목 렌즈 (f=-84 cm)':'볼록 렌즈 (f=+84 cm)'}</button>}

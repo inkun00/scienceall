@@ -236,6 +236,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     fov: camOptions.fov ?? 34,
     padding: camOptions.padding ?? 1.10,
     maxPolar: camOptions.maxPolar ?? 1.565,
+    minPolar: camOptions.minPolar,
     minZoom: camOptions.minZoom ?? 0.35,
   });
   const camera = cameraRig.camera;
