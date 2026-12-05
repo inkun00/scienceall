@@ -32,7 +32,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
   function project(){
     const {clientWidth:w,clientHeight:h}=canvas
     if(!w||!h)return
-    const height=span*Math.max(1,h/w),width=height*w/h
+    const height=span*Math.max(1,(selected==='network'?.5:1)*h/w),width=height*w/h
     camera.top=height*(.5+oy/zoom)
     camera.left=width*(-.5-ox/zoom)
     camera.bottom=camera.top-height/zoom
@@ -99,8 +99,8 @@ export function mount(canvas,q,pick,ready,failed,set) {
         drag=vertical(id,state.depth,.054)
         end=()=>send('release',0)
       }
-      if(q==='circulation'&&id==='heart'&&!state.returning){
-        drag=vertical(id,state.depth,.045)
+      if(q==='circulation'&&id==='heart'&&!state.returning&&!state.play){
+        drag=vertical(id,state.depth,Math.max(.045,52*height/canvas.clientHeight))
         end=()=>send('release',0)
       }
       if(q==='excretion'){
@@ -152,7 +152,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
     if(!rig)return
     const box=new T.Box3()
     for(const m of meshes){
-      const active=!id||id===m.userData.id||id==='elbow'&&['humerus','forearm'].includes(m.name)
+      const active=!id||id==='network'||id===m.userData.id||id==='elbow'&&['humerus','forearm'].includes(m.name)
       if(active)box.expandByObject(m)
       const section=q==='digestion'&&(!looking||!id||!['liver','large'].includes(id))
       const faded=looking&&!active||section&&['liver','large'].includes(m.name)
@@ -162,6 +162,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
     box.getCenter(center)
     if(id==='elbow')center.copy(elbow)
     span=id==='elbow'?.16:Math.max(...box.getSize(new T.Vector3()).toArray())*1.24
+    if(id==='network'){center.set(0,.815,.105);span=1.68}
     if(!looking){
       if(q==='muscles'){center.set(-.22,1.07,.155);span=.63}
       if(q==='excretion'){center.y=.923;span=.41}
@@ -196,6 +197,21 @@ export function mount(canvas,q,pick,ready,failed,set) {
     if(!alive)return
     scene.add(model)
     rig=motion(q,meshes,scene,manifest)
+    if(q==='circulation'){
+      // Both GLBs use the same registered frame. Keep the lungs translucent
+      // and outside the picking set so the heart remains directly draggable.
+      new GLTFLoader().loadAsync('/models/bodyparts/breathing.glb').then(({scene:thorax})=>{
+        thorax.traverse(m=>{
+          if(!m.isMesh)return
+          if(!alive||!['right','left'].includes(m.name)){free(m);m.visible=false;return}
+          m.material.dispose()
+          m.geometry.computeVertexNormals()
+          m.material=new T.MeshStandardMaterial({color:0xffaaa8,transparent:true,opacity:.18,depthWrite:false})
+          rig.extras.push(m)
+        })
+        if(alive){scene.add(thorax);render()}
+      }).catch(failed)
+    }
     focus(q==='digestion'?'mouth':'')
     ready()
   }).catch(()=>{if(alive)failed()})

@@ -55,7 +55,6 @@ test('local diaphragm displacement, fixed attachments and lung volume match the 
 })
 test('ventricular squeeze leaves vessel roots fixed and drives only the valid circuit branches',async()=>{
   const {update,mesh,displacement}=await setup('circulation')
-  const marker=k=>mesh(k).userData.travel.value
   const {chamber}=mesh('heart').userData
   update('heart',.25)
   near(displacement('heart',i=>!chamber[i]),0)
@@ -65,13 +64,11 @@ test('ventricular squeeze leaves vessel roots fixed and drives only the valid ci
   near(displacement('heart',i=>chamber[i]),0)
   assert(displacement('heart')>.007)
   near(displacement('heart',(i,a)=>a.getY(i)>=1.265),0)
-  const forward=marker('aorta')
-  assert(forward>0)
-  assert.notEqual(marker('pulmonary'),forward)
-  for(const [id,i] of [['aorta',5],['pulmonary',1],['veins',3],['cava',7]])
-    near(marker(id),s.passed[i]*.36)
-  update('release',0,90)
-  assert(marker('aorta')>=forward)
+  assert(s.forward[5]>0&&s.forward[1]>0)
+  assert.notEqual(s.forward[1],s.forward[5])
+  const tint=mesh('heart').geometry.getAttribute('color')
+  assert.equal(new Set(Array.from(chamber,(_,i)=>tint.getX(i))).size,4)
+  assert(update('release',0,90).forward[5]>=s.forward[5])
   near(displacement('heart'),0)
 })
 test('forearm is pinned to elbow and antagonists deform without moving the humerus',async()=>{
@@ -348,7 +345,48 @@ test('air dots and outlined cones advect together and reverse along both branche
   check(-1)
 })
 
-test('heart cones follow signed vessel transport and only the dominant open paths',async()=>{
+test('manual learning stops contract both registered atria then both sides of the ventricular wall',async()=>{
+  const {mesh,update,displacement}=await setup('circulation')
+  const {chamber}=mesh('heart').userData
+  const wall=filter=>displacement('heart',filter)
+  update('next',0,160)
+  near(wall(i=>!chamber[i]),0)
+  for(const group of [1,2])assert(wall(i=>chamber[i]===group)>.005)
+  update('next',0,160)
+  near(wall(i=>chamber[i]),0)
+  for(const left of [true,false])assert(wall((i,p)=>!chamber[i]&&(p.getX(i)>.038)===left)>.010)
+  update('next',0,160)
+  near(wall(()=>true),0)
+})
+
+test('frontal heart arrows land on the registered vessel, with continuous exchange loops',async()=>{
+  const {mesh,rig}=await setup('circulation')
+  const axis=new Vector3(0,.02,1).normalize()
+  const names={1:'pulmonary',3:'veins',5:'aorta',7:'cava'}
+  function onVessel(point,name){
+    const m=mesh(name)
+    m.material.side=DoubleSide
+    const ray=new Raycaster(point.clone().add(axis),axis.clone().negate())
+    assert(ray.intersectObject(m).some(hit=>Math.abs(hit.distance-1)<.024),name+' '+point.toArray())
+  }
+  for(const {edge,curve} of rig.flow.tracks)
+    for(let i=0;i<=20;i++)onVessel(curve.getPointAt(i/20),names[edge])
+  const paths=rig.network.paths
+  const point=(i,t)=>paths[i].curve.getPointAt(t)
+  for(let i=0;i<8;i+=2){
+    onVessel(point(i,0),i<4?'pulmonary':'aorta')
+    onVessel(point(i+1,1),i<4?'veins':'cava')
+  }
+  for(let i=0;i<paths.length;i+=2){
+    if(i===4||i===6)continue
+    near(point(i,1).distanceTo(point(i+1,0)),0)
+    if(i<4)continue
+    assert([4,6].some(j=>point(i,0).distanceTo(point(j,1))<1e-6&&
+      point(i+1,1).distanceTo(point(j+1,0))<1e-6))
+  }
+})
+
+test('heart cones follow forward vessel transport and only the dominant open paths',async()=>{
   const {measure}=await import('../app/physics/g5Heart.js')
   const {rig,update}=await setup('circulation')
   const seen=new Set()
@@ -358,13 +396,15 @@ test('heart cones follow signed vessel transport and only the dominant open path
     let count=0
     for(const {edge,arrows,curve} of rig.flow.tracks){
       const rate=measure(s).flow[edge]
-      for(const [i,{head}] of arrows.entries()){
+      for(const [i,{head,dot}] of arrows.entries()){
         if(!head.visible)continue
         count++
         active.add(edge);seen.add(edge)
-        assert(rate&&s.phase)
+        assert(rate>0)
         if(edge===1||edge===5)assert(rate>0)
-        const u=(i+((.35+s.passed[edge]*.23)%1+1)%1)/arrows.length
+        const u=(i+.5)/arrows.length
+        const t=(i+((.35+s.forward[edge]*.17)%1))/arrows.length
+        near(dot.position.distanceTo(curve.getPointAt(t)),0)
         near(head.position.distanceTo(curve.getPointAt(u)),0)
         const d=curve.getTangentAt(u)
         d.set(d.x,d.y-.02*d.z,0).normalize()
@@ -372,7 +412,7 @@ test('heart cones follow signed vessel transport and only the dominant open path
       }
     }
     assert(active.size<=2&&count<=8)
-    if(j===40)assert.equal(count,8)
+    if(j===40)assert.equal(count,5)
   }
   assert.deepEqual([...seen].sort(),[1,3,5,7])
 })

@@ -115,11 +115,92 @@ async function check(browser,touch){
       await shot('out')
     }
     if(q==='circulation'){
+      const title=loc('.journey-title')
+      const capture=async name=>{
+        if(!process.env.BODY_DIR)return
+        if(name!=='ready')await loc('.journey-controls').evaluate(e=>e.scrollIntoView({block:'start'}))
+        await wait(120)
+        await page.screenshot({path:require('path').join(process.env.BODY_DIR,viewport.width+'-'+name+'.png')})
+      }
+      const marker=()=>loc('.body-map [data-marker]').getAttribute('transform')
+      const first=await marker()
+      // The ring and arrows share actual path metrics in both projections.
+      assert(await page.evaluate(()=>[...document.querySelectorAll('.journey svg')].every(svg=>{
+        const route=i=>svg.querySelector('[data-vessel="'+i+'"]')
+        for(let i=0;i<8;i++){
+          const p=route(i),a=p.getPointAtLength(p.getTotalLength()),b=route((i+1)%8).getPointAtLength(0)
+          if(Math.hypot(a.x-b.x,a.y-b.y)>.01)return false
+          if(p.getAttribute('stroke')!==(i>=3&&i<=6?'#db3349':'#635ae0'))return false
+        }
+        if(svg.matches('.journey-body'))for(let i=8;i<13;i++){
+          const a=route(i).getPointAtLength(0),p=route(i+5),b=p.getPointAtLength(p.getTotalLength())
+          if(Math.hypot(a.x-b.x,a.y-b.y)>.01)return false
+        }
+        return svg.getBoundingClientRect().right<=innerWidth
+      })))
+      await capture('ready')
+      const bounds=await loc('.journey').boundingBox()
+      assert(bounds.y>=0&&bounds.y+bounds.height<viewport.height-(touch?60:0))
+      const close=await canvas.boundingBox()
+      await drag(close.x+close.width*.54,close.y+close.height*.5,0,72,()=>see(/심실 수축/))
+      await reset()
+      await click('다음 단계')
+      await loc('.journey-title[data-running=true]').waitFor()
+      await click('일시정지')
+      const interrupted=await marker()
+      await wait(200)
+      assert.equal(await marker(),interrupted)
+      await reset()
+      await click('자동 재생')
+      await loc('.journey-title[data-step="1"]').waitFor()
+      await click('일시정지')
+      const paused=await read(),point=await marker()
+      await wait(400)
+      assert.equal(await read(),paused)
+      assert.equal(await marker(),point)
+      await click('자동 재생')
+      for(const i of [2,3,4,5,6,7,0])await loc('.journey-title[data-step="'+i+'"]').waitFor()
+      await reset()
+      for(let i=0;i<9;i++){
+        const from=await marker()
+        if(!touch&&i<2){
+          const next=page.getByRole('button',{name:'다음 단계',exact:true})
+          if(i===0)await next.focus()
+          assert(await next.evaluate(e=>e===document.activeElement))
+          await page.keyboard.press(i?'Space':'Enter')
+        }else await click('다음 단계')
+        await loc('.journey-title[data-running=true]').waitFor()
+        await page.waitForFunction(start=>document.querySelector('.body-map [data-marker]').getAttribute('transform')!==start,from)
+        const middle=await marker()
+        await loc('.journey-title[data-running=false]').waitFor()
+        assert.notEqual(await marker(),middle)
+        assert.equal(+await title.getAttribute('data-step'),i%8)
+        if(i===7)assert.equal(await marker(),first)
+        if(i%4<2){
+          const valves=await loc('[data-valve]').evaluateAll(nodes=>nodes.map(n=>n.dataset.open==='true'))
+          assert.deepEqual(valves,i%4?[false,true,false,true]:[true,false,true,false])
+        }
+        if([0,1,3,6,7].includes(i))await capture('step-'+(i+1))
+      }
+      console.log('automatic wrap, pause/resume, eight animated stops and manual wrap OK')
+      await reset()
+      await click('심장 크게')
+      await click('전신')
+      await capture('network')
+      await click('돌려 보기')
+      await organ(314,233,30,null,null,45)
+      await click('직접 움직이기')
+      await click('가슴')
+      if(touch)for(const cancel of ['cancel','pinch']){
+        await organ(343,229,80,()=>see(/심실 수축/),cancel)
+        assert.equal(await read(),start)
+      }
       await organ(343,229,14,()=>see(/심방 수축.*삼첨판 열림.*폐동맥판 닫힘/s))
       await reset()
+      await click('심장 크게')
       await organ(343,229,100,async()=>{
         await see(/삼첨판 닫힘.*폐동맥판 열림.*승모판 닫힘.*대동맥판 열림/s)
-        assert.equal(await loc('.heart-route [data-flow=true]').count(),2)
+        assert.equal(await loc('[data-valve][data-open=true]').count(),2)
         await shot('heart')
         if(touch&&process.env.BODY_SHOT)await loc('.body-anatomy').screenshot({path:process.env.BODY_SHOT})
       })

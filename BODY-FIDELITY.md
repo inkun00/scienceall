@@ -1,5 +1,18 @@
 # ScienceAll human-body fidelity review
 
+## Circulation learning view · December 2026
+
+Local implementation and verification from 1caed1a
+
+- **Met · Heart and flow.** The eight-compartment pressure model still integrates signed flow. Positive transport drives the visible tracers. Four valve symbols use the same flow signs as the readings. Tests measured peak vertex displacements over 5 mm in each atrium at the first stop and over 10 mm on both sides of the ventricular wall at the second. Total relative volume stayed at 80 through repeated tours. Frontal rays at 21 positions on each of nine arrow tracks hit the corresponding source vessel. Tests also checked branch junctions and both maps’ loop endpoints.
+- **Met · Interaction.** Chrome 158.0.8127.108 on the local production build passed 1000 × 930 mouse/keyboard and 390 × 844 CDP touch checks. Automatic playback and animated steps wrapped through the full loop. Pause held the marker and readings, reset restored the initial state, and the bench record survived. Direct drags worked in both sizes. Touch cancellation and pinch rolled back the drag. The shared body clock schedules frames only during play, stepping or release.
+- **Met · Regression.** All five body labs passed the browser harness on local Vite. After the final tracer and keyboard changes, circulation and breathing passed again on the production build. `npm test` passed 684/684. `npm run build` succeeded with the existing warning about chunks over 500 kB. Set `BODY_DIR` to an existing directory to save both layouts with `node scripts/check-body-browser.cjs circulation`.
+- **Scope.** The 3D scan supplies a combined ventricular wall. Its color boundary, extended vessels, enlarged valve symbols and transit over two slowed beats are illustrative. The two yellow rings show the same example through a leg. Both circuits operate together. Oxygen content is qualitative. Physical phones and physiological transit times were not tested. See NHLBI on [blood flow](https://www.nhlbi.nih.gov/health/heart/blood-flow) and [heartbeats](https://www.nhlbi.nih.gov/health/heart/heart-beats).
+
+Inspected screenshots · [390 px first view](docs/heart-tour/390-ready.png) · [ventricular contraction](docs/heart-tour/1000-step-2.png) · [oxygen delivery](docs/heart-tour/390-step-7.png) · [return to right atrium](docs/heart-tour/390-step-8.png) · [extended 3D network](docs/heart-tour/390-network.png)
+
+## Earlier audit
+
 The five anatomical models and the five bench experiments are independent. Only the bench writes comparison records. The visible Korean instructions explain what each apparatus can demonstrate. The anatomical readings are relative classroom units, and the animations use illustrative timing. No clinical measurements or real transit times are implied.
 
 ## Acceptance and browser observations

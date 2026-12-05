@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {systems,instructions} from './g5Anatomy.js'
 import * as organs from '../physics/g5Organs.js'
-import {highlighted,measure as heartbeat} from '../physics/g5Heart.js'
+import {Journey,JourneyControls} from './HeartJourney.jsx'
 import {canRepeat,capacity} from '../physics/g5Kidneys.js'
 import {useBodyClock} from './useBodyClock.js'
 
@@ -54,12 +54,15 @@ function KeyboardControls({q,s,set}){
 
 export default function Anatomy({q}){
   const [path,parts]=systems[q], [hint,notes]=instructions[q]
+  const heart=q==='circulation'
+  const [large,enlarge]=useState(false)
   const first=q==='digestion'?'mouth':''
   const canvas=useRef(),view=useRef()
   const [id,select]=useState(first),[status,setStatus]=useState('loading')
   const [inspect,look]=useState(false),[s,set]=useState(()=>organs.initial(q))
   useEffect(()=>{
     let alive=true
+    if(q==='circulation')canvas.current.closest('.body-lab')?.querySelector('.body-tabs')?.scrollIntoView({block:'start'})
     const fail=()=>{if(alive)setStatus('error')}
     import('./g5AnatomyRenderer.js').then(({mount})=>{
       if(alive)view.current=mount(canvas.current,q,select,()=>setStatus('ready'),fail,set)
@@ -70,7 +73,7 @@ export default function Anatomy({q}){
     while(n--)s=organs.step(q,s,1/60)
     return s
   },[q])
-  useBodyClock(organs.step(q,s,1/60)!==s,set,tick)
+  useBodyClock(heart?!!s.play||s.returning:organs.step(q,s,1/60)!==s,set,tick)
   useLayoutEffect(()=>{view.current?.focus(id,inspect)},[id,inspect,status])
   useLayoutEffect(()=>{view.current?.draw(s)},[s,status])
   function mode(looking,key=''){
@@ -80,17 +83,31 @@ export default function Anatomy({q}){
   }
   const current=q==='digestion'&&!inspect&&s.destination
     ?(s.path<.09?'mouth':s.path<organs.gastric?'throat':s.path<organs.intestine?'stomach':'small'):id
-  return <section className="body-anatomy">
-    <div className="organ-chips">
-      <button type="button" aria-pressed={!inspect} onClick={()=>mode(false)}>직접 움직이기</button>
-      <button type="button" aria-pressed={inspect} onClick={()=>mode(true)}>돌려 보기</button>
+  const reset=<RecoveryButton onClick={()=>{mode(false,first);enlarge(false);set(organs.initial(q))}}>모형 다시</RecoveryButton>
+  const help=<div className="body-fixed">{inspect?'끌어서 돌리고 기관을 눌러 자세히 보세요.':hint}</div>
+  const stage=<div className="anatomy-stage">
+      <canvas ref={canvas} data-load={status} aria-label={path}/>
+      {(!heart||status!=='ready')&&<span>{status==='ready'?(!inspect?organs.action(q,s):parts[id]?.[0]??'돌려 보기'):status==='loading'?'모형 여는 중…':'3D를 열 수 없어요. 연결과 WebGL을 확인하세요.'}</span>}
+      {(!heart||large||inspect)&&<div>
+        {heart&&<button type="button" onClick={()=>mode(inspect,'network')}>전신</button>}
+        <button type="button" onClick={()=>mode(inspect)}>{heart?'가슴':'전체'}</button>
+        <button type="button" aria-label="확대" onClick={()=>view.current?.zoom(1.35)}>＋</button>
+        <button type="button" aria-label="축소" onClick={()=>view.current?.zoom(1/1.35)}>－</button>
+      </div>}
+    </div>
+  const tools=<div className={heart?'organ-chips journey-tools':'organ-chips'}>
+      {heart&&<button type="button" onClick={()=>{enlarge(!large&&!inspect);mode(false)}}>{large||inspect?'순환도 보기':'심장 크게'}</button>}
+      <button type="button" aria-pressed={!inspect} onClick={()=>{if(id==='network')enlarge(true);mode(false,id==='network'?id:'')}}>직접 움직이기</button>
+      <button type="button" aria-pressed={inspect} onClick={()=>mode(true,id==='network'?id:'')}>돌려 보기</button>
       {q==='digestion'&&<button type="button" onClick={()=>mode(false,'mouth')}>턱 가까이</button>}
       {q==='digestion'&&<button type="button" onClick={()=>mode(false,'stomach')}>위·작은창자 가까이</button>}
       {q==='digestion'&&s.destination>0&&s.path<1&&<button type="button" onClick={()=>set(a=>
         a.paused||a.path>=a.destination?organs.move(q,a,'food',1):organs.move(q,a,'pause',0))}>
         {s.paused||s.path>=s.destination?'계속 보기':'잠깐 멈춤'}</button>}
-      <RecoveryButton onClick={()=>{mode(false,first);set(organs.initial(q))}}>모형 다시</RecoveryButton>
+      {!heart&&reset}
     </div>
+  return <section className="body-anatomy">
+    {heart?<JourneyControls s={s} send={key=>set(a=>organs.move(q,a,key,0))} reset={reset}/>:tools}
     {!inspect&&q==='muscles'&&<div className="organ-chips">
       {['biceps','triceps'].map(key=><RecoveryButton key={key} onClick={()=>set(a=>organs.move(q,a,key,0))}>{key==='biceps'?'두':'세'} 갈래근 힘 빼기</RecoveryButton>)}
     </div>}
@@ -101,22 +118,11 @@ export default function Anatomy({q}){
       <button type="button" disabled={!canRepeat(s)} onClick={()=>set(a=>organs.move(q,a,'round',1))}>다음 여과</button>
       {[8,9].map(n=><button type="button" key={n} aria-pressed={s.recover===n} onClick={()=>set(a=>organs.move(q,a,'recover',n-8))}>물 10칸 중 {n}칸 재흡수</button>)}
     </div>}
-    <div className="body-fixed">{inspect?'끌어서 돌리고 기관을 눌러 자세히 보세요.':hint}</div>
-    <div className="anatomy-stage">
-      <canvas ref={canvas} data-load={status} aria-label={path}/>
-      <span>{status==='ready'?(!inspect?organs.action(q,s):parts[id]?.[0]??'돌려 보기'):status==='loading'?'모형 여는 중…':'3D를 열 수 없어요. 연결과 WebGL을 확인하세요.'}</span>
-      <div>
-        <button type="button" onClick={()=>mode(inspect)}>전체</button>
-        <button type="button" aria-label="확대" onClick={()=>view.current?.zoom(1.35)}>＋</button>
-        <button type="button" aria-label="축소" onClick={()=>view.current?.zoom(1/1.35)}>－</button>
-      </div>
-    </div>
-    {q==='circulation'&&<div className="heart-route" aria-label="혈액이 도는 길">
-      {[[7,'온몸','오른심장'],[1,'오른심장','폐'],[3,'폐','왼심장'],[5,'왼심장','온몸']].map(([edge,a,b])=>{
-        const active=highlighted(s).includes(edge)
-        return <span key={edge} data-flow={active}>{a} {active?(heartbeat(s).flow[edge]<0?'◀':'▶'):'→'} {b}</span>
-      })}
-    </div>}
+    {heart?<Journey s={s} expanded={large||inspect}>{stage}</Journey>:<>{help}{stage}</>}
+    {heart&&<>
+      <p className="journey-note"><b>실제 피는 모두 빨개요.</b> 순환도의 노란 고리는 폐와 다리를 지나는 예를 느리게 보여 줘요. 양쪽 심방이 함께, 이어 양쪽 심실이 함께 수축해요. 폐와 온몸에는 동시에 피가 흘러요.</p>
+      {tools}{help}
+    </>}
     {q==='excretion'&&<label>{s.round}회째 · 방광 {s.stored.toFixed(1)} / {capacity}칸 <meter value={s.stored} max={capacity}/></label>}
     <div className="body-live">모형 눈금 · {organs.reading(q,s)}</div>
     {!inspect&&<KeyboardControls q={q} s={s} set={set}/>}

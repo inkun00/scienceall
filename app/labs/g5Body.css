@@ -45,6 +45,30 @@
 .body-scene[hidden] { display:none; }
 .body-live { white-space:pre-line; min-height:4.3em; }
 
-.heart-route{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-block:6px;text-align:center;font-size:14px}
-.heart-route span{background:#edf2f5;color:#243853;border-radius:6px;padding:5px 1px}
-.heart-route [data-flow=true]{background:#122b49;color:#fff899;font-weight:bold}
+.journey-controls button { flex:1; white-space:nowrap; }
+.body-lab .journey-controls button:first-child { background:#136967; color:white; }
+.journey-controls button[aria-disabled=true] { opacity:.6; }
+.journey-key { display:grid; grid-template-columns:1fr 1fr; text-align:center; gap:6px; font-size:14px; margin-bottom:6px; }
+.journey-key b { color:#a51d36; background:#fff1f2; padding:3px; border-radius:8px; }
+.journey-key b+b { color:#4439a2; background:#f1efff; }
+.journey-title { text-align:center; background:#203d58; color:white; font-weight:700; padding:7px; border-radius:12px 12px 0 0; }
+.journey-title strong { color:#ffe079; margin-right:8px; }
+.journey { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:56% 44%; height:clamp(438px,75vw,535px); background:#12263e; color:white; text-align:center; border-radius:0 0 12px 12px; overflow:hidden; }
+.journey>div { display:flex; flex-direction:column; align-items:stretch; min-width:0; }
+.journey>div>b { color:#d7ebfa; padding:4px 0; font-size:14px; }
+.journey .body-map { grid-row:span 2; border-right:1px solid #476681; background:radial-gradient(#325672,#12263e); }
+.journey svg { width:100%; min-height:0; flex:1; }
+.journey text { font:bold 17px sans-serif; text-anchor:middle; }
+.heart-map text { fill:white; }
+.gate-key { font-size:14px; }
+.gate-key b { color:#ffe079; }
+.heart-scan { border-top:1px solid #476681; }
+.heart-scan .anatomy-stage { height:auto; min-height:0; flex:1; }
+.journey.expanded { grid-template:1fr / 1fr; }
+.journey.expanded :is(.body-map,.heart-map) { display:none; }
+.journey-note { font-size:15px; }
+@media(max-width:480px) {
+  .body-lab .journey-controls button { padding:5px; }
+  .journey-key { gap:0 6px; font-size:13px; }
+  .body-lab .journey-tools button { padding:5px 7px; font-size:14px; }
+}

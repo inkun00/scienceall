@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {measure as heartbeat} from '../physics/g5Heart.js'
 import {flowMarkers} from './flowMarkers.js'
+import {heartNetwork} from './heartNetwork.js'
 import {capacity} from '../physics/g5Kidneys.js'
 import {measure,rotation} from '../physics/g5Organs.js'
 import {clamp} from '../physics/g5BodyEvidence.js'
@@ -13,18 +14,9 @@ const straight=new T.Vector3(-60,-275,-4).normalize()
 const restCorrection=new T.Quaternion().setFromUnitVectors(new T.Vector3(-32,-225,43).normalize(),straight)
 const hinge=new T.Vector3(275,-60,0).normalize()
 const route=points=>new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p).multiplyScalar(.001)))
-const arch=route([[11,1246,117],[9,1284,118],[18,1300,94],[22,1274,61],[19,1220,62],[10,1130,90]]).getSpacedPoints(64)
 function pathAt(name,v){
   switch(name){
     case 'airway':return (1.42-v.y+Math.abs(v.x)*.6)*16
-    case 'cava':return -Math.abs(v.y-1.24)*28
-    case 'veins':return -Math.hypot(v.x-.023,v.z-.109,v.y-1.244)*38
-    case 'pulmonary':return (.16-v.z+Math.abs(v.x-.02)*.65)*30
-    case 'aorta':{
-      let best=Infinity,u=0
-      arch.forEach((p,i)=>{const d=p.distanceToSquared(v);if(d<best){best=d;u=i}})
-      return u/9
-    }
     case 'ureters':{
       const inlet=v.x<0?1.02:1.04
       return clamp((inlet-v.y)/(inlet-.823))
@@ -45,6 +37,7 @@ export function motion(q,meshes,scene,manifest){
   const food=digestion?.food
   const drop=q==='excretion'?marker(0xffcf55,.004):null
   const flow=flowMarkers(q,scene,extras)
+  const network=q==='circulation'?heartNetwork(scene,extras):null
   const outlet=route([[-2,793,88],[-2,770,91],[0,748,98]])
   const inlets={}
   let tube,fluid,drops
@@ -97,6 +90,18 @@ export function motion(q,meshes,scene,manifest){
         for(let j=start;j<end;j++)d.chamber[g.index.getX(j)]=group
         start=end
       })
+      // The source has a single ventricular wall. Tint its two sides
+      // approximately; the separate atrial meshes use their source IDs.
+      const colors=[0x685ce0,0xeb4554,0xff9398,0xa9acff].map(c=>new T.Color(c))
+      const tint=new T.Float32BufferAttribute(new Float32Array(3*a.count),3)
+      for(let i=0;i<a.count;i++){
+        const side=a.getX(i)>.038+.32*(a.getZ(i)-.14)
+        const c=colors[d.chamber[i]?d.chamber[i]+1:+side]
+        tint.setXYZ(i,c.r,c.g,c.b)
+      }
+      g.setAttribute('color',tint)
+      m.material.vertexColors=true
+      m.material.color.setHex(0xffffff)
     }
     if(['mouth','teeth'].includes(m.name)){
       d.lower=new Uint8Array(a.count)
@@ -141,7 +146,8 @@ export function motion(q,meshes,scene,manifest){
     digestion?.update(s,inspect,span,selected)
     if(digestion&&lastJaw===s.jaw)return
     lastJaw=s.jaw
-    const lit=flow.update(s,breath,beat,inspect)
+    flow.update(s,breath,beat,inspect)
+    network?.update(s,inspect,selected)
     if(drop){
       tube.visible=!inspect||!selected||selected==='bladder'
       const fill=s.stored/capacity,r=Math.cbrt(fill)
@@ -167,9 +173,8 @@ export function motion(q,meshes,scene,manifest){
       const {rest,lower,path}=m.userData,g=m.geometry,a=g.attributes.position,k=m.name
       if(path){
         if(k!=='ureters'){
-          const edge={cava:7,veins:3,pulmonary:1,aorta:5}[k]
-          m.userData.travel.value=breath?s.lung*4:s.passed[edge]*.36
-          m.userData.active.value=+(breath?!!breath.flow:lit.includes(edge))
+          m.userData.travel.value=s.lung*4
+          m.userData.active.value=+!!breath.flow
           continue
         }
         const col=g.attributes.color
@@ -188,7 +193,7 @@ export function motion(q,meshes,scene,manifest){
       }
       if(q==='excretion'&&(k==='right'||k==='left')&&!inspect)
         m.material.emissive.setHex(s[k].tubule.length?0x784807:s[k].queue.length?0x155852:0)
-      if(digestion&&!lower||k==='humerus'||k==='liver'||k==='large'||q==='excretion'&&k!=='bladder')continue
+      if(beat&&k!=='heart'||digestion&&!lower||k==='humerus'||k==='liver'||k==='large'||q==='excretion'&&k!=='bladder')continue
       const scale=breath?Math.cbrt(breath.volume):1
       for(let i=0;i<a.count;i++){
         v.fromBufferAttribute(rest,i)
@@ -200,9 +205,10 @@ export function motion(q,meshes,scene,manifest){
           const group=m.userData.chamber[i]
           if(group){
             // Keep the caval openings and posterior vein roots fixed.
-            const w=beat.atrial*clamp((y-1.196)/.022)*clamp((1.265-y)/.015)*clamp((z-.108)/.02)
-            v.x+=((group===1?.022:-.015)-x)*.24*w
-            v.z+=(.11-z)*.18*w
+            const w=beat.atrial*clamp((y-1.196)/.022)*clamp((1.265-y)/.015)*clamp((z-.099)/.02)
+            v.x+=((group===1?.022:-.015)-x)*.35*w
+            v.y+=(1.218-y)*.25*w
+            v.z+=(.11-z)*.25*w
           }else{
             const w=beat.ventricular*clamp((1.234-y)/.047)
             v.set(x+(.021-x)*w*.3,y+.017*w,z+(.124-z)*w*.23)
@@ -233,5 +239,5 @@ export function motion(q,meshes,scene,manifest){
       g.computeBoundingBox()
     }
   }
-  return {inlets,digestion,flow,fluid,drops,extras,attachments,food,portions:digestion?.portions,update}
+  return {inlets,digestion,flow,network,fluid,drops,extras,attachments,food,portions:digestion?.portions,update}
 }

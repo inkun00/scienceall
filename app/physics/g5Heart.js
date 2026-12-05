@@ -1,6 +1,7 @@
 // Ring order: RA, RV, pulmonary artery/vein, LA, LV, systemic artery/vein.
 const conductance=[45,14,3,25,45,10,1.6,25]
-export const initial=()=>({phase:0,depth:0,returning:false,volume:[3,10,9,18,3,10,10,17],passed:Array(8).fill(0)})
+export const initial=()=>({phase:0,depth:0,returning:false,play:null,beats:0,hold:0,
+  volume:[3,10,9,18,3,10,10,17],passed:Array(8).fill(0),forward:Array(8).fill(0)})
 const pulse=(t,start,width)=>t>start&&t<start+width?Math.sin(Math.PI*(t-start)/width)**2:0
 export function measure({phase,volume}){
   const atrial=pulse(phase,0,.22),ventricular=pulse(phase,.22,.38)
@@ -17,7 +18,7 @@ export function measure({phase,volume}){
 // Integrate even a single fast pointer move in small phase increments.
 // Each edge debits exactly what its neighbour receives.
 function advance(s,end){
-  const volume=s.volume.slice(),passed=s.passed.slice()
+  const volume=s.volume.slice(),passed=s.passed.slice(),forward=s.forward.slice()
   let phase=s.phase
   while(phase<end){
     const h=Math.min(.002,end-phase)
@@ -28,28 +29,46 @@ function advance(s,end){
       volume[i]-=amount
       volume[j]+=amount
       passed[i]+=amount
+      forward[i]+=Math.max(0,amount)
     })
     phase+=h
   }
-  return {...s,volume,passed,phase:end}
+  return {...s,volume,passed,forward,phase:end,hold:0,depth:Math.min(1,end/.42)}
+}
+// Two illustrative beats follow one marker. The four paired valves and
+// both circuits still integrate simultaneously, including signed venous flow.
+const stops=[.11,.39,.67,1]
+export function example({phase,beats}){
+  if(!phase&&beats)return {edge:beats%2?3:7,u:1}
+  const i=stops.findIndex(t=>phase<=t)
+  // Cross the chamber exits during their open windows only.
+  const start=[0,.31,.39,.67][i]
+  return {edge:4*(beats%2)+i,u:Math.max(0,(phase-start)/(stops[i]-start))}
 }
 export function move(s,id,v){
+  if(id==='toggle')return {...s,play:s.play||s.returning?null:'auto',returning:false}
+  if(id==='next')return s.play==='step'?s:{...s,play:'step',returning:false}
+  if(s.play)return s
   if(id==='release')return {...s,returning:s.phase>0}
   if(s.returning||v<=s.depth)return s
   return {...advance(s,.42*v),depth:v}
 }
 export function step(s,dt){
-  if(!s.returning)return s
-  const next=advance(s,Math.min(1,s.phase+dt*.42))
-  return next.phase===1?{...next,phase:0,depth:0,returning:false}:next
+  if(!s.play&&!s.returning)return s
+  if(s.play==='auto'&&s.hold>0)return {...s,hold:Math.max(0,s.hold-dt)}
+  const goal=s.play?stops.find(t=>t>s.phase):1
+  const speed=!s.play?.42:goal===.11?.09:goal===.39?(s.phase<.30?.30:.09):.18
+  const next=advance(s,Math.min(goal,s.phase+dt*speed))
+  if(next.phase===goal&&s.play==='step')next.play=null
+  if(next.phase===goal&&s.play==='auto')next.hold=.36
+  return next.phase===1?{...next,phase:0,depth:0,beats:s.beats+1,returning:false}:next
 }
 export const phaseName=s=>!s.phase?'박동 준비':s.phase<.22?'심방 수축':s.phase<.47?'심실 수축':'심실 이완'
 // Emphasise the dominant pair of vessel flows; smaller simultaneous
 // flows still contribute to the pressure and volume calculation.
 export function highlighted(s){
-  if(!s.phase)return []
   const {flow:f}=measure(s)
-  return (f[1]+f[5]>Math.abs(f[7])+Math.abs(f[3])?[1,5]:[7,3]).filter(i=>Math.abs(f[i])>.01)
+  return (f[1]+f[5]>Math.max(0,f[7])+Math.max(0,f[3])?[1,5]:[7,3]).filter(i=>f[i]>.01)
 }
 export function reading(s){
   const {flow}=measure(s),f=v=>v.toFixed(1)
