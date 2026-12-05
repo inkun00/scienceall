@@ -187,11 +187,14 @@ const g5Term1BLabs={
 };
 
 import * as g5Term1A from './G5Term1AUnit3DLabs.jsx';
-import { lessons as g5Term1ALessons } from '../physics/g5Term1AUnit3d.js';
+import { lessons as g5Term1ALessons, record as g5Term1ARecord } from '../physics/g5Term1AUnit3d.js';
 
 function g5Entry(quest, Component) {
   const [title,prompt]=g5Term1ALessons[quest];
-  return {title,prompt,mode: '3D',version:'g5-1-a-3d',Component};
+  const entry={title,prompt,mode: '3D',version:'g5-1-a-3d',Component};
+  if (['deposition','layers','grains','mold','clues'].includes(quest))
+    entry.isReady=saved=>g5Term1ARecord(quest,saved).ready;
+  return entry;
 }
 const g5Term1ALabs={
   'g5-1-strata/deposition': g5Entry('deposition',g5Term1A.G5StrataDeposition3DLab),

@@ -136,7 +136,10 @@ export function Matter3DShell({
       {logItems.length > 0 && (
         <dl className="air-scale-log">
           {logItems.map((row) => (
-            <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+            <div key={row.label}>
+              <dt>{row.label}</dt>
+              <dd>{typeof row.value === 'function' ? row.value(controlsRef) : row.value}</dd>
+            </div>
           ))}
         </dl>
       )}
