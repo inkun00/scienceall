@@ -593,6 +593,7 @@ export default function GasScene({
     }
     // A faucet gesture belongs to the physical lever, even with the cylinder nearby.
     const faucetPosition = new THREE.Vector3();
+    let faucetTouch = null;
     function pressFaucet(event) {
       if (event.button !== 0 || !thermalBench || carried || !bathTools.current) return;
       const rect = surface.getBoundingClientRect();
@@ -609,7 +610,24 @@ export default function GasScene({
       event.stopPropagation();
       event.preventDefault();
       surface.focus({ preventScroll: true });
-      bathTools.current.tap(selected[0]);
+      if (event.pointerType !== 'touch') { bathTools.current.tap(selected[0]); return; }
+      // A second finger may turn this touch into a zoom, so commit only a tap.
+      faucetTouch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, id: selected[0] };
+      renderer.domElement.setPointerCapture(event.pointerId);
+    }
+    function moveFaucetTouch(event) {
+      if (faucetTouch?.pointerId !== event.pointerId) return;
+      const { x, y } = faucetTouch;
+      if (Math.hypot(event.clientX - x, event.clientY - y) >= 12) faucetTouch.moved = true;
+    }
+    function endFaucetTouch(event) {
+      if (faucetTouch?.pointerId !== event.pointerId) return;
+      const { x, y, id, moved } = faucetTouch;
+      faucetTouch = null;
+      event.stopPropagation();
+      if (event.type === 'pointerup' && !moved && Math.hypot(event.clientX - x, event.clientY - y) < 12) {
+        bathTools.current?.tap(id);
+      }
     }
     function keyFaucet(event) {
       if (!bathTools.current || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
@@ -620,6 +638,8 @@ export default function GasScene({
     }
     if (isBath) {
       renderer.domElement.addEventListener('pointerdown', pressFaucet);
+      renderer.domElement.addEventListener('pointermove', moveFaucetTouch);
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) renderer.domElement.addEventListener(type, endFaucetTouch);
       surface.addEventListener('keydown', keyFaucet);
     }
     const detachZoom = attachProjectionZoom(renderer.domElement, camera, schedule);
@@ -688,6 +708,8 @@ export default function GasScene({
       if (frame) cancelAnimationFrame(frame);
       watcher.disconnect();
       renderer.domElement.removeEventListener('pointerdown', pressFaucet);
+      renderer.domElement.removeEventListener('pointermove', moveFaucetTouch);
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) renderer.domElement.removeEventListener(type, endFaucetTouch);
       surface.removeEventListener('keydown', keyFaucet);
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       simulation?.free();

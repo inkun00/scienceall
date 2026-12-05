@@ -321,7 +321,7 @@ export function UpperGradeLab({ lab, value, change }) {
         if (part.fixed && !part.rotatable) return <span key={part.id} className="upper-lab-fixed" style={style}>{part.label}</span>;
         return <React.Fragment key={part.id}>
           <button type="button" className="upper-lab-grip" aria-describedby={lab.instructionsId}
-            data-part={part.id} data-x={part.x} data-y={part.y} data-axis={part.axis}
+            data-part={part.id} data-apparatus-twist={part.rotatable ? '' : undefined} data-x={part.x} data-y={part.y} data-axis={part.axis}
             data-rotation={part.rotation} data-selected={selected === part.id ? '' : undefined}
             data-held={held === part.id ? '' : undefined}
             style={style} {...controls(part.id)}>

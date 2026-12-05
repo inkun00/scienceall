@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { frameApparatus } from './frameApparatus.js';
-import { registerApparatusZoom, stepApparatusZoom } from './apparatusZoom.js';
+import { attachProjectionZoom, getApparatusZoom } from './apparatusZoom.js';
 
 const { clamp } = THREE.MathUtils;
 
@@ -69,7 +69,7 @@ export function createLabCameraRig(canvas, envelope, {
   function panBy(dxPixels, dyPixels) {
     const height = Math.max(1, canvas.clientHeight);
     const visibleHeight = 2 * state.distance * Math.tan((camera.fov * Math.PI) / 360);
-    const unitsPerPx = visibleHeight / height;
+    const unitsPerPx = visibleHeight / height / (getApparatusZoom(canvas)?.getView().scale ?? 1);
 
     const right = new THREE.Vector3();
     const up = new THREE.Vector3();
@@ -116,20 +116,13 @@ export function createLabCameraRig(canvas, envelope, {
     state.polar = state.homePolar;
     state.distance = state.homeDistance;
     state.panOffset.set(0, 0, 0);
+    getApparatusZoom(canvas)?.reset();
     apply();
   }
 
-  const getRatio = () => state.homeDistance / state.distance;
-  const dispose = registerApparatusZoom(canvas, {
-    getRatio,
-    change(direction) {
-      const ratio = stepApparatusZoom(getRatio(), direction, Math.min(1 / maxZoom, 1), Math.max(1 / minZoom, 1));
-      // Preserve the orbit and the target. A full camera reset remains separate.
-      state.distance = state.homeDistance / ratio;
-      apply();
-      return ratio;
-    },
-  });
+  // These rigs are continuously rendered; keep existing orbit and wheel/dolly
+  // controls independent of the anchored view.
+  const dispose = attachProjectionZoom(canvas, camera, () => {});
 
   recomputeHomeDistance();
   return {

@@ -86,9 +86,22 @@ html:has(.workbench.is-maximized), body:has(.workbench.is-maximized) { overflow:
 
 /* Compact controls have their own row in portrait so the apparatus stays hittable. */
 .workbench-compact-label { display: none; }
-.workbench-zoom-actions { display: flex; gap: .25rem; align-items: center; }
-.workbench-zoom-actions .workbench-size-toggle { justify-content: center; min-width: 44px; padding-inline: .35rem; font-size: 1.15rem; }
-.workbench-zoom-actions .workbench-zoom-value { min-width: 59px; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.workbench-zoom-actions { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; justify-content: flex-end; }
+.workbench-zoom-hint { font-size: .75rem; line-height: 1.25; color: #354564; }
+.workbench-zoom-touch { display: none; }
+@media (pointer: coarse) {
+  .workbench-zoom-touch { display: inline; }
+  .workbench-zoom-mouse { display: none; }
+}
+.workbench :is([data-focused-stage]:not([data-focused-stage="companion"]), .lab-vessel, .air-scale-surface,
+  .pilot-lift-stage, .gas-exhibit-stage, .g3-stage, .lever-stage, .physics-bench-field, .grade4-food-web,
+  .magnet-rail, .push-pull-stage, .g4-direct-board, .upper-lab-stage, .lab-scene-3d) { touch-action: none; }
+.workbench [data-board-view] {
+  transform-origin: top left;
+  translate: var(--board-view-x) var(--board-view-y);
+  scale: var(--board-view-scale);
+  clip-path: inset(var(--board-view-clip));
+}
 .workbench-landscape-toggle[aria-pressed="true"] { background: #e5eefc; border-color: #617ead; color: #243f70; }
 .workbench-rotate-hint { display: none; margin: 0; font-size: .75rem; line-height: 1.25; color: #354564; }
 .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar > :is(.workbench-zoom-actions,.workbench-rotate-hint) { display: flex; }
@@ -97,7 +110,6 @@ html:has(.workbench.is-maximized), body:has(.workbench.is-maximized) { overflow:
 .workbench.is-maximized[data-compact-maximized] .workbench-compact-label { display: inline; }
 .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar .workbench-view-actions { gap: .28rem; }
 .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar .workbench-size-toggle { font-size: .77rem; padding-inline: .42rem; }
-.workbench.is-maximized[data-compact-maximized] > .workbench-toolbar .workbench-zoom-actions button:not(.workbench-zoom-value) { font-size: 1.15rem; }
 @media (orientation: portrait) {
   .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar {
     display: grid; justify-content: end; align-content: center; justify-items: end; padding-block: 3px; gap: 4px;
@@ -114,27 +126,9 @@ html:has(.workbench.is-maximized), body:has(.workbench.is-maximized) { overflow:
   }
   .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar > .workbench-view-actions { margin-inline-start: auto; }
 }
-/* Non-camera boards use layout zoom, not a graphic-only transform. Their DOM
-   rects still match pointer geometry. The panel is scrollable to reach edges. */
-.workbench.is-maximized[data-focus-layout][data-zoomed-board] { overflow: auto; }
-.workbench.is-maximized[data-focus-layout][data-zoomed-board] > .workbench-toolbar { position: sticky; top: 0; left: 0; }
-.workbench.is-maximized[data-focus-layout][data-zoomed-board] [data-focused-stage]:not([data-focused-stage="companion"]) {
-  zoom: var(--apparatus-view-zoom, 1);
-  align-self: start; justify-self: start;
-}
-
-.workbench-zoom-announcement {
-  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap;
-}
-@media (orientation: landscape) and (max-width: 520px) {
+@media (orientation: landscape) and (max-width: 660px) {
   .workbench.is-maximized[data-compact-maximized] > .workbench-toolbar {
     display: grid; justify-content: end; align-content: center; justify-items: end; padding-block: 3px; gap: 4px;
   }
   .workbench.is-maximized[data-compact-maximized][data-focus-layout] { --focus-bar-height: 100px; }
-}
-.workbench.is-maximized[data-focus-layout][data-zoomed-board] [data-focused-stage]:not([data-focused-stage="companion"]) {
-  width: var(--apparatus-base-width, 100%);
-  height: var(--apparatus-base-height, auto);
-  max-width: none; max-height: none;
 }
