@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {measure} from '../physics/g5BodyBreathing.js'
-import {drain,rotation} from '../physics/g5Organs.js'
+import {measure as heartbeat} from '../physics/g5Heart.js'
+import {measure,drain,rotation} from '../physics/g5Organs.js'
 import {clamp} from '../physics/g5BodyEvidence.js'
 
 import {digestiveMotion,jawPivot,tongueHeight} from './digestiveMotion.js'
@@ -39,9 +39,32 @@ export function motion(q,meshes,scene,manifest){
   const digestion=q==='digestion'?digestiveMotion(meshes,scene,manifest,extras):null
   const food=digestion?.food
   const drop=q==='excretion'?marker(0xffcf55,.004):null
+  // Registered surface vertices near the radial tuberosity and olecranon.
+  const attachments={}
+  if(q==='muscles'){
+    const bone=meshes.find(m=>m.name==='forearm').geometry.attributes.position
+    for(const [name,target,color] of [['biceps',[-225,1008,75],0xffd345],['triceps',[-214,1048,50],0x54defa]]){
+      const goal=new T.Vector3(...target).multiplyScalar(.001),anchor=new T.Vector3()
+      for(let i=0;i<bone.count;i++)
+        if(v.fromBufferAttribute(bone,i).distanceTo(goal)<anchor.distanceTo(goal))anchor.copy(v)
+      const muscle=meshes.find(m=>m.name===name).geometry.attributes.position,tip=new T.Vector3(0,2,0)
+      for(let i=0;i<muscle.count;i++)if(muscle.getY(i)<tip.y)tip.fromBufferAttribute(muscle,i)
+      attachments[name]={anchor,tip,shift:anchor.clone().sub(tip),dot:marker(color,.004)}
+    }
+  }
   for(const m of meshes){
     const g=m.geometry,a=g.attributes.position,d=m.userData
     d.rest=a.clone()
+    if(m.name==='heart'){
+      // Source groups are ventricular wall, left atrium and right atrium.
+      d.chamber=new Uint8Array(a.count)
+      let start=0
+      manifest.routes.circulation.heart.forEach((row,group)=>{
+        const end=start+3*row[6]
+        for(let j=start;j<end;j++)d.chamber[g.index.getX(j)]=group
+        start=end
+      })
+    }
     if(['mouth','teeth'].includes(m.name)){
       d.lower=new Uint8Array(a.count)
       let face=0
@@ -77,6 +100,9 @@ export function motion(q,meshes,scene,manifest){
   let lastJaw
   function update(s,inspect,span,selected){
     const breath=q==='breathing'?measure(s):null
+    const beat=q==='circulation'?heartbeat(s):null
+    for(const {anchor,dot} of Object.values(attachments))
+      dot.position.copy(anchor).sub(elbow).applyAxisAngle(axis,rotation(s)).add(elbow)
     digestion?.update(s,inspect,span,selected)
     if(digestion&&lastJaw===s.jaw)return
     lastJaw=s.jaw
@@ -89,9 +115,9 @@ export function motion(q,meshes,scene,manifest){
       const {rest,lower,path}=m.userData,g=m.geometry,a=g.attributes.position,k=m.name
       if(path){
         if(k!=='ureters'){
-          const inward=k==='cava'||k==='veins'
-          m.userData.travel.value=breath?s.lung*4:(inward?s.drawn:s.sent)*.36
-          m.userData.active.value=+(breath?!!breath.flow:inward?s.drawn>0:s.sent>0)
+          const edge={cava:7,veins:3,pulmonary:1,aorta:5}[k]
+          m.userData.travel.value=breath?s.lung*4:s.passed[edge]*.36
+          m.userData.active.value=+(breath?!!breath.flow:!!s.phase&&!!beat.flow[edge])
           continue
         }
         const col=g.attributes.color
@@ -108,6 +134,8 @@ export function motion(q,meshes,scene,manifest){
         m.position.copy(elbow).sub(v.copy(elbow).applyAxisAngle(axis,rotation(s)))
         continue
       }
+      if(q==='excretion'&&(k==='right'||k==='left')&&!inspect)
+        m.material.emissive.setHex(s[k].tubule.length?0x784807:s[k].queue.length?0x155852:0)
       if(digestion&&!lower||k==='humerus'||k==='liver'||k==='large'||q==='excretion'&&k!=='bladder')continue
       const scale=breath?Math.cbrt(breath.volume):1
       for(let i=0;i<a.count;i++){
@@ -117,23 +145,33 @@ export function motion(q,meshes,scene,manifest){
           if(k==='diaphragm')v.y-=.054*s.depth*clamp((y-1.02)/.15)*(1-.38*(x/.125)**2)
           else v.set(x*scale,1.37+(y-1.37)*scale,.102+(z-.102)*scale)
         }else if(k==='heart'){
-          const w=clamp((1.265-y)/.056)*s.depth
-          v.set(x+(.021-x)*w*.3,y+.017*w,z+(.124-z)*w*.23)
+          const group=m.userData.chamber[i]
+          if(group){
+            // Keep the caval openings and posterior vein roots fixed.
+            const w=beat.atrial*clamp((y-1.196)/.022)*clamp((1.265-y)/.015)*clamp((z-.108)/.02)
+            v.x+=((group===1?.022:-.015)-x)*.24*w
+            v.z+=(.11-z)*.18*w
+          }else{
+            const w=beat.ventricular*clamp((1.234-y)/.047)
+            v.set(x+(.021-x)*w*.3,y+.017*w,z+(.124-z)*w*.23)
+          }
         }else if(k==='biceps'||k==='triceps'){
-          const front=k==='biceps',d=s.bend*(front?1:-1),belly=Math.sin(Math.PI*clamp((y-1.055)/.245))**2
+          const front=k==='biceps',d=.65*s.bend*(front?1:-1)+.45*s[k],belly=Math.sin(Math.PI*clamp((y-1.055)/.245))**2
           v.x+=(x-(-.216+.23*(y-1.04)))*.34*d*belly
           v.z+=(z-(front?.079:.056))*.5*d*belly
           v.y+=.018*d*belly
-          const attach=clamp((1.105-y)/.065)
+          const {tip,shift}=attachments[k]
+          v.addScaledVector(shift,clamp(1-(y-tip.y)/.04))
+          const attach=clamp((1.115-y)/.063)
           if(attach)v.sub(elbow).applyAxisAngle(axis,rotation(s)*attach).add(elbow)
         }else if(lower){
           if(k==='mouth'&&g.attributes.segment.getX(i))tongueHeight(v,s.jaw)
           if(lower[i])v.sub(jawPivot).applyAxisAngle(axis,s.jaw*.39).add(jawPivot)
         }else if(k==='bladder'){
-          const w=clamp((.829-y)/.024),fill=s.stored/2
-          v.x*=1+w*(.4*fill-.18*s.gate)
-          v.z+=(z-.094)*w*(.4*fill-.18*s.gate)
-          v.y-=w*(.012*fill+.006*s.gate)
+          const w=clamp((.829-y)/.024),fill=s.stored/4
+          v.x*=1+w*(.4*fill-.18*s.detrusor)
+          v.z+=(z-.094)*w*(.4*fill-.18*s.detrusor)
+          v.y-=w*(.012*fill-.004*s.detrusor)
         }
         a.setXYZ(i,v.x,v.y,v.z)
       }
@@ -143,5 +181,5 @@ export function motion(q,meshes,scene,manifest){
       g.computeBoundingBox()
     }
   }
-  return {extras,food,portions:digestion?.portions,update}
+  return {extras,attachments,food,portions:digestion?.portions,update}
 }

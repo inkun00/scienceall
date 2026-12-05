@@ -35,7 +35,7 @@
 .body-credit a { color:#165d72; text-decoration:underline; }
 
 .body-meter { display:flex; height:8px; margin:5px 0 10px; border-radius:4px; overflow:hidden; }
-.body-anatomy .body-live { margin-top:4px; }
+.body-anatomy .body-live { white-space:pre-line; overflow-wrap:anywhere; margin-top:4px; }
 .body-lab :is(.body-scene,.anatomy-stage,button) { scroll-margin-block:80px; }
 
 

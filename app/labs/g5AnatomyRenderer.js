@@ -87,11 +87,13 @@ export function mount(canvas,q,pick,ready,failed,set) {
       const height=camera.top-camera.bottom,width=camera.right-camera.left
       const vertical=(part,v,travel)=>b=>send(part,v+(b.y-p.y)*height/travel)
       let drag,end
-      if(q==='breathing'&&id==='diaphragm')drag=vertical(id,state.depth,.054)
-      if(q==='circulation'&&id==='heart'&&point.y<1.255){
+      if(q==='breathing'&&id==='diaphragm'){
+        drag=vertical(id,state.depth,.054)
+        end=()=>send('release',0)
+      }
+      if(q==='circulation'&&id==='heart'&&!state.returning){
         drag=vertical(id,state.depth,.045)
         end=()=>send('release',0)
-        if(state.returning)send(id,state.depth)
       }
       if(q==='excretion'){
         if(id==='left'||id==='right')drag=vertical(id,state[id].filtered/10,.075)
@@ -118,7 +120,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
         if(object.userData.lower?.[face.a])drag=vertical('jaw',state.jaw,.023)
       }
       if(q==='muscles'){
-        if(id==='biceps'||id==='triceps')drag=vertical(id,state.bend,id==='biceps'?-.13:.13)
+        if(id==='biceps'||id==='triceps')drag=vertical(id,state[id],-.13)
         if(id==='forearm'&&point.distanceTo(elbow)>.026){
           const pivot=elbow.clone().project(camera)
           const angle=b=>Math.atan2((b.x-(pivot.x+1)/2)*width,(b.y-(1-pivot.y)/2)*height)
@@ -169,7 +171,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
   observer.observe(canvas)
   function free(mesh){mesh.geometry.dispose();mesh.material.dispose()}
   Promise.all([new GLTFLoader().loadAsync('/models/bodyparts/'+q+'.glb'),
-    q==='digestion'?fetch('/models/bodyparts/sources.txt').then(r=>r.json()):null
+    ['digestion','circulation'].includes(q)?fetch('/models/bodyparts/sources.txt').then(r=>r.json()):null
   ]).then(([{scene:model},manifest])=>{
     model.traverse(mesh=>{
       if(!mesh.isMesh)return

@@ -1,7 +1,26 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {systems} from './g5Anatomy.js'
+import {systems,instructions} from './g5Anatomy.js'
 import * as organs from '../physics/g5Organs.js'
 import {useBodyClock} from './useBodyClock.js'
+
+// Chrome can omit the compatibility click immediately after a canvas drag.
+// Only accept a short, uncancelled touch on the same control.
+function RecoveryButton({onClick,children}){
+  const start=useRef(null)
+  return <button type="button" onClick={onClick}
+    onTouchStart={e=>{start.current=e.touches.length===1?e.touches[0]:null}}
+    onPointerCancel={()=>{start.current=null}}
+    onTouchCancel={()=>{start.current=null}}
+    onTouchEnd={e=>{
+      const a=start.current,b=e.changedTouches[0]
+      start.current=null
+      if(!a||e.touches.length||a.identifier!==b.identifier||
+        Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)>8||
+        document.elementFromPoint(b.clientX,b.clientY)!==e.currentTarget)return
+      e.preventDefault()
+      onClick()
+    }}>{children}</button>
+}
 
 export function Credit(){
   return <footer className="body-credit">
@@ -12,7 +31,7 @@ export function Credit(){
 }
 
 export default function Anatomy({q}){
-  const [path,parts]=systems[q], [hint,notes]=organs.instructions[q]
+  const [path,parts]=systems[q], [hint,notes]=instructions[q]
   const first=q==='digestion'?'mouth':''
   const canvas=useRef(),view=useRef()
   const [id,select]=useState(first),[status,setStatus]=useState('loading')
@@ -48,12 +67,21 @@ export default function Anatomy({q}){
       {q==='digestion'&&s.destination>0&&s.path<1&&<button type="button" onClick={()=>set(a=>
         a.paused||a.path>=a.destination?organs.move(q,a,'food',1):organs.move(q,a,'pause',0))}>
         {s.paused||s.path>=s.destination?'계속 보기':'잠깐 멈춤'}</button>}
-      <button type="button" onClick={()=>{mode(false,first);set(organs.initial(q))}}>모형 다시</button>
+      <RecoveryButton onClick={()=>{mode(false,first);set(organs.initial(q))}}>모형 다시</RecoveryButton>
     </div>
+    {!inspect&&q==='muscles'&&<div className="organ-chips">
+      {['biceps','triceps'].map(key=><RecoveryButton key={key} onClick={()=>set(a=>organs.move(q,a,key,0))}>{key==='biceps'?'두':'세'} 갈래근 힘 빼기</RecoveryButton>)}
+    </div>}
+    {!inspect&&q==='digestion'&&<div className="organ-chips" aria-label="연동운동의 힘">
+      {[1,.5,0].map((v,i)=><button type="button" key={v} aria-pressed={s.strength===v} onClick={()=>set(a=>organs.move(q,a,'strength',v))}>{['밀기','약하게','밀기 끄기'][i]}</button>)}
+    </div>}
+    {!inspect&&q==='excretion'&&<div className="organ-chips">
+      {[8,9].map(n=><button type="button" key={n} aria-pressed={s.recover===n} onClick={()=>set(a=>organs.move(q,a,'recover',n-8))}>물 10칸 중 {n}칸 재흡수</button>)}
+    </div>}
     <div className="body-fixed">{inspect?'끌어서 돌리고 기관을 눌러 자세히 보세요.':hint}</div>
     <div className="anatomy-stage">
       <canvas ref={canvas} data-load={status} aria-label={path}/>
-      <span>{status==='ready'?(q==='digestion'&&!inspect?organs.stage(s):parts[id]?.[0]??(inspect?'돌려 보기':'직접 움직이기')):status==='loading'?'모형 여는 중…':'3D를 열 수 없어요. 연결과 WebGL을 확인하세요.'}</span>
+      <span>{status==='ready'?(!inspect?organs.action(q,s):parts[id]?.[0]??'돌려 보기'):status==='loading'?'모형 여는 중…':'3D를 열 수 없어요. 연결과 WebGL을 확인하세요.'}</span>
       <div>
         <button type="button" onClick={()=>mode(inspect)}>전체</button>
         <button type="button" aria-label="확대" onClick={()=>view.current?.zoom(1.35)}>＋</button>

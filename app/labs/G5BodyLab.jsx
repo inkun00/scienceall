@@ -1,7 +1,7 @@
 import React,{useRef,useState,useEffect,useLayoutEffect,useMemo,useCallback} from 'react'
 import {models,observations,record,sources,start,act,sample,clamp} from '../physics/g5BodyEvidence.js'
 import Anatomy from './G5Anatomy.jsx'
-import {apparatus} from './g5Anatomy.js'
+import {apparatus,limits} from './g5Anatomy.js'
 import {gestures} from './bodyGestures.js'
 import {useBodyClock} from './useBodyClock.js'
 import './g5Body.css'
@@ -154,6 +154,7 @@ export default function BodyLab({quest:q,value,change}) {
     </nav>
     {anatomy?<Anatomy q={q}/>:<>
       <div className="body-fixed">{m.guideItems[0]}</div>
+      <p>{limits[q]}</p>
       <Scene trial={trial} q={q} s={s} set={set} busy={busy}/>
       <div className="body-live">모형 눈금 · {m.reading(s)}</div>
       <small>휠·두 손가락으로 확대, 확대 후 빈 곳을 끌어 이동해요.</small>

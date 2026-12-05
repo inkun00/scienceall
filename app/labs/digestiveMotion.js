@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {gastric,mixed,intestine,mixing,portionPath,wallScale} from '../physics/g5Organs.js'
+import {gastric,mixed,intestine,mixing,portionPath,wallScale,distance} from '../physics/g5Organs.js'
 
 const clamp=t=>Math.min(1,Math.max(0,t))
 const axis=new T.Vector3(1,0,0)
@@ -50,6 +50,8 @@ export function digestiveMotion(meshes,scene,manifest,extras){
   const bowel=find('small'),gut=register(bowel,small,manifest.routes.digestion.small[0][6])
   const pipe=find('throat'),esophagus=register(pipe,throat,pipe.geometry.index.count/3)
   const sac=find('stomach'),v=new T.Vector3()
+  const exit=register(sac,outlet,sac.geometry.index.count/3)
+  for(const [i,{u,radial}] of exit)if(u<.12||radial.length()>.025)exit.delete(i)
   function solid(geometry,color){
     const m=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.42}))
     scene.add(m)
@@ -118,7 +120,7 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     a.needsUpdate=true
     g.computeVertexNormals()
   }
-  let previous=-1
+  let previous=-1,lastStrength
   function update(s,inspect,span,selected){
     const t=s.path,mix=mixing(s),phase=mix*6*Math.PI
     const paths=portions.map((_,i)=>portionPath(s,i))
@@ -171,17 +173,17 @@ export function digestiveMotion(meshes,scene,manifest,extras){
         m.quaternion.setFromUnitVectors(axis,tangent)
       }
     })
-    if(previous===t)return
-    if(t<gastric||previous<gastric)deform(pipe,esophagus,u=>t>.09&&t<gastric&&u>.13?
-      wallScale((u-t/gastric)*throat.getLength()):1)
-    if(t>=mixed||previous>=mixed)deform(bowel,gut,u=>{
+    if(previous===t&&lastStrength===s.strength)return
+    lastStrength=s.strength
+    if(t<gastric||previous<gastric)deform(pipe,esophagus,u=>t>=.09&&t<gastric&&u>.10?
+      wallScale(distance(u*gastric)-distance(s.wave),s.strength):1)
+    const opening=t=>{
       let scale=1
-      for(const p of paths)if(p>mixed&&p<1){
-        const offset=(u-(p-intestine)/(1-intestine))*small.getLength()
-        scale+=wallScale(offset)-1
-      }
+      for(const p of s.portions)if(p.wave>mixed&&p.position<1)
+        scale+=wallScale(distance(t)-distance(p.wave),s.strength)-1
       return scale
-    })
+    }
+    if(t>=mixed||previous>=mixed)deform(bowel,gut,u=>opening(intestine+u*(1-intestine)))
     if(churn>0||previous>=gastric){
       const g=sac.geometry,a=g.attributes.position
       for(let i=0;i<a.count;i++){
@@ -192,6 +194,7 @@ export function digestiveMotion(meshes,scene,manifest,extras){
       a.needsUpdate=true
       g.computeVertexNormals()
     }
+    if(t>=mixed)deform(sac,exit,u=>opening(mixed+u*(intestine-mixed)))
     previous=t
   }
   return {food,update,portions}

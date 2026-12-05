@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {models,version,start,act,advance,sample,valid,record,ready,observations} from '../app/physics/g5BodyEvidence.js'
+import {measure as beat} from '../app/physics/g5Heart.js'
+import {pending} from '../app/physics/g5Kidneys.js'
 import * as organs from '../app/physics/g5Organs.js'
 import {restartExperiment,updateExperiment} from '../app/storage.js'
 
@@ -164,13 +166,30 @@ test('all organs idle until stimulated',()=>{
 test('paired heart circuits conserve circulating volume over repeated partial contractions',()=>{
   const q='circulation'
   let s=organs.initial(q)
+  const sum=s=>s.volume.reduce((a,b)=>a+b)
+  const total=sum(s),initial=s.volume.slice()
+  let closed=false
   for(let j=0;j<30;j++){
-    s=organs.move(q,s,'heart',.67)
-    near(s.sent-s.drawn,10*s.depth)
+    s=organs.move(q,s,'heart',.25)
+    assert(beat(s).atrial>0&&beat(s).ventricular===0)
+    assert.equal(organs.move(q,s,'heart',.1),s)
     s=organs.move(q,s,'release',0)
-    for(let i=0;i<60;i++)s=organs.step(q,s,1/60)
-    near(s.sent,s.drawn)
+    for(let tick=0;s.returning&&tick<180;tick++){
+      s=organs.step(q,s,1/60)
+      near(sum(s),total)
+      const {flow,pressure}=beat(s),valves=[0,1,4,5]
+      for(const i of valves){
+        assert(flow[i]>=0)
+        assert.equal(flow[i]>0,pressure[i]>pressure[i+1])
+      }
+      closed||=valves.every(i=>!flow[i])
+      assert(s.volume[1]>2&&s.volume[5]>2)
+      s.volume.forEach((v,i)=>near(v,initial[i]+s.passed[(i+7)%8]-s.passed[i]))
+    }
+    assert.equal(s.returning,false)
   }
+  assert(closed&&s.passed.every(v=>v>total))
+  assert.notEqual(s.passed[1],s.passed[5])
 })
 test('bolus has finite speed and absorption depends on fragmentation and residence',()=>{
   const q='digestion'
@@ -196,10 +215,10 @@ test('independent ureters, finite filtration, closed and empty bladder',()=>{
   for(let i=0;i<420;i++){
     if(i===0)s=organs.move(q,s,'right',.73)
     if(i===68)s=organs.move(q,s,'left',1)
-    if(i===148)s=organs.move(q,s,'bladder',0)
+    if(i===225)s=organs.move(q,s,'bladder',0)
     s=organs.step(q,s,1/60)
     near(s.left.filtered+s.right.filtered,s.left.returned+s.right.returned+
-      organs.transit(s.left)+organs.transit(s.right)+s.stored+s.out)
+      pending(s.left)+pending(s.right)+organs.transit(s.left)+organs.transit(s.right)+s.stored+s.out)
     if(i<119)near(s.out,0)
   }
   assert(s.stored>0&&s.out>0)
