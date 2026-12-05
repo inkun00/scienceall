@@ -1,42 +1,88 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record, soluteComparisonTolerance, soluteComparisonMinimum } from '../physics/g5Term1BUnit3d.js';
+import { solutionQuests, solutionsVersion } from '../physics/g5SolutionsEvidence.js';
 
 const loadRuntime=()=>import('./g5Term1BUnit3dRuntime.js');
 
 const comparisonNotes={
   dose:`서로 다른 비커에 한 종류씩, 각각 ${soluteComparisonMinimum} g 이상 넣으세요.`,
   mixed:'한 비커에 두 재료가 섞였어요. 비교하려면 처음 자리로 돌아가 한 종류씩 넣으세요.',
-  water:'두 비커의 물의 양을 같게 맞추세요.',
+  water:'처음 자리로 돌아가 물 100 g씩으로 다시 비교하세요.',
   unequal:`두 재료의 양이 달라요. 차이를 ${soluteComparisonTolerance} g 이하로 맞추세요.`,
   pouring:'붓기를 끝내고 알갱이가 물에 들어갈 때까지 기다리세요.',
-  stir:'두 비커를 각각 저어 남은 알갱이의 양이 더 이상 변하지 않는지 살펴보세요.',
+  stir:'마지막으로 부은 뒤 각 비커의 물속에서 막대를 좌우로 저으세요. 남는 양이 일정해지면 기록돼요.',
   ready:'같은 조건에서 비교한 결과예요.',
+};
+const notes={
+  dissolve:{
+    baseline:'물만 담은 질량을 재지 못했어요. 처음 자리로 돌아가 저울 눈금이 뜬 뒤 부으세요.',
+    scale:'비커를 저울 한가운데 놓고 손을 떼세요.',
+    dose:'설탕을 10 g 이상 부으세요.',
+    before:'알갱이가 남았을 때 재지 못했어요. 비커를 저울에 두고 설탕을 더 부은 뒤 기록을 기다리세요.',
+    stir:'막대를 물속에서 좌우로 저으세요. 알갱이가 다 녹을 때까지 비커를 저울에 두세요.',
+  },
+  temperature:{
+    dose:'차가운 물에 설탕이 1 g 이상 남고 따뜻한 물에서 1 g 이상 더 녹아야 기록을 비교해요. 설탕 한 컵(68 g)으로 다시 해 보세요.',
+    heat:'비커를 가열판에 올리고 80 °C로 설정하세요. 물은 약 78.9 °C까지 데워져요.',
+    cool:'가열판을 20 °C로 설정하고 설탕 알갱이가 다시 생기는지 살펴보세요.',
+    settling:'가열판을 20 °C 또는 80 °C로 설정하고 수온과 알갱이의 양이 일정해질 때까지 기다리세요.',
+  },
+  concentration:{
+    dose:'소금은 15~18 g 정도 넣으면 작은 부표가 뜨고 가라앉는 모습을 보기 좋아요.',
+    saturated:'녹지 않은 소금이 남아요. 비커 비우기를 누르고 소금을 15~18 g 정도만 넣으세요.',
+    restart:'첫 기록 전에 물을 넣었거나 소금 양이 달라졌어요. 비커 비우기를 누르고 다시 비교하세요.',
+    overflow:'소금물도 함께 넘쳐 소금 양이 달라질 수 있어요. 비커 비우기를 누르고 다시 비교하세요.',
+    bead:'작은 부표가 눌리거나 제자리를 벗어났어요. 컵을 쟁반으로 옮기세요.',
+    settling:'소금이 다 녹고 작은 부표가 멈출 때까지 기다리세요.',
+    dilute:'주사기 손잡이를 왼쪽 끝까지 한 번 밀어 물을 더하세요.',
+  },
+  compare:{float:'아직 기록이 없는 비커의 한가운데 부표를 놓으세요. 벽에 기대지 않고 똑바로 뜨면 기록돼요.'},
 };
 
 function Lab({quest,mountName,value,change}) {
-  const [title,originalGuide,labels]=lessons[quest];
+  const [title,guide,labels]=lessons[quest];
   const pouring=['dissolve','solute-type','temperature','concentration'].includes(quest);
-  const guide=quest==='concentration'?'소금을 넣고 주사기로 물을 더해 작은 부표가 뜨는 높이를 비교하세요.':originalGuide;
   const guideItems=[guide];
-  if (pouring) guideItems.push('컵을 잡고 Q/E 또는 Shift+휠로 기울이세요. 비커 위로 옮겨도 기울어요. Alt+드래그로 높이를 조절해요.');
-  if (quest==='temperature') guideItems.push('비커를 가열판에서 쟁반으로 옮겨 식을 때 생기는 결정을 관찰하세요.');
-  const state=record(quest,value);
+  if (pouring) guideItems.push('컵을 비커 위로 옮기면 기울고 38°를 넘으면 흘러요. Q/E 또는 Shift+휠로 기울기, Alt+드래그로 높이를 조절해요.',
+    '‘다시 채우기’는 컵만 채워요. 재료를 더 부으면 바뀐 양으로 다시 관찰하세요.');
+  if (solutionQuests.includes(quest)) guideItems.push('‘처음 자리로’를 누르면 이 실험의 기구와 관찰 기록이 초기화돼요.');
+  if (quest==='temperature') guideItems.push('수업용 모형은 가열과 냉각 시간을 줄였어요. 설정을 바꾼 뒤 약 15초, 비커를 쟁반에 옮겨 식힐 때는 약 1분 기다리세요. 가열판이 80 °C일 때 물은 약 78.9 °C예요.');
+  if (quest==='concentration') guideItems.push('이 모형에서 소금 15~18 g은 보통 10초 안팎이면 첫 기록이 떠요. 양에 따라 더 오래 걸려요.',
+    '물 1 mL를 1 g으로 보고 물의 양으로 수위를 정해요. 175 mL를 넘으면 물과 녹은 소금이 함께 흘러나와요. ‘비커 비우기’를 누르면 물 100 mL로 다시 시작해요.');
+  if (quest==='dissolve' || quest==='solute-type') guideItems.push('젓지 않아도 천천히 녹아요. 이 모형에서는 수십 초면 변화가 작아져요. 실제로 걸리는 시간은 알갱이 크기와 젓는 속도에 따라 달라요.');
+  const solution=solutionQuests.includes(quest);
+  const entries=solution?(value?.solutionsVersion===solutionsVersion?value.entries:[]):record(quest,value).entries;
   const readings=quest==='solute-type' ? [0,1].map(i=>{
     const b=value?.beakers?.[i];
     return {label:i?'오른쪽 비커에 들어간 양':'왼쪽 비커에 들어간 양',value:
       `소금 ${(b?.salt??0).toFixed(1)} g · 설탕 ${(b?.sugar??0).toFixed(1)} g`};
-  }).concat({label:'비교 조건',value:comparisonNotes[value?.comparisonStatus]??comparisonNotes.dose}) : [];
+  }) : [];
+  const b=value?.beakers?.[0];
+  if (b && quest==='temperature') readings.push({label:'비커에 들어간 양',value:`물 ${b.water.toFixed(1)} g · 설탕 ${b.sugar.toFixed(1)} g`},
+    {label:'현재 온도',value:`설정 ${value.setpoint.toFixed(1)} °C · 물 ${value.temp.toFixed(1)} °C`});
+  if (b && quest==='concentration') {
+    readings.push({label:'비커에 남은 양',value:`물 ${b.water.toFixed(1)} g · 소금 ${b.salt.toFixed(2)} g`});
+    if (value.overflow>0) readings.push({label:'넘친 양',value:`물 ${value.overflow.toFixed(2)} g · 소금 ${(value.overflowSalt??0).toFixed(2)} g`});
+  }
+  if (solution) {
+    const status=value?.comparisonStatus;
+    readings.push({label:'비교 조건',value:notes[quest]?.[status]??comparisonNotes[status]??guide});
+  }
   return <Matter3DShell {...{mountName,loadRuntime,value,change}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={guideItems}
-    logItems={[...readings,...labels.map((label,i)=>({label,value:state.entries[i]||'관찰 전'}))]}
+    logItems={[...readings,...labels.map((label,i)=>{
+      const o=value?.observations?.[i];
+      const water=quest==='concentration' && o?` · 물 ${o.water.toFixed(1)} g`:'';
+      return {label,value:entries?.[i]?entries[i]+water:'관찰 전'};
+    })]}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
       {pouring && <button type="button" onClick={()=>controls.current?.refill?.()}>다시 채우기</button>}
       {quest==='concentration' && <button type="button" onClick={()=>controls.current?.rinseBeaker?.()}>비커 비우기</button>}
       {quest==='temperature' && [20,80].map(temp=><button key={temp} type="button"
-        onClick={()=>controls.current?.setHeat?.(temp)}>가열판 온도 {temp} °C</button>)}
+        onClick={()=>controls.current?.setHeat?.(temp)}>가열판 설정 {temp} °C</button>)}
     </div>}/>;
 }
 

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSolutionsApparatus } from '../app/labs/g5Solutions3dRuntime.js';
+import { validStirEvidence } from '../app/physics/g5StirEvidence.js';
+import { validBrineEvidence } from '../app/physics/g5BrineEvidence.js';
+import { solutionQuests, solutionReady, warmWater } from '../app/physics/g5SolutionsEvidence.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
 import { immersion, brineDensity, floatHeight, surface } from '../app/physics/g5Term1BUnit3d.js';
 
@@ -72,6 +75,75 @@ test('the scale requires pan contact and conserves a continuous sugar dose throu
   near(lab.state.scaleGrams,100+grams,.001);
 });
 
+test('a second dose replaces the scale readings and requires stirring the new sample',async t=>{
+  let snapshot;
+  const lab=await setup(t,'dissolve',{onChange:s=>{ snapshot=s; }});
+  pour(lab,'Sugar',0,15); stir(lab,0);
+  assert.ok(snapshot.ready && validStirEvidence(snapshot));
+  const first=snapshot;
+  const restored=await setup(t,'dissolve',{initialValue:first});
+  assert.ok(restored.state.saved.ready);
+  pour(lab,'Sugar',0,lab.state.cups.Sugar);
+  const b=lab.state.beakers[0],log=lab.state.saved;
+  assert.equal(b.stirred,0);
+  assert.ok(log.observations[1].mass>first.observations[1].mass);
+  assert.equal(log.observations[2],null);
+  assert.equal(log.entries[2],'');
+  assert.equal(snapshot.ready,false);
+  const stale={...snapshot,observations:first.observations,entries:first.entries,ready:true};
+  assert.equal(validStirEvidence(stale),false);
+  restored.reset(stale); run(restored,.8);
+  assert.equal(restored.state.saved.ready,false);
+  stir(lab,0);
+  assert.ok(log.ready && validStirEvidence(snapshot));
+  assert.equal(log.observations[1].mass,log.observations[2].mass);
+  b.water+=1; lab.step();
+  assert.equal(b.stirred,0);
+  assert.equal(log.ready,false);
+  assert.equal(log.observations[0],null);
+  assert.equal(log.observations[2],null);
+});
+
+test('weighing only after stirring cannot fabricate the earlier scale reading',async t=>{
+  const lab=await setup(t,'dissolve');
+  lift(lab,'Beaker0'); move(lab,.94,.65,-.20); lab.release(); run(lab,1);
+  pour(lab,'Sugar',0,15); stir(lab,0);
+  assert.ok(!lab.state.onScale && lab.state.beakers[0].stirred>.05);
+  lift(lab,'Beaker0'); move(lab,0,.5,-.2); lab.release(); run(lab,1);
+  assert.ok(lab.state.onScale);
+  assert.equal(lab.state.saved.comparisonStatus,'before');
+  assert.equal(lab.state.saved.ready,false);
+  assert.deepEqual(lab.state.saved.observations.slice(1),[null,null]);
+});
+
+for (const q of ['dissolve','solute-type']) test(q+' dissolves naturally but vertical dips do not count as stirring',async t=>{
+  const lab=await setup(t,q);
+  pour(lab,'Sugar',0,lab.fullCup);
+  if (q==='solute-type') pour(lab,'Salt',1,lab.fullCup);
+  run(lab,60);
+  near(lab.state.beakers[0].dissolved.sugar,lab.fullCup,.02);
+  for (const [i,b] of lab.state.beakers.entries()) {
+    const p=lab.base(i);
+    lift(lab,'Rod'); move(lab,p.x,1.02,p.z);
+    for (let j=0;j<3;j++) {
+      move(lab,p.x,lab.level(i)+.09,p.z);
+      move(lab,p.x,1.02,p.z);
+    }
+    park(lab,'Rod');
+    assert.equal(b.stirred,0);
+    assert.equal(b.mixed.salt+b.mixed.sugar,0);
+  }
+  assert.equal(lab.state.saved.ready,false);
+  for (let i=0;i<lab.state.beakers.length;i++) {
+    const p=lab.base(i),y=lab.level(i)+.09;
+    lift(lab,'Rod'); move(lab,p.x,1.02,p.z);
+    move(lab,p.x,y,p.z);
+    move(lab,p.x-.09,y,p.z); move(lab,p.x+.09,y,p.z);
+    park(lab,'Rod');
+  }
+  assert.equal(lab.state.saved.ready,true);
+});
+
 test('both solutes can enter either vessel and saturate independently',async t=>{
   const lab=await setup(t,'solute-type'),[left,right]=lab.state.beakers;
   pour(lab,'Salt',1,50); pour(lab,'Sugar',0,50);
@@ -98,8 +170,12 @@ test('solute comparison rejects unequal separate samples and rechecks saved entr
   assert.equal(restored.state.saved.ready,false);
   assert.deepEqual(restored.state.saved.entries,['','']);
   pour(lab,'Salt',0,50-lab.state.beakers[0].salt);
+  assert.equal(lab.state.beakers[0].mixed.salt,0);
+  assert.ok(lab.state.beakers[1].mixed.sugar>.1);
+  assert.equal(lab.state.saved.ready,false);
   stir(lab,0);
   assert.equal(lab.state.saved.ready,true);
+  assert.ok(validStirEvidence(snapshot));
   lab.reset();
   assert.equal(lab.state.saved.comparisonStatus,'dose');
   assert.equal(lab.state.saved.ready,false);
@@ -135,6 +211,62 @@ test('tilt threshold, ballistic flight and spilled mass survive a saved-state ro
   assert.equal(restored.state.spills.length,lab.state.spills.length);
 });
 
+test('text-only lab completions cannot unlock a quest before or after mounting',async t=>{
+  for (const quest of solutionQuests) {
+    const old={quest,entries:['old','old','old'],ready:true};
+    assert.equal(solutionReady(quest,old),false);
+    const lab=await setup(t,quest,{initialValue:old});
+    assert.equal(lab.state.saved.ready,false);
+    assert.ok(!lab.state.saved.entries.includes('old'));
+    assert.deepEqual(old.entries,['old','old','old']);
+  }
+});
+
+test('two stable zero residues are observations but not evidence of a temperature difference',async t=>{
+  let snapshot;
+  const q='temperature',lab=await setup(t,q,{onChange:s=>{snapshot=s;}});
+  pour(lab,'Sugar',0,6); run(lab,6);
+  lab.setHeat(80); run(lab,17);
+  assert.ok(snapshot.observations.every(o=>o.sugar-o.dissolved<.01));
+  assert.equal(snapshot.ready,false);
+  assert.equal(solutionReady(q,{...snapshot,ready:true,comparisonStatus:'ready'}),false);
+  const restored=await setup(t,q,{initialValue:snapshot});
+  assert.equal(restored.state.saved.ready,false);
+});
+
+test('changed sugar invalidates the cold observation; a new warm-first pair survives reload',async t=>{
+  let snapshot;
+  const q='temperature', lab=await setup(t,q,{onChange:s=>{snapshot=s;}});
+  pour(lab,'Sugar',0,50); run(lab,6);
+  const first=snapshot.observations[0];
+  assert.ok(first.sugar-first.dissolved>8);
+  lab.setHeat(80); run(lab,8);
+  assert.equal(snapshot.observations[1],null);
+  lab.refill(); pour(lab,'Sugar',0,35); run(lab,7);
+  const hot=snapshot.observations[1];
+  assert.ok(hot.sugar>first.sugar && hot.sugar-hot.dissolved>10);
+  near(hot.temp,warmWater,.03);
+  assert.equal(snapshot.observations[0],null);
+  const stale={...snapshot,observations:[first,hot],ready:true,comparisonStatus:'ready'};
+  assert.equal(solutionReady(q,stale),false);
+  lab.reset(stale);
+  assert.equal(snapshot.ready,false);
+  lab.setHeat(20); run(lab,6);
+  assert.equal(snapshot.observations[0],null);
+  run(lab,13);
+  assert.equal(solutionReady(q,snapshot),true);
+  const [cold,warm]=snapshot.observations;
+  assert.equal(cold.water,warm.water);
+  assert.equal(cold.sugar,warm.sugar);
+  near(cold.temp,20,.03);
+  lab.reset(snapshot);
+  assert.equal(solutionReady(q,snapshot),true);
+  lab.state.beakers[0].water+=1;
+  lab.step();
+  assert.equal(snapshot.ready,false);
+  assert.deepEqual(snapshot.observations,[null,null]);
+});
+
 test('only the supported beaker heats; bench cooling precipitates dissolved sugar over time',async t=>{
   const lab=await setup(t,'temperature'),b=lab.state.beakers[0];
   pour(lab,'Sugar',0,68); run(lab,5);
@@ -144,6 +276,7 @@ test('only the supported beaker heats; bench cooling precipitates dissolved suga
   assert.ok(lab.state.hotplateTemp>lab.state.waterTemp && lab.state.waterTemp>20);
   run(lab,14); assert.ok(lab.state.saved.ready);
   near(b.dissolved.sugar,68,.2);
+  const cold=lab.state.saved.observations[0];
   lift(lab,'Beaker0'); move(lab,.94,.65,-.20); lab.release(); run(lab,1);
   assert.equal(lab.state.onHotplate,false);
   near(position(lab,'Beaker0').y,.078,.015);
@@ -151,11 +284,13 @@ test('only the supported beaker heats; bench cooling precipitates dissolved suga
   run(lab,4);
   assert.ok(b.dissolved.sugar<hot && b.dissolved.sugar>41);
   run(lab,40); near(b.dissolved.sugar,40.8,.2);
+  assert.deepEqual(lab.state.saved.observations[0],cold);
   assert.ok(lab.state.hotplateTemp>79 && lab.state.waterTemp<21);
 });
 
 test('one-way syringe dilutes brine, sinks the density bead and overflows on repeated strokes',async t=>{
-  const lab=await setup(t,'concentration'),b=lab.state.beakers[0];
+  let snapshot;
+  const lab=await setup(t,'concentration',{onChange:s=>{snapshot=s;}}),b=lab.state.beakers[0];
   run(lab,3);
   const low=position(lab,'Bead').y;
   const dose=pour(lab,'Salt',0,15); run(lab,20);
@@ -166,13 +301,80 @@ test('one-way syringe dilutes brine, sinks the density bead and overflows on rep
   assert.ok(position(lab,'Bead').y<high-.05);
   assert.ok(lab.state.saved.ready);
   assert.ok(parseFloat(lab.state.saved.entries[1])<parseFloat(lab.state.saved.entries[0]));
+  const [before,after]=snapshot.observations;
+  near(before.water,100,.001); near(after.water,140,.001);
+  assert.equal(after.salt,before.salt); assert.equal(after.dissolved,before.dissolved);
+  near(before.height-after.height,high-position(lab,'Bead').y,.004);
+  assert.equal(validBrineEvidence(snapshot),true);
+  for (const wrong of [{salt:before.salt+2},{dissolved:before.dissolved-1},{height:.09}]) {
+    assert.equal(validBrineEvidence({...snapshot,observations:[{...before,...wrong},after]}),false);
+  }
+  assert.equal(validBrineEvidence({...snapshot,overflowSalt:.01}),false);
+  const restored=await setup(t,'concentration',{initialValue:snapshot});
+  assert.equal(restored.state.saved.ready,true);
+  pour(restored,'Salt',0,2); run(restored,10);
+  assert.equal(restored.state.saved.comparisonStatus,'restart');
+  assert.equal(restored.state.saved.ready,false);
+  assert.deepEqual(restored.state.saved.entries,['','']);
   move(lab,1.2,.20,.27,1.5); near(b.water,140,.05);
   move(lab,.78,.20,.27,1.5); lab.release();
   near(b.water,175,.01); near(lab.state.overflow,5,.1);
-  near(b.salt,dose,.001);
+  assert.ok(lab.state.overflowSalt>.4);
+  near(b.salt+lab.state.overflowSalt,dose,1e-6);
+  near(b.water+lab.state.overflow,100+lab.state.injected,1e-6);
+  assert.equal(lab.state.saved.comparisonStatus,'overflow');
+  assert.equal(lab.state.saved.ready,false);
+  const spilled=await setup(t,'concentration',{initialValue:snapshot});
+  near(spilled.state.overflowSalt,lab.state.overflowSalt,.001);
+  assert.deepEqual(spilled.state.saved.observations,[null,null]);
+  assert.equal(spilled.state.saved.ready,false);
   lab.rinseBeaker(); near(lab.state.beakers[0].water,100,.001);
   assert.equal(lab.state.beakers[0].salt,0); assert.equal(lab.state.overflow,0);
+  assert.equal(lab.state.overflowSalt,0);
   assert.equal(lab.state.saved.ready,false);
+  near(position(lab,'Piston').x,1.2,.001);
+  pour(lab,'Salt',0,15); run(lab,8);
+  lab.grab('Piston'); move(lab,.78,.20,.27); lab.release(); run(lab,5);
+  assert.equal(validBrineEvidence(snapshot),true);
+});
+
+test('a saturated brine with grains left over cannot isolate the effect of adding water',async t=>{
+  const lab=await setup(t,'concentration');
+  pour(lab,'Salt',0,40); run(lab,10);
+  assert.equal(lab.state.saved.comparisonStatus,'saturated');
+  assert.equal(lab.state.saved.entries[0],'');
+  lab.grab('Piston'); move(lab,.78,.20,.27); lab.release(); run(lab,10);
+  assert.equal(lab.state.saved.ready,false);
+});
+
+test('adding water while salt dissolves cannot create a brine baseline, even after reload',async t=>{
+  let snapshot;
+  const lab=await setup(t,'concentration',{onChange:s=>{snapshot=s;}});
+  pour(lab,'Salt',0,15);
+  const b=lab.state.beakers[0];
+  assert.ok(b.dissolved.salt>0 && b.dissolved.salt<b.salt);
+  lab.grab('Piston'); move(lab,.78,.20,.27); lab.release(); run(lab,10);
+  assert.equal(lab.state.saved.comparisonStatus,'restart');
+  assert.deepEqual(lab.state.saved.entries,['','']);
+  const restored=await setup(t,'concentration',{initialValue:{...snapshot,ready:true,entries:['14 %','11 %']}});
+  assert.equal(restored.state.saved.ready,false);
+  assert.deepEqual(restored.state.saved.observations,[null,null]);
+});
+
+test('a cup pressing the density bead blocks the brine reading until the bead settles freely',async t=>{
+  const lab=await setup(t,'concentration');
+  pour(lab,'Salt',0,15);
+  const p=position(lab,'Bead');
+  lift(lab,'Salt'); move(lab,p.x,1.04,p.z); move(lab,p.x,.18,p.z,4);
+  assert.ok(lab.physics.hasContact(lab.items.Salt.collider,lab.items.Bead.collider));
+  assert.equal(lab.state.saved.comparisonStatus,'bead');
+  assert.equal(lab.state.saved.entries[0],'');
+  park(lab,'Salt'); run(lab,8);
+  assert.equal(lab.state.saved.comparisonStatus,'dilute');
+  lab.grab('Piston'); move(lab,.78,.20,.27,.3);
+  assert.equal(lab.state.saved.ready,false);
+  lab.release(); run(lab,8);
+  assert.equal(lab.state.saved.ready,true);
 });
 
 test('the unlocked float rocks upright, measures both immersion depths, and falls on the bench',async t=>{
@@ -181,7 +383,9 @@ test('the unlocked float rocks upright, measures both immersion depths, and fall
     const b=lab.base(i);
     lift(lab,'Float'); move(lab,b.x,1.04,b.z);
     rb.setAngvel({x:.7,y:0,z:.6},true);
-    lab.release(); run(lab,6);
+    lab.release(); run(lab,.6);
+    assert.equal(lab.state.saved.entries[i],'');
+    run(lab,5.4);
     assert.ok(rb.isDynamic());
     const p=rb.translation(),r=rb.rotation();
     assert.ok(1-2*(r.x*r.x+r.z*r.z)>.98);
@@ -191,9 +395,48 @@ test('the unlocked float rocks upright, measures both immersion depths, and fall
     depths.push(depth);
   }
   assert.ok(depths[0]>depths[1]+.04);
+  assert.deepEqual(lab.state.saved.entries,['35.6 cm 잠김','30.7 cm 잠김']);
   lift(lab,'Float'); move(lab,0,.85,.42); lab.release(); run(lab,2);
   assert.ok(rb.isDynamic() && rb.translation().y<.31 && rb.translation().z>.25);
   assert.equal(lab.state.depth,0);
+});
+
+test('a held, leaning or duplicate float cannot supply the other reading',async t=>{
+  let snapshot;
+  const q='compare',lab=await setup(t,q,{onChange:s=>{snapshot=s;}});
+  const p=lab.base(0),rb=lab.items.Float.body;
+  lift(lab,'Float'); move(lab,p.x,1.04,p.z);
+  move(lab,p.x,surface+floatHeight/2-immersion(brineDensity(2)),p.z,2);
+  assert.equal(snapshot.observations[0],null);
+  lab.release();
+  for (let j=0;j<150;j++) {
+    rb.setRotation({x:Math.sin(.05),y:0,z:0,w:Math.cos(.05)},true);
+    lab.step();
+  }
+  assert.equal(snapshot.observations[0],null);
+  run(lab,6);
+  const o=snapshot.observations[0];
+  assert.ok(o);
+  const duplicate={...snapshot,ready:true,comparisonStatus:'ready',observations:[o,o]};
+  assert.equal(solutionReady(q,duplicate),false);
+  lab.reset(duplicate);
+  assert.deepEqual(snapshot.observations,[o,null]);
+  assert.equal(snapshot.ready,false);
+});
+
+test('dropping the float upright from the pointer height records only the settled depth',async t=>{
+  let snapshot;
+  const lab=await setup(t,'compare',{onChange:s=>{snapshot=s;}});
+  for (const i of [0,1]) {
+    const p=lab.base(i);
+    lift(lab,'Float'); move(lab,p.x+.015,.98,p.z+.01,1);
+    lab.release(); run(lab,6);
+    assert.ok(snapshot.observations[i]);
+  }
+  assert.equal(solutionReady('compare',snapshot),true);
+  lab.reset(snapshot);
+  assert.deepEqual(snapshot.entries,['35.6 cm 잠김','30.7 cm 잠김']);
+  assert.equal(snapshot.ready,true);
 });
 
 test('glass stops an immersed float pushed sideways against the inner wall',async t=>{
