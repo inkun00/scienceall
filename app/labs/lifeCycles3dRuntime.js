@@ -285,6 +285,7 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
   ro.observe(canvas);
 
   function dispose(extraRoots = []) {
+    cameraRig.dispose();
     ro.disconnect();
     for (const obj of [...owned, ...extraRoots]) {
       obj?.traverse?.((n) => {

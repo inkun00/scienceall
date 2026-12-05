@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { frameApparatus } from './frameApparatus.js';
+import { attachProjectionZoom } from './apparatusZoom.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { balloonFlight, balloonReading, gasNames } from '../physics/gasWorkbench2d.js';
 import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
@@ -375,12 +376,14 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
   let lastDraw = 0, animated = false;
   const events = { pointerdown: down, pointermove: move, pointerup: release, pointercancel: release, lostpointercapture: release };
   for (const [name, handler] of Object.entries(events)) canvas.addEventListener(name, handler);
+  const detachZoom = attachProjectionZoom(canvas, camera, requestDraw);
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
   return {
     invalidate: requestDraw,
     dispose() {
+      detachZoom();
       cancelAnimationFrame(frame);
       observer.disconnect();
       for (const [name, handler] of Object.entries(events)) canvas.removeEventListener(name, handler);

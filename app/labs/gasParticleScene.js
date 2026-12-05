@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createGasParticles, modelChamberHeight, modelChamberWidth, modelChamberDepth, moveGasParticles, particleInset } from '../physics/gasParticles.js';
 import { frameApparatus } from './frameApparatus.js';
+import { attachProjectionZoom } from './apparatusZoom.js';
 
 export function openParticleScene(canvas, current, onError) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -53,12 +54,14 @@ export function openParticleScene(canvas, current, onError) {
     renderer.setSize(w, h, false);
     redraw();
   }
+  const detachZoom = attachProjectionZoom(canvas, camera, redraw);
   const observer = new ResizeObserver(fit);
   observer.observe(canvas);
   const lost = (event) => { event.preventDefault(); onError(); };
   canvas.addEventListener('webglcontextlost', lost);
   fit();
   return { redraw, dispose() {
+    detachZoom();
     cancelAnimationFrame(frameId);
     observer.disconnect();
     canvas.removeEventListener('webglcontextlost', lost);

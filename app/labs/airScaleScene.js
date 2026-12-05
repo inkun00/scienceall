@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { frameApparatus } from './frameApparatus.js';
+import { attachProjectionZoom } from './apparatusZoom.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // World units use the tabletop as y = 0. The hose coordinate is the metal tip.
@@ -327,6 +328,7 @@ export function createAirScaleScene(canvas) {
   }
   let refresh = true;
   let lastFrame = [];
+  let cachedState;
   function resize() {
     const w = Math.max(1, canvas.clientWidth);
     const h = Math.max(1, canvas.clientHeight);
@@ -336,6 +338,7 @@ export function createAirScaleScene(canvas) {
     refresh = true;
   }
   function render(state) {
+    cachedState = state;
     const t = state.tank ?? airScaleLayout.tank;
     const nozzle = state.connected ? getPort(t) : state.plug ?? airScaleLayout.plug;
     // A tank can be picked up again before it has landed, including after a reload.
@@ -380,11 +383,16 @@ export function createAirScaleScene(canvas) {
     paintGauge(state.pressure ?? 101.325);
     renderer.render(scene, camera);
   }
+  const detachZoom = attachProjectionZoom(canvas, camera, () => {
+    refresh = true;
+    if (cachedState) render(cachedState);
+  });
   resize();
   render({ tank: airScaleLayout.tank, plug: airScaleLayout.plug });
   return {
     canvas, camera, scene, targets, tank, valve, handle, plug, resize, render,
     dispose() {
+      detachZoom();
       for (const resource of resources) resource.dispose();
       for (const texture of textures) texture.dispose();
       hose?.geometry.dispose();

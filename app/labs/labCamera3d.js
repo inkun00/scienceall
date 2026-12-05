@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { frameApparatus } from './frameApparatus.js';
+import { registerApparatusZoom, stepApparatusZoom } from './apparatusZoom.js';
 
 const { clamp } = THREE.MathUtils;
 
@@ -118,8 +119,21 @@ export function createLabCameraRig(canvas, envelope, {
     apply();
   }
 
+  const getRatio = () => state.homeDistance / state.distance;
+  const dispose = registerApparatusZoom(canvas, {
+    getRatio,
+    change(direction) {
+      const ratio = stepApparatusZoom(getRatio(), direction, Math.min(1 / maxZoom, 1), Math.max(1 / minZoom, 1));
+      // Preserve the orbit and the target. A full camera reset remains separate.
+      state.distance = state.homeDistance / ratio;
+      apply();
+      return ratio;
+    },
+  });
+
   recomputeHomeDistance();
   return {
+    dispose,
     camera,
     state,
     resize: recomputeHomeDistance,

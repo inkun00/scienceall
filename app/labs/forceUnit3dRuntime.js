@@ -235,6 +235,7 @@ async function createStudioRoom(canvas, envelope, camOptions = {}) {
   }
 
   function dispose(extraRoots = []) {
+    cameraRig.dispose();
     observer.disconnect();
     for (const root of [handRoot, ...extraRoots]) {
       root?.traverse((n) => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { frameApparatus } from './frameApparatus.js';
+import { attachProjectionZoom } from './apparatusZoom.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bindLiftGesture } from './gasLiftGesture.js';
 import { liftMaxPush, liftStroke } from '../physics/pilot-lift.js';
@@ -173,6 +174,7 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
     redraw();
   }
   const stop = bindLiftGesture(canvas, { ...callbacks, hit, project });
+  const detachZoom = attachProjectionZoom(canvas, camera, redraw);
   const resize = new ResizeObserver(fit);
   resize.observe(canvas);
   fit();
@@ -181,6 +183,7 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
   return {
     redraw,
     dispose() {
+      detachZoom();
       stop();
       resize.disconnect();
       if (frame) cancelAnimationFrame(frame);

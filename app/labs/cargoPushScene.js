@@ -408,6 +408,7 @@ export async function createCargoPushScene(canvas) {
   }
 
   function dispose() {
+    cameraRig.dispose();
     observer.disconnect();
     for (const r of [glbRoot, handRoot]) {
       r.traverse((node) => {

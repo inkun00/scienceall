@@ -7,6 +7,7 @@ import { createPressureWeights, heaterBench, limitWeightPosition, metresPerScene
 import { cylinderSeats, makeCylinderHotplate } from './labs/cylinderHotplate.js';
 import { addThermalBench, thermalSeats } from './labs/thermal-bench.js';
 import { frameApparatus } from './labs/frameApparatus.js';
+import { attachProjectionZoom } from './labs/apparatusZoom.js';
 
 const weightCaps = ['#f6aa38', '#52c9c1', '#b394ed'];
 // Top of tray (0.561) plus the distance to the center of the bottom weight (0.042).
@@ -621,6 +622,7 @@ export default function GasScene({
       renderer.domElement.addEventListener('pointerdown', pressFaucet);
       surface.addEventListener('keydown', keyFaucet);
     }
+    const detachZoom = attachProjectionZoom(renderer.domElement, camera, schedule);
     const watcher = new ResizeObserver(resize);
     watcher.observe(surface);
     const onLost = (event) => { event.preventDefault(); interactions.current.onError?.(true); };
@@ -682,6 +684,7 @@ export default function GasScene({
 
     return () => {
       disposed = true;
+      detachZoom();
       if (frame) cancelAnimationFrame(frame);
       watcher.disconnect();
       renderer.domElement.removeEventListener('pointerdown', pressFaucet);

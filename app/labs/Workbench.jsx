@@ -3,9 +3,12 @@ import { Icon } from '../icons.jsx';
 import { newRecordId, restartExperiment } from '../storage.js';
 import './workbench-screen.css';
 import './maximized-apparatus.css';
+import { getApparatusZoom } from './apparatusZoom.js';
 
 const compactScreen = '(any-pointer: coarse), (max-width: 820px), (max-height: 500px)';
 const cameraStages = '.lab-vessel, .air-scale-surface, .pilot-lift-stage, .gas-exhibit-stage';
+const MOBILE_ZOOM_STEPS = [1, 1.25, 1.5, 1.75, 2, 2.5];
+let landscapeOwner = null;
 const boardStages = '.g3-stage, .lever-stage, .physics-bench-field, .grade4-food-web, .magnet-rail, .push-pull-stage, .g4-direct-board, .upper-lab-stage';
 
 // Keep the apparatus, its hit targets and any companion view mounted in place.
@@ -117,41 +120,129 @@ export function Workbench({ className, style, label, heading, headingClassName, 
   const panel = useRef(null);
   const toggle = useRef(null);
   const wantsFullscreen = useRef(false);
+  const wantsLandscape = useRef(false);
+  const orientationRequest = useRef(0);
+  const landscapeToken = useRef({});
+  const boardFit = useRef(null);
   const scrollPosition = useRef(null);
   const [maximized, setMaximized] = useState(false);
   const [compact, setCompact] = useState(() => window.matchMedia(compactScreen).matches);
   const [showDetails, setShowDetails] = useState(false);
+  const [landscape, setLandscape] = useState(false);
+  const [boardZoom, setBoardZoom] = useState(1);
+  const [cameraZoom, setCameraZoom] = useState(null);
   const focused = compact && !showDetails;
+
+  function selectedStage() {
+    return panel.current?.querySelector('[data-focused-stage="camera"], [data-focused-stage="board"]');
+  }
+
+  function selectedZoom() {
+    const stage = selectedStage();
+    const surfaces = stage?.querySelectorAll('canvas') ?? panel.current?.querySelectorAll('canvas[data-engine]') ?? [];
+    for (const surface of surfaces) {
+      if (!surface.getClientRects().length) continue;
+      const handler = getApparatusZoom(surface);
+      if (handler) return handler;
+    }
+    return undefined;
+  }
+
+  function zoom(direction) {
+    const controller = selectedZoom();
+    if (controller) {
+      setBoardZoom(1);
+      const ratio = controller.change(direction);
+      if (Number.isFinite(ratio) && ratio > 0) setCameraZoom(ratio);
+      return;
+    }
+    setCameraZoom(null);
+    if (boardZoom === 1 && direction > 0) {
+      const box = selectedStage()?.getBoundingClientRect();
+      if (box?.width && box?.height) boardFit.current = {width: box.width, height: box.height};
+    }
+    setBoardZoom(previous => {
+      const step = MOBILE_ZOOM_STEPS.indexOf(previous);
+      return direction === 0 ? 1 : MOBILE_ZOOM_STEPS[Math.max(0, Math.min(MOBILE_ZOOM_STEPS.length - 1, step + direction))];
+    });
+  }
+
+  function unlockLandscape(update = true) {
+    const wasRequested = wantsLandscape.current;
+    wantsLandscape.current = false;
+    ++orientationRequest.current;
+    if (wasRequested && landscapeOwner === landscapeToken.current) {
+      landscapeOwner = null;
+      try { window.screen.orientation?.unlock?.(); } catch { /* Unsupported or embedded. */ }
+    }
+    if (update) setLandscape(false);
+  }
+
+  function requestLandscape() {
+    if (!wantsLandscape.current) return;
+    const ticket = ++orientationRequest.current;
+    landscapeOwner = landscapeToken.current;
+    try {
+      Promise.resolve(window.screen.orientation?.lock?.('landscape')).then(() => {
+        if (ticket !== orientationRequest.current && !wantsLandscape.current && !landscapeOwner) {
+          try { window.screen.orientation?.unlock?.(); } catch { /* Already released. */ }
+        }
+      }).catch(() => {});
+    } catch { /* The user can rotate the phone manually. */ }
+  }
 
   function restart() {
     const runId = newRecordId();
     change((current) => restartExperiment(current, runId, mixing));
+    setBoardZoom(1);
+    setCameraZoom(null);
     panel.current.scrollTop = 0;
   }
 
   function restore() {
     wantsFullscreen.current = false;
+    unlockLandscape();
+    setBoardZoom(1);
+    setCameraZoom(null);
     const node = panel.current;
     if (node && document.fullscreenElement === node) {
       // Wait for fullscreenchange before restoring the page's scroll position.
       document.exitFullscreen().catch(() => {
-        if (document.fullscreenElement !== node) setMaximized(false);
+        wantsFullscreen.current = document.fullscreenElement === node;
+        if (!wantsFullscreen.current) setMaximized(false);
       });
       return;
     }
     setMaximized(false);
   }
 
-  function maximize() {
+  function maximize(preferLandscape = false) {
     const node = panel.current;
     wantsFullscreen.current = true;
     scrollPosition.current = { x: window.scrollX, y: window.scrollY };
     setShowDetails(false);
+    setBoardZoom(1);
+    setCameraZoom(null);
+    if (preferLandscape) {
+      wantsLandscape.current = true;
+      setLandscape(true);
+    }
     setMaximized(true);
-    // The viewport layout also works in embedded browsers that deny fullscreen.
+    // Request fullscreen from the tap first. Native rotation might be unavailable
+    // in ordinary browser tabs; the landscape viewport layout still works.
     try {
-      node.requestFullscreen?.().catch(() => {});
-    } catch { /* Some embedded browsers reject the request synchronously. */ }
+      Promise.resolve(node.requestFullscreen?.()).then(() => {
+        requestLandscape();
+      }).catch(requestLandscape);
+    } catch { requestLandscape(); }
+  }
+
+  function toggleLandscape() {
+    if (!maximized) { maximize(true); return; }
+    if (wantsLandscape.current) { unlockLandscape(); return; }
+    wantsLandscape.current = true;
+    setLandscape(true);
+    requestLandscape();
   }
 
   useEffect(() => {
@@ -163,8 +254,21 @@ export function Workbench({ className, style, label, heading, headingClassName, 
 
   useLayoutEffect(() => {
     if (!maximized) return;
-    panel.current.scrollTop = 0;
     return (focused ? focusVisibleStage : fitVisibleStage)(panel.current);
+  }, [maximized, focused]);
+
+  useEffect(() => {
+    if (!maximized || !focused) return;
+    // A scene can finish loading after maximization, or reset its own camera.
+    // Keep the toolbar percentage in sync without wrapping/remounting the canvas.
+    const sync = () => {
+      const ratio = selectedZoom()?.getRatio?.();
+      setCameraZoom(Number.isFinite(ratio) && ratio > 0 ? ratio : null);
+      if (Number.isFinite(ratio) && ratio > 0) setBoardZoom(1);
+    };
+    sync();
+    const timer = window.setInterval(sync, 250);
+    return () => window.clearInterval(timer);
   }, [maximized, focused]);
 
   useEffect(() => {
@@ -173,6 +277,9 @@ export function Workbench({ className, style, label, heading, headingClassName, 
       if (event.target !== node) return;
       if (document.fullscreenElement !== node) {
         wantsFullscreen.current = false;
+        unlockLandscape();
+        setBoardZoom(1);
+        setCameraZoom(null);
         setMaximized(false);
       } else if (!wantsFullscreen.current) {
         document.exitFullscreen().catch(() => {});
@@ -188,6 +295,7 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     return () => {
       document.removeEventListener('fullscreenchange', fullscreenChanged);
       window.removeEventListener('hashchange', leaveRoute);
+      unlockLandscape(false);
     };
   }, []);
 
@@ -202,6 +310,8 @@ export function Workbench({ className, style, label, heading, headingClassName, 
       return;
     }
     const node = panel.current;
+    node.scrollTop = 0;
+    node.scrollLeft = 0;
     const background = [];
     for (let child = node; child && child !== document.body; child = child.parentElement) {
       for (const sibling of child.parentElement.children) {
@@ -223,25 +333,41 @@ export function Workbench({ className, style, label, heading, headingClassName, 
   }, [maximized]);
 
   return <section ref={panel} className={`workbench ${className}${maximized ? ' is-maximized' : ''}`}
-    style={style} role={maximized ? 'dialog' : undefined} aria-modal={maximized || undefined} aria-label={label}
+    style={boardZoom > 1 && maximized && focused ? {...style, '--apparatus-view-zoom': boardZoom,
+      '--apparatus-base-width': boardFit.current && boardFit.current.width + 'px',
+      '--apparatus-base-height': boardFit.current && boardFit.current.height + 'px'} : style}
+    data-zoomed-board={boardZoom > 1 && maximized && focused ? '' : undefined}
+    data-landscape-requested={landscape && maximized ? '' : undefined}
+    role={maximized ? 'dialog' : undefined} aria-modal={maximized || undefined} aria-label={label}
     data-compact-maximized={maximized && compact ? '' : undefined}>
     <header className={`${headingClassName}${expandable ? ' workbench-toolbar' : ''}`}>
       {heading}
       {expandable && <div className="workbench-view-actions">
         <button type="button" className="workbench-size-toggle workbench-restart"
-          onClick={restart} title="기구와 이 실험의 관찰 기록을 처음 상태로 되돌려요.">
-          <Icon name="reset" size={18} />실험 초기화
+          onClick={restart} aria-label="실험 초기화" title="기구와 이 실험의 관찰 기록을 처음 상태로 되돌려요.">
+          <Icon name="reset" size={18} /><span className="workbench-wide-label">실험 초기화</span><span className="workbench-compact-label">초기화</span>
         </button>
         {maximized && compact && <button type="button" className="workbench-size-toggle"
           aria-pressed={showDetails} onClick={() => setShowDetails((open) => !open)}>
           {showDetails ? '실험대만 보기' : '조작·기록'}
         </button>}
+        {compact && <button type="button" className="workbench-size-toggle workbench-landscape-toggle"
+          onClick={toggleLandscape} aria-pressed={landscape} aria-label={landscape ? '가로 보기 해제' : '가로 보기'}>가로 보기</button>}
         <button ref={toggle} type="button" className="workbench-size-toggle"
-          aria-label={maximized ? '원래 크기로' : '실험 화면 최대화'} aria-pressed={maximized} onClick={maximized ? restore : maximize}>
+          aria-label={maximized ? '원래 크기로' : '실험 화면 최대화'} aria-pressed={maximized} onClick={maximized ? restore : () => maximize()}>
           <Icon name={maximized ? 'minimize' : 'maximize'} size={18} />
-          <span>{maximized ? '원래 크기로' : '최대화'}</span>
+          <span className="workbench-wide-label">{maximized ? '원래 크기로' : '최대화'}</span><span className="workbench-compact-label">닫기</span>
         </button>
       </div>}
+      {maximized && focused && <div className="workbench-zoom-actions" role="group" aria-label="실험대 확대·축소">
+        <button type="button" className="workbench-size-toggle" onClick={() => zoom(-1)} aria-label="실험대 축소">−</button>
+        <button type="button" className="workbench-size-toggle workbench-zoom-value" onClick={() => zoom(0)} aria-label="실험대 배율 초기화" title="기본 배율로">
+          {Math.round(100 * (cameraZoom ?? boardZoom))}%
+        </button>
+        <button type="button" className="workbench-size-toggle" onClick={() => zoom(1)} aria-label="실험대 확대">＋</button>
+        <output className="workbench-zoom-announcement" role="status">실험대 배율 {Math.round(100 * (cameraZoom ?? boardZoom))}%</output>
+      </div>}
+      {landscape && maximized && <p className="workbench-rotate-hint" role="status">가로로 바뀌지 않으면 휴대폰을 옆으로 돌려 주세요.</p>}
     </header>
     <ApparatusBoundary key={value?.experimentRunId}>{children}</ApparatusBoundary>
   </section>;
