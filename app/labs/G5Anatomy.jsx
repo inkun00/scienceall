@@ -37,17 +37,23 @@ export default function Anatomy({q}){
     select(key)
     view.current?.focus(key,looking)
   }
+  const current=q==='digestion'&&!inspect&&s.destination
+    ?(s.path<.09?'mouth':s.path<organs.gastric?'throat':s.path<organs.intestine?'stomach':'small'):id
   return <section className="body-anatomy">
     <div className="organ-chips">
       <button type="button" aria-pressed={!inspect} onClick={()=>mode(false)}>직접 움직이기</button>
       <button type="button" aria-pressed={inspect} onClick={()=>mode(true)}>돌려 보기</button>
       {q==='digestion'&&<button type="button" onClick={()=>mode(false,'mouth')}>턱 가까이</button>}
+      {q==='digestion'&&<button type="button" onClick={()=>mode(false,'stomach')}>위·작은창자 가까이</button>}
+      {q==='digestion'&&s.destination>0&&s.path<1&&<button type="button" onClick={()=>set(a=>
+        a.paused||a.path>=a.destination?organs.move(q,a,'food',1):organs.move(q,a,'pause',0))}>
+        {s.paused||s.path>=s.destination?'계속 보기':'잠깐 멈춤'}</button>}
       <button type="button" onClick={()=>{mode(false,first);set(organs.initial(q))}}>모형 다시</button>
     </div>
     <div className="body-fixed">{inspect?'끌어서 돌리고 기관을 눌러 자세히 보세요.':hint}</div>
     <div className="anatomy-stage">
       <canvas ref={canvas} data-load={status} aria-label={path}/>
-      <span>{status==='ready'?(parts[id]?.[0]??(inspect?'돌려 보기':'직접 움직이기')):status==='loading'?'모형 여는 중…':'3D를 열 수 없어요. 연결과 WebGL을 확인하세요.'}</span>
+      <span>{status==='ready'?(q==='digestion'&&!inspect?organs.stage(s):parts[id]?.[0]??(inspect?'돌려 보기':'직접 움직이기')):status==='loading'?'모형 여는 중…':'3D를 열 수 없어요. 연결과 WebGL을 확인하세요.'}</span>
       <div>
         <button type="button" onClick={()=>mode(inspect)}>전체</button>
         <button type="button" aria-label="확대" onClick={()=>view.current?.zoom(1.35)}>＋</button>
@@ -59,8 +65,8 @@ export default function Anatomy({q}){
     <p><b>{path}</b></p>
     <p>{notes} 손으로 움직이는 수업용 모형이에요. 양과 속도는 실제 측정값이 아니에요.</p>
     <div className="organ-chips">{Object.entries(parts).map(([key,[name,color]])=>
-      <button type="button" key={key} aria-pressed={key===id} style={{'--organ':color}} onClick={()=>mode(true,key)}>{name}</button>)}</div>
-    <p aria-live="polite">{parts[id]?.[2]??'어른의 몸에서 필요한 부분만 골랐어요. 좌우는 모형 속 사람 기준이에요.'}</p>
+      <button type="button" key={key} aria-pressed={key===current} style={{'--organ':color}} onClick={()=>mode(true,key)}>{name}</button>)}</div>
+    <p aria-live="polite">{parts[current]?.[2]??'어른의 몸에서 필요한 부분만 골랐어요. 좌우는 모형 속 사람 기준이에요.'}</p>
     <Credit/>
   </section>
 }

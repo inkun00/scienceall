@@ -3,7 +3,17 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {systems} from './g5Anatomy.js'
 import {gestures} from './bodyGestures.js'
 import {motion,elbow,foodPoint} from './bodyMotion.js'
-import {move,initial} from '../physics/g5Organs.js'
+import {move,initial,gastric,portionPath} from '../physics/g5Organs.js'
+
+// Commit on release only. Pinch, pointercancel and lost capture discard
+// the action without starting the clock, even after a long downward drag.
+export function swallowGesture(canvas,start,swallow){
+  let dy=0,dx=0
+  return {
+    move(_,p){dy=(p.y-start.y)*canvas.clientHeight;dx=(p.x-start.x)*canvas.clientWidth},
+    end(){if(dy>=16&&dy>Math.abs(dx)*.75)swallow()}
+  }
+}
 
 export function mount(canvas,q,pick,ready,failed,set) {
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,10)
@@ -16,6 +26,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
     scene.add(light)
   }
   const meshes=[],ray=new T.Raycaster(),center=new T.Vector3()
+  let selected,following=false
   let alive=true,span=1,inspect=false,state=initial(q),rig,zoom=1,ox=0,oy=0
   const render=()=>renderer.render(scene,camera)
   function project(){
@@ -30,9 +41,24 @@ export function mount(canvas,q,pick,ready,failed,set) {
     render()
   }
   function draw(s){
+    if(q==='digestion'&&!inspect&&!state.destination&&s.destination){
+      following=true
+      input.reset()
+    }
     state=s
-    rig?.update(s,inspect,span)
-    render()
+    if(following){
+      // Pull back from the tongue, then track the registered tract to the abdomen.
+      const t=Math.min(gastric,s.path)
+      const smooth=x=>T.MathUtils.smoothstep(x,0,1)
+      const wide=smooth(t/.17),belly=smooth((t-.38)/.17)
+      center.copy(foodPoint(t,s.jaw)).lerp(new T.Vector3(.018,1.068,.14),belly)
+      span=.126+.18*wide-.074*belly
+      camera.position.copy(center).add(new T.Vector3(1.65*(1-belly),.12,2))
+      camera.lookAt(center)
+    }
+    rig?.update(s,inspect,span/zoom,selected)
+    if(following)project()
+    else render()
   }
   const input=gestures(canvas,{
     view(z,x,y){zoom=z;ox=x;oy=y;project()},
@@ -51,10 +77,11 @@ export function mount(canvas,q,pick,ready,failed,set) {
       if(!rig)return
       ray.setFromCamera(new T.Vector2(2*p.x-1,1-2*p.y),camera)
       const hits=ray.intersectObjects(meshes)
-      const hit=rig.food?.visible&&ray.intersectObject(rig.food)[0]||
-        hits.find(h=>!h.object.material.transparent)||hits[0]
+      const portion=!inspect&&rig.portions&&ray.intersectObjects(rig.portions.filter(m=>m.visible))[0]
+      const hit=portion||!inspect&&rig.food?.visible&&ray.intersectObject(rig.food)[0]||
+        hits.find(h=>h.object.material.opacity===1)||hits[0]
       if(!hit)return
-      const {object,point,face}=hit,id=object.name,before=state
+      const {object,point,face}=hit,id=portion?'food':object.name,before=state
       if(inspect)return {end:moved=>{if(!moved)pick(object.userData.id)}}
       const send=(part,v)=>set(s=>move(q,s,part,v))
       const height=camera.top-camera.bottom,width=camera.right-camera.left
@@ -75,19 +102,17 @@ export function mount(canvas,q,pick,ready,failed,set) {
       }
       if(q==='digestion'){
         if(id==='food'){
-          let progress=state.path,last=p
-          drag=b=>{
-            const dx=(b.x-last.x)*width,dy=(b.y-last.y)*height
-            // A downward sweep guides swallowing. At bends the student can
-            // also follow the local projected direction of the dotted route.
-            const next=foodPoint(Math.min(1,progress+.012))
-            const tangent=next.sub(foodPoint(progress))
-            const length=Math.hypot(tangent.x,tangent.y)
-            const along=length?(dx*tangent.x-dy*tangent.y)/length:0
-            const travel=progress>=.55?Math.max(along,dy):dy
-            progress=T.MathUtils.clamp(progress+travel/.53,state.path,1)
-            send(id,progress)
-            last=b
+          if(!state.destination)return swallowGesture(canvas,p,()=>send(id,1))
+          else{
+            // Drag a moving portion to set a nearer stopping point. Project
+            // the tangent through the current camera, including oblique views.
+            const t=portion?portionPath(state,rig.portions.indexOf(object)):state.portions.map((_,i)=>portionPath(state,i)).find(t=>t<1)
+            const delta=foodPoint(Math.min(1,t+.006)).project(camera).sub(foodPoint(t).project(camera))
+            const dir=new T.Vector2(delta.x*width,-delta.y*height).normalize()
+            drag=b=>{
+              const dx=(b.x-p.x)*width,dy=(b.y-p.y)*height
+              send(id,state.path+Math.max(dx*dir.x+dy*dir.y,dy)/.53)
+            }
           }
         }
         if(object.userData.lower?.[face.a])drag=vertical('jaw',state.jaw,.023)
@@ -110,14 +135,17 @@ export function mount(canvas,q,pick,ready,failed,set) {
     }
   })
   function focus(id,looking=false){
+    following=false
+    selected=id
     inspect=looking
     if(!rig)return
     const box=new T.Box3()
     for(const m of meshes){
       const active=!id||id===m.userData.id||id==='elbow'&&['humerus','forearm'].includes(m.name)
       if(active)box.expandByObject(m)
-      const faded=looking&&!active||!looking&&q==='digestion'&&['liver','large'].includes(m.name)
-      Object.assign(m.material,{transparent:faded,depthWrite:!faded,opacity:faded?.11:1})
+      const section=q==='digestion'&&(!looking||!id||!['liver','large'].includes(id))
+      const faded=looking&&!active||section&&['liver','large'].includes(m.name)
+      Object.assign(m.material,{transparent:faded||section,depthWrite:!faded&&(!section||m.userData.id==='mouth'),opacity:faded?(section?.07:.11):1})
       m.material.emissive.setHex(looking&&id&&active?0x351905:0)
     }
     box.getCenter(center)
@@ -126,9 +154,10 @@ export function mount(canvas,q,pick,ready,failed,set) {
     if(!looking){
       if(q==='muscles'){center.set(-.22,1.07,.155);span=.63}
       if(q==='excretion'){center.y=.923;span=.41}
-      if(id==='mouth'){center.set(0,1.443,.15);span=.116}
+      if(id==='mouth'){center.set(0,1.447,.15);span=.119}
+      if(id==='stomach'){center.set(.018,1.068,.14);span=.232}
     }
-    camera.position.copy(center).add(q==='muscles'?new T.Vector3(-2,0,0):new T.Vector3(0,.04,2))
+    camera.position.copy(center).add(q==='muscles'?new T.Vector3(-2,0,0):new T.Vector3(q==='digestion'&&id==='mouth'?1.65:0,.04,2))
     camera.lookAt(center)
     input.reset()
     draw(state)

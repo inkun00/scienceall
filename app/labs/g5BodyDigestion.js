@@ -28,14 +28,19 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
   pestle.rotation.x=Math.PI/2
   turn(pestle,[[0,0],[20,0],[25,4],[27,15],[25,29],[16,42],[12,55],[12,97],[16,113],[16,122],[10,128],[0,129]],'#b47543')
   for(const y of [100,104,109])ring(pestle,0,y,0,14,1.5,brass)
-  const crackers=Array.from({length:20},()=>{
-    const p=group(scene)
-    box(p,0,0,0,1,1,7,'#ad662c')
-    box(p,0,0,3,1,.99,3,'#eaa948')
-    for(const x of [0])for(const y of [-.26,.26])
-      ball(p,x,y,4.6,.028,.039,.45,'#915628')
-    return p
-  })
+  const crackers=new Map()
+  function cracker(part){
+    const {points,x,y,level}=part
+    if(crackers.has(points))return crackers.get(points)
+    const shape=new T.Shape(points.map(([u,v])=>new T.Vector2(u-x,v-y)))
+    const g=new T.ExtrudeGeometry(shape,{depth:6,bevelEnabled:false})
+    g.translate(0,0,-3)
+    const c=mesh(scene,g,'#eaa948')
+    c.material=[material('#eaa948'),material('#864119')]
+    if(!level)for(const dy of [-10,0,10])ball(c,0,dy,3,1.4,1.4,.35,'#915628')
+    crackers.set(points,c)
+    return c
+  }
   const p=group(scene,345,29,0)
   cup(p,84,90,14)
   shadow(345,28,0,88)
@@ -81,24 +86,26 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
   return s=>{
     const lift=s.bag,fall=s.drop,squeeze=s.squeeze
     pestle.visible=!lift&&!fall
-    pestle.position.set(s.x,-5,63-54*Math.min(.72,s.jaw)-13*Math.max(0,s.jaw-.72))
+    pestle.position.set(s.x,-5,84-83*Math.min(.72,s.jaw)-13*Math.max(0,s.jaw-.72))
     bag.visible=fall<1
     zip.position.x=73-95*lift
     bag.position.set(128+160*lift,92+178*lift,10+25*lift)
     bag.rotation.set(-1.04*(1-lift),1.05*lift,-1.9*lift,'ZXY')
     bag.updateMatrixWorld()
-    crackers.forEach((c,i)=>{
-      const j=i%5,k=Math.floor(i/5),f=s.parts[j],n=1+Math.ceil(f*3)
-      const t=clamp(fall*2-j*.22)
-      c.visible=k<n&&t<1
-      if(!c.visible)return
-      c.position.copy(bag.localToWorld(new T.Vector3((j-2)*22,((k+.5)/n-.5)*72-5,0)))
+    for(const c of crackers.values())c.visible=false
+    for(const part of s.pieces){
+      const {zone,x,y,level}=part,t=clamp(fall*2-zone*.22)
+      if(t>=1)continue
+      const c=cracker(part)
+      c.visible=true
+      // Open the fracture gaps so the separate solid faces read at phone size.
+      c.position.copy(bag.localToWorld(new T.Vector3(x,y*(1+.17*level)-5,0)))
       c.position.lerp(new T.Vector3(344,228,0),clamp(t*2))
       c.position.y-=125*clamp(t*2-1)
       c.quaternion.copy(bag.quaternion)
-      c.rotateZ(.12*f*(k%2?1:-1))
-      c.scale.set(22-3*f,72/n-4*f,1).multiplyScalar(1-.75*clamp(2*t))
-    })
+      c.rotateZ(.06*level*Math.sin(x+y))
+      c.scale.set(1-.055*level,1-.04*level,1-.14*level).multiplyScalar(1-.55*clamp(2*t))
+    }
     lip.visible=fall===1
     lip.position.set(spout(s),284,0)
     lip.rotation.z=-s.tilt*Math.PI/2

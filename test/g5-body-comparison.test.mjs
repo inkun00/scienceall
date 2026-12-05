@@ -177,7 +177,7 @@ test('bolus has finite speed and absorption depends on fragmentation and residen
   function trial(jaw,stay){
     let s=organs.move(q,organs.initial(q),'jaw',jaw)
     s=organs.move(q,s,'food',stay?.88:1)
-    for(let i=0;i<550;i++){
+    for(let i=0;i<2400;i++){
       const t=organs.step(q,s,1/60)
       assert(t.path-s.path<=.006001)
       if(t.path<organs.intestine)near(t.blood,0)
@@ -204,4 +204,57 @@ test('independent ureters, finite filtration, closed and empty bladder',()=>{
   }
   assert(s.stored>0&&s.out>0)
   near(organs.drain(s),0)
+})
+
+test('reloading locally subdivides irregular solids without duplicating powder or losing mass',()=>{
+  const press=s=>d.move(d.move(s,'pestle',.2,0),'pestle',.2,1)
+  const whole=d.initial(),first=press(whole)
+  assert(first.pieces.length>whole.pieces.length)
+  const mean=s=>2/s.pieces.filter(p=>p.zone===0).length
+  let s=first
+  for(let i=0;i<30;i++){
+    const next=press(s)
+    if(i<2)assert(mean(next)<mean(s))
+    near(d.fine(next),d.fine(first))
+    assert.equal(next.pieces.at(-1),whole.pieces[4])
+    near(next.pieces.reduce((a,p)=>a+p.mass,0),10)
+    assert(next.pieces.every(p=>p.mass>.025&&p.level<=5))
+    s=next
+  }
+  assert(s.pieces.some(p=>p.points[0][1]!==p.points[1][1]&&p.points[0][0]!==p.points[1][0]))
+  assert.deepEqual(press(s).pieces,s.pieces)
+  assert.deepEqual(d.move(first,'pestle',.2,1).pieces,first.pieces)
+  assert.deepEqual(d.initial(),whole)
+})
+
+test('gastric dwell precedes three peristaltic waves and portion-specific digestion',()=>{
+  const q='digestion',start=organs.initial(q)
+  let s=organs.move(q,organs.move(q,start,'jaw',0),'food',1)
+  const entries=[],exits=[]
+  let dwell=0
+  for(let i=0;s.path<1&&i<2000;i++){
+    s=organs.step(q,s,1/60)
+    if(s.path>=organs.gastric&&s.path<organs.mixed)dwell++
+    for(const [j,p] of s.portions.entries()){
+      const t=organs.portionPath(s,j)
+      near(p.starch+p.glucose+p.blood,4)
+      if(t<organs.intestine)near(p.starch,4)
+      else{
+        near(organs.mixing(s),1)
+        entries[j]??=i
+        if(t===1)exits[j]??=i
+      }
+    }
+    near(s.starch+s.glucose+s.blood,12)
+    if(i===450){
+      const paused=organs.move(q,s,'pause',0)
+      assert.equal(organs.step(q,paused,2),paused)
+    }
+  }
+  assert(dwell>300)
+  assert(entries[1]-entries[0]>100&&entries[2]-entries[1]>100)
+  assert(exits[0]<exits[1]&&exits[1]<exits[2])
+  assert(s.starch>0&&s.blood>0)
+  assert.equal(organs.step(q,s,1),s)
+  assert.deepEqual(organs.initial(q),start)
 })

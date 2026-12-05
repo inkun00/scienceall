@@ -1,20 +1,13 @@
 import * as T from 'three'
 import {measure} from '../physics/g5BodyBreathing.js'
-import {drain,rotation,intestine} from '../physics/g5Organs.js'
+import {drain,rotation} from '../physics/g5Organs.js'
 import {clamp} from '../physics/g5BodyEvidence.js'
 
+import {digestiveMotion,jawPivot,tongueHeight} from './digestiveMotion.js'
+export {foodPoint} from './digestiveMotion.js'
 export const elbow=new T.Vector3(-.221,1.04,.071)
-const jawPivot=new T.Vector3(0,1.474,.114),axis=new T.Vector3(1,0,0)
+const axis=new T.Vector3(1,0,0)
 const route=points=>new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p).multiplyScalar(.001)))
-// Centre estimates from transverse slices of the offline meshes, in mm.
-const throat=route([[17,1453,153],[0,1442,111],[0,1421,91],[0,1375,91],[0,1330,83],
-  [0,1270,70],[0,1220,73],[4,1180,81],[6,1152,98],[17,1122,117]])
-const stomach=route([[17,1122,117],[55,1115,129],[62,1080,157],[31,1059,170],[-22,1066,142]])
-const small=route([[-22,1066,142],[-47,1052,120],[-50,1013,124],[-32,997,129],[3,1006,131],[20,1031,134]])
-export function foodPoint(t){
-  return t<.55?throat.getPointAt(t/.55):t<intestine?stomach.getPointAt((t-.55)/(intestine-.55)):
-    small.getPointAt((t-intestine)/(1-intestine))
-}
 const arch=route([[11,1246,117],[9,1284,118],[18,1300,94],[22,1274,61],[19,1220,62],[10,1130,90]]).getSpacedPoints(64)
 function pathAt(name,v){
   switch(name){
@@ -43,18 +36,9 @@ export function motion(q,meshes,scene,manifest){
     extras.push(m)
     return m
   }
-  const food=q==='digestion'?marker(0xffc739,.009):null
+  const digestion=q==='digestion'?digestiveMotion(meshes,scene,manifest,extras):null
+  const food=digestion?.food
   const drop=q==='excretion'?marker(0xffcf55,.004):null
-  let guide
-  if(food){
-    food.name='food'
-    guide=new T.Line(new T.BufferGeometry().setFromPoints(Array.from({length:101},(_,i)=>foodPoint(i/100))),
-      new T.LineDashedMaterial({color:0xfff0ce,dashSize:.008,gapSize:.005,transparent:true,depthTest:false}))
-    guide.computeLineDistances()
-    guide.renderOrder=7
-    scene.add(guide)
-    extras.push(guide)
-  }
   for(const m of meshes){
     const g=m.geometry,a=g.attributes.position,d=m.userData
     d.rest=a.clone()
@@ -90,17 +74,12 @@ export function motion(q,meshes,scene,manifest){
       }
     }
   }
-  function update(s,inspect,span){
+  let lastJaw
+  function update(s,inspect,span,selected){
     const breath=q==='breathing'?measure(s):null
-    const bolus=food&&foodPoint(s.path)
-    const behind=food&&foodPoint(Math.max(0,s.path-.032))
-    if(food){
-      food.visible=!inspect
-      guide.visible=!inspect&&span>.25
-      food.position.copy(bolus)
-      food.scale.setScalar(Math.max(.74,span*2.7)*(1-.2*s.blood/12))
-      food.scale.y*=1-.35*s.broken
-    }
+    digestion?.update(s,inspect,span,selected)
+    if(digestion&&lastJaw===s.jaw)return
+    lastJaw=s.jaw
     if(drop){
       drop.visible=!inspect&&drain(s)>0
       drop.position.set(0,.78-.025*((s.out*4)%1),.098)
@@ -129,7 +108,7 @@ export function motion(q,meshes,scene,manifest){
         m.position.copy(elbow).sub(v.copy(elbow).applyAxisAngle(axis,rotation(s)))
         continue
       }
-      if(k==='humerus'||k==='liver'||k==='large'||q==='excretion'&&k!=='bladder')continue
+      if(digestion&&!lower||k==='humerus'||k==='liver'||k==='large'||q==='excretion'&&k!=='bladder')continue
       const scale=breath?Math.cbrt(breath.volume):1
       for(let i=0;i<a.count;i++){
         v.fromBufferAttribute(rest,i)
@@ -148,10 +127,8 @@ export function motion(q,meshes,scene,manifest){
           const attach=clamp((1.105-y)/.065)
           if(attach)v.sub(elbow).applyAxisAngle(axis,rotation(s)*attach).add(elbow)
         }else if(lower){
+          if(k==='mouth'&&g.attributes.segment.getX(i))tongueHeight(v,s.jaw)
           if(lower[i])v.sub(jawPivot).applyAxisAngle(axis,s.jaw*.39).add(jawPivot)
-        }else if(food&&s.path>0&&s.path<1){
-          const w=clamp(1-v.distanceTo(behind)/.032)
-          v.lerp(behind,w*.47)
         }else if(k==='bladder'){
           const w=clamp((.829-y)/.024),fill=s.stored/2
           v.x*=1+w*(.4*fill-.18*s.gate)
@@ -166,5 +143,5 @@ export function motion(q,meshes,scene,manifest){
       g.computeBoundingBox()
     }
   }
-  return {extras,food,update}
+  return {extras,food,portions:digestion?.portions,update}
 }

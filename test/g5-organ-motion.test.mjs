@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {Vector3} from 'three'
+import {Vector3,Raycaster,DoubleSide} from 'three'
 import {motion,elbow,foodPoint} from '../app/labs/bodyMotion.js'
 import * as organs from '../app/physics/g5Organs.js'
 import {measure} from '../app/physics/g5BodyBreathing.js'
@@ -84,7 +84,7 @@ test('source triangle groups keep upper teeth fixed, lower teeth hinge and trans
   assert(displacement('teeth',i=>lower[i])>.01)
   update('jaw',0)
   near(displacement('teeth'),0)
-  const s=update('food',.83,56)
+  const s=update('food',.83,130)
   assert(displacement('throat')>.001)
   near(foodPoint(s.path).distanceTo(rig.food.position),0)
   for(let i=0;i<1000;i++)assert(foodPoint(i/1000).distanceTo(foodPoint((i+1)/1000))<.002)
@@ -108,4 +108,91 @@ test('only the stimulated ureter lights up and an empty bladder shows no outflow
   assert.equal(rig.extras[0].visible,true)
   update('bladder',0)
   assert.equal(rig.extras[0].visible,false)
+})
+
+test('bolus rests above the scanned tongue behind incisors and passes between front and back walls',async()=>{
+  const {mesh,rig,update}=await setup('digestion')
+  const cast=(name,point,dir)=>{
+    const m=mesh(name)
+    m.material.side=DoubleSide
+    return new Raycaster(point,dir).intersectObject(m)
+  }
+  for(const jaw of [1,.5,0]){
+    update('jaw',jaw)
+    const p=rig.food.position
+    const below=cast('mouth',p,new Vector3(0,-1,0))
+      .find(h=>mesh('mouth').geometry.attributes.segment.getX(h.face.a))
+    assert(below&&below.distance<.005)
+    assert(p.z<.164&&Math.abs(p.x)<.01)
+  }
+  assert(foodPoint(.09).z<.109)
+  for(const [name,lo,hi] of [['throat',.18,.54],['stomach',.56,.78],['small',.802,.99]]){
+    for(let t=lo;t<hi;t+=.005){
+      const p=foodPoint(t)
+      for(const sign of [-1,1]){
+        const hits=cast(name,p,new Vector3(0,0,sign)).filter(h=>
+          name!=='small'||mesh(name).geometry.attributes.segment.getX(h.face.a))
+        assert(hits.length%2===1,name+' at '+t+' side '+sign)
+      }
+    }
+  }
+})
+
+test('a narrowed duodenal cross-section travels behind the portion, with expansion ahead and reset',async()=>{
+  const {mesh,rig,displacement}=await setup('digestion')
+  const q='digestion',s=organs.initial(q),m=mesh('small')
+  const {segment,position}=m.geometry.attributes,rest=m.userData.rest
+  for(const path of [.826,.853]){
+    const state={...s,path},t=organs.portionPath(state,0)
+    rig.update(state,false,.23)
+    near(rig.portions[0].position.distanceTo(foodPoint(t)),0)
+    for(const [dt,narrow] of [[-.021,true],[.006,false]]){
+      const center=foodPoint(t+dt)
+      const tangent=foodPoint(t+dt+.001).sub(center).normalize()
+      const ratios=[]
+      for(let i=0;i<position.count;i++){
+        if(!segment.getX(i))continue
+        const a=new Vector3().fromBufferAttribute(rest,i).sub(center)
+        if(Math.abs(a.dot(tangent))>.003||a.length()>.016)continue
+        ratios.push(new Vector3().fromBufferAttribute(position,i).distanceTo(center)/a.length())
+      }
+      const mean=ratios.reduce((a,b)=>a+b,0)/ratios.length
+      assert(narrow?mean<.8:mean>1.06,String(mean))
+    }
+    near(displacement('small',i=>!segment.getX(i)),0)
+  }
+  rig.update(s,false,.119)
+  near(displacement('small'),0)
+  assert(!rig.portions.some(m=>m.visible))
+})
+
+test('only releasing a deliberate downward food drag swallows',async()=>{
+  const {swallowGesture}=await import('../app/labs/g5AnatomyRenderer.js')
+  const {gestures}=await import('../app/labs/bodyGestures.js')
+  const el=Object.assign(new EventTarget(),{clientWidth:300,clientHeight:400,
+    querySelector:()=>null,setPointerCapture(){},
+    getBoundingClientRect:()=>({left:0,top:0,width:300,height:400})})
+  const previous=globalThis.window
+  globalThis.window=new EventTarget()
+  let count=0
+  const input=gestures(el,{begin:(_,p)=>swallowGesture(el,p,()=>count++),view(){}})
+  function send(type,x=0,y=0,id=1){
+    el.dispatchEvent(Object.assign(new Event('pointer'+type),{pointerId:id,button:0,clientX:x,clientY:y}))
+  }
+  try{
+    for(const [x,y] of [[0,0],[0,12],[45,22],[0,-40]]){
+      send('down');send('up',x,y)
+    }
+    send('down');send('move',0,50);send('cancel')
+    send('down');send('move',0,50);input.reset();send('up',0,50)
+    send('down');send('move',0,50);send('down',80,50,2);send('up',0,50);send('up',80,50,2)
+    send('down');send('move',3,42)
+    assert.equal(count,0)
+    send('up',3,42)
+    assert.equal(count,1)
+  }finally{
+    input.dispose()
+    if(previous===undefined)delete globalThis.window
+    else globalThis.window=previous
+  }
 })
