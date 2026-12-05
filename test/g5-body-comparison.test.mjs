@@ -14,7 +14,7 @@ const trials={
   circulation:n=>[...(n?[['valve']]:[]),['pump',.45],['pump',1],['release'],['t',90]],
   muscles:n=>[[n?'굽힘':'폄',1]],
   digestion:n=>[['pestle',.5,n],['bag',1],['t',80],['cup',.85,1],['sock',1],['t',400]],
-  excretion:n=>[['tap',n?1:.55],['t',850]]
+  excretion:n=>[['tap',1],['t',850],...k.groups.map((id,i)=>[id,[0,0,1-n,1,1][i]])]
 }
 for(const [q,events] of Object.entries(trials))test(q+' replays both matched observations, rejects tampering and stale resets',()=>{
   const [a,b]=[0,1].map(n=>sample(q,run(q,...events(n))))
@@ -113,8 +113,9 @@ test('actual lengths, tension-only torque balance and movable load',()=>{
   assert(m.measure({...u,load:1}).angle>m.measure(u).angle)
   for(let i=0;i<=50;i++){
     const t=m.measure({굽힘:i/50,폄:1-i/50,load:i%2})
-    near(t.torque,0,2e-7)
-    for(const b of t.bands)near(b.force,.11*Math.max(0,b.stretch))
+    if(t.angle>179.999)assert(t.torque>=0)
+    else near(t.torque,0,2e-7)
+    for(const [j,b] of t.bands.entries())near(b.force,(j?.11:.85)*Math.max(0,b.stretch))
   }
 })
 test('contact area and compression break only contacted portions; no repeated credit',()=>{
@@ -195,12 +196,12 @@ test('bolus has finite speed and absorption depends on fragmentation and residen
   const q='digestion'
   function trial(jaw,stay){
     let s=organs.move(q,organs.initial(q),'jaw',jaw)
-    s=organs.move(q,s,'food',stay?.88:1)
-    for(let i=0;i<2400;i++){
+    s=organs.move(q,organs.move(q,s,'strength',stay?.5:1),'food',1)
+    for(let i=0;i<4800;i++){
       const t=organs.step(q,s,1/60)
       assert(t.path-s.path<=.006001)
       if(t.path<organs.intestine)near(t.blood,0)
-      near(t.starch+t.glucose+t.blood,12)
+      near(t.starch+t.glucose+t.blood,18)
       s=t
     }
     return s.blood
@@ -218,7 +219,7 @@ test('independent ureters, finite filtration, closed and empty bladder',()=>{
     if(i===225)s=organs.move(q,s,'bladder',0)
     s=organs.step(q,s,1/60)
     near(s.left.filtered+s.right.filtered,s.left.returned+s.right.returned+
-      pending(s.left)+pending(s.right)+organs.transit(s.left)+organs.transit(s.right)+s.stored+s.out)
+      pending(s.left)+pending(s.right)+organs.transit(s.left)+organs.transit(s.right)+s.stored+s.out+s.urethra.reduce((n,p)=>n+p.amount,0))
     if(i<119)near(s.out,0)
   }
   assert(s.stored>0&&s.out>0)
@@ -251,20 +252,20 @@ test('gastric dwell precedes three peristaltic waves and portion-specific digest
   let s=organs.move(q,organs.move(q,start,'jaw',0),'food',1)
   const entries=[],exits=[]
   let dwell=0
-  for(let i=0;s.path<1&&i<2000;i++){
+  for(let i=0;s.path<1&&i<3000;i++){
     s=organs.step(q,s,1/60)
     if(s.path>=organs.gastric&&s.path<organs.mixed)dwell++
     for(const [j,p] of s.portions.entries()){
       const t=organs.portionPath(s,j)
-      near(p.starch+p.glucose+p.blood,4)
-      if(t<organs.intestine)near(p.starch,4)
+      near(p.starch+p.glucose+p.blood,6)
+      if(t<organs.intestine)near(p.starch,6)
       else{
         near(organs.mixing(s),1)
         entries[j]??=i
         if(t===1)exits[j]??=i
       }
     }
-    near(s.starch+s.glucose+s.blood,12)
+    near(s.starch+s.glucose+s.blood,18)
     if(i===450){
       const paused=organs.move(q,s,'pause',0)
       assert.equal(organs.step(q,paused,2),paused)
@@ -276,4 +277,54 @@ test('gastric dwell precedes three peristaltic waves and portion-specific digest
   assert(s.starch>0&&s.blood>0)
   assert.equal(organs.step(q,s,1),s)
   assert.deepEqual(organs.initial(q),start)
+})
+
+test('spool torque straightens the rendered strips at the stop; resistance and short pulls differ',async()=>{
+  const {Group,Vector3}=await import('three')
+  const {build}=await import('../app/labs/g5BodyMuscles.js')
+  const scene=new Group(),strips=[]
+  const group=(parent,x=0,y=0,z=0)=>{
+    const obj=new Group()
+    parent.add(obj);obj.position.set(x,y,z)
+    return obj
+  }
+  const box=(p,x,y,z,w,h,d)=>{
+    const obj=group(p,x,y,z)
+    if(w===32&&d===4)strips.push(obj)
+    return obj
+  }
+  const noop=()=>{}
+  const draw=build({scene,group,box,ball:group,cylinder:group,ring:noop,rod:()=>noop,
+    grip:(_,obj)=>obj,shadow:noop,tube:noop,print:noop})
+  function angle(폄,굽힘){
+    const s={load:0,폄,굽힘}
+    draw(s)
+    scene.updateMatrixWorld()
+    const [a,b]=strips.map(o=>new Vector3(0,1,0).transformDirection(o.matrixWorld))
+    const degrees=a.angleTo(b)*180/Math.PI
+    near(degrees,m.measure(s).angle,1e-5)
+    return degrees
+  }
+  near(angle(1,0),180,1e-5)
+  assert(angle(.5,0)<140&&angle(1,1)<179)
+})
+
+test('sieve alone cannot earn a new comparison; manual sorting is reversible and conserved',()=>{
+  const q='excretion'
+  let s=run(q,['포도당 2',0],['tap',1],['t',600])
+  assert.equal(sample(q,s),null)
+  assert.deepEqual(k.collected(s,0),{water:0,sugar:0,waste:0})
+  for(const id of k.groups)s=act(q,s,id,1)
+  assert.equal(sample(q,s),null)
+  s=act(q,act(q,s,'포도당 2',0),'물 5',0)
+  const a=sample(q,s)
+  assert.deepEqual(k.collected(s,1),{water:3,sugar:0,waste:2})
+  s=act(q,s,'물 2',0)
+  assert.deepEqual(k.collected(s,0),{water:7,sugar:2,waste:0})
+  assert.deepEqual(k.collected(s,1),{water:1,sugar:0,waste:2})
+  assert(ready(q,record(q,record(q,{},a),sample(q,s))))
+  const old=run(q,['tap',.55],['t',850])
+  assert(valid(q,{q,version,trace:old.trace,condition:0,text:k.legacyResult(old)[1]}))
+  const arm=run('muscles',['폄',1])
+  assert(valid('muscles',{q:'muscles',version,trace:arm.trace,condition:0,text:m.reading(arm,true)}))
 })

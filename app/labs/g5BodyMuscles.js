@@ -31,8 +31,13 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
   pin(fore,0,0,5)
   const weight=grip('load',box(fore,0,42,9,35,16,12,'#286cb4'))
   const bands=[-1,1].map(side=>{
-    const x=side*56, end=side*26, color=side===1?orange:rubber
-    pin(fore,0,end,6)
+    const x=side<0?-20:56, end=side*26, color=side===1?orange:rubber
+    if(side>0)pin(fore,0,end,6)
+    else{
+      cylinder(fore,0,0,8,19,7,wood).rotation.x=Math.PI/2
+      ring(fore,0,0,8,20,1.3,'#604936',true)
+      pin(fore,0,10,12)
+    }
     pin(p,x,138,1)
     rod(p,[x,138,0],[x,51,0],2.4,steel)
     const handle=grip(side===1?'굽힘':'폄',group(p,x,0,21))
@@ -46,7 +51,7 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
     return (s,angle,band)=>{
       const d=s[side===1?'굽힘':'폄']
       handle.position.y=65+55*d
-      const [u,v]=polar(end,angle,0)
+      const [u,v]=side<0?[-20,0]:polar(end,angle,0)
       const dy=handle.position.y-13-v, dx=x-u, len=Math.hypot(dx,dy)
       const t=17/len
       const a=[u+dx*t,v+dy*t,20]

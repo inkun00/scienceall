@@ -1,5 +1,5 @@
 import React,{useRef,useState,useEffect,useLayoutEffect,useMemo,useCallback} from 'react'
-import {models,observations,record,sources,start,act,sample,clamp} from '../physics/g5BodyEvidence.js'
+import {models,archived,observations,record,sources,start,act,sample,clamp} from '../physics/g5BodyEvidence.js'
 import Anatomy from './G5Anatomy.jsx'
 import {apparatus,limits} from './g5Anatomy.js'
 import {gestures} from './bodyGestures.js'
@@ -53,9 +53,13 @@ function setup(q,s){
     }
     case 'excretion':
       hit('tap','꼭지',(x,y)=>[s.turn+y/66])
-      label(89,101,'거름체')
+      if(models[q].counts(s)[3]===12)models[q].groups.forEach((id,i)=>
+        hit(id,id,x=>[s.sort[i]+x/300],a=>act(q,a,id,Math.round(a.sort[i]*2)/2)))
+      label(89,101,'① 거름체')
       label(107,172,'꼭지 ↕')
-      label(89,266,'비커')
+      label(70,226,'← 혈액')
+      label(220,226,'② 옮기기')
+      label(370,226,'오줌 →')
   }
   return {labels,targets}
 }
@@ -110,7 +114,7 @@ function Scene({trial,q,s,set,busy}) {
       </svg>
     </div>
     {status==='error'&&<p>3D를 열 수 없어요. 아래 눈금으로 실험해 보세요.</p>}
-    <div className={status==='error'?'':'body-access'}>{board.targets.map(t=>t.move?
+    <div key={trial} onFocus={e=>{e.currentTarget.dataset.open="true"}} className={status==='error'?'':'body-access'}>{board.targets.map(t=>t.move?
       <label key={t.id}>{t.name}{t.move(0,0).map((v,i)=><input key={i} type="range" min="0" max="1" step=".01"
         aria-label={t.name+(i?' 누르기 또는 기울이기':' 위치')} value={t.id==='sock'?s.squeeze:clamp(v)}
         onChange={e=>{const args=t.move(0,0);args[i]=+e.target.value;set(a=>act(q,a,t.id,...args))}}/> )}
@@ -153,16 +157,16 @@ export default function BodyLab({quest:q,value,change}) {
       <Action aria-pressed={anatomy} onClick={()=>show(true)}>인체 모형</Action>
     </nav>
     {anatomy?<Anatomy q={q}/>:<>
-      <div className="body-fixed">{m.guideItems[0]}</div>
+      <div className="body-fixed">{m.guideItems[q==='excretion'&&m.counts(s)[3]===12?1:0]}</div>
       <p>{limits[q]}</p>
       <Scene trial={trial} q={q} s={s} set={set} busy={busy}/>
       <div className="body-live">모형 눈금 · {m.reading(s)}</div>
       <small>휠·두 손가락으로 확대, 확대 후 빈 곳을 끌어 이동해요.</small>
       <p><b>비교 기록</b> · {m.goal}</p>
-      <p role="status">{done?'두 조건을 기록했어요. 계속 실험할 수 있어요.':!s.trace||s.dirty||s.spill||q==='circulation'&&s.sent>10.00001?'자유 탐색 중이에요. 비교하려면 이번 관찰을 다시 시작하세요.':duplicate?'이미 기록한 조건이에요.':result?'지금 기록할 수 있어요.':''}</p>
+      <p role="status">{archived(samples[0])?'이전 도구로 남긴 기록이에요. 새 도구로 비교하려면 실험 초기화를 눌러요.':done?'두 조건을 기록했어요. 계속 실험할 수 있어요.':!s.trace||s.dirty||s.spill||q==='circulation'&&s.sent>10.00001?'자유 탐색 중이에요. 비교하려면 이번 관찰을 다시 시작하세요.':duplicate?'이미 기록한 조건이에요.':result?'지금 기록할 수 있어요.':''}</p>
       <div className="body-actions">
         <Action onClick={reset}>이번 관찰 다시</Action>
-        <Action disabled={held||!result||duplicate||done} onClick={log}>결과 기록</Action>
+        <Action disabled={held||archived(samples[0])||!result||duplicate||done} onClick={log}>결과 기록</Action>
       </div>
       <ol className="air-scale-log">{[0,1].map(i=><li key={i}>{samples[i]?.text??'관찰 전'}</li>)}</ol>
     </>}
@@ -170,6 +174,7 @@ export default function BodyLab({quest:q,value,change}) {
       <p>{notes} <a href={link} target="_blank" rel="noreferrer">{tool}</a></p>
       <p>{m.guideItems[1]}</p>
       <p>기관의 역할을 확인한 자료예요. 수치와 시간은 수업용 모형의 계산값이에요. 사람의 건강 상태를 판단할 수 없어요.</p>
+      {q==='excretion'&&<p><a href="https://www.niddk.nih.gov/health-information/urologic-diseases/urinary-tract-how-it-works" target="_blank" rel="noreferrer">NIDDK · 방광과 요도</a></p>}
       <a href={url} target="_blank" rel="noreferrer">{source}</a>
     </details>
   </div>

@@ -52,6 +52,10 @@ export function mount(canvas,q){
       }
     },
     pick(ids,x,y){
+      if(q==='excretion')for(const id of ids.slice(1)){
+        new T.Box3().setFromObject(kit.handles[id]).getCenter(point).project(camera)
+        if(Math.abs((point.x+1)*240-x*480)<12.4&&Math.abs((1-point.y)*170-y*340)<21)return id
+      }
       ray.setFromCamera(new T.Vector2(x*2-1,1-y*2),camera)
       // A transparent vessel is see-through, an opaque part blocks the ray.
       for(const hit of ray.intersectObjects(scene.children,true)){

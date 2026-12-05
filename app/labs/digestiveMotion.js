@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {gastric,mixed,intestine,mixing,portionPath,wallScale,distance} from '../physics/g5Organs.js'
+import sections from './bowelRoute.js'
+import {foodML,juiceML,sites,gastric,mixed,intestine,mixing,portionPath,wallScale,distance} from '../physics/g5Organs.js'
 
 const clamp=t=>Math.min(1,Math.max(0,t))
 const axis=new T.Vector3(1,0,0)
@@ -13,8 +14,17 @@ const throat=route([[0,1466,158],[0,1470,139],[0,1465,121],[0,1449,107],[0,1420,
   [3,1178,85.8],[7,1148,100.6],[14,1128,114.6],[17,1122,117]])
 const stomach=route([[17,1122,117],[55,1115,129],[65,1092,149],[48,1069,166],[32,1064,170]])
 const outlet=route([[32,1064,170],[9,1063,170],[-10,1064,163],[-24,1066,149]])
-const small=route([[-24,1066,149],[-38,1066,134],[-52,1051,116],[-54,1032,115],
-  [-51,1011,119],[-39,999,126],[-21,997,135],[-4,1004,139],[10,1022,140],[21,1028,138]])
+let length=0
+export const bowel=sections.map(([id,points])=>{
+  const curve=route(points),start=length
+  length+=curve.getLength()
+  return {id,curve,start,end:length}
+})
+export function sectionAt(t){
+  const d=clamp((t-intestine)/(1-intestine))*length
+  const part=bowel.find(s=>s.end>=d)??bowel.at(-1)
+  return {...part,u:clamp((d-part.start)/(part.end-part.start))}
+}
 // The rigid tongue scan rises above the bite plane. Flatten its upper
 // surface as the jaw closes, moving the bolus with that same surface.
 export function tongueHeight(v,jaw){
@@ -26,15 +36,16 @@ export function foodPoint(t,jaw=0){
     .applyAxisAngle(axis,.39*jaw*clamp(1-t/.08)).add(jawPivot)
   if(t<mixed)return stomach.getPointAt((t-gastric)/(mixed-gastric))
   if(t<intestine)return outlet.getPointAt((t-mixed)/(intestine-mixed))
-  return small.getPointAt((t-intestine)/(1-intestine))
+  const {curve,u}=sectionAt(t)
+  return curve.getPointAt(u)
 }
 
-// Register only the duodenum (FJ2573), never nearby coils. Scale the
-// cross-section normal to its centreline, leaving axial distance unchanged.
-function register(m,curve,faces){
+// Match vertices only within their own source part to avoid shortcuts
+// between touching coils.
+function register(m,curve,faces,start=0){
   const g=m.geometry,a=g.attributes.position,samples=curve.getSpacedPoints(160)
   const v=new T.Vector3(),map=new Map()
-  for(const i of new Set(g.index.array.subarray(0,3*faces))){
+  for(const i of new Set(g.index.array.subarray(start*3,(start+faces)*3))){
     v.fromBufferAttribute(a,i)
     let best=0
     samples.forEach((p,j)=>{if(p.distanceToSquared(v)<samples[best].distanceToSquared(v))best=j})
@@ -47,7 +58,16 @@ function register(m,curve,faces){
 
 export function digestiveMotion(meshes,scene,manifest,extras){
   const find=k=>meshes.find(m=>m.name===k)
-  const bowel=find('small'),gut=register(bowel,small,manifest.routes.digestion.small[0][6])
+  const wall=find('small'),gut=new Map()
+  let face=0
+  manifest.routes.digestion.small.forEach((row,id)=>{
+    const part=bowel.find(s=>s.id===id)
+    for(const [i,item] of register(wall,part.curve,row[6],face)){
+      item.u=(part.start+item.u*(part.end-part.start))/length
+      gut.set(i,item)
+    }
+    face+=row[6]
+  })
   const pipe=find('throat'),esophagus=register(pipe,throat,pipe.geometry.index.count/3)
   const sac=find('stomach'),v=new T.Vector3()
   const exit=register(sac,outlet,sac.geometry.index.count/3)
@@ -76,6 +96,35 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     m.material.roughness=.24
     return m
   })
+  // Normalize by signed triangle volume, including the irregular grain shapes.
+  for(const m of [...grains,...portions]){
+    const {index,attributes:{position:a}}=m.geometry
+    const vertex=j=>new T.Vector3().fromBufferAttribute(a,index?index.getX(j):j)
+    let volume=0
+    for(let j=0;j<(index?.count??a.count);j+=3)
+      volume+=vertex(j).dot(vertex(j+1).cross(vertex(j+2)))/6
+    m.userData.ml=Math.abs(volume)*1e6
+  }
+  function size(m,ml,x,y,z){
+    m.scale.set(x,y,z).multiplyScalar(Math.cbrt(ml/(x*y*z*m.userData.ml)))
+  }
+  const vessels=sites.map(t=>{
+    const origin=foodPoint(t),tangent=foodPoint(t+.0001).sub(origin).normalize()
+    const normal=new T.Vector3(-tangent.y,tangent.x,0).normalize()
+    const entry=origin.clone().addScaledVector(normal,.021)
+    const along=new T.Vector3(-normal.y,normal.x,0)
+    const end=entry.clone().addScaledVector(along,.019)
+    const curve=new T.LineCurve3(entry.clone().addScaledVector(along,-.012),end)
+    const vessel=solid(new T.TubeGeometry(curve,8,.0028,12),0xb51842)
+    const bead=solid(new T.SphereGeometry(.0038,16,12),0x13ffe9)
+    for(const [i,m] of [vessel,bead].entries()){
+      m.material.transparent=true
+      m.material.depthTest=false
+      m.renderOrder=6+i
+    }
+    return {origin,entry,end,vessel,bead}
+  })
+  const locations={value:new T.Vector3()}
   const juice=new T.Color(0xd89555),chyme=new T.Color(0xffba18)
   const focus={value:food.position},cut={value:1},coils={value:.045}
   // A view-dependent cutaway keeps the back wall and silhouette visible
@@ -84,7 +133,7 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     const k=m.name
     if(['large','liver'].includes(k))continue
     const g=m.geometry,tag=new Float32Array(g.attributes.position.count)
-    if(k==='small')for(const i of gut.keys())tag[i]=1
+    if(k==='small')for(const [i,{u}] of gut)tag[i]=u*length
     if(k==='mouth'){
       const tongueFaces=manifest.routes.digestion.mouth.at(-1)[6]
       for(const i of g.index.array.slice(-3*tongueFaces))tag[i]=1
@@ -92,20 +141,20 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     g.setAttribute('segment',new T.BufferAttribute(tag,1))
     m.material.customProgramCacheKey=()=>k
     m.material.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{focus,cut,coils})
+      Object.assign(shader.uniforms,{focus,cut,coils,locations})
       shader.vertexShader='attribute float segment; varying float part; varying vec3 delta; uniform vec3 focus;\n'+
         shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npart=segment; delta=mat3(modelViewMatrix)*(position-focus);')
       const oral=k==='mouth'||k==='teeth'
-      shader.fragmentShader='varying float part; varying vec3 delta; uniform float cut,coils;\n'+
+      shader.fragmentShader='varying float part; varying vec3 delta; uniform vec3 locations; uniform float cut,coils;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
           if(cut>0.5){
             ${oral?`
-              if(delta.z>0.) diffuseColor.a*=mix(.075,1.,smoothstep(.009,.016,length(delta.xy)));
+              if(delta.z>0.) diffuseColor.a*=mix(.075,1.,smoothstep(.016,.024,length(delta.xy)));
             `:`
               float rim=pow(1.-abs(normal.z),2.);
               diffuseColor.a*=gl_FrontFacing ? .14+.8*rim : .94;
               if(!gl_FrontFacing) outgoingLight*=vec3(.48,.23,.26);
-              ${k==='small'?'if(part<.5) diffuseColor.a=coils;':''}
+              ${k==='small'?'vec3 d=abs(vec3(part)-locations); float nearFood=min(d.x,min(d.y,d.z)); diffuseColor.a=mix(diffuseColor.a,coils,smoothstep(.035,.065,nearFood));':''}
             `}
           }
           #include <opaque_fragment>`)
@@ -126,32 +175,46 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     const paths=portions.map((_,i)=>portionPath(s,i))
     const active=paths.find(p=>p<1)??1
     const show=!inspect||!selected||['mouth','throat','stomach','small'].includes(selected)
+    locations.value.fromArray(paths.map(p=>p<intestine?-1:distance(p)))
+    vessels.forEach(({vessel,bead,origin,entry,end},i)=>{
+      const moving=s.portions.find(p=>p.site===i&&p.parcel)
+      vessel.visible=show&&paths.some(t=>Math.abs(t-sites[i])<.004)
+      bead.visible=show&&!!moving
+      if(moving){
+        const u=moving.cross
+        if(u<.64)bead.position.lerpVectors(origin,entry,u/.64)
+        else bead.position.lerpVectors(entry,end,(u-.64)/.36)
+      }
+    })
     cut.value=+show
-    coils.value=inspect&&selected==='small'?.65:.045
+    coils.value=inspect&&selected==='small'?.65:.066
     food.visible=show&&t<1
     food.position.copy(foodPoint(active,s.jaw))
-    food.scale.setScalar(Math.max(.008,span*.027))
+    food.scale.setScalar(Math.max(t<.04?.016:.008,span*.027))
     const churn=Math.sin(Math.PI*mix)
     const pool=foodPoint(Math.min(t,mixed))
-    pool.x+=.008*churn*Math.sin(phase)
-    pool.y+=.007*churn*Math.cos(phase)
+    pool.x+=.002*churn*Math.sin(phase)
+    pool.y+=.002*churn*Math.cos(phase)
     if(t>=gastric&&t<mixed){
       food.position.copy(pool)
       food.scale.setScalar(.021)
     }
-    const oral=t<.07,n=1+Math.round(17*s.broken)
+    const oral=t<.04,n=3+Math.round(15*s.broken)
     grains.forEach((m,i)=>{
       m.visible=show&&mix<1&&i<n
       if(!m.visible)return
       const angle=i*2.4+phase,r=n===1?.62*churn:Math.sqrt((i+.4)/n)
       m.position.copy(t<gastric?food.position:pool)
-      const radius=oral?.006:.004
-      m.position.x+=r*(radius+.017*churn)*Math.cos(angle)
-      m.position.y+=r*((oral?.001:.006)+.012*churn)*Math.sin(angle)
-      m.position.z+=r*(oral?.004:.001)*Math.sin(angle)+.013*churn
-      const size=(1-mix**2)/Math.cbrt(n)
-      m.scale.set(oral?.008:.005,oral?.0035:.009,oral?.005:.0033).multiplyScalar(size)
-      m.rotation.z=.16*Math.sin(i+phase)
+      const oralWeight=clamp(1-t/.05),tight=1-mix
+      m.position.x+=r*(.002+.009*oralWeight+.004*churn)*Math.cos(angle)*tight
+      m.position.y+=r*(.009*(1-oralWeight)+.001*oralWeight)*Math.sin(angle)*tight
+      m.position.z+=r*.005*oralWeight*Math.sin(angle)
+      if(oral&&n===3){
+        m.position.x=food.position.x+(i-1)*.011*oralWeight
+        m.position.z=food.position.z-(i-1)*.004*oralWeight
+      }
+      size(m,foodML*tight/n,1+.6*oralWeight,2.6-2*oralWeight,.72+.45*oralWeight)
+      m.rotation.z=oral?.08*Math.sin(i+phase):0
     })
     // One viscous pool. As a wave starts, a lobe stretches away from it
     // and the remaining volume falls by one portion (cube-root scaling).
@@ -159,16 +222,22 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     const remaining=3-released[0]-released[1]
     portions.forEach((m,i)=>{
       const p=paths[i],release=released[i],reservoir=i===2
-      m.visible=show&&mix>0&&p<1&&(reservoir||release>0)
+      m.visible=show&&mix>0&&(reservoir||release>0)
       if(!m.visible)return
       m.position.copy(p<=mixed?pool:foodPoint(p))
       m.material.color.copy(juice).lerp(chyme,mix)
-      const grow=clamp(mix*5)*clamp((1-p)/.009)*Math.cbrt(reservoir?remaining:release)
-      const pulse=1+.16*churn*Math.sin(phase)
-      m.scale.set((.015-.004*release)*pulse,(.009-.0028*release)/pulse,.009-.003*release).multiplyScalar(grow)
+      const volume=(foodML*mix+juiceML(s))*(reservoir?remaining:release)/3
+      const pulse=1+.1*churn*Math.sin(phase)
+      size(m,volume-foodML*s.portions[i].blood/18,1.35*pulse,1/pulse,1)
+      // Terminal contents merge into one visible remainder.
+      if(p===1){
+        m.visible=i===0
+        if(!m.visible)return
+        size(m,paths.reduce((v,pos,j)=>v+(pos===1?(foodML+juiceML(s))/3-foodML*s.portions[j].blood/18:0),0),1.4,1,1)
+      }
       m.rotation.set(phase,0,.16*churn*Math.cos(phase))
       if(release){
-        const tangent=foodPoint(Math.min(1,p+.001)).sub(foodPoint(p)).normalize()
+        const tangent=foodPoint(Math.min(1,p+.0001)).sub(foodPoint(p-.0001)).normalize()
         tangent.negate()
         m.quaternion.setFromUnitVectors(axis,tangent)
       }
@@ -183,7 +252,7 @@ export function digestiveMotion(meshes,scene,manifest,extras){
         scale+=wallScale(distance(t)-distance(p.wave),s.strength)-1
       return scale
     }
-    if(t>=mixed||previous>=mixed)deform(bowel,gut,u=>opening(intestine+u*(1-intestine)))
+    if(t>=mixed||previous>=mixed)deform(wall,gut,u=>opening(intestine+u*(1-intestine)))
     if(churn>0||previous>=gastric){
       const g=sac.geometry,a=g.attributes.position
       for(let i=0;i<a.count;i++){
@@ -197,5 +266,5 @@ export function digestiveMotion(meshes,scene,manifest,extras){
     if(t>=mixed)deform(sac,exit,u=>opening(mixed+u*(intestine-mixed)))
     previous=t
   }
-  return {food,update,portions}
+  return {food,update,portions,grains,vessels}
 }

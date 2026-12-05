@@ -16,7 +16,7 @@ export function initial(q){
     case 'breathing':return {depth:0,lung:0,relax:false}
     case 'circulation':return heart.initial()
     case 'muscles':return {bend:0,velocity:0,biceps:0,triceps:0}
-    case 'digestion':return {strength:1,wave:.09,jaw:1,broken:0,path:0,destination:0,paused:false,portions:Array.from({length:3},()=>({position:mixed,wave:mixed,starch:4,glucose:0,blood:0})),starch:12,glucose:0,blood:0}
+    case 'digestion':return {strength:1,wave:.09,jaw:1,broken:0,path:0,destination:0,paused:false,portions:Array.from({length:3},()=>({position:mixed,wave:mixed,site:0,cross:0,parcel:0,uptake:[0,0,0,0],starch:6,glucose:0,blood:0})),starch:18,glucose:0,blood:0}
     case 'excretion':return kidneys.initial()
   }
 }
@@ -24,7 +24,12 @@ export const gastric=.55,mixed=.71,intestine=.79
 export const mixing=s=>clamp((s.path-gastric)/(mixed-gastric))
 export const portionPath=(s,i)=>s.path<=mixed?s.path:s.portions[i].position
 // Distance along the registered tract in metres per unit of path.
-export const distance=t=>t<mixed?t*.733:(t-intestine)*(t<intestine?.793:.874)
+export const bowelLength=2.179
+export const sites=[.800,.844,.921,.974]
+export const region=t=>t<.80905?'십이지장':t<.89878?'공장':'회장'
+export const juiceML=s=>.6*mixing(s)
+export const foodML=1.2
+export const distance=t=>t<mixed?t*.733:(t-intestine)*(t<intestine?.793:bowelLength/(1-intestine))
 export function wallScale(offset,strength=1){
   return 1+strength*(-.54*Math.exp(-(((offset+.017)/.009)**2))+.19*Math.exp(-(((offset-.004)/.014)**2)))
 }
@@ -39,9 +44,11 @@ export function stage(s){
   if(!s.path)return '입 · 혀 위'
   if(s.path<.09)return '혀 → 인두'
   if(s.path>=gastric&&s.path<mixed)return '위 · 위액과 섞기 '+Math.floor(100*mixing(s))+'%'
-  if(s.path===1)return '작은창자 앞부분 · 관찰 끝'
-  const region=s.path<gastric?'식도':s.path<intestine?'위 출구':'작은창자'
-  return region+' · '+(!s.strength?'밀기 꺼짐':s.strength<1?'약하게 밀기':region==='위 출구'?'조금씩 내보내기':'연동운동')
+  if(s.path===1)return '회장 끝 · 관찰 끝'
+  const passing=s.portions.find(p=>p.parcel>0)
+  if(passing)return region(passing.position)+' · 포도당 → 장벽 → 혈관'
+  const where=s.path<gastric?'식도':s.path<intestine?'위 출구':region(s.portions.find(p=>p.position<1)?.position??1)
+  return where+' · '+(!s.strength?'밀기 꺼짐':s.strength<1?'약하게 밀기':where==='위 출구'?'조금씩 내보내기':'연동운동')
 }
 
 function digest(s,dt){
@@ -56,9 +63,10 @@ function digest(s,dt){
     }else if(path<mixed)path=Math.min(mixed,path+.024*dt)
     else{
       portions=portions.map((p,i)=>{
-        if(p.position===1||i&&portions[i-1].position<intestine+.015)return p
-        const next=propel(p.position,p.wave,strength,.038,dt)
-        return {...p,...next,position:Math.min(1,next.position)}
+        if(p.position===1||p.position===sites[p.site]||i&&portions[i-1].position<intestine+.006)return p
+        const next=propel(p.position,p.wave,strength,p.position<intestine?.038:.013,dt)
+        const end=sites[p.site]??1
+        return {...p,position:Math.min(end,next.position),wave:next.wave-Math.max(0,next.position-end)}
       })
       const lead=portions[0].position
       path=lead<intestine?lead:portions.every(p=>p.position===1)?1:
@@ -77,10 +85,19 @@ function digest(s,dt){
   let starch=0,glucose=0,blood=0,changed=false
   const portions=s.portions.map((p,i)=>{
     const t=portionPath(s,i)
-    if(t>=intestine&&t<1&&p.blood<3.9999){
-      const split=p.starch*(1-Math.exp(-dt*(.09+.27*s.broken)))
-      const absorbed=p.glucose*(1-Math.exp(-dt*.42))
-      p={...p,starch:p.starch-split,glucose:p.glucose+split-absorbed,blood:p.blood+absorbed}
+    if(t>=intestine&&t<1&&(p.starch>1.000001||t===sites[p.site])){
+      const split=(p.starch-1)*(1-Math.exp(-dt*(.055+.18*s.broken)))
+      p={...p,starch:p.starch-split,glucose:p.glucose+split}
+      // A parcel remains in the glucose account until it crosses the wall.
+      if(t===sites[p.site]){
+        const parcel=p.parcel||p.glucose*.62,cross=p.cross+dt/1.25
+        if(cross<1)p={...p,parcel,cross}
+        else{
+          const uptake=p.uptake.slice()
+          uptake[p.site]+=parcel
+          p={...p,uptake,site:p.site+1,cross:0,parcel:0,glucose:p.glucose-parcel,blood:p.blood+parcel}
+        }
+      }
       changed=true
     }
     starch+=p.starch;glucose+=p.glucose;blood+=p.blood
@@ -127,11 +144,7 @@ export function step(q,s,dt){
 const f=v=>v.toFixed(2),pct=v=>Math.round(v*100)+'%'
 // Shoulder and wrist centre lines in the shared BodyParts3D frame.
 export const rotation=s=>-2.18*s.bend
-export function elbowAngle(s){
-  const a=rotation(s),c=Math.cos(a),t=Math.sin(a)
-  return Math.acos((60*-32+275*(-225*c-43*t)+4*(-225*t+43*c))/
-    (Math.hypot(60,275,4)*Math.hypot(32,225,43)))*180/Math.PI
-}
+export const elbowAngle=s=>180+rotation(s)*180/Math.PI
 export function action(q,s){
   if(q==='digestion')return stage(s)
   if(q==='excretion')return kidneys.stage(s)
@@ -150,9 +163,11 @@ export function reading(q,s){
     case 'muscles':return '팔꿈치 '+elbowAngle(s).toFixed(1)+'° · '+action(q,s)+'\n당기는 힘 · 두 갈래근 '+f(s.biceps)+' / 세 갈래근 '+f(s.triceps)
     case 'digestion':{
       // Round the two cumulative boundaries so the three displayed
-      // intervals still sum to 12 and none can become negative.
+      // intervals still sum to 18 and none can become negative.
       const remaining=Math.round(s.starch*100),inside=Math.round((s.starch+s.glucose)*100)
-      return '턱 벌림 '+pct(s.jaw)+' · 잘게 부순 비율 '+pct(s.broken)+' · '+stage(s)+' · 녹말 '+f(remaining/100)+' + 장 속 포도당 '+f((inside-remaining)/100)+' + 혈액으로 '+f((1200-inside)/100)+' = 12'
+      const boundaries=[0,1,2].map(i=>Math.round(100*s.portions.reduce((n,p)=>n+p.uptake.slice(0,i).reduce((a,b)=>a+b,0),0)))
+      boundaries.push(1800-inside)
+      return '턱 벌림 '+pct(s.jaw)+' · 잘게 부순 비율 '+pct(s.broken)+'\n위에 넣는 양 · 음식 '+f(foodML)+' + 위액 '+f(juiceML(s))+' = '+f(foodML+juiceML(s))+' mL\n'+stage(s)+' · 녹말 '+f(remaining/100)+' + 장·장벽 포도당 '+f((inside-remaining)/100)+' + 혈액으로 '+f((1800-inside)/100)+' = 18칸\n혈관으로 옮긴 양 · '+['십이지장','공장','회장'].map((k,i)=>k+' '+f((boundaries[i+1]-boundaries[i])/100)).join(' · ')
     }
     case 'excretion':return kidneys.reading(s)
   }

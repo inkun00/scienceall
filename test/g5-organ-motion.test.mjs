@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {Vector3,Raycaster,DoubleSide} from 'three'
+import {sectionAt,bowel} from '../app/labs/digestiveMotion.js'
 import {motion,elbow,foodPoint} from '../app/labs/bodyMotion.js'
 import * as organs from '../app/physics/g5Organs.js'
 const {measure}=organs
@@ -79,8 +80,16 @@ test('forearm is pinned to elbow and antagonists deform without moving the humer
   near(elbow.clone().applyMatrix4(mesh('forearm').matrixWorld).distanceTo(elbow),0)
   near(displacement('humerus'),0)
   for(const id of ['biceps','triceps','forearm'])assert(displacement(id)>.01)
-  update('triceps',1,120)
-  near(displacement('forearm'),0)
+  function angle(s){
+    const wrist=new Vector3(-.032,-.225,.043).add(elbow).applyMatrix4(mesh('forearm').matrixWorld)
+    const actual=wrist.sub(elbow).angleTo(new Vector3(.06,.275,.004))*180/Math.PI
+    near(actual,organs.elbowAngle(s),.00001)
+    return actual
+  }
+  assert(angle(update('triceps',1,15))<150)
+  near(angle(update(null,0,120)),180,.00001)
+  assert(angle(update('forearm',.2))<160)
+  near(angle(update('forearm',-1)),180,.00001)
 })
 test('source triangle groups keep upper teeth fixed, lower teeth hinge and transit deforms the esophagus',async()=>{
   const {mesh,displacement,update,rig}=await setup('digestion')
@@ -92,7 +101,7 @@ test('source triangle groups keep upper teeth fixed, lower teeth hinge and trans
   const s=update('food',.83,130)
   assert(displacement('throat')>.001)
   near(foodPoint(s.path).distanceTo(rig.food.position),0)
-  for(let i=0;i<1000;i++)assert(foodPoint(i/1000).distanceTo(foodPoint((i+1)/1000))<.002)
+  for(let i=0;i<10000;i++)assert(foodPoint(i/10000).distanceTo(foodPoint((i+1)/10000))<.002)
 })
 test('only the stimulated ureter lights up and an empty bladder shows no outflow',async()=>{
   const {mesh,update,rig,displacement}=await setup('excretion')
@@ -111,7 +120,7 @@ test('only the stimulated ureter lights up and an empty bladder shows no outflow
   assert(displacement('bladder')>.004)
   update('bladder',.45,15)
   assert.equal(rig.extras[0].visible,true)
-  update('bladder',0)
+  update('bladder',0,24)
   assert.equal(rig.extras[0].visible,false)
 })
 
@@ -130,13 +139,16 @@ test('bolus rests above the scanned tongue behind incisors and passes between fr
     assert(below&&below.distance<.005)
     assert(p.z<.164&&Math.abs(p.x)<.01)
   }
+  function groupOf(face){
+    return manifest.routes.digestion.small.findIndex(row=>(face-=row[6])<0)
+  }
   assert(foodPoint(.09).z<.109)
   for(const [name,lo,hi] of [['throat',.18,.54],['stomach',.56,.78],['small',.802,.99]]){
     for(let t=lo;t<hi;t+=.005){
       const p=foodPoint(t)
       for(const sign of [-1,1]){
         const hits=cast(name,p,new Vector3(0,0,sign)).filter(h=>
-          name!=='small'||mesh(name).geometry.attributes.segment.getX(h.face.a))
+          name!=='small'||groupOf(h.faceIndex)===sectionAt(t).id)
         assert(hits.length%2===1,name+' at '+t+' side '+sign)
       }
     }
@@ -148,18 +160,18 @@ test('a narrowed duodenal cross-section travels behind the portion, with expansi
   const q='digestion',s=organs.initial(q),m=mesh('small')
   const {segment,position}=m.geometry.attributes,rest=m.userData.rest
   let state=organs.move(q,s,'food',1)
-  for(const goal of [.859,.910]){
+  for(const goal of [.796,.803]){
     for(let i=0;organs.portionPath(state,0)<goal&&i<1800;i++)state=organs.step(q,state,1/60)
     const t=organs.portionPath(state,0)
     assert(t>=goal)
     rig.update(state,false,.23)
     near(rig.portions[0].position.distanceTo(foodPoint(t)),0)
-    for(const [dt,narrow] of [[-.021,true],[.006,false]]){
+    for(const [dt,narrow] of [[-.00175,true],[.0005,false]]){
       const center=foodPoint(t+dt)
-      const tangent=foodPoint(t+dt+.001).sub(center).normalize()
+      const tangent=foodPoint(t+dt+.0001).sub(center).normalize()
       const ratios=[]
       for(let i=0;i<position.count;i++){
-        if(!segment.getX(i))continue
+        if(segment.getX(i)>.19)continue
         const a=new Vector3().fromBufferAttribute(rest,i).sub(center)
         if(Math.abs(a.dot(tangent))>.003||a.length()>.016)continue
         ratios.push(new Vector3().fromBufferAttribute(position,i).distanceTo(center)/a.length())
@@ -167,7 +179,7 @@ test('a narrowed duodenal cross-section travels behind the portion, with expansi
       const mean=ratios.reduce((a,b)=>a+b,0)/ratios.length
       assert(narrow?mean<.8:mean>1.06,String(mean))
     }
-    near(displacement('small',i=>!segment.getX(i)),0)
+    near(displacement('small',i=>segment.getX(i)>.24),0)
   }
   rig.update(s,false,.119)
   near(displacement('small'),0)
@@ -242,7 +254,7 @@ test('both tubes require a local opening difference to propel their contents',as
     assert(displacement(mesh)>.001)
     rig.update(off,false,.23)
     near(displacement(mesh),0)
-    if(mesh==='small')assert(off.blood>s.blood)
+    if(mesh==='small')assert(off.starch<s.starch)
   }
 })
 
@@ -300,10 +312,171 @@ test('delayed tubule sorting conserves useful solute and waste, voiding needs bo
       s=run(q,s,1)
       const {tubule,queue,glucoseBack}=s.left
       near(tubule.reduce((a,p)=>a+p.glucose,glucoseBack),1)
-      near(tubule.concat(queue).reduce((a,p)=>a+p.waste,s.waste+s.wasteOut),1)
+      near(tubule.concat(queue,s.urethra).reduce((a,p)=>a+p.waste,s.waste+s.wasteOut),1)
     }
     near(s.out,2-more)
     near(s.wasteOut,1)
     assert.deepEqual(s.left.blood,{water:8+more,glucose:1,waste:0,cells:1,protein:1})
   }
+})
+
+test('air dots and outlined cones advect together and reverse along both branches',async()=>{
+  const {rig,update}=await setup('breathing')
+  const tracks=rig.flow.tracks
+  assert.equal(tracks.flatMap(t=>t.arrows).length,7)
+  function check(sign){
+    const before=tracks.map(t=>t.arrows[0].dot.position.clone())
+    const s=update(null,0,1)
+    tracks.forEach(({arrows,curve},i)=>{
+      const {head,dot,rim}=arrows[0]
+      assert(head.visible&&dot.visible&&rim.visible)
+      const dir=new Vector3(0,1,0).applyQuaternion(head.quaternion)
+      assert(dir.y*sign<0)
+      assert(dot.position.clone().sub(before[i]).dot(dir)>0)
+      const u=((.35+s.lung*2)%1)/arrows.length
+      near(head.position.distanceTo(curve.getPointAt(u)),0)
+    })
+  }
+  update('diaphragm',1,1)
+  check(1)
+  update(null,0,300)
+  const still=tracks[0].arrows[0].dot
+  const at=still.position.clone()
+  update(null,0,60)
+  assert(!still.visible&&still.position.equals(at))
+  update('release',0,5)
+  check(-1)
+})
+
+test('heart cones follow signed vessel transport and only the dominant open paths',async()=>{
+  const {measure}=await import('../app/physics/g5Heart.js')
+  const {rig,update}=await setup('circulation')
+  const seen=new Set()
+  for(let j=0;j<=100;j++){
+    const s=j<=40?update('heart',j/40):update(j===41?'release':null,0,2)
+    const active=new Set()
+    let count=0
+    for(const {edge,arrows,curve} of rig.flow.tracks){
+      const rate=measure(s).flow[edge]
+      for(const [i,{head}] of arrows.entries()){
+        if(!head.visible)continue
+        count++
+        active.add(edge);seen.add(edge)
+        assert(rate&&s.phase)
+        if(edge===1||edge===5)assert(rate>0)
+        const u=(i+((.35+s.passed[edge]*.23)%1+1)%1)/arrows.length
+        near(head.position.distanceTo(curve.getPointAt(u)),0)
+        const d=curve.getTangentAt(u)
+        d.set(d.x,d.y-.02*d.z,0).normalize()
+        near(new Vector3(0,1,0).applyQuaternion(head.quaternion).dot(d),Math.sign(rate))
+      }
+    }
+    assert(active.size<=2&&count<=8)
+    if(j===40)assert.equal(count,8)
+  }
+  assert.deepEqual([...seen].sort(),[1,3,5,7])
+})
+
+test('measured food mesh volumes, registered coils, four local wall crossings and retained residue',async()=>{
+  const {rig,mesh}=await setup('digestion'),q='digestion'
+  const {grains,portions,vessels}=rig.digestion
+  const volume=m=>{
+    const g=m.geometry,a=g.attributes.position
+    const v=j=>new Vector3().fromBufferAttribute(a,g.index?.getX(j)??j).multiply(m.scale)
+    let ml=0
+    for(let i=0;i<(g.index?.count??a.count);i+=3)ml+=v(i).cross(v(i+1)).dot(v(i+2))*1e6/6
+    return Math.abs(ml)
+  }
+  function check(s){
+    rig.update(s,false,.32)
+    const sum=[...grains,...portions].filter(m=>m.visible).reduce((n,m)=>n+volume(m),0)
+    near(sum,1.2*(1-s.blood/18)+organs.juiceML(s))
+  }
+  let s=organs.initial(q)
+  check(s)
+  assert.equal(grains.filter(m=>m.visible).length,3)
+  s=organs.move(q,s,'jaw',0)
+  check(s)
+  s=organs.move(q,s,'food',1)
+  const visited=new Set(),transfers=new Set(),stopped=new Set()
+  let preceding=0
+  for(let j=0;s.path<1&&j<3000;j++){
+    s=run(q,s,1)
+    const juice=organs.juiceML(s)
+    assert(juice>=preceding&&juice-preceding<.002)
+    preceding=juice
+    if(j%83===0)check(s)
+    const p=s.portions[0]
+    if(p.position<organs.intestine)continue
+    const part=sectionAt(p.position)
+    visited.add(part.id)
+    const region=organs.region(p.position)
+    if(!stopped.has(region)){
+      stopped.add(region)
+      const off=run(q,organs.move(q,s,'strength',0),90)
+      near(off.portions[0].position,p.position)
+      assert(run(q,off,1).portions[0].position===p.position)
+    }
+    if(p.parcel&&p.cross>.25&&!transfers.has(p.site)){
+      transfers.add(p.site)
+      check(s)
+      const {bead,origin,entry,vessel}=vessels[p.site]
+      assert(bead.visible&&vessel.visible)
+      near(origin.distanceTo(foodPoint(p.position)),0)
+      const d=bead.position.distanceTo(entry)
+      const later=run(q,s,20)
+      check(later)
+      assert(bead.position.distanceTo(entry)<d)
+      near(later.portions[0].blood,p.blood)
+      near(run(q,s,60).portions[0].blood-p.blood,p.parcel)
+    }
+  }
+  check(s)
+  assert.equal(s.path,1)
+  assert.equal(visited.size,56)
+  assert.equal(transfers.size,4)
+  assert.equal(stopped.size,3)
+  assert(s.portions.every(p=>p.uptake.every(v=>v>0)&&p.starch>0))
+  near(preceding,.6)
+  assert(portions[0].visible)
+  // Probe each closed source section independently of adjacent coils.
+  const wall=mesh('small')
+  wall.material.side=DoubleSide
+  for(const {curve,id} of bowel){
+    const start=manifest.routes.digestion.small.slice(0,id).reduce((n,row)=>n+row[6],0)
+    const end=start+manifest.routes.digestion.small[id][6]
+    for(const u of [.2,.5,.8]){
+      const hits=new Raycaster(curve.getPointAt(u),new Vector3(0,0,1)).intersectObject(wall)
+      assert.equal(hits.filter(h=>h.faceIndex>=start&&h.faceIndex<end).length%2,1,'part '+id+' at '+u)
+    }
+  }
+})
+
+test('three batches fill a bounded reservoir; urethral transit follows loss, then stops',async()=>{
+  const {rig,update}=await setup('excretion')
+  let radius=0,s
+  for(let j=1;j<=3;j++){
+    if(j>1)update('round',1)
+    update('left',1)
+    s=update('right',1,210)
+    near(s.stored,4*j)
+    near(s.waste,2*j)
+    assert(rig.fluid.scale.x>radius)
+    radius=rig.fluid.scale.x
+    near(s.out,0)
+  }
+  assert.equal(update('round',1),s)
+  s=update('bladder',1,12)
+  near(s.stored,11.5)
+  near(s.out,0)
+  assert(rig.fluid.scale.x<radius&&rig.drops[0].visible)
+  const y=rig.drops[0].position.y
+  s=update('bladder',0,5)
+  assert(rig.drops[0].position.y<y)
+  s=update(null,0,60)
+  near(s.stored,11.5)
+  near(s.out,.5)
+  s=update('bladder',1,310)
+  near(s.out,12);near(s.wasteOut,6)
+  assert(!rig.fluid.visible&&!rig.drops[0].visible)
 })

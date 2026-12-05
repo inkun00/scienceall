@@ -20,7 +20,8 @@
 .body-tabs button { flex:1; }
 .body-lab button[aria-pressed=true] { color:white; background:#136967; border-color:#136967; }
 .body-scene text { paint-order:stroke; stroke:#f7fbfc; stroke-width:4px; stroke-linejoin:round; }
-.body-access:not(:focus-within) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.body-access label { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; padding:5px; }
+.body-access:not([data-open]):not(:focus-within) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .body-anatomy { text-align:left; }
 .anatomy-head { padding:10px 14px; background:#213d52; color:#e8fbff; font-weight:700; border-radius:12px 12px 0 0; }
 .anatomy-stage { position:relative; background:radial-gradient(#365472,#102038); height:clamp(330px, 50vh, 520px); border-radius:0 0 12px 12px; }
@@ -42,4 +43,8 @@
 .body-lab .body-scene { overflow:hidden; touch-action:none; }
 .body-scene > :is(canvas,svg) { transform-origin:0 0; }
 .body-scene[hidden] { display:none; }
-.body-live { min-height:4.3em; }
+.body-live { white-space:pre-line; min-height:4.3em; }
+
+.heart-route{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-block:6px;text-align:center;font-size:14px}
+.heart-route span{background:#edf2f5;color:#243853;border-radius:6px;padding:5px 1px}
+.heart-route [data-flow=true]{background:#122b49;color:#fff899;font-weight:bold}

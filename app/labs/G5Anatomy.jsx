@@ -1,6 +1,8 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {systems,instructions} from './g5Anatomy.js'
 import * as organs from '../physics/g5Organs.js'
+import {highlighted,measure as heartbeat} from '../physics/g5Heart.js'
+import {canRepeat,capacity} from '../physics/g5Kidneys.js'
 import {useBodyClock} from './useBodyClock.js'
 
 // Chrome can omit the compatibility click immediately after a canvas drag.
@@ -28,6 +30,26 @@ export function Credit(){
     <div>기관 선택 · 축과 단위 변환 · 일부 면 축소 · 교육용 색·움직임 적용<br/>
     <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noreferrer">원본 4.0</a> · <a href="https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20110915/" target="_blank" rel="noreferrer">원본 3.0</a> · <a href="/models/bodyparts/sources.txt" target="_blank" rel="noreferrer">부위별 출처·변경 내역</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">이용 조건</a></div>
   </footer>
+}
+
+// Equivalent keyboard inputs use the same pressure, torque and flow models.
+function KeyboardControls({q,s,set}){
+  const send=(id,v)=>set(a=>organs.move(q,a,id,v))
+  let ranges
+  switch(q){
+    case 'muscles':ranges=[['forearm','팔 굽히기',s.bend],['biceps','두 갈래근 힘',s.biceps],['triceps','세 갈래근 힘',s.triceps]];break
+    case 'digestion':ranges=s.destination?[]:[['jaw','턱 벌리기',s.jaw]];break
+    case 'breathing':ranges=[['diaphragm','가로막 내리기',s.depth]];break
+    case 'circulation':ranges=[['heart','심장 수축',s.depth]];break
+    case 'excretion':ranges=[...['right','left'].map(id=>[id,systems[q][1][id][0]+' 여과',(s[id].filtered-s[id].base)/10]),['bladder','방광 비우기',s.gate]];break
+  }
+  return <div className="body-access" onFocus={e=>{e.currentTarget.dataset.open="true"}}>
+    {ranges.map(([id,name,v])=><label key={id}>{name}<input type="range" min="0" max="1" step=".01" value={v}
+      onChange={e=>send(id,+e.target.value)}/></label>)}
+    {q==='digestion'&&!s.destination&&<button onClick={()=>send('food',1)} type="button">삼키기</button>}
+    {['breathing','circulation','excretion'].includes(q)&&<button type="button"
+      onClick={()=>send(q==='excretion'?'bladder':'release',0)}>놓기</button>}
+  </div>
 }
 
 export default function Anatomy({q}){
@@ -76,6 +98,7 @@ export default function Anatomy({q}){
       {[1,.5,0].map((v,i)=><button type="button" key={v} aria-pressed={s.strength===v} onClick={()=>set(a=>organs.move(q,a,'strength',v))}>{['밀기','약하게','밀기 끄기'][i]}</button>)}
     </div>}
     {!inspect&&q==='excretion'&&<div className="organ-chips">
+      <button type="button" disabled={!canRepeat(s)} onClick={()=>set(a=>organs.move(q,a,'round',1))}>다음 여과</button>
       {[8,9].map(n=><button type="button" key={n} aria-pressed={s.recover===n} onClick={()=>set(a=>organs.move(q,a,'recover',n-8))}>물 10칸 중 {n}칸 재흡수</button>)}
     </div>}
     <div className="body-fixed">{inspect?'끌어서 돌리고 기관을 눌러 자세히 보세요.':hint}</div>
@@ -88,7 +111,15 @@ export default function Anatomy({q}){
         <button type="button" aria-label="축소" onClick={()=>view.current?.zoom(1/1.35)}>－</button>
       </div>
     </div>
+    {q==='circulation'&&<div className="heart-route" aria-label="혈액이 도는 길">
+      {[[7,'온몸','오른심장'],[1,'오른심장','폐'],[3,'폐','왼심장'],[5,'왼심장','온몸']].map(([edge,a,b])=>{
+        const active=highlighted(s).includes(edge)
+        return <span key={edge} data-flow={active}>{a} {active?(heartbeat(s).flow[edge]<0?'◀':'▶'):'→'} {b}</span>
+      })}
+    </div>}
+    {q==='excretion'&&<label>{s.round}회째 · 방광 {s.stored.toFixed(1)} / {capacity}칸 <meter value={s.stored} max={capacity}/></label>}
     <div className="body-live">모형 눈금 · {organs.reading(q,s)}</div>
+    {!inspect&&<KeyboardControls q={q} s={s} set={set}/>}
     <small>휠·두 손가락으로 확대, 두 손가락이나 마우스 오른쪽 버튼으로 이동해요.</small>
     <p><b>{path}</b></p>
     <p>{notes} 손으로 움직이는 수업용 모형이에요. 양과 속도는 실제 측정값이 아니에요.</p>

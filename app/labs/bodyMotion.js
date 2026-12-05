@@ -1,12 +1,17 @@
 import * as T from 'three'
 import {measure as heartbeat} from '../physics/g5Heart.js'
-import {measure,drain,rotation} from '../physics/g5Organs.js'
+import {flowMarkers} from './flowMarkers.js'
+import {capacity} from '../physics/g5Kidneys.js'
+import {measure,rotation} from '../physics/g5Organs.js'
 import {clamp} from '../physics/g5BodyEvidence.js'
 
 import {digestiveMotion,jawPivot,tongueHeight} from './digestiveMotion.js'
 export {foodPoint} from './digestiveMotion.js'
 export const elbow=new T.Vector3(-.221,1.04,.071)
 const axis=new T.Vector3(1,0,0)
+const straight=new T.Vector3(-60,-275,-4).normalize()
+const restCorrection=new T.Quaternion().setFromUnitVectors(new T.Vector3(-32,-225,43).normalize(),straight)
+const hinge=new T.Vector3(275,-60,0).normalize()
 const route=points=>new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p).multiplyScalar(.001)))
 const arch=route([[11,1246,117],[9,1284,118],[18,1300,94],[22,1274,61],[19,1220,62],[10,1130,90]]).getSpacedPoints(64)
 function pathAt(name,v){
@@ -39,6 +44,34 @@ export function motion(q,meshes,scene,manifest){
   const digestion=q==='digestion'?digestiveMotion(meshes,scene,manifest,extras):null
   const food=digestion?.food
   const drop=q==='excretion'?marker(0xffcf55,.004):null
+  const flow=flowMarkers(q,scene,extras)
+  const outlet=route([[-2,793,88],[-2,770,91],[0,748,98]])
+  const inlets={}
+  let tube,fluid,drops
+  if(drop){
+    const a=meshes.find(m=>m.name==='ureters').geometry.attributes.position
+    for(const [id,sign] of [['left',1],['right',-1]]){
+      const points=[]
+      for(let j=0;j<=24;j++){
+        const point=new T.Vector3()
+        let weight=0
+        for(let i=0;i<a.count;i++){
+          v.fromBufferAttribute(a,i)
+          if(v.x*sign<=0)continue
+          const w=Math.exp(-((pathAt('ureters',v)-j/24)**2)/.0009)
+          weight+=w
+          point.addScaledVector(v,w)
+        }
+        points.push(point.divideScalar(weight))
+      }
+      inlets[id]={curve:new T.CatmullRomCurve3(points),wave:marker(0xffcd24,.006)}
+    }
+    tube=new T.Mesh(new T.TubeGeometry(outlet,24,.006,12),new T.MeshStandardMaterial({color:0xb76554}))
+    scene.add(tube)
+    extras.push(tube)
+    fluid=marker(0xf4b020,1)
+    drops=[drop,...Array.from({length:5},()=>marker(0xffcf55,.004))]
+  }
   // Registered surface vertices near the radial tuberosity and olecranon.
   const attachments={}
   if(q==='muscles'){
@@ -97,19 +130,38 @@ export function motion(q,meshes,scene,manifest){
       }
     }
   }
+  const pose=new T.Quaternion(),blend=new T.Quaternion()
   let lastJaw
   function update(s,inspect,span,selected){
     const breath=q==='breathing'?measure(s):null
     const beat=q==='circulation'?heartbeat(s):null
+    if(q==='muscles')pose.setFromAxisAngle(hinge,rotation(s)).multiply(restCorrection)
     for(const {anchor,dot} of Object.values(attachments))
-      dot.position.copy(anchor).sub(elbow).applyAxisAngle(axis,rotation(s)).add(elbow)
+      dot.position.copy(anchor).sub(elbow).applyQuaternion(pose).add(elbow)
     digestion?.update(s,inspect,span,selected)
     if(digestion&&lastJaw===s.jaw)return
     lastJaw=s.jaw
+    const lit=flow.update(s,breath,beat,inspect)
     if(drop){
-      drop.visible=!inspect&&drain(s)>0
-      drop.position.set(0,.78-.025*((s.out*4)%1),.098)
-      drop.scale.y=1.7
+      tube.visible=!inspect||!selected||selected==='bladder'
+      const fill=s.stored/capacity,r=Math.cbrt(fill)
+      fluid.visible=tube.visible&&fill>0
+      fluid.scale.set(.042*r,.038*r,.04*r)
+      fluid.position.set(-.001,.795+.038*r,.092)
+      for(const [id,{curve,wave}] of Object.entries(inlets)){
+        const packet=s[id].queue[0]
+        wave.visible=!inspect&&!!packet
+        if(packet){
+          wave.position.copy(curve.getPoint(packet.t))
+          wave.scale.y=1.65
+        }
+      }
+      const stream=s.urethra.filter(p=>p.marked)
+      drops.forEach((m,i)=>{
+        const p=stream[i]
+        m.visible=tube.visible&&!!p
+        if(p)m.position.copy(outlet.getPointAt(p.t))
+      })
     }
     for(const m of meshes){
       const {rest,lower,path}=m.userData,g=m.geometry,a=g.attributes.position,k=m.name
@@ -117,7 +169,7 @@ export function motion(q,meshes,scene,manifest){
         if(k!=='ureters'){
           const edge={cava:7,veins:3,pulmonary:1,aorta:5}[k]
           m.userData.travel.value=breath?s.lung*4:s.passed[edge]*.36
-          m.userData.active.value=+(breath?!!breath.flow:!!s.phase&&!!beat.flow[edge])
+          m.userData.active.value=+(breath?!!breath.flow:lit.includes(edge))
           continue
         }
         const col=g.attributes.color
@@ -130,8 +182,8 @@ export function motion(q,meshes,scene,manifest){
         continue
       }
       if(k==='forearm'){
-        m.rotation.x=rotation(s)
-        m.position.copy(elbow).sub(v.copy(elbow).applyAxisAngle(axis,rotation(s)))
+        m.quaternion.copy(pose)
+        m.position.copy(elbow).sub(v.copy(elbow).applyQuaternion(pose))
         continue
       }
       if(q==='excretion'&&(k==='right'||k==='left')&&!inspect)
@@ -163,15 +215,15 @@ export function motion(q,meshes,scene,manifest){
           const {tip,shift}=attachments[k]
           v.addScaledVector(shift,clamp(1-(y-tip.y)/.04))
           const attach=clamp((1.115-y)/.063)
-          if(attach)v.sub(elbow).applyAxisAngle(axis,rotation(s)*attach).add(elbow)
+          if(attach)v.sub(elbow).applyQuaternion(blend.identity().slerp(pose,attach)).add(elbow)
         }else if(lower){
           if(k==='mouth'&&g.attributes.segment.getX(i))tongueHeight(v,s.jaw)
           if(lower[i])v.sub(jawPivot).applyAxisAngle(axis,s.jaw*.39).add(jawPivot)
         }else if(k==='bladder'){
-          const w=clamp((.829-y)/.024),fill=s.stored/4
-          v.x*=1+w*(.4*fill-.18*s.detrusor)
-          v.z+=(z-.094)*w*(.4*fill-.18*s.detrusor)
-          v.y-=w*(.012*fill-.004*s.detrusor)
+          const w=clamp((y-.790)/.022),fill=Math.cbrt(s.stored/capacity)
+          v.x*=1+.56*w*fill
+          v.z+=(z-.094)*.56*w*fill
+          v.y+=.052*fill*clamp((y-.794)/.035)
         }
         a.setXYZ(i,v.x,v.y,v.z)
       }
@@ -181,5 +233,5 @@ export function motion(q,meshes,scene,manifest){
       g.computeBoundingBox()
     }
   }
-  return {extras,attachments,food,portions:digestion?.portions,update}
+  return {inlets,digestion,flow,fluid,drops,extras,attachments,food,portions:digestion?.portions,update}
 }

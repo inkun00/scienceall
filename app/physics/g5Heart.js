@@ -44,6 +44,13 @@ export function step(s,dt){
   return next.phase===1?{...next,phase:0,depth:0,returning:false}:next
 }
 export const phaseName=s=>!s.phase?'박동 준비':s.phase<.22?'심방 수축':s.phase<.47?'심실 수축':'심실 이완'
+// Emphasise the dominant pair of vessel flows; smaller simultaneous
+// flows still contribute to the pressure and volume calculation.
+export function highlighted(s){
+  if(!s.phase)return []
+  const {flow:f}=measure(s)
+  return (f[1]+f[5]>Math.abs(f[7])+Math.abs(f[3])?[1,5]:[7,3]).filter(i=>Math.abs(f[i])>.01)
+}
 export function reading(s){
   const {flow}=measure(s),f=v=>v.toFixed(1)
   const valve=(name,i)=>name+' '+(flow[i]>0?'열림':'닫힘')

@@ -53,6 +53,9 @@ export function mount(canvas,q,pick,ready,failed,set) {
       const wide=smooth(t/.17),belly=smooth((t-.38)/.17)
       center.copy(foodPoint(t,s.jaw)).lerp(new T.Vector3(.018,1.068,.14),belly)
       span=.126+.18*wide-.074*belly
+      const lower=smooth((s.path-.77)/.05)
+      center.lerp(new T.Vector3(0,.958,.14),lower)
+      span+=.082*lower
       camera.position.copy(center).add(new T.Vector3(1.65*(1-belly),.12,2))
       camera.lookAt(center)
     }
@@ -78,10 +81,15 @@ export function mount(canvas,q,pick,ready,failed,set) {
       ray.setFromCamera(new T.Vector2(2*p.x-1,1-2*p.y),camera)
       const hits=ray.intersectObjects(meshes)
       const portion=!inspect&&rig.portions&&ray.intersectObjects(rig.portions.filter(m=>m.visible))[0]
-      const hit=portion||!inspect&&rig.food?.visible&&ray.intersectObject(rig.food)[0]||
+      // Before swallowing, visible food wins over the jaw, but its larger
+      // invisible grab area must not steal a drag on the lower teeth.
+      const oral=!inspect&&rig.digestion&&!state.destination
+      const grain=oral&&ray.intersectObjects(rig.digestion.grains.filter(m=>m.visible))[0]
+      const jaw=oral&&hits.find(h=>h.object.userData.lower?.[h.face.a])
+      const hit=portion||grain||jaw||!inspect&&rig.food?.visible&&ray.intersectObject(rig.food)[0]||
         hits.find(h=>h.object.material.opacity===1)||hits[0]
       if(!hit)return
-      const {object,point,face}=hit,id=portion?'food':object.name,before=state
+      const {object,point,face}=hit,id=portion||grain?'food':object.name,before=state
       if(inspect)return {end:moved=>{if(!moved)pick(object.userData.id)}}
       const send=(part,v)=>set(s=>move(q,s,part,v))
       const height=camera.top-camera.bottom,width=camera.right-camera.left
@@ -96,7 +104,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
         end=()=>send('release',0)
       }
       if(q==='excretion'){
-        if(id==='left'||id==='right')drag=vertical(id,state[id].filtered/10,.075)
+        if(id==='left'||id==='right')drag=vertical(id,(state[id].filtered-state[id].base)/10,.075)
         if(id==='bladder'){
           drag=vertical(id,0,.03)
           end=()=>send(id,0)
@@ -104,6 +112,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
       }
       if(q==='digestion'){
         if(id==='food'){
+          if(state.path===1)return
           if(!state.destination)return swallowGesture(canvas,p,()=>send(id,1))
           else{
             // Drag a moving portion to set a nearer stopping point. Project
@@ -157,7 +166,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
       if(q==='muscles'){center.set(-.22,1.07,.155);span=.63}
       if(q==='excretion'){center.y=.923;span=.41}
       if(id==='mouth'){center.set(0,1.447,.15);span=.119}
-      if(id==='stomach'){center.set(.018,1.068,.14);span=.232}
+      if(id==='stomach'){center.set(0,.993,.14);span=.36}
     }
     camera.position.copy(center).add(q==='muscles'?new T.Vector3(-2,0,0):new T.Vector3(q==='digestion'&&id==='mouth'?1.65:0,.04,2))
     camera.lookAt(center)

@@ -16,7 +16,7 @@ export const sources = {
 
 export const inputs={
   breathing:['vent','membrane'],circulation:['valve','pump','release'],
-  muscles:['굽힘','폄','load'],digestion:['pestle','bag','cup','sock'],excretion:['tap']
+  muscles:['굽힘','폄','load'],digestion:['pestle','bag','cup','sock'],excretion:['tap',...excretion.groups]
 }
 export const clamp=x=>Math.max(0,Math.min(1,x))
 export const start=q=>({...models[q].initial(),trace:[],ticks:0})
@@ -40,9 +40,11 @@ export function act(q,s,id,v=0,w=0){
   else trace.push(event)
   return {...next,trace,ticks}
 }
+const revised=q=>q==='muscles'||q==='excretion'
+export const archived=o=>!!o&&revised(o.q)&&o.apparatus===undefined
 export function sample(q,s){
   const result=models[q].result(s)
-  return result&&s.trace?.length?{q,version,trace:s.trace,condition:result[0],text:result[1]}:null
+  return result&&s.trace?.length?{q,version,...(revised(q)?{apparatus:2}:{}),trace:s.trace,condition:result[0],text:result[1]}:null
 }
 // Never trust a ready flag, a displayed number, or a legacy stroke count.
 export function valid(q,o){
@@ -60,18 +62,21 @@ export function valid(q,o){
       s=m.move(s,id,v,w)
     }
   }
-  const result=m.result(s)
-  return !!result&&result[0]===o.condition&&result[1]===o.text
+  const matches=r=>!!r&&r[0]===o.condition&&r[1]===o.text
+  // Replay archived spring and sieve records against their original readings.
+  if(!archived(o))return (!revised(q)||o.apparatus===2)&&matches(m.result(s))
+  return q==='muscles'&&matches(m.result(s,true))||
+    q==='excretion'&&o.trace.every(([id])=>id==='tap'||id==='t')&&matches(m.legacyResult(s))
 }
 export function observations(q,s){
   const a=s?.observations
   if(s?.bodyVersion!==version||s.quest!==q||!Array.isArray(a)||a.length>2||!valid(q,a[0]))return []
-  return a.length===2&&valid(q,a[1])&&a[0].condition!==a[1].condition?a:[a[0]]
+  return a.length===2&&valid(q,a[1])&&archived(a[0])===archived(a[1])&&a[0].condition!==a[1].condition?a:[a[0]]
 }
 export const ready=(q,s)=>observations(q,s).length===2
 export function record(q,previous,o){
   const a=observations(q,previous)
-  if(!valid(q,o)||a.length===2||a[0]?.condition===o.condition)return previous
+  if(!valid(q,o)||a.length&&archived(a[0])!==archived(o)||a.length===2||a[0]?.condition===o.condition)return previous
   const samples=[...a,o]
   return {...previous,bodyVersion:version,quest:q,observations:samples,
     entries:samples.map(x=>x.text),ready:samples.length===2}
