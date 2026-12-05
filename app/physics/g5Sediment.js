@@ -14,53 +14,115 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 const indices = [0, 1, 2];
 const eps = 1e-10;
-// Illustrative loose and fully packed heights, not a constitutive law for rocks.
-export const layerThickness = (i, pressure) =>
-  [.14, .105, .09][i] * (1 - [.20, .32, .45][i] * clamp(pressure, 0, 1));
-const heightAt = ({i,n}, pressure) => layerThickness(i, pressure) * n / capacity;
-export const bedHeight = state => state.layers.reduce((sum, l) => sum + l.height, 0);
-const cm = h => (100*h).toFixed(2)+' cm';
+export const cols = 21, rows = 10, dx = 1.23/cols, dz = .57/rows;
+export const brushRadius = .115;
+const size = rows*cols;
+// Splitting bundles into binary fractions keeps inventory sums exact when
+// material crosses cell boundaries. Heights in the stacks are local metres.
+const part = 1/32, transfer = 1/2048, volumeScale = 1/8;
+export function cellIndex(x,z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x)>.615 || z<-.505 || z>.065) return -1;
+  return Math.min(cols-1,Math.floor((x+.615)/dx)) +
+    cols*Math.min(rows-1,Math.floor((z+.505)/dz));
+}
+export const cellCenter = k => ({
+  x:(k%cols+.5)*dx-.615, z:(Math.floor(k/cols)+.5)*dz-.505,
+});
+export const cellHeight = (state,k) => state.cells[k]?.reduce((sum,l)=>sum+l.height,0) ?? 0;
+export const bedHeight = state => state.cells.reduce((sum,_,k)=>sum+cellHeight(state,k),0)/size;
 
-// Reconstruct the inventory from the destinations. Old saves had only ordered
-// cups and a press stroke, so each recorded cup represented one full layer.
-export function depositionRecord(saved) {
-  const legacy = !Array.isArray(saved?.layers);
-  const pressure = clamp(finite(saved?.pressure, 0), 0, 1);
-  const layers = legacy ? indices.filter(i =>
-    Math.abs(parseFloat(saved?.entries?.[i])-100*layerThickness(i,0))<eps)
-    .map(i => ({i,n:capacity,height:layerThickness(i,pressure)})) : saved.layers;
-  const state = {
-    speed: saved?.speed===600 ? 600 : 1, elapsed: Math.max(0, finite(saved?.elapsed, 0)),
-    layers: [], sinking: [], spilled: [0,0,0], spills: [], remaining: [capacity,capacity,capacity],
-    pressBefore: 0,
-  };
-  const counts = [0,0,0];
+// Illustrative mean thickness of a full cup spread across the entire floor.
+export const layerThickness = (i, pressure) =>
+  volumeScale * [.14, .105, .09][i] * (1 - [.20, .32, .45][i] * clamp(pressure, 0, 1));
+const heightAt = (i,n,pressure) => size * layerThickness(i,pressure) * n / capacity;
+
+function add(stack,i,n,height) {
+  const last=stack.at(-1);
+  // Keep fresh grains separate from packed grains of the same material.
+  if (last?.i===i && Math.abs(last.height/last.n-height/n)<eps) {
+    last.n+=n;
+    last.height+=height;
+  } else stack.push({i,n,height});
+}
+
+// Previous models had no landing positions. Distribute each layer as evenly
+// as possible, in its original order, retaining its degree of compaction.
+function migrate(state,saved) {
+  const fullCups = !Array.isArray(saved.layers);
+  const layers = fullCups ? indices.filter(i =>
+    Math.abs(parseFloat(saved.entries?.[i])-100*layerThickness(i,0)/volumeScale)<eps)
+    .map(i=>({i,n:capacity,height:layerThickness(i,finite(saved.pressure,0))/volumeScale})) : saved.layers;
+  let k=0;
   for (const l of layers.slice(0,3*capacity)) {
-    if (!indices.includes(l?.i) || !Number.isInteger(l.n)) continue;
-    const n = Math.min(l.n,state.remaining[l.i]);
-    if (n<=0) continue;
-    const layer = {i:l.i,n};
-    const max = heightAt(layer,0);
-    layer.height = clamp(finite(l.height,max),heightAt(layer,1),max);
-    state.layers.push(layer);
-    state.remaining[l.i]-=n;
-    counts[l.i]+=n;
+    if (!indices.includes(l?.i) || !Number.isInteger(l.n) || l.n<=0) continue;
+    const {i}=l, n=Math.min(l.n,state.remaining[i]);
+    const max=heightAt(i,part,0);
+    const h=clamp(finite(l.height*volumeScale*size*part/l.n,max),heightAt(i,part,1),max);
+    for (let j=0;j<n/part;j++) {
+      add(state.cells[k],i,part,h);
+      k=(k+101)%size; // coprime to size; distribute even a partial cup
+    }
+    state.remaining[i]-=n;
+    state.migrated=true;
   }
+  return fullCups && saved.entries?.[3] ? Infinity : finite(saved.pressBefore,0)*volumeScale;
+}
+
+export function depositionRecord(saved={}) {
+  saved ??= {};
+  const state = {
+    speed: saved.speed===600 ? 600 : 1, elapsed: Math.max(0, finite(saved.elapsed, 0)),
+    cells: Array.from({length:size},()=>[]), sinking: [], spilled: [0,0,0], spills: [], remaining: [capacity,capacity,capacity],
+    pressBefore: 0, migrated: saved.migrated===true, hand:null, comparison:null,
+  };
+  let before=finite(saved.pressBefore,0);
+  if (Array.isArray(saved.cells)) {
+    state.cells.forEach((stack,k)=>{
+      if (!Array.isArray(saved.cells[k])) return;
+      for (const l of saved.cells[k]) {
+        if (!indices.includes(l?.i) || !Number.isFinite(l.n) || !Number.isInteger(l.n/transfer)) continue;
+        const {i,n}=l;
+        if (n<=0 || n>state.remaining[i]) continue;
+        const min=heightAt(i,n,1), max=heightAt(i,n,0);
+        const h=finite(l.height,max);
+        stack.push({i,n,height:h<min-eps || h>max+eps ? clamp(h,min,max) : h});
+        state.remaining[i]-=n;
+      }
+    });
+    // An incomplete bundle in a damaged save cannot go back through the rim.
+    for (const i of indices) if (!Number.isInteger(state.remaining[i])) {
+      state.cells=state.cells.map(stack=>stack.filter(l=>l.i!==i));
+      state.remaining[i]=capacity;
+      before=0;
+    }
+    const {hand,comparison:c}=saved;
+    if (cellIndex(hand?.x,hand?.z)>=0) state.hand={x:hand.x,z:hand.z};
+    if (['sweep','tamp'].includes(c?.kind) && Number.isInteger(c.k) && c.k>=0 && c.k<size &&
+        [c.before,c.range].every(h=>Number.isFinite(h) && h>=0 && h<=waterY-floorY)) {
+      state.comparison={kind:c.kind,k:c.k,before:c.before,range:c.range};
+    }
+  } else {
+    before=migrate(state,saved);
+  }
+  const counts=state.remaining.map(n=>capacity-n);
   for (const key of ['sinking','spills']) {
     if (!Array.isArray(saved?.[key])) continue;
     for (const p of saved[key].slice(0,3*capacity)) {
       if (!indices.includes(p?.i) || !state.remaining[p.i] || ![p.x,p.y,p.z].every(Number.isFinite)) continue;
+      if (key==='sinking' && cellIndex(p.x,p.z)<0) continue;
       state[key].push({i:p.i,x:p.x,y:p.y,z:p.z,v:finite(p.v,0)});
       state.remaining[p.i]--;
       if (key==='spills') state.spilled[p.i]++;
     }
   }
-  const loose = state.layers.reduce((sum,l)=>sum+heightAt(l,0),0);
+  const loose = counts.reduce((sum,n,i)=>sum+heightAt(i,n,0),0)/size;
   const height = bedHeight(state);
-  const before = legacy && saved?.entries?.[3] ? loose : Math.min(loose,finite(saved?.pressBefore,0));
+  if (before>loose+eps) before=loose;
   if (!state.sinking.length && before > height+eps) state.pressBefore=before;
   state.entries = counts.map(n=>n ? n+'묶음 퇴적' : '');
-  state.entries.push(state.pressBefore && cm(before)!==cm(height) ? cm(before)+' → '+cm(height) : '');
+  const digits=state.pressBefore ? Math.max(2,Math.ceil(-Math.log10((before-height)*100))) : 2;
+  const cm=h=>(100*h).toFixed(digits)+' cm';
+  state.entries.push(state.pressBefore ? cm(before)+' → '+cm(height) : '');
   state.ready = state.entries.every(Boolean);
   return state;
 }
@@ -70,7 +132,7 @@ export function cupLip(p, tilt) {
   const a = tilt*Math.PI/180;
   const x = p.x+.23*Math.sin(a)+.14*Math.cos(a);
   const y = p.y+.23*Math.cos(a)-.14*Math.sin(a);
-  return {x,y,z:p.z,inside:Math.abs(x)<=.615 && Math.abs(p.z+.22)<=.285};
+  return {x,y,z:p.z,inside:cellIndex(x,p.z)>=0};
 }
 
 function emit(state,i,lip) {
@@ -79,6 +141,7 @@ function emit(state,i,lip) {
   if (inside) {
     state.sinking.push({i,x,y,z,v:0});
     state.pressBefore=0;
+    state.comparison=null;
   } else {
     state.spilled[i]++;
     state.spills.push({i,x,y,z,v:0});
@@ -99,13 +162,42 @@ function advanceParticle(p,dt) {
   }
 }
 
+const neighbors = Array.from({length:size},(_,k)=>{
+  const p=cellCenter(k), near=[];
+  for (let u=-1;u<=1;u++) for (let v=-1;v<=1;v++) {
+    const index=cellIndex(p.x+u*dx,p.z+v*dz);
+    if (index>=0 && index!==k) near.push({index,distance:Math.hypot(u*dx,v*dz)});
+  }
+  return near;
+});
+
+// Roll incoming grains down the steepest adjacent slope until stable.
+// The illustrative repose slope and the walls bound each pile locally.
+function deposit(state,{i,x,z}) {
+  const origin=cellIndex(x,z), h=heightAt(i,part,0);
+  for (let j=0;j<1/part;j++) {
+    let k=origin;
+    for (;;) {
+      let next=k, steepest=.62;
+      const top=cellHeight(state,k)+h;
+      for (const {index,distance} of neighbors[k]) {
+        const slope=(top-cellHeight(state,index))/distance;
+        if (slope>steepest) { next=index; steepest=slope; }
+      }
+      if (next===k) break;
+      k=next;
+    }
+    add(state.cells[k],i,part,h);
+  }
+}
+
 // Recompute the next contact whenever the bed rises. This preserves arrival
 // order even when a coarse grain overtakes a fine one within one fast frame.
 export function settle(state,dt) {
   while (state.sinking.length) {
-    const top = floorY+bedHeight(state);
     let first = 0, contact = Infinity;
     state.sinking.forEach((p,j)=>{
+      const top = floorY+cellHeight(state,cellIndex(p.x,p.z));
       const t = airTime(p)+Math.max(0,Math.min(waterY,p.y)-top)/speeds[p.i];
       if (t<contact) {contact=t;first=j;}
     });
@@ -114,14 +206,7 @@ export function settle(state,dt) {
     state.elapsed += step;
     if (contact>dt) break;
     dt -= step;
-    const [{i}] = state.sinking.splice(first,1);
-    let layer = state.layers.at(-1);
-    if (layer?.i!==i || layer.height<heightAt(layer,0)-eps) {
-      layer={i,n:0,height:0};
-      state.layers.push(layer);
-    }
-    layer.n++;
-    layer.height=heightAt(layer,0);
+    deposit(state,state.sinking.splice(first,1)[0]);
   }
 }
 
@@ -144,15 +229,72 @@ export function advancePour(state,seconds,cup) {
   settle(state,seconds*state.speed);
 }
 
-// The plate follows the hand until contact. Further travel removes available
-// pore space, irreversibly and without changing the number or kind of grains.
-export function compact(state,bottom) {
-  const h = bedHeight(state);
-  const travel = floorY+h-bottom;
-  if (state.sinking.length || travel<=eps) return;
-  const space = state.layers.reduce((sum,l)=>sum+l.height-heightAt(l,1),0);
-  if (space<=eps) return;
-  const fraction = Math.min(1,travel/space);
-  if (!state.pressBefore) state.pressBefore=h;
-  for (const l of state.layers) l.height-=(l.height-heightAt(l,1))*fraction;
+// Sample by travel, carrying sub-step motion across pointer events.
+export const sweepStride=.026;
+export function sweepTo(state,stroke,to) {
+  const origin=stroke.sample;
+  const distance=Math.hypot(to.x-origin.x,to.z-origin.z);
+  const steps=Math.floor((distance+eps)/sweepStride);
+  let moved=0;
+  for (let s=1;s<=steps;s++) {
+    const f=s*sweepStride/distance;
+    const next={x:origin.x+f*(to.x-origin.x),z:origin.z+f*(to.z-origin.z)};
+    moved+=sweep(state,stroke.sample,next);
+    stroke.sample=next;
+  }
+  return moved;
+}
+
+// Visit each cell along the stroke once, from the trailing edge forwards.
+// Move only its surface layer, no farther than the next cell and never uphill.
+export function sweep(state,from,to) {
+  if (state.sinking.length || cellIndex(from.x,from.z)<0 || cellIndex(to.x,to.z)<0) return 0;
+  const vx=to.x-from.x, vz=to.z-from.z, length=Math.hypot(vx,vz);
+  if (length<eps) return 0;
+  const u=Math.round(vx/length), v=Math.round(vz/length);
+  const path=[];
+  for (let k=0;k<size;k++) {
+    const {x,z}=cellCenter(k);
+    const t=((x-from.x)*vx+(z-from.z)*vz)/(length*length);
+    const distance=Math.hypot(x-from.x-clamp(t,0,1)*vx,z-from.z-clamp(t,0,1)*vz);
+    const target=cellIndex(x+dx*u,z+dz*v);
+    if (target>=0 && distance<brushRadius) path.push({k,target,t,distance});
+  }
+  path.sort((a,b)=>a.t-b.t);
+  let moved=0;
+  for (const {k,target,distance} of path) {
+    const stack=state.cells[k], l=stack.at(-1);
+    if (!l) continue;
+    const depth=Math.min(.015,length)*(1-(distance/brushRadius)**2);
+    const limit=Math.min(depth,(cellHeight(state,k)-cellHeight(state,target))/2);
+    const n=Math.min(l.n,transfer*Math.floor((limit+eps)*l.n/l.height/transfer));
+    if (n<=0) continue;
+    const height=l.height*n/l.n;
+    add(state.cells[target],l.i,n,height);
+    if (n===l.n) stack.pop();
+    else { l.n-=n; l.height-=height; }
+    moved+=n;
+  }
+  return moved;
+}
+
+// Real seconds under the hand determine the amount of pore space removed.
+// Pressure falls off at the edge; each layer stops at its packed thickness.
+export function compact(state,p,seconds) {
+  if (state.sinking.length || !state.cells[cellIndex(p.x,p.z)]?.length || !(seconds>0)) return false;
+  let changed=false;
+  for (let k=0;k<size;k++) {
+    const {x,z}=cellCenter(k);
+    const weight=1-((x-p.x)**2+(z-p.z)**2)/brushRadius**2;
+    if (weight<=0) continue;
+    for (const l of state.cells[k]) {
+      const min=heightAt(l.i,l.n,1);
+      if (l.height-min<=eps) continue;
+      if (!state.pressBefore) state.pressBefore=bedHeight(state);
+      const reduction=(heightAt(l.i,l.n,0)-min)*weight*seconds/1.5;
+      l.height=Math.max(min,l.height-reduction);
+      changed=true;
+    }
+  }
+  return changed;
 }

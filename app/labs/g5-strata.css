@@ -9,6 +9,9 @@
 .strata-time span { flex: 1; text-align: center; }
 .strata-time b { display: block; }
 .strata-time-note { flex: 1 1 100%; font-size: .87rem; line-height: 1.45; }
+.strata-gesture { display: block; margin-top: .25rem; }
+.strata-compare { margin: .6rem 0; padding: .55rem .8rem; border-left: 3px solid #087354; background: #edf8f3; color: #153d32; }
+.strata-inventory { font-variant-numeric: tabular-nums; }
 .story-controls-row .strata-time button { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding-inline: .55rem; }
 .strata-toolbar { margin-bottom: .4rem; }
 @media (max-width: 600px) {

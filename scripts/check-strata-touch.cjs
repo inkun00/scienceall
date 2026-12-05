@@ -15,6 +15,7 @@ function observe() {
   window.strata = {
     state: () => state,
     held: () => held,
+    surface: point => project(new THREE.Vector3(...point)),
     scale: () => project(new THREE.Vector3(1,0,0)).x - project(new THREE.Vector3()).x,
     clayDented() {
       const vertices = node('Clay').geometry.attributes.position;
@@ -50,8 +51,44 @@ function observe() {
 }
 
 const tests = {
-  async deposition({ page, grab, move, end, drop, state, reset }) {
+  async deposition({ page, grab, move, end, touch, state, initial, reset }) {
+    const { bedHeight, cellCenter, cellHeight, floorY } = await import('../app/physics/g5Sediment.js');
     const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 });
+    const button = name => page.getByRole('button', { name, exact: true });
+    const mass = (stack, i) => stack.reduce((n, part) => n + (part.i === i ? part.n : 0), 0);
+    async function inventory() {
+      const s = await state();
+      const rows = [0,1,2].map(i => {
+        const moving = s.sinking.filter(p => p.i === i).length;
+        const settled = mass(s.cells.flat(), i);
+        assert.equal(s.spilled[i], s.spills.filter(p => p.i === i).length);
+        assert.equal(s.remaining[i] + moving + settled + s.spilled[i], 20);
+        return [s.remaining[i], moving, settled, s.spilled[i]];
+      });
+      const values = await page.locator('.strata-inventory tbody td').allTextContents();
+      assert.deepEqual(values.map(Number), rows.flat(), 'Inventory matches the tank');
+      return s;
+    }
+    async function speed(n) {
+      const control = button(n + '배');
+      await control.tap();
+      assert.equal(await control.getAttribute('aria-pressed'), 'true');
+      assert.equal((await state()).speed, n);
+    }
+    // Touch a pile itself even when the hand is parked on another one.
+    async function grabPile(i) {
+      const s = await state();
+      const k = s.cells.reduce((best, stack, j) =>
+        mass(stack, i) > mass(s.cells[best], i) ? j : best, 0);
+      const { x, z } = cellCenter(k);
+      await page.locator('.air-scale-surface canvas').evaluate(el =>
+        el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const point = await page.evaluate(p => window.strata.surface(p), [x, floorY + cellHeight(s, k), z]);
+      await touch('touchStart', point);
+      assert.equal(await page.evaluate(() => window.strata.held()), 'Hand');
+      return { x, z };
+    }
+    assert.match(await page.locator('.air-scale-guide').textContent(), /손/);
     await grab('Cup2');
     await move([.75, -.28]);
     await wait(() => window.strata.state().spilled[2] > 0);
@@ -60,57 +97,90 @@ const tests = {
     await page.waitForTimeout(450); // More than two bundles at the maximum flow rate.
     assert.equal((await state()).remaining[2], upright);
     await end(true);
-    const spill = await state();
-    assert.equal(spill.remaining[2] + spill.spilled[2], 20);
-    assert.equal(spill.layers.length, 0);
+    const spill = await inventory();
+    assert.deepEqual(spill.cells, initial.cells);
     assert.equal(spill.sinking.length, 0);
     await reset.tap();
-    async function speed(n) {
-      await page.getByRole('button', { name: n + '배', exact: true }).tap();
-      assert.equal((await state()).speed, n);
-    }
+    assert.deepEqual(await inventory(), initial);
     await speed(600);
-    // Try a different pouring order and keep the two fast materials separate.
+    // At full tilt the right lip lands 23 cm from the cup's origin.
+    // Sand on the left, gravel on the right, then mud over the gravel.
     for (const i of [1,0,2]) {
       if (i === 2) await speed(1);
       await grab('Cup' + i);
-      await move([0, -.28]);
+      await move([i === 1 ? -.63 : .17, -.28]);
       await wait(i => window.strata.state().remaining[i] <= 16, i);
       await end(i === 0);
       const remaining = (await state()).remaining[i];
       assert.ok(remaining > 0, 'Expect a partial pour');
       if (i === 2) {
-        assert.equal((await state()).sinking.length + remaining, 20);
-        await grab('Press', true);
+        assert.equal((await inventory()).sinking.length + remaining, 20);
+        await grab('Hand', true);
         await end();
         await speed(600);
       }
       await wait(() => !window.strata.state().sinking.length);
-      const s = await state();
+      const s = await inventory();
       assert.equal(s.remaining[i], remaining);
       assert.equal(s.spilled[i], 0);
-      const deposited = s.layers.filter(layer => layer.i === i).reduce((n, layer) => n + layer.n, 0);
-      assert.equal(deposited + remaining, 20);
       assert.ok(s.entries[i]);
     }
     const settled = await state();
-    assert.deepEqual([...new Set(settled.layers.map(layer => layer.i))], [1,0,2]);
-    await drop('Press', .08, true);
-    assert.deepEqual((await state()).layers, settled.layers);
-    assert.equal((await state()).ready, false);
-    await drop('Press', .08);
-    const total = s => s.layers.reduce((sum, layer) => sum + layer.height, 0);
-    assert.ok(total(await state()) < total(settled));
-    const packed = await state();
+    const right = s => s.cells.filter((_, k) => cellCenter(k).x > .1);
+    assert.equal(mass(right(settled).flat(), 1), 0);
+    assert.equal(mass(right(settled).flat(), 0), 20 - settled.remaining[0]);
+    assert.ok(right(settled).some(stack => stack[0]?.i === 0 && stack.at(-1).i === 2));
+    assert.equal(settled.ready, false);
+
+    await button('위에서 보기').tap();
+    async function sweep(cancel) {
+      const { x, z } = await grabPile(1);
+      // Starting a drag slowly should still move loose soil without packing it.
+      if (!cancel) await page.waitForTimeout(500);
+      for (const d of [.07,.14,.21]) await move([x + d, z + d / 3]);
+      const distribution = s => s.cells.map(stack => mass(stack, 1));
+      assert.notDeepEqual(distribution(await state()), distribution(settled), 'Sand moves under the hand');
+      await end(cancel);
+    }
+    await sweep(true);
+    assert.deepEqual(await inventory(), settled, 'Cancel restores the pile and hand');
+    await sweep(false);
+    const swept = await inventory();
+    assert.equal(swept.comparison.kind, 'sweep');
+    assert.match(await page.locator('.strata-compare').innerText(), /밀기/);
+    assert.notDeepEqual(swept.cells, settled.cells);
+    assert.deepEqual(right(swept), right(settled), 'Distant pile is undisturbed');
+    assert.ok(Math.abs(bedHeight(swept) - bedHeight(settled)) < 1e-9, 'Sweep preserves volume');
+    assert.equal(swept.ready, false);
+
+    async function tamp(cancel, usePalm = false) {
+      const before = bedHeight(await state());
+      if (usePalm) await grab('Hand');
+      else await grabPile(2);
+      await page.waitForTimeout(850);
+      assert.ok(bedHeight(await state()) < before, 'Holding still packs the soil');
+      await end(cancel);
+    }
+    await tamp(true);
+    assert.deepEqual(await inventory(), swept, 'Cancel undoes compaction');
+    await tamp(false);
+    const packed = await inventory();
     assert.equal(packed.ready, true);
+    assert.equal(packed.comparison.kind, 'tamp');
+    assert.match(await page.locator('.strata-compare').innerText(), /다지기/);
+    assert.match(await page.locator('.strata-inventory ol').innerText(), /진흙/);
+    assert.ok((await page.locator('.strata-inventory').innerText()).includes(packed.entries[3]));
+
+    await button('시점 초기화').tap();
     await grab('Cup0');
-    await move([0, -.28]);
+    await move([.17, -.28]);
     await wait(n => window.strata.state().remaining[0] < n, packed.remaining[0]);
     await end();
     await wait(() => !window.strata.state().sinking.length);
-    assert.equal((await state()).ready, false);
-    assert.deepEqual((await state()).layers.slice(0, -1), packed.layers);
-    await drop('Press', .08);
+    assert.equal((await inventory()).ready, false);
+    await button('위에서 보기').tap();
+    await tamp(false, true);
+    await inventory();
   },
 
   async layers({ drop, state, initial, page, cdp }) {
@@ -239,7 +309,7 @@ async function check(context, origin, quest) {
       await move(point);
       await end(cancel);
     };
-    await tests[quest]({ page, cdp, grab, move, end, drop, state, initial, reset });
+    await tests[quest]({ page, cdp, grab, move, end, drop, touch, state, initial, reset });
     const complete = await state();
     assert.equal(complete.ready, true);
     await page.reload();

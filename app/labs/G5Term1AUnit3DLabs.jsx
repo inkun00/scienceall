@@ -3,7 +3,7 @@ import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import {
   lessons, record, environments, fossilClues, fossilConclusions, grainDescriptions, rockNames, sediments,
 } from '../physics/g5Term1AUnit3d.js';
-import { capacity, diameters, floorY, waterY, bedHeight, settlingSpeed } from '../physics/g5Sediment.js';
+import { capacity, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed } from '../physics/g5Sediment.js';
 import './g5-strata.css';
 
 const loadRuntime=()=>import('./g5Term1AUnit3dRuntime.js');
@@ -16,32 +16,47 @@ function elapsedTime(seconds) {
 }
 const depositionGuide=[
   '컵의 오른쪽 가장자리에서 알갱이가 떨어져요. 컵을 앞으로 당기거나 놓으면 붓기를 멈춰요. 한 재료를 전부 수조 밖에 흘렸다면 실험을 초기화하세요.',
-  '알갱이가 수조로 떨어지고 물속에서 가라앉는 동안만 모형 시간이 흘러요. 600배로 보면 이 과정만 빨라져요. 층을 누른 뒤 더 부었다면 다시 눌러 보세요.',
-  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 20 ℃의 잔잔한 물에서 석영 알갱이가 가라앉는 속도를 계산해요. 수면 높이는 일정하고, 알갱이가 뭉치거나 쌓인 층이 깎이는 일은 다루지 않아요.`,
-  '화면의 점 하나는 알갱이 한 묶음이에요. 컵과 점은 보기 쉽게 크기를 조절했어요. 알갱이가 바닥에 고르게 퍼진다고 가정해요. 층의 두께와 눌리는 정도는 예시이며, 단단한 암석으로 굳는 과정은 다루지 않아요.',
+  '흙이 모두 가라앉으면 ‘위에서 보기’를 눌러 보세요. 흙을 톡 짚으면 그곳의 층을 볼 수 있어요. 높은 곳에서 낮은 쪽으로 여러 번 밀어 보세요. 손을 뗀 뒤 한곳을 1초쯤 꾹 누르면 흙이 다져져요.',
+  '세 재료를 조금씩이라도 쌓고 다지면 기록이 완성돼요. 더 부었다면 새로 쌓인 곳을 다시 다져 보세요. ‘시점 초기화’를 누르면 컵까지 모두 보여요.',
+  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 모형 시간은 알갱이가 수조 안으로 떨어지고 가라앉는 동안만 흘러요. 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요.`,
+  '점 하나는 알갱이 한 묶음이에요. 바닥을 작은 칸으로 나누어 쌓인 양과 빈틈으로 두께를 계산해요. 흙이 퍼지고 다져지는 정도는 수업용 예시예요. 실제 흙과 물의 성질에 따라 결과가 달라져요. 물살, 알갱이의 뭉침, 암석으로 굳는 과정은 다루지 않아요.',
 ];
 
 function SedimentLog({state}) {
-  const moving=[0,0,0], settled=[0,0,0];
+  const moving=[0,0,0];
   for (const {i} of state.sinking) moving[i]++;
-  for (const {i,n} of state.layers) settled[i]+=n;
+  const heights=state.cells.map((_,k)=>cellHeight(state,k));
+  const high=Math.max(...heights), low=Math.min(...heights);
+  const k=state.hand ? cellIndex(state.hand.x,state.hand.z) : heights.indexOf(high);
+  const comparison=state.comparison;
+  const layers=[];
+  for (const {i,height} of state.cells[k]) {
+    if (layers.at(-1)?.i===i) layers.at(-1).height+=height;
+    else layers.push({i,height});
+  }
   return <div className="strata-inventory">
     <table>
       <caption>재료마다 {capacity}묶음씩 시작해요.</caption>
       <thead><tr>{['재료','컵 안','이동 중','쌓임','흘림'].map(name=><th key={name} scope="col">{name}</th>)}</tr></thead>
       <tbody>{sediments.map((name,i)=><tr key={name}>
         <th scope="row">{name} <span>{diameters[i]} mm</span></th>
-        <td>{state.remaining[i]}</td><td>{moving[i]}</td><td>{settled[i]}</td><td>{state.spilled[i]}</td>
+        <td>{state.remaining[i]}</td><td>{moving[i]}</td><td>{capacity-state.remaining[i]-moving[i]-state.spilled[i]}</td><td>{state.spilled[i]}</td>
       </tr>)}</tbody>
     </table>
-    <strong>쌓인 순서 (아래 → 위)</strong>
-    {state.layers.length ? <ol aria-label="아래에서 위로 쌓인 층" tabIndex={0}>
-      {state.layers.map(({i,n,height},j)=><li key={j}>
-        {j+1}. {sediments[i]} {n}묶음 · {cm(height)}
+    <strong>손 아래 {cm(heights[k])} · 아래층 → 위층</strong>
+    {layers.length ? <ol aria-label="손 아래 쌓인 층" tabIndex={0}>
+      {layers.map(({i,height},j)=><li key={j}>
+        {j+1}. {sediments[i]} · {cm(height)}
       </li>)}
-    </ol> : <p>아직 쌓인 층이 없어요.</p>}
-    <p>모형 전체 두께 {cm(bedHeight(state))}</p>
-    {state.entries[3] && <p>누르기 전 → 후 · {state.entries[3]}</p>}
+    </ol> : <p>이곳에는 쌓인 층이 없어요.</p>}
+    <p>수조 전체 · 가장 높은 곳 {cm(high)} · 가장 낮은 곳 {cm(low)} · 높이 차 {cm(high-low)}</p>
+    {comparison && <div className="strata-compare">
+      <strong>마지막 {comparison.kind==='tamp'?'다지기':'밀기'} 전 → 후</strong>
+      <p>{comparison.kind==='tamp'?'누른':'출발한'} 곳의 두께 {cm(comparison.before)} → {cm(heights[comparison.k])}</p>
+      <p>수조 전체 높이 차 {cm(comparison.range)} → {cm(high-low)}</p>
+    </div>}
+    <p>수조 전체 평균 두께 {cm(bedHeight(state))}</p>
+    {state.entries[3] && <p>다지기 전 → 후 평균 두께 · {state.entries[3]}</p>}
     <p>뒤집히거나 흐트러지지 않은 지층에서는 아래층일수록 먼저 쌓였어요.</p>
   </div>;
 }
@@ -85,14 +100,16 @@ function Lab({quest,mountName,value,change}) {
     defaultHint={guide} guideItems={deposition ? [guide,...depositionGuide] : [guide]}
     toolbar={controls=><div className={strata ? 'story-controls-row strata-toolbar' : 'story-controls-row'}>
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {deposition && <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>}
       {deposition && <div className="strata-time" role="group" aria-label="가라앉는 과정 보기">
         <span>모형에서 흐른 시간 <b>{elapsedTime(state.elapsed)}</b></span>
         {[1,600].map(n=><button key={n} type="button" aria-pressed={state.speed===n}
           onClick={()=>controls.current?.setSpeed(n)}>{n}배</button>)}
       </div>}
       {deposition && <small className="strata-time-note">
-        처음 물 깊이에서 진흙이 가라앉는 데 약 {Math.round(mudSeconds/60)}분이 걸려요.
-        600배로 보면 약 {Math.round(mudSeconds/600)}초예요.
+        빈 바닥까지 진흙이 가라앉는 시간은 1배에서 약 {Math.round(mudSeconds/60)}분, 600배에서 약 {Math.round(mudSeconds/600)}초예요. 컵과 손의 속도는 그대로예요.
+        <strong className="strata-gesture">다 가라앉으면 흙이나 손을 잡아요. 낮은 쪽으로 밀어 펴고, 손을 뗐다 꾹 눌러 다져요.</strong>
+        {state.migrated && <span>예전 기록에는 위치가 없어 재료를 바닥에 나누어 놓았어요. 재료의 양과 순서는 유지하고 평균 두께는 새 모형에 맞춰 ⅛로 바꿨어요. 처음부터 붓고 싶으면 기구·기록을 초기화하세요.</span>}
       </small>}
       {quest==='visibility' && <button type="button" aria-pressed={Boolean(value?.translucent)}
         onClick={()=>controls.current?.toggleBlocker?.()}>{value?.translucent?'반투명 가림판':'불투명 가림판'}</button>}

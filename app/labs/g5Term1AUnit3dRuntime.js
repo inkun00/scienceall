@@ -6,25 +6,28 @@ import { createObservations } from './g5StrataObservations.js';
 import { createTank } from './g5StrataTank.js';
 
 const toolsByQuest={
-  deposition:['Cup0','Cup1','Cup2','Press'], layers:['Ruler'],
+  deposition:['Cup0','Cup1','Cup2'], layers:['Ruler'],
   grains:['Lens','Tag0','Tag1','Tag2'], mold:['Shell','Cover'], clues:['Brush'],
 };
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
 
 async function mount(canvas,quest,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-strata-'+quest+'.glb')).scene;
-  const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.56,0,-1.40),vec(1.56,1.34,.87)),
-    {direction:vec(.65,5,6.7),minZoom:.35,maxPolar:1.565});
+  const tank=quest==='deposition';
+  const bounds=tank ? new THREE.Box3(vec(-1.30,0,-.77),vec(1.30,.96,.83))
+    : new THREE.Box3(vec(-1.56,0,-1.40),vec(1.56,1.34,.87));
+  const bench=await createMatterWorkshop(canvas,bounds,
+    {direction:tank?vec(0,6,6.7):vec(.65,5,6.7),minZoom:.35,maxPolar:1.565});
   const effects=new THREE.Group();
   bench.scene.add(model,effects);
-  const node=id=>model.getObjectByName(id);
+  const node=id=>model.getObjectByName(id) ?? effects.getObjectByName(id);
   const targets=[],highlights={},homes={};
   for (const id of toolsByQuest[quest]) {
     homes[id]=node(id).position.clone();
     bench.preparePart(node(id),id,targets,highlights);
   }
   const [title,guide]=lessons[quest];
-  const board=bench.createWallBoard(0,1.03,-1.33,2.55,.48);
+  const board=tank ? null : bench.createWallBoard(0,1.03,-1.33,2.55,.48);
   // The short material names need to fill their labels even on a phone.
   // Keep the workshop's ownership and disposal of the mesh and texture.
   function plaque(label,x,y,z,width) {
@@ -54,7 +57,7 @@ async function mount(canvas,quest,options={}) {
   function refresh(message) {
     const reading=activity.view(state,held);
     const lines=[message || reading,'기록 '+state.entries.filter(Boolean).length+' / '+state.entries.length];
-    board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
+    board?.(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     options.onLiveReading?.(reading);
   }
   function publish(message) {
@@ -97,7 +100,7 @@ async function mount(canvas,quest,options={}) {
       tick();
       if (dirty) publish();
       const id=pick.part;
-      const mode=activity.start(state,id);
+      const mode=activity.start(state,id,pick);
       if (mode==='locked') return {mode:'locked',cursor:'idle'};
       held=id;
       target.copy(node(id).position);
@@ -150,13 +153,16 @@ async function mount(canvas,quest,options={}) {
   function animate() {
     const wasSinking=state.sinking?.length;
     tick();
-    // Keep a press provisional until release, even if a spill is still falling.
-    if (dirty && held!=='Press') {
+    // Surface gestures are provisional until release. Cancel restores the bed.
+    if (dirty && held==='Hand') {
+      refresh();
+      dirty=false;
+    } else if (dirty) {
       if (lastStep-lastSave>=250 || (wasSinking && !state.sinking.length)
           || (state.ready && !state.pressBefore)) publish();
       else refresh();
     }
-    if (held) {
+    if (held && held!=='Hand') {
       const p=node(held).position;
       bench.showHand({x:p.x+.06,y:p.y+.09,z:p.z+.06,pose:'grab'});
     }
@@ -168,12 +174,15 @@ async function mount(canvas,quest,options={}) {
   return {
     infer(i,answer) {if (!held && activity.infer) publish(activity.infer(state,i,answer));},
     setSpeed(speed) {
-      if (quest!=='deposition' || held==='Press' || ![1,600].includes(speed)) return;
+      if (quest!=='deposition' || held==='Hand' || ![1,600].includes(speed)) return;
       tick();
       state.speed=speed;
       publish();
     },
-    eyeLevel(){bench.cameraRig.setView({azimuth:.12,polar:1.47,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
+    eyeLevel(){bench.cameraRig.setView(tank
+      ? {azimuth:0,polar:1.13,distanceRatio:.56,targetWorld:{x:0,y:.23,z:-.22}}
+      : {azimuth:.12,polar:1.47,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
+    overhead(){bench.cameraRig.setView({azimuth:0,polar:.24,distanceRatio:.49,targetWorld:{x:0,y:.24,z:-.22}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(guide);},
     dispose(){
