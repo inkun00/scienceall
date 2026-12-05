@@ -36,8 +36,13 @@ export function build({scene,group,turn,ring,cylinder,ball,tube,grip,shadow}){
   cylinder(knot,0,6,0,9,19,rubber)
   ball(knot,0,-3,0,24,12,14,brass)
   shadow(233,12,0,103,61)
+  const air=[0,1,2].map(()=>ball(p,0,0,6,3,4,3,'#fff7b5'))
   return s=>{
-    cap.position.y=s.open?47:18
+    air.forEach((m,i)=>{
+      m.visible=!!measure(s).flow
+      m.position.y=323-90*((i/3+s.lung*2)%1)
+    })
+    cap.position.y=25.5+29*s.vent
     const size=Math.cbrt(measure(s).volume)
     bulbs.forEach(b=>b.scale.setScalar(size))
     skin.scale.y=18+39*s.depth

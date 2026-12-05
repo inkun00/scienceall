@@ -135,7 +135,7 @@ export function Workbench({ className, style, label, heading, headingClassName, 
 
   function selectedStage() {
     return panel.current?.querySelector('[data-focused-stage="camera"], [data-focused-stage="board"]')
-      ?? panel.current?.querySelector(cameraStages + ', ' + boardStages + ', .lab-scene-3d');
+      ?? panel.current?.querySelector(cameraStages + ', ' + boardStages + ', .lab-scene-3d, .anatomy-stage');
   }
 
   function zoomSurface(stage) {
@@ -148,7 +148,7 @@ export function Workbench({ className, style, label, heading, headingClassName, 
           boardView.current.controller.reset();
           boardView.current = null;
         }
-        return { controller, viewport: () => canvas.getBoundingClientRect() };
+        return { controller, viewport: controller.viewport ?? (() => canvas.getBoundingClientRect()) };
       }
     }
     if (boardView.current?.stage !== stage) {

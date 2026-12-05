@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {cuts,biteCount} from '../physics/g5BodyDigestion.js'
+import {spout,aligned,target,waterLine} from '../physics/g5BodyDigestion.js'
 import {steel,brass,rubber,clamp} from './g5BodyScene.js'
 
 export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,grip,cup,material}){
@@ -23,16 +23,16 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
   }
   tube(bag,[[-81,60,0],[-81,0,0],[-80,-58,0],[-65,-60,0],[65,-60,0],[80,-58,0],[81,0,0],[81,60,0]],1.5,'#8db7c8')
   for(const y of [49,55])box(bag,0,y,0,163,3,3,rubber)
-  const zip=box(bag,72,53,0,14,11,6,brass)
+  const zip=grip('bag',box(bag,73,53,12,24,20,12,brass))
   const pestle=grip('pestle',group(board,0,0,0))
   pestle.rotation.x=Math.PI/2
   turn(pestle,[[0,0],[20,0],[25,4],[27,15],[25,29],[16,42],[12,55],[12,97],[16,113],[16,122],[10,128],[0,129]],'#b47543')
   for(const y of [100,104,109])ring(pestle,0,y,0,14,1.5,brass)
-  const crackers=Array.from({length:6},()=>{
+  const crackers=Array.from({length:20},()=>{
     const p=group(scene)
     box(p,0,0,0,1,1,7,'#ad662c')
     box(p,0,0,3,1,.99,3,'#eaa948')
-    for(const x of [-.29,0,.29])for(const y of [-.26,.26])
+    for(const x of [0])for(const y of [-.26,.26])
       ball(p,x,y,4.6,.028,.039,.45,'#915628')
     return p
   })
@@ -60,39 +60,65 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
   box(p,84,4,-25,44,8,72,'#33495e')
   tube(p,[[89,150,-26],[54,150,-26],[26,150,-14]],4,steel)
   ring(p,0,150,0,31,3,steel)
-  const stream=tube(scene,[[344,228,0],[344,211,0],[345,165,0],[345,108,0]],4,'#d99f58')
-  const drip=ball(p,0,38,0,3,14,3,'#dc9951')
+  const lip=grip('cup',group(scene)),beaker=group(lip,-28,-69,0)
+  lip.scale.setScalar(.8)
+  cup(beaker,30,69,14)
+  ring(beaker,0,68,0,30,2,rubber)
+  const fluid=cylinder(beaker,0,37.5,0,27,63,'#3da9e3')
+  const line={value:0}
+  fluid.material.onBeforeCompile=shader=>{
+    shader.uniforms.line=line
+    shader.vertexShader='varying float height;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n height=(modelMatrix*vec4(position,1.)).y;')
+    shader.fragmentShader='uniform float line;varying float height;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n if(height>line)discard;')
+  }
+  fluid.castShadow=false
+  const stream=cylinder(scene,0,0,0,3,1,'#59bbee')
+  const puddle=ball(scene,182,20,42,52,2,22,'#59bbee')
+  const drip=ball(p,0,38,0,3,14,3,'#59bbee')
+  const waterColor=new T.Color('#56bce5'),crumbColor=new T.Color('#c69853')
   return s=>{
-    const pour=s.pour??0, lift=clamp(pour*2), fall=clamp(pour*2-1), squeeze=s.squeeze??0
-    pestle.visible=!pour
-    pestle.position.z=32+60*(1-s.jaw)
-    bag.position.set(128+174*lift,92+192*lift,10+60*lift)
+    const lift=s.bag,fall=s.drop,squeeze=s.squeeze
+    pestle.visible=!lift&&!fall
+    pestle.position.set(s.x,-5,63-54*Math.min(.72,s.jaw)-13*Math.max(0,s.jaw-.72))
+    bag.visible=fall<1
+    zip.position.x=73-95*lift
+    bag.position.set(128+160*lift,92+178*lift,10+25*lift)
     bag.rotation.set(-1.04*(1-lift),1.05*lift,-1.9*lift,'ZXY')
-    stream.visible=fall>.22&&fall<.95
-    if(fall===1){
-      bag.position.set(128,92,10)
-      bag.rotation.set(-1.04,0,0)
-    }
-    zip.position.x=72-144*lift
-    const [nx,ny]=cuts(biteCount(s))
     bag.updateMatrixWorld()
     crackers.forEach((c,i)=>{
-      c.visible=i<nx*ny && fall<1
+      const j=i%5,k=Math.floor(i/5),f=s.parts[j],n=1+Math.ceil(f*3)
+      const t=clamp(fall*2-j*.22)
+      c.visible=k<n&&t<1
       if(!c.visible)return
-      const t=clamp(fall*1.35-i*.06)
-      const x=((i%nx+.5)/nx-.5)*119,y=((Math.floor(i/nx)+.5)/ny-.5)*80-5
-      c.position.copy(bag.localToWorld(new T.Vector3(x,y,0)))
+      c.position.copy(bag.localToWorld(new T.Vector3((j-2)*22,((k+.5)/n-.5)*72-5,0)))
       c.position.lerp(new T.Vector3(344,228,0),clamp(t*2))
       c.position.y-=125*clamp(t*2-1)
       c.quaternion.copy(bag.quaternion)
-      c.scale.set(112/nx,72/ny,1).multiplyScalar(1-.86*clamp(2*t))
+      c.rotateZ(.12*f*(k%2?1:-1))
+      c.scale.set(22-3*f,72/n-4*f,1).multiplyScalar(1-.75*clamp(2*t))
     })
-    pulp.visible=fall>.6
-    pulp.scale.set(29*(1-.45*squeeze),24,28)
+    lip.visible=fall===1
+    lip.position.set(spout(s),284,0)
+    lip.rotation.z=-s.tilt*Math.PI/2
+    fluid.visible=s.water>0
+    line.value=284+.8*waterLine(s)
+    stream.visible=lip.visible&&s.water>target(s)
+    const base=aligned(s)?210:24
+    stream.position.set(spout(s),(284+base)/2,0)
+    stream.scale.y=284-base
+    puddle.visible=s.spill>0
+    puddle.position.x=s.spillX??182
+    puddle.scale.x=5+45*Math.sqrt(s.spill/60)
+    pulp.visible=fall>0
+    const fill=Math.cbrt(Math.max(0,fall-s.powder/10)+.25*s.wet/60)
+    pulp.scale.set(29*(1-.45*squeeze)*fill,24*fill,28*fill)
     stocking.scale.x=1-.42*squeeze
-    juice.visible=squeeze>0
-    juice.scale.y=28*squeeze
-    juice.position.y=6+14*squeeze
-    drip.visible=squeeze>0&&squeeze<1
+    juice.visible=s.catch>0
+    juice.material.color.copy(waterColor).lerp(crumbColor,clamp(s.powder*12/(s.catch||1)))
+    juice.scale.y=28*s.catch/60
+    juice.position.y=6+juice.scale.y/2
+    drip.visible=s.wet>0
   }
 }

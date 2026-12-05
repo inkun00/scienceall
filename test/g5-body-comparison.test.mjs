@@ -1,127 +1,207 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {models,version,record,ready,observations} from '../app/physics/g5BodyEvidence.js'
+import {models,version,start,act,advance,sample,valid,record,ready,observations} from '../app/physics/g5BodyEvidence.js'
+import * as organs from '../app/physics/g5Organs.js'
 import {restartExperiment,updateExperiment} from '../app/storage.js'
 
 const {digestion:d,circulation:p,breathing:b,muscles:m,excretion:k}=models
-const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8)
-
-function digest(n) {
-  let s=d.initial()
-  for(let j=0;j<n;j++) s=d.openJaw(d.closeJaw(s,1))
-  return d.advance(d.swallow(s),12)
+const near=(a,b,eps=1e-8)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
+const run=(q,...events)=>events.reduce((s,e)=>act(q,s,...e),start(q))
+const trials={
+  breathing:n=>[['vent',n],['membrane',1],['t',1200]],
+  circulation:n=>[...(n?[['valve']]:[]),['pump',.45],['pump',1],['release'],['t',90]],
+  muscles:n=>[[n?'굽힘':'폄',1]],
+  digestion:n=>[['pestle',.5,n],['bag',1],['t',80],['cup',.85,1],['sock',1],['t',400]],
+  excretion:n=>[['tap',n?1:.55],['t',850]]
 }
-function pump(open) {
-  let s=p.initial()
-  if(open) s=p.toggle(s)
-  for(let i=0;i<3;i++) {
-    s=p.release(p.press(s,.5))
-    assert.equal(s.phase,'press')
-    assert.equal(s,p.toggle(s))
-    s=p.release(p.press(s,1))
-    for(let j=0;j<11;j++){
-      s=p.step(s,.1)
-      const [left,right]=p.levels(s)
-      near(left+right+10*(1-s.depth),90)
-    }
-  }
-  return s
-}
-const breath=open=>b.release(b.pull(open?b.toggle(b.initial()):b.initial(),1))
-const arm=side=>m.release(m.pull(m.initial(),side,1))
-const kidney=gate=>k.tick(k.empty(k.tick(k.release(k.drag(k.initial(),gate)),8)),2)
-
-test('starch equivalents conserved at every stage, even an intact portion digests',()=>{
-  assert.equal(d.openJaw(d.closeJaw(d.initial(),.8)).bites.length,0)
-  assert.equal(d.save(d.advance(d.swallow(d.initial()),11)),null)
-  for(let n=0;n<4;n++){
-    let last=0
-    for(let t=0;t<=120;t++){
-      const {starch,glucose,blood}=d.balance(n,t/10)
-      assert.equal(starch+glucose+blood,12)
-      assert.ok(glucose>=0 && blood>=last)
-      last=blood
-    }
-  }
-  const samples=[0,1,2,3].map(n=>d.save(digest(n)))
-  assert.deepEqual(samples.map(o=>o.blood),[4,6,7,9])
-  for(const bad of [{dose:11},{time:11},{blood:12},{bites:[.3]}])
-    assert.ok(!d.valid({...samples[0],...bad}))
-})
-
-test('equal pump strokes conserve water and isolate outlet backflow',()=>{
-  const a=pump(false),b=pump(true)
-  near(a.sent,30); near(b.sent,30); near(a.back,0); near(b.back,15)
-  near(p.levels(a)[1],70); near(p.levels(b)[1],55)
-  assert.ok(!p.valid({...p.save(a),cycles:a.cycles.slice(1)}))
-  assert.ok(!p.valid({...p.save(b),cycles:a.cycles}))
-})
-
-test('membrane displacement changes sealed pressure and volume reversibly',()=>{
-  const half=b.pull(b.initial(),.5)
-  assert.equal(b.toggle(half),half)
-  assert.equal(b.save(b.release(half)),null)
-  assert.deepEqual(b.measure(half),{pressure:-1,volume:2})
-  assert.deepEqual(b.measure(breath(false)),{pressure:-2,volume:3})
-  assert.deepEqual(b.measure(breath(true)),{pressure:0,volume:1})
-  assert.equal(b.measure(b.pull(half,0)).volume,1)
-  assert.ok(!b.valid({...b.save(breath(true)),pressure:-1}))
-})
-
-test('slack tendons carry no force; equal opposing pulls move against the same load',()=>{
-  for(const side of [-1,1]){
-    const slack=m.pull(m.initial(),side,.19)
-    assert.deepEqual(m.measure(slack),{angle:100,flex:0,extend:0})
-    assert.equal(m.pull(slack,-side,1),slack)
-    assert.equal(m.save(m.release(slack)),null)
-  }
-  assert.deepEqual(m.measure(arm(1)),{angle:50,flex:2,extend:0})
-  assert.deepEqual(m.measure(arm(-1)),{angle:150,flex:0,extend:2})
-  assert.ok(!m.valid({...m.save(arm(-1)),flex:1}))
-})
-
-test('each renal bead stays accounted for through filtration, return, storage and outflow',()=>{
-  for (const gate of [-.54,-.18,.18,.54]){
-    let s=k.release(k.drag(k.initial(),gate))
-    for(let i=0;i<102;i++){
-      const n=k.counts(s)
-      const pending={cell:0,water:0,waste:0}
-      for(const bead of k.particles){
-        const {stage}=k.locate(s,bead)
-        if(bead.kind==='cell') assert.ok(['source','inlet','vessel','blood'].includes(stage))
-        if(!['blood','bladder','urethra','outside'].includes(stage)) pending[bead.kind]++
-      }
-      assert.equal(n.cells+pending.cell,4)
-      assert.equal(n.returned+n.bladderWater+n.movingWater+n.outWater+pending.water,8)
-      assert.equal(n.bladderWaste+n.movingWaste+n.outWaste+pending.waste,4)
-      if (s.drain==null) assert.equal(k.save(s),null)
-      s=k.tick(k.empty(s),.1)
-    }
-    assert.ok(k.valid(k.save(s)))
-  }
-  assert.equal(k.save(kidney(-.54)).outWater,6)
-  assert.equal(k.save(kidney(.54)).outWater,2)
-  assert.ok(!k.compare(k.save(kidney(-.18)),k.save(kidney(.18))))
-  assert.ok(!k.valid({...k.save(kidney(.54)),outWaste:3}))
-})
-
-const trials={digestion:[digest,0,3],circulation:[pump,false,true],breathing:[breath,false,true],
-  muscles:[arm,1,-1],excretion:[kidney,-.54,.54]}
-for(const [q,[run,x,y]] of Object.entries(trials)) test(q+' requires two valid results and rejects stale replay',()=>{
-  const model=models[q], a=model.save(run(x)), b=model.save(run(y))
-  const legacy={ready:true,entries:['옛 기록'],observations:[a,b]}
+for(const [q,events] of Object.entries(trials))test(q+' replays both matched observations, rejects tampering and stale resets',()=>{
+  const [a,b]=[0,1].map(n=>sample(q,run(q,...events(n))))
+  assert.ok(a&&b)
+  const legacy={ready:true,entries:['옛 기록'],observations:[a,b],quest:q,bodyVersion:'g5-body-comparison-1'}
   assert.ok(!ready(q,legacy))
-  assert.ok(!ready(q,{...legacy,bodyVersion:version,quest:q,observations:[{},{}]}))
-  assert.ok(!model.valid(null))
-  const first=record(q,{},a)
+  assert.ok(!ready(q,{...legacy,bodyVersion:version,observations:[{},{}]}))
+  for(const trace of [[],[['t',1]],[[q,1,1]],[[a.trace[0][0],NaN,0]],[['t',1e6]],b.trace])
+    assert.ok(!valid(q,{...a,trace}))
+  assert.ok(!valid(q,{...a,text:'edited'}))
+  const first=record(q,{tools:[1]},a)
   assert.ok(!ready(q,first))
   assert.equal(record(q,first,a),first)
   const both=JSON.parse(JSON.stringify(record(q,first,b)))
   assert.ok(ready(q,both))
-  assert.deepEqual(both.entries,observations(q,both).map(model.describe))
+  assert.deepEqual(both.tools,[1])
+  assert.deepEqual(both.entries,observations(q,both).map(x=>x.text))
   assert.ok(ready(q,record(q,record(q,{},b),a)))
   const fresh=restartExperiment(both,'new')
   assert.equal(updateExperiment(fresh,undefined,both),fresh)
   assert.ok(!ready(q,fresh))
   assert.deepEqual(legacy.entries,['옛 기록'])
+})
+
+test('two gas compartments satisfy PV, elastic recoil and signed mass exchange at every step',()=>{
+  for(const vent of [0,.04,.5,1]){
+    let s=b.move(b.initial(),'vent',vent)
+    for(const depth of [.82,.13,.71,0]){
+      s=b.move(s,'membrane',depth)
+      for(let j=0;j<180;j++){
+        const a=b.measure(s)
+        near((1+a.air)*a.volume,s.lung)
+        near((1+a.pressure)*(4+depth*1.2-a.volume),s.outer)
+        near(a.air-a.pressure,.22*(a.volume-1))
+        near(s.lung+s.outer+s.ambient,4)
+        if(!vent)near(s.outer,3)
+        s=b.step(s,1/60)
+      }
+    }
+  }
+})
+test('same depth at different speeds or openings, reversal and settling',()=>{
+  const pull=(vent,n)=>{
+    let s=b.move(b.initial(),'vent',vent)
+    for(let i=1;i<=n;i++)s=b.step(b.move(s,'membrane',i/n),1/60)
+    return s
+  }
+  assert(b.measure(pull(.3,2)).flow>b.measure(pull(.3,150)).flow)
+  const volumes=[0,.15,1].map(v=>b.measure(advance(b,pull(v,1),40)).volume)
+  assert(volumes[0]>volumes[1]&&volumes[1]>volumes[2])
+  const sealed=advance(b,pull(0,1),900)
+  assert.equal(b.measure(sealed).flow,0)
+  assert(b.measure(b.move(sealed,'membrane',0)).flow<0)
+  assert(!b.result(advance(b,b.move(sealed,'vent',1),1200)))
+})
+test('trapping extra air on successive strokes reaches a mechanical stop without negative gas',()=>{
+  for(const depth of [0,1]){
+    let s=b.initial()
+    for(let i=0;i<20;i++){
+      s={...s,vent:1,depth}
+      for(let j=0;j<60;j++){
+        if((depth?1:-1)*b.measure(s).pressure>=0)break
+        s=b.step(s,1/60)
+      }
+      s=advance(b,{...s,vent:0,depth:1-depth},600)
+      assert(s.lung>0&&s.outer>0)
+      near(s.lung+s.outer+s.ambient,4)
+      assert(b.measure(s).volume>=.2&&b.measure(s).volume<=2.5)
+    }
+    if(depth)near(b.measure(s).volume,.2)
+  }
+})
+test('pump partial reversal, hold, finite suction and outlet head',()=>{
+  for(const open of [false,true]){
+    let s={...p.initial(),open}
+    for(let i=0;i<80;i++)for(const v of [.72,.28,1,0]){
+      s=p.move(s,'pump',v)
+      assert.equal(p.step(s,1/60),s)
+      const [l,r]=p.levels(s)
+      near(l+r+34-10*s.depth,114)
+      assert(l>=9.999&&r<=80.001&&s.depth>=0)
+      if(!open)near(s.back,0)
+    }
+    if(open)assert(s.back>0)
+    else near(s.depth,1)
+  }
+  const a=run('circulation',['valve'],['pump',1],['pump',0])
+  assert(a.back>5&&a.back<6)
+  assert(!p.result(run('circulation',['pump',.4],['pump',0],['pump',.6],['pump',0])))
+})
+test('actual lengths, tension-only torque balance and movable load',()=>{
+  const a=m.measure(m.initial())
+  near(m.measure({...m.initial(),굽힘:.04}).angle,a.angle)
+  const u={...m.initial(),굽힘:.6}
+  assert(m.measure(u).angle<a.angle)
+  assert(m.measure({...u,load:1}).angle>m.measure(u).angle)
+  for(let i=0;i<=50;i++){
+    const t=m.measure({굽힘:i/50,폄:1-i/50,load:i%2})
+    near(t.torque,0,2e-7)
+    for(const b of t.bands)near(b.force,.11*Math.max(0,b.stretch))
+  }
+})
+test('contact area and compression break only contacted portions; no repeated credit',()=>{
+  const press=(x,y)=>d.move(d.move(d.initial(),'pestle',x,0),'pestle',x,y)
+  near(d.fine(press(0,1)),0)
+  near(d.fine(press(.4,.65)),0)
+  const s=press(.2,.85)
+  assert(s.parts[0]>0&&s.parts[4]===0)
+  assert(d.fine(s)<d.fine(press(.2,1)))
+  near(d.fine(s),d.fine(d.move(s,'pestle',.2,.85)))
+  const swept=d.move(press(.2,1),'pestle',.8,1)
+  near(d.fine(swept),10)
+})
+test('tilt, alignment, squeeze and dry separation conserve water and solids',()=>{
+  const q='digestion'
+  let s=run(q,['pestle',.5,1],['bag',1],['t',80],['cup',0,.5],['t',10])
+  assert(s.spill>0&&s.catch===0)
+  s=d.move(s,'cup',.86,.62)
+  let wet=advance(d,s,55)
+  assert(wet.water>0&&wet.wet>0)
+  assert(advance(d,d.move(wet,'sock',.8),15).catch>advance(d,wet,15).catch)
+  s=d.move(wet,'cup',.86,1)
+  for(let i=0;i<1000;i++){
+    s=d.step(s,1/60)
+    near(s.water+s.wet+s.spill+s.catch,60)
+    assert(s.powder<=d.fine(s)+1e-8)
+  }
+  assert(!d.result(s))
+})
+test('gate cutoff is strict, wider clearance speeds passage, closure lets falling beads land',()=>{
+  const flow=(v,n)=>advance(k,k.move(k.initial(),'tap',v),n)
+  assert.equal(k.counts(flow(.4,400))[3],0)
+  assert.equal(k.counts(flow(.6,800))[3],8)
+  assert(k.counts(flow(1,160))[3]>k.counts(flow(.45,160))[3])
+  let s=flow(1,95),departed=s.beads.filter(x=>x>1).length
+  s=k.move(s,'tap',0)
+  for(let i=0;i<90;i++){
+    s=k.step(s,1/60)
+    assert.equal(k.counts(s).reduce((a,b)=>a+b),16)
+  }
+  assert.equal(k.counts(s)[3],departed)
+})
+test('all organs idle until stimulated',()=>{
+  for(const q of Object.keys(models)){
+    const s=organs.initial(q)
+    assert.equal(organs.step(q,s,1/60),s)
+  }
+})
+test('paired heart circuits conserve circulating volume over repeated partial contractions',()=>{
+  const q='circulation'
+  let s=organs.initial(q)
+  for(let j=0;j<30;j++){
+    s=organs.move(q,s,'heart',.67)
+    near(s.sent-s.drawn,10*s.depth)
+    s=organs.move(q,s,'release',0)
+    for(let i=0;i<60;i++)s=organs.step(q,s,1/60)
+    near(s.sent,s.drawn)
+  }
+})
+test('bolus has finite speed and absorption depends on fragmentation and residence',()=>{
+  const q='digestion'
+  function trial(jaw,stay){
+    let s=organs.move(q,organs.initial(q),'jaw',jaw)
+    s=organs.move(q,s,'food',stay?.88:1)
+    for(let i=0;i<550;i++){
+      const t=organs.step(q,s,1/60)
+      assert(t.path-s.path<=.006001)
+      if(t.path<organs.intestine)near(t.blood,0)
+      near(t.starch+t.glucose+t.blood,12)
+      s=t
+    }
+    return s.blood
+  }
+  assert(trial(0,true)>trial(1,true))
+  assert(trial(0,true)>trial(0,false))
+})
+test('independent ureters, finite filtration, closed and empty bladder',()=>{
+  const q='excretion'
+  let s=organs.move(q,organs.initial(q),'bladder',1)
+  near(organs.drain(s),0)
+  for(let i=0;i<420;i++){
+    if(i===0)s=organs.move(q,s,'right',.73)
+    if(i===68)s=organs.move(q,s,'left',1)
+    if(i===148)s=organs.move(q,s,'bladder',0)
+    s=organs.step(q,s,1/60)
+    near(s.left.filtered+s.right.filtered,s.left.returned+s.right.returned+
+      organs.transit(s.left)+organs.transit(s.right)+s.stored+s.out)
+    if(i<119)near(s.out,0)
+  }
+  assert(s.stored>0&&s.out>0)
+  near(organs.drain(s),0)
 })

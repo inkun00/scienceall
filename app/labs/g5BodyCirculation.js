@@ -60,8 +60,8 @@ export function build({scene,group,cup,shadow,turn,ring,cylinder,tube,grip,ball}
     flows[1].value=(s.sent-s.back)*.045
     tank(55-16.4*s.depth)
     bulb.scale.set(1+.09*s.depth,1-.51*s.depth,1+.09*s.depth)
-    inlet.scale.x=s.phase==='refill'?13:6
-    flap.scale.x=s.open||s.phase==='press'&&s.depth?13:6
+    inlet.scale.x=s.direction<0&&s.depth>0?13:6
+    flap.scale.x=s.open||s.direction>0&&s.depth?13:6
     spacer.visible=s.open
   }
 }

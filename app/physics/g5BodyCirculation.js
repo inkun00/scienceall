@@ -1,104 +1,36 @@
-export const title = '물 펌프와 혈액 순환'
-export const question = '출구 판막을 열어 두었을 때와 판막이 작동할 때, 돌아온 물의 양은 각각 얼마였나요? 심장의 판막이 어떤 일을 하는지 이 결과로 설명해 보세요.'
-export const guideItems = [
-  '초록 압착구를 아래 끝까지 끌어 놓으세요. 세 번 반복해 기록하고 출구 판막의 조건을 바꿔 보세요.',
-  '판막은 한쪽으로만 열리는 문이에요. 펌프 오른쪽 출구의 판막을 열어 두면 압착구가 부풀어올 때 물이 어느 쪽으로 흐를까요?',
-  '두 통에는 물 40 mL씩, 병에는 빨대 끝이 잠기도록 물을 채웠어요. 압착구가 부풀어오는 데 약 1초 걸려요. 한 번 끝까지 누르면 10 mL가 나가요. 중간에 놓으면 그 자리에 멈춰요. 다시 잡아 끝까지 내리세요.',
-  '오른쪽 통으로 보낸 양에서 되돌아온 양을 빼면 그 통에 늘어난 양이에요. 이 모형은 물 높이 차이의 영향을 빼고 두 길이 모두 열리면 양쪽에서 같은 양을 빨아들여요.',
-  '심장이 오므라들면 혈액을 내보내요. 심장의 판막은 혈액이 거꾸로 흐르는 것을 막아요. 혈액은 혈관을 따라 심장 → 폐 → 심장 → 온몸 → 심장으로 돌아와요.',
-  '병이 한 개의 펌프 역할을 해요. 판막을 여는 장치와 중간에 멈추는 기능, 한 번에 이동하는 물의 양은 비교 실험용으로 정했어요.',
-]
-
-export const startMl = 40
-export const strokeMl = 10
-const strokes = 3
-const returnTime = 1
-const intakeConductance = 1
-const returnShare = open => {
-  const outletConductance = open ? 1 : 0
-  return outletConductance / (outletConductance + intakeConductance)
+export const title='물과 판막'
+export const guideItems=['파란 판막을 눌러 벌리거나 닫아요. 초록 압착구를 아래로 누르고 멈추거나 되올려 보세요. 손을 떼면 천천히 복원돼요.',
+'물이 찬 관과 압착구를 정량 펌프로 단순화했어요. 손으로 누른 만큼 물이 밀려 나고, 복원될 때 열린 관에서 물을 당겨요. 양쪽 관이 열리면 수면이 높은 쪽에서 더 많이 돌아와요. 관 끝 아래 10 mL는 빨아올리지 못해요. 정지 중 사이펀과 공기 압축은 생략해요.']
+export const goal='판막을 먼저 정하고 압착구를 한 번 끝까지 눌렀다 놓으세요. 완전히 복원된 뒤 두 판막 조건을 기록하세요.'
+export const initial=()=>({depth:0,open:false,sent:0,drawn:0,back:0,returning:false,dirty:false,peak:0,direction:0})
+export const levels=s=>[40-s.drawn,40+s.sent-s.back]
+export function stroke(s,v,heart=false){
+  const diff=10*(v-s.depth)
+  if(!diff)return s
+  if(diff>0)return {...s,depth:v,sent:s.sent+diff,peak:Math.max(v,s.peak),direction:1}
+  // Two identical intake resistances, fixed suction head plus available hydrostatic head.
+  // For equal-area jars the head ratio stays constant during withdrawal.
+  const [l,r]=levels(s), left=heart?40+10*s.depth:Math.max(0,l-10), right=s.open?Math.max(0,r-10):0
+  const amount=Math.min(-diff,left+right)
+  const back=right?Math.min(right,Math.max(amount-left,amount*(30+right)/(60+left+right))):0
+  if(!amount)return s
+  return {...s,depth:amount===-diff?v:s.depth-amount/10,drawn:s.drawn+amount-back,back:s.back+back,direction:-1}
 }
-
-export function initial() {
-  return { open: false, depth: 0, phase: 'press', sent: 0, back: 0, drawn: 0, cycles: [] }
+export function move(s,id,v){
+  if(id==='valve')return {...s,open:!s.open,dirty:s.sent>0}
+  if(id==='release')return {...s,returning:true}
+  return stroke({...s,returning:false},v)
 }
-
-export const actionLabel = s => s.sent > 0 ? null
-  : s.open ? '출구 판막 작동시키기' : '출구 판막 열어 두기'
-
-export const toggle = s => actionLabel(s) ? { ...s, open: !s.open } : s
-
-// Positive displacement with a ratchet. An interrupted push keeps its depth.
-export function press(s, depth) {
-  if (!Number.isFinite(depth) || s.phase !== 'press') return s
-  const next = Math.min(1, depth)
-  if (next <= s.depth) return s
-  return { ...s, depth: next, sent: s.sent + strokeMl * (next - s.depth) }
+export function step(s,dt,heart=false){
+  if(!s.returning||!s.depth)return s
+  return stroke(s,Math.max(0,s.depth-dt*1.1),heart)
 }
-
-export const release = s => s.depth === 1 && s.phase === 'press'
-  ? { ...s, phase: 'refill' } : s
-
-// The bulb expands at constant speed. Neglect hydrostatic head and split
-// refill flow in proportion to the conductance of the two available paths.
-export function step(s, dt) {
-  if (s.phase !== 'refill' || !Number.isFinite(dt) || dt <= 0) return s
-  const depth = Math.max(0, s.depth - dt / returnTime)
-  const refill = strokeMl * (s.depth - depth)
-  const reverse = refill * returnShare(s.open)
-  const next = { ...s, depth, back: s.back + reverse, drawn: s.drawn + refill - reverse }
-  if (depth === 0) {
-    const { sent, back, drawn } = next
-    next.cycles = [...s.cycles, { sent, back, drawn }]
-    next.phase = next.cycles.length === strokes ? 'done' : 'press'
-  }
-  return next
+const f=v=>v.toFixed(1)
+export function reading(s){
+  const [l,r]=levels(s)
+  return (s.open?'출구 벌림':'역류 차단')+' · 왼쪽 '+f(l)+' + 펌프 '+f(34-10*s.depth)+' + 오른쪽 '+f(r)+' = 114 mL · 보냄 '+f(s.sent)+' − 역류 '+f(s.back)+' = 순이동 '+f(s.sent-s.back)+' mL'+(l<=10.001?' · 왼쪽 관 끝에 도달':'')
 }
-
-export const levels = s => [startMl - s.drawn, startMl + s.sent - s.back]
-
-const near = (n, target) => Number.isFinite(n) && Math.abs(n - target) < 1e-6
-function validCycles(s) {
-  if (typeof s?.open !== 'boolean' ||
-    !Array.isArray(s.cycles) || s.cycles.length > strokes) return false
-  for (let i = 0; i < s.cycles.length; i++) {
-    const c = s.cycles[i]
-    const sent = (i + 1) * strokeMl
-    const back = sent * returnShare(s.open)
-    if (!near(c?.sent, sent) || !near(c.back, back) || !near(c.drawn, sent - back)) return false
-  }
-  return true
-}
-
-export const valid = s => validCycles(s) && s.startMl === startMl && s.cycles.length === strokes
-
-export function resumable(s) {
-  if (!validCycles(s) || !Number.isFinite(s.depth) || s.depth < 0 || s.depth > 1) return false
-  if (!['press','refill','done'].includes(s.phase)) return false
-  if ((s.phase === 'done') !== (s.cycles.length === strokes)) return false
-  if (s.phase === 'done' && s.depth !== 0 || s.phase === 'refill' && !s.depth) return false
-  const sent = strokeMl * (s.cycles.length + (s.phase === 'refill' ? 1 : s.depth))
-  const refill = sent - strokeMl * s.depth
-  const back = refill * returnShare(s.open)
-  return near(s.sent, sent) && near(s.back, back) && near(s.drawn, refill - back)
-}
-
-export function save(s) {
-  if (!resumable(s) || s.phase !== 'done') return null
-  const sample = { open: s.open, startMl, cycles: s.cycles }
-  return valid(sample) ? sample : null
-}
-
-export const compare = (a, b) => valid(a) && valid(b) && a.open !== b.open
-const mode = s => s.open ? '출구 열어 둠' : '출구 판막 작동'
-const ml = n => Number(n.toFixed(1))
-const amounts = c => `보냄 ${ml(c.sent)} · 돌아옴 ${ml(c.back)} · 늘어난 물 ${ml(c.sent - c.back)} mL`
-export const describe = s => `${mode(s)} · 3회 · ${amounts(s.cycles.at(-1))}`
-export const reading = s => `${mode(s)} · ${s.cycles.length}/3회 · ${amounts(s)}`
-export function hint(s) {
-  if (s.phase === 'done') return '오른쪽 통에 늘어난 물의 양을 확인하고 결과를 기록하세요.'
-  if (s.phase === 'refill') return '압착구가 부풀어오는 동안 오른쪽 통의 수면과 출구 판막을 보세요.'
-  if (s.depth === 1) return '압착구를 놓고 오른쪽 통의 수면을 보세요.'
-  if (s.depth > 0) return '초록 압착구를 아래 끝까지 더 내리세요.'
-  return guideItems[0]
+export function result(s){
+  if(!s.dirty&&s.peak===1&&s.depth===0&&Math.abs(s.sent-10)<1e-7)
+    return [+s.open,reading(s)]
 }

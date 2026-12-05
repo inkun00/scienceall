@@ -1,128 +1,121 @@
-import React, {useRef,useState,useEffect,useLayoutEffect} from 'react'
-import {models,observations,record,sources} from '../physics/g5BodyEvidence.js'
+import React,{useRef,useState,useEffect,useLayoutEffect,useMemo,useCallback} from 'react'
+import {models,observations,record,sources,start,act,sample,clamp} from '../physics/g5BodyEvidence.js'
 import Anatomy from './G5Anatomy.jsx'
 import {apparatus} from './g5Anatomy.js'
+import {gestures} from './bodyGestures.js'
+import {useBodyClock} from './useBodyClock.js'
 import './g5Body.css'
 
-const controls={
-  digestion:'과자 1장 · 같은 물 · 모형 시간 12칸',
-  circulation:'물 40 mL씩 · 10 mL × 3회',
-  breathing:'처음 부피 1배 · 아래로 3칸',
-  muscles:'처음 100° · 같은 저항 · 위로 5칸',
-  excretion:'파란 물 8 · 노란 노폐물 4 · 빨간 혈구 4개',
-}
-const changeHint={
-  digestion:'공이로 누르는 횟수를 바꿔 보세요.',
-  circulation:'출구 판막을 첫 기록과 다르게 두세요.',
-  breathing:'옆구멍을 첫 기록과 다르게 두세요.',
-  muscles:'반대쪽 고리를 당기세요.',
-  excretion:'물의 재흡수 비율을 바꿔 보세요.',
-}
-
 function setup(q,s){
-  const m=models[q], targets=[],labels=[]
-  const hit=(id,name,release,move,dx=0,dy=100)=>targets.push({id,name,release,move,dx,dy})
+  const targets=[],labels=[]
+  const hit=(id,name,move,release)=>targets.push({id,name,move,release})
   const label=(x,y,text)=>labels.push({x,y,text})
   switch(q){
     case 'digestion':
-      if(s.pour==null){
-        if(s.bites.length<3)hit('pestle','공이 내리기',m.openJaw,(a,x,y)=>m.closeJaw(a,y/45))
-        label(62,118,'공이 ↓')
-        label(128,321,'지퍼백')
-        label(345,85,'깔때기')
-      }else if(s.pour===1){
-        if(!s.strained)hit('sock','스타킹 짜기',m.finishSqueeze,(a,x)=>m.squeeze(a,s.squeeze+Math.abs(x)/42),50)
-        label(223,193,!s.strained?'스타킹 ↔':'건더기 →')
-        label(208,282,'눈금 그릇')
+      if(s.drop<1){
+        if(!s.bag&&!s.drop)hit('pestle','공이',(x,y)=>[(75+s.x+x)/150,s.jaw+y/43],a=>act(q,a,'pestle',(75+a.x)/150,0))
+        hit('bag','지퍼',(x)=>[s.bag+x/144])
+        label(93,39,'공이 ↔ ↓')
+        label(348,85,'깔때기')
+        label(164,321,'지퍼 →')
+      }else{
+        hit('cup','물컵',(x,y)=>[s.cup+x/278,s.tilt+y/68])
+        hit('sock','스타킹',x=>[Math.abs(x)/36],a=>act(q,a,'sock',0))
+        label(115,195,'물컵 ↔ 기울이기 ↓')
+        label(204,233,'스타킹 ↔')
+        label(432,48,models[q].aligned(s)?'입구 위':'입구 밖')
       }
       break
     case 'breathing':
-      if(!s.depth)hit('vent','옆마개',m.toggle)
-      hit('membrane','고무막 내리기',m.release,(a,x,y)=>m.pull(a,s.depth+y/38))
+      hit('vent','옆마개',x=>[s.vent+x/29])
+      hit('membrane','고무막',(x,y)=>[s.depth+y/38])
       label(314,28,'열린 빨대')
-      label(402,134,s.open?'옆구멍 열림':'옆구멍 막힘')
-      label(146,293,'고무막 ↓')
+      label(399,129,'옆마개 ↔')
+      label(146,293,'고무막 ↕')
       break
     case 'circulation':
-      if(!s.sent)hit('valve','출구 판막',m.toggle)
-      if(s.phase==='press')hit('pump','압착구 누르기',m.release,(a,x,y)=>m.press(a,s.depth+y/32))
-      label(151,55,'압착구 ↓')
-      label(343,116,s.phase==='refill'?(s.open?'← 역류':'역류 차단'):s.depth?'배출 →':s.open?'출구 열어 둠':'출구 판막')
-      label(142,105,s.phase==='refill'?'유입 →':'입구')
-      m.levels(s).forEach((ml,i)=>label(i?378:102,323,Math.round(ml)+' mL'))
+      hit('valve','출구 판막',null,a=>act(q,a,'valve'))
+      hit('pump','압착구',(x,y)=>[s.depth+y/32],a=>act(q,a,'release'))
+      label(151,55,'압착구 ↕')
+      label(343,116,s.open?'출구 벌림':'출구 판막')
+      label(142,105,'입구')
+      models[q].levels(s).forEach((ml,i)=>label(i?378:102,323,ml.toFixed(1)+' mL'))
       break
-    case 'muscles':
-      for(const side of [-1,1]){
-        const id=side>0?'굽힘':'폄'
-        if(!s.depth||s.side===side)hit(id,id+' 고리 당기기',m.release,(a,x,y)=>m.pull(a,side,s.depth-y/54),0,-80)
-        label(208+side*111,87,id+' ↑')
+    case 'muscles':{
+      for(const id of ['폄','굽힘']){
+        hit(id,id+' 고리',(x,y)=>[s[id]-y/54])
+        label(id==='폄'?97:319,87,id+' ↕')
       }
-      label(391,196,Math.round(m.measure(s).angle)+'°')
+      const a=models[q].measure(s).angle*Math.PI/180
+      hit('load','추',(x,y)=>[s.load+(x*Math.sin(a)-y*Math.cos(a)/.984)/82])
+      label(397,197,'파란 추')
       break
+    }
     case 'excretion':
-      if(s.filter==null)hit('tap','꼭지 열기',m.startFilter,(a,x,y)=>m.turnTap(a,(s.turn??0)+y/34))
+      hit('tap','꼭지',(x,y)=>[s.turn+y/66])
       label(89,101,'거름체')
-      label(107,172,'꼭지 ↓')
+      label(107,172,'꼭지 ↕')
       label(89,266,'비커')
   }
   return {labels,targets}
 }
 
-function Scene({trial,q,s,set,title}) {
+function Scene({trial,q,s,set,busy}) {
   const board=setup(q,s)
-  const canvas=useRef(),svg=useRef(), view=useRef(), held=useRef()
+  const frame=useRef(),canvas=useRef(),svg=useRef(),view=useRef(),input=useRef(),latest=useRef()
+  latest.current={board,s,trial}
   const [status,load]=useState('loading')
   useEffect(()=>{
     let active=true
     import('./g5BodyRenderer.js').then(({mount})=>{
       if (!active) return
       view.current=mount(canvas.current,q)
+      input.current=gestures(frame.current,{
+        view(z,x,y){
+          for(const el of [canvas.current,svg.current])el.style.transform='translate('+100*x+'%, '+100*y+'%) scale('+z+')'
+        },
+        begin(p){
+          const {board,s,trial}=latest.current
+          const id=view.current.pick(board.targets.map(t=>t.id),p.x,p.y)
+          const t=board.targets.find(t=>t.id===id)
+          if(!t)return
+          busy(true)
+          if(id==='pump')set(a=>act(q,a,id,s.depth))
+          return {
+            move(b){
+              if(t.move)set(a=>act(q,a,id,...t.move((b.x-p.x)*480,(b.y-p.y)*340)))
+            },
+            end(moved,b){
+              busy(false)
+              if(t.release&&(t.move||!moved&&view.current.pick([id],b.x,b.y)===id))set(t.release)
+            },
+            cancel(){busy(false);if(latest.current.trial===trial)set(s)}
+          }
+        }
+      })
       load('ready')
     }).catch(()=>{if(active)load('error')})
-    return ()=>{active=false; view.current?.dispose(); view.current=null}
-  },[q])
-  useLayoutEffect(()=>{held.current=null},[trial])
+    return ()=>{active=false;input.current?.dispose();view.current?.dispose();view.current=null}
+  },[q,set,busy])
+  useLayoutEffect(()=>{input.current?.reset()},[trial])
   useLayoutEffect(()=>{view.current?.draw(s,svg.current)})
-  const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse())
-  function down(e) {
-    const part=board.targets.find(t=>t.id===e.target.dataset.part)
-    if (!part || held.current || e.button!==0 || !e.isPrimary) return
-    const {x,y}=point(e)
-    if(!view.current?.hit(part.id,x,y))return
-    e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    held.current={...part,start:point(e),before:s,pointer:e.pointerId}
-  }
-  function move(e) {
-    const p=held.current
-    if (!p?.move || p.pointer!==e.pointerId) return
-    const {x,y}=point(e)
-    set(prev=>p.move(prev,x-p.start.x,y-p.start.y))
-  }
-  function end(e) {
-    const p=held.current
-    if (p?.pointer!==e.pointerId) return
-    if (e.type==='pointerup') {
-      move(e)
-      const {x,y}=point(e)
-      if(p.move||view.current?.hit(p.id,x,y))set(p.release)
-    } else set(p.before)
-    held.current=null
-  }
   return <>
-    <div className="lab-scene-3d body-scene" hidden={status==='error'}>
+    <div ref={frame} className="lab-scene-3d body-scene" hidden={status==='error'}>
       <canvas ref={canvas} aria-hidden="true"/>
-      <svg ref={svg} key={trial} viewBox="0 0 480 340" aria-label={title} onPointerDown={down} onPointerMove={move}
-        onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <svg ref={svg} viewBox="0 0 480 340" aria-label={models[q].title}>
         {board.labels.map(({x,y,text},i)=><text key={i} x={x} y={y} fill="#244255"
           textAnchor="middle" dominantBaseline="central" fontSize="18">{text}</text>)}
         {board.targets.map(t=><rect key={t.id} data-part={t.id} aria-label={t.name}
           fill="transparent" style={{cursor:t.move?'grab':'pointer'}}><title>{t.name}</title></rect>)}
       </svg>
     </div>
-    {status==='error'&&<p>3D를 열 수 없어요. 버튼으로도 실험할 수 있어요.</p>}
-    <div className={status==='error'?'':'body-access'}>{board.targets.map(t=>
-      <button type="button" key={t.id} onClick={()=>set(a=>t.release(t.move?t.move(a,t.dx,t.dy):a))}>{t.name}</button>)}</div>
+    {status==='error'&&<p>3D를 열 수 없어요. 아래 눈금으로 실험해 보세요.</p>}
+    <div className={status==='error'?'':'body-access'}>{board.targets.map(t=>t.move?
+      <label key={t.id}>{t.name}{t.move(0,0).map((v,i)=><input key={i} type="range" min="0" max="1" step=".01"
+        aria-label={t.name+(i?' 누르기 또는 기울이기':' 위치')} value={t.id==='sock'?s.squeeze:clamp(v)}
+        onChange={e=>{const args=t.move(0,0);args[i]=+e.target.value;set(a=>act(q,a,t.id,...args))}}/> )}
+      {t.release&&<button type="button" onClick={()=>set(t.release)}>놓기</button>}</label>:
+      <button type="button" key={t.id} onClick={()=>set(t.release)}>{t.name}</button>)}</div>
   </>
 }
 
@@ -142,75 +135,41 @@ function Action({onClick,disabled,children,...attrs}) {
 }
 
 export default function BodyLab({quest:q,value,change}) {
-  const m=models[q], samples=observations(q,value)
-  function fresh(first) {
-    const start=m.initial()
-    return first && m.toggle && !first.open ? m.toggle(start) : start
-  }
-  const [s,set]=useState(()=>fresh(samples[0]))
-  const [trial,restart]=useState(0)
-  const [anatomy,show]=useState(false)
-  const tick=m.advance??m.step??m.tick
-  const running=!anatomy && tick && tick(s,.01)!==s
-  useEffect(()=>{
-    if (!running) return
-    let last=performance.now(), id
-    function frame(now) {
-      const dt=Math.min(.1,(now-last)/1000)
-      last=now
-      set(prev=>tick(prev,dt))
-      id=requestAnimationFrame(frame)
-    }
-    id=requestAnimationFrame(frame)
-    return ()=>cancelAnimationFrame(id)
-  },[running,tick,trial])
-  const result=m.save(s), done=samples.length===2
-  const duplicate=result && samples.length===1 && !m.compare(samples[0],result)
-  function reset(first=samples[0]) {
-    restart(n=>n+1)
-    set(fresh(first))
-  }
-  function log() {
+  const m=models[q],samples=useMemo(()=>observations(q,value),[q,value])
+  const [s,set]=useState(()=>start(q)),[held,busy]=useState(false)
+  const [trial,restart]=useState(0),[anatomy,show]=useState(false)
+  const tick=useCallback((s,n)=>act(q,s,'t',n),[q])
+  useBodyClock(!anatomy&&!!m.step&&m.step(s,1/60)!==s,set,tick)
+  const result=sample(q,s),done=samples.length===2,duplicate=result&&samples[0]?.condition===result.condition
+  function reset(){restart(n=>n+1);set(start(q))}
+  function log(){
     change(prev=>record(q,prev,result))
-    if (!samples.length) reset(result)
+    if(!samples.length)reset()
   }
-  const action=m.actionLabel?.(s) ?? (q==='breathing'&&!s.depth?(s.open?'옆구멍 막기':'옆구멍 열기'):null)
-  const [source,url]=sources[q]
-  const [tool,link,notes]=apparatus[q]
-  const renal=q==='excretion'&&s.time!==null
-  const gut=q==='digestion'&&s.time!==null
+  const [source,url]=sources[q],[tool,link,notes]=apparatus[q]
   return <div className="body-lab">
     <nav className="body-tabs" aria-label="활동 화면">
       <Action aria-pressed={!anatomy} onClick={()=>show(false)}>실험 도구</Action>
       <Action aria-pressed={anatomy} onClick={()=>show(true)}>인체 모형</Action>
     </nav>
-    {anatomy?<Anatomy key="explore" q={q} samples={samples}/>:<>
-    <div className="body-fixed">{renal?'재흡수 모의 계산':gut?'흡수 모의 계산':'같게 할 조건'} · {controls[q]}</div>
-    {gut?<Anatomy key="gut" q={q} gut={s}>
-      <div className="body-live">{m.reading(s)}</div>
-    </Anatomy>:renal?<Anatomy key="trial" q={q} renal={s} onBladder={()=>set(m.empty)}>
-      <div className="body-live">{m.reading(s)}</div>
-      {s.time===m.duration&&s.drain==null&&<div className="organ-chips"><Action onClick={()=>set(m.empty)}>방광 비우기</Action></div>}
-    </Anatomy>:<Scene trial={trial} q={q} s={s} set={set} title={m.title}/>}
-    {q==='excretion'&&s.filter===1&&!renal&&<div className="organ-chips">
-      {[-1,.25,1].map((d,i)=><Action key={d} onClick={()=>set(a=>m.simulate(a,d*m.travel))}>{[2,4,6][i]}/8 재흡수</Action>)}
-    </div>}
-    {!renal&&!gut&&<div className="body-live">모형 눈금 · {m.reading(s)}</div>}
-    <p role="status">{duplicate?'같은 결과예요. 이번 관찰을 다시 시작하세요.':done?'두 조건을 기록했어요. 실험 초기화를 누르면 두 기록도 지워져요.':m.hint(s)}
-      {samples.length===1 && ' '+changeHint[q]}</p>
-    <div className="body-actions">
-      {s.strained&&!gut&&<Action onClick={()=>set(m.swallow)}>흡수 모의 계산 시작</Action>}
-      {action&&<Action onClick={()=>set(m.pour??m.toggle)}>{action}</Action>}
-      <Action onClick={()=>reset()}>이번 관찰 다시</Action>
-      <Action disabled={!result||duplicate||done} onClick={log}>결과 기록</Action>
-    </div>
-    <ol className="air-scale-log">{[0,1].map(i=><li key={i}>{samples[i]?m.describe(samples[i]):'관찰 전'}</li>)}</ol>
-    <strong>{m.question}</strong>
+    {anatomy?<Anatomy q={q}/>:<>
+      <div className="body-fixed">{m.guideItems[0]}</div>
+      <Scene trial={trial} q={q} s={s} set={set} busy={busy}/>
+      <div className="body-live">모형 눈금 · {m.reading(s)}</div>
+      <small>휠·두 손가락으로 확대, 확대 후 빈 곳을 끌어 이동해요.</small>
+      <p><b>비교 기록</b> · {m.goal}</p>
+      <p role="status">{done?'두 조건을 기록했어요. 계속 실험할 수 있어요.':!s.trace||s.dirty||s.spill||q==='circulation'&&s.sent>10.00001?'자유 탐색 중이에요. 비교하려면 이번 관찰을 다시 시작하세요.':duplicate?'이미 기록한 조건이에요.':result?'지금 기록할 수 있어요.':''}</p>
+      <div className="body-actions">
+        <Action onClick={reset}>이번 관찰 다시</Action>
+        <Action disabled={held||!result||duplicate||done} onClick={log}>결과 기록</Action>
+      </div>
+      <ol className="air-scale-log">{[0,1].map(i=><li key={i}>{samples[i]?.text??'관찰 전'}</li>)}</ol>
+    </>}
     <details><summary>모형 설명과 자료 출처</summary>
       <p>{notes} <a href={link} target="_blank" rel="noreferrer">{tool}</a></p>
-      {m.guideItems.slice(1).map(line=><p key={line}>{line}</p>)}
-      <p>기관의 역할을 확인한 자료예요. 모형의 수치와 속도는 수업용으로 정했어요.</p>
+      <p>{m.guideItems[1]}</p>
+      <p>기관의 역할을 확인한 자료예요. 수치와 시간은 수업용 모형의 계산값이에요. 사람의 건강 상태를 판단할 수 없어요.</p>
       <a href={url} target="_blank" rel="noreferrer">{source}</a>
-    </details></>}
+    </details>
   </div>
 }

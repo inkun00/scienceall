@@ -1,4 +1,4 @@
-import {measure} from '../physics/g5BodyMuscles.js'
+import {measure,radius} from '../physics/g5BodyMuscles.js'
 import {steel,brass,rubber,orange} from './g5BodyScene.js'
 
 export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,print}){
@@ -29,6 +29,7 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
   strip(fore,49,172)
   box(fore,0,99,3,2,68,.7,rubber)
   pin(fore,0,0,5)
+  const weight=grip('load',box(fore,0,42,9,35,16,12,'#286cb4'))
   const bands=[-1,1].map(side=>{
     const x=side*56, end=side*26, color=side===1?orange:rubber
     pin(fore,0,end,6)
@@ -42,14 +43,14 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
     const elastic=group(p)
     tube(elastic,[[-1,0,0],[-5,4,0],[-6,19,0],[-3,38,0],[0,40,0],[3,38,0],[6,19,0],[5,4,0],[1,0,0]],2,color)
     const cord=Array.from({length:6},()=>rod(p,[0,0,0],[0,1,0],1.25,'#604936'))
-    return (s,angle)=>{
-      const d=s.side===side?s.depth:0
+    return (s,angle,band)=>{
+      const d=s[side===1?'굽힘':'폄']
       handle.position.y=65+55*d
       const [u,v]=polar(end,angle,0)
       const dy=handle.position.y-13-v, dx=x-u, len=Math.hypot(dx,dy)
       const t=17/len
       const a=[u+dx*t,v+dy*t,20]
-      const slack=9*Math.max(0,1-5*d)
+      const slack=Math.max(0,-band.stretch)*.75
       let prev=[u,v,14]
       cord.forEach((place,i)=>{
         const k=(i+1)/cord.length
@@ -64,8 +65,9 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
     }
   })
   return s=>{
-    const {angle}=measure(s)
+    const {angle,bands:tension}=measure(s)
+    weight.position.y=radius(s)
     fore.rotation.z=-angle*Math.PI/180
-    bands.forEach(fn=>fn(s,angle))
+    bands.forEach((fn,i)=>fn(s,angle,tension[i]))
   }
 }

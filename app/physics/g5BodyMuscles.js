@@ -1,35 +1,36 @@
-export const title = '두 근육이 당기는 방향'
-export const question = '어느 쪽을 당겼을 때 팔꿈치 안쪽 각도가 작아졌나요? 두 기록을 보고 근육과 힘줄이 뼈를 어떻게 움직이는지 설명해 보세요.'
-export const guideItems = [
-  '고무줄을 단 고리 하나를 위 끝까지 당겨 놓으세요. 같은 자세에서 반대쪽도 당겨 비교해요.',
-  '굽히는 근육과 펴는 근육은 팔꿈치 양쪽에서 힘줄을 통해 뼈를 당겨요. 한쪽이 짧아지는 동안 다른 쪽은 길어질 수 있어요.',
-  '종이 띠는 뼈, 고무줄은 근육, 실은 힘줄을 나타내요. 처음 한 칸은 느슨한 줄을 팽팽하게 해요. 느슨한 줄은 뼈를 당기거나 밀지 못해요.',
-  '종이 고정 핀이 관절 역할을 해요. 계산할 때는 처음 각도 100°로 되돌리려는 용수철이 축에 있다고 가정했어요.',
-  '거리와 당기는 힘은 비교용 눈금이에요. 천천히 당겨 힘이 균형을 이룬 자세를 보여 줘요. 팔의 무게와 실제 힘줄의 복잡한 위치는 생략했어요.',
-]
-export const initial = () => ({ side:null, depth:0, done:false })
-export function pull(s, side, depth) {
-  if (![1,-1].includes(side) || !Number.isFinite(depth) || (s.depth && s.side !== side)) return s
-  return depth <= 0 ? initial() : { side, depth:Math.min(1,depth), done:false }
+export const title='줄과 팔꿈치'
+export const guideItems=['두 고리를 따로 올리거나 내려요. 아래팔의 파란 추를 축에서 멀리 밀면 같은 당김에도 각도가 달라질까요?',
+'핀과 고리 사이 거리가 줄의 자연 길이를 넘을 때만 장력이 생겨요. 장력의 회전 효과, 추의 무게와 축의 복원력이 균형을 이루는 각도를 구해요. 마찰과 흔들림은 생략해요.']
+export const goal='추는 처음 자리에 두고 한쪽 고리만 끝까지 올려요. 굽힘과 폄을 각각 기록하세요.'
+export const initial=()=>({굽힘:0,폄:0,load:0})
+export const move=(s,id,v)=>({...s,[id]:v})
+export const radius=s=>42+82*s.load
+const rad=Math.PI/180
+export function forces(s,a){
+  const sin=Math.sin(a),cos=Math.cos(a)
+  let torque=1.2*(95*rad-a)+.005*radius(s)*sin
+  const bands=[-1,1].map(side=>{
+    const r=side*26,x=side*56,y=52+55*s[side>0?'굽힘':'폄']
+    const length=Math.hypot(x-r*sin,y-r*cos)
+    const stretch=length-(side>0?74:62),force=Math.max(0,stretch)*.11
+    torque+=force*r*(x*cos-y*sin)/length*.01
+    return {stretch,force}
+  })
+  return {angle:a/rad,bands,torque}
 }
-export const release = s => ({...s, done:s.depth === 1})
-// Equal pulley radii. Passive muscle pays out with rotation. The active
-// elastic cable and centering spring have equal stiffness in travel units.
-export function measure(s) {
-  const tautTravel = Math.max(0,5*s.depth - 1)
-  const rotation = tautTravel / 2
-  const tension = tautTravel - rotation
-  return { flex:s.side === 1 ? tension : 0, extend:s.side === -1 ? tension : 0,
-    angle:100 - s.side * 25 * rotation }
+export function measure(s){
+  let lo=35*rad,hi=165*rad
+  for(let i=0;i<28;i++){
+    const a=(hi+lo)/2
+    if(forces(s,a).torque>0)lo=a
+    else hi=a
+  }
+  return forces(s,(hi+lo)/2)
 }
-export const valid = s => [1,-1].includes(s?.side) && s.depth === 1 && s.done === true &&
-  Object.entries(measure(s)).every(([key,n])=>s[key]===n)
-export const save = s => s.done && s.depth === 1 ? {...s,...measure(s)} : null
-export const compare = (a,b) => valid(a) && valid(b) && a.side !== b.side
-const fmt = x => Number(x.toFixed(1))
-export function reading(s) {
-  const {angle,flex,extend} = measure(s)
-  return `${!s.side?'시작':s.side===1?'굽힘':'폄'} · 당긴 거리 ${fmt(5*s.depth)}칸 · 힘(굽힘 / 폄) ${fmt(flex)} / ${fmt(extend)}칸 · 안쪽 각도 ${Math.round(angle)}°`
+export function reading(s){
+  const {angle,bands}=measure(s)
+  return '안쪽 각도 '+angle.toFixed(1)+'° · 추 거리 '+radius(s).toFixed(0)+'칸 · '+bands.map(({force},i)=>(i?'굽힘':'폄')+' '+(force?force.toFixed(2)+' N':'느슨함')).join(' · ')
 }
-export const describe = reading
-export const hint = s => s.done ? '처음 각도 100°와 비교해 기록하세요.' : guideItems[0]
+export function result(s){
+  if(!s.load&&Math.abs(s.굽힘-s.폄)===1)return [s.굽힘,reading(s)]
+}

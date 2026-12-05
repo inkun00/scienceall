@@ -37,3 +37,9 @@
 .body-meter { display:flex; height:8px; margin:5px 0 10px; border-radius:4px; overflow:hidden; }
 .body-anatomy .body-live { margin-top:4px; }
 .body-lab :is(.body-scene,.anatomy-stage,button) { scroll-margin-block:80px; }
+
+
+.body-lab .body-scene { overflow:hidden; touch-action:none; }
+.body-scene > :is(canvas,svg) { transform-origin:0 0; }
+.body-scene[hidden] { display:none; }
+.body-live { min-height:4.3em; }

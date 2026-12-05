@@ -51,13 +51,19 @@ export function mount(canvas,q){
           el.setAttribute(key,val)
       }
     },
-    hit(id,x,y){
-      // Sample a small finger pad around the actual curved handle.
-      for(const [dx,dy] of [[0,0],[0,7],[0,-7],[7,0],[-7,0]]){
-        ray.setFromCamera(new T.Vector2((x+dx)/240-1,1-(y+dy)/170),camera)
-        if(ray.intersectObject(kit.handles[id],true).length)return true
+    pick(ids,x,y){
+      ray.setFromCamera(new T.Vector2(x*2-1,1-y*2),camera)
+      // A transparent vessel is see-through, an opaque part blocks the ray.
+      for(const hit of ray.intersectObjects(scene.children,true)){
+        let id,hidden=false
+        for(let o=hit.object;o;o=o.parent){
+          if(!o.visible)hidden=true
+          id??=ids.find(key=>kit.handles[key]===o)
+        }
+        if(hidden)continue
+        if(id)return id
+        if(!hit.object.material.transparent)return null
       }
-      return false
     },
     dispose(){
       observer.disconnect()
