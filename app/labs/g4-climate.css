@@ -1,0 +1,16 @@
+.climate-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; line-height: 1.55; overflow-wrap: anywhere; }
+.climate-tools p { margin: 0; }
+.climate-tools fieldset, .climate-tools > details {
+  min-width: 0;
+  margin: 0;
+  padding: .6rem;
+  border: 1px solid #b8d2db;
+  border-radius: .7rem;
+  background: #f6fafb;
+}
+.climate-tools legend, .climate-tools summary { font-weight: 700; }
+.climate-tools summary { cursor: pointer; }
+.climate-tools label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; max-width: 100%; }
+.climate-tools select, .climate-tools button { max-width: 100%; min-height: 44px; }
+.climate-tools select { margin: .25rem 0; font-size: 1rem; }
+.climate-tools :focus-visible { outline: 3px solid #136a9e; outline-offset: 2px; }

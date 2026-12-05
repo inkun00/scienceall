@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
-import { accepts, advanceClimateProbe, climateProbeReady, flux, lessons, observation, record, PROBE_ALIGNMENT_RADIUS, PROBE_SAMPLE_SECONDS } from '../physics/g4Term2BUnit3d.js';
+import { accepts, advanceClimateProbe, climateAction, climateProbeReady, lessons, observation, record, PROBE_ALIGNMENT_RADIUS, PROBE_SAMPLE_SECONDS } from '../physics/g4Term2BUnit3d.js';
+import { gasSample, gasReading, gasSettled, stepGas } from '../physics/g4Gas.js';
+import { stepHeat } from '../physics/g4Heat.js';
 import { incheonDecades } from '../content/incheonClimate.js';
 import { coastalLevel, TIME_ACCELERATION } from '../physics/g4CoastalBasin3d.js';
 import { createCoastalApparatus } from './g4CoastalApparatus3d.js';
@@ -183,10 +185,10 @@ async function mount(canvas,quest,options={}) {
         options.onHint?.('탐침 끝을 파란 지점에 맞춘 채 표시가 찰 때까지 기다려 보세요.');
         return;
       }
-      state=record(quest,{...state,measured:{...state.measured,[site]:true}});
-      const reading=lesson.rows.find(row=>row[0]===site)[1]+' · CO₂ '+(flux[site]>0?'배출 +':'흡수 ')+flux[site]+' 모형 단위 (실제 측정값 아님)';
+      state=record(quest,gasSample(state,site));
+      const reading=gasReading(state,site);
       publish(reading);
-      options.onHint?.(reading);
+      options.onHint?.(reading+(site==='Car'&&!gasSettled(state.gas)?' · 비교하려면 값이 일정해진 뒤 다시 재세요.':' · 기록했어요.'));
       return;
     }
     const [zone,p]=nearest(zones,target);
@@ -217,6 +219,38 @@ async function mount(canvas,quest,options={}) {
     }
   }
   let heldPointer=null;
+  function act(action) {
+    if (held || falling.size || coastal?.busy()) {
+      options.onHint?.('도구를 내려놓은 뒤 다시 눌러 보세요.');
+      return;
+    }
+    if (action.type==='probe' && sites.has(action.id)) {
+      // Dock the same probe for tap/keyboard users. Keep the tip check and dwell.
+      held=items.get('Probe');
+      heldPointer=null;
+      pointerValid=true;
+      probeSample=null;
+      target.copy(sites.get(action.id));
+      target.z-=probeTipZ;
+      target.y+=.003;
+      place(held,target,KinematicPositionBased);
+      options.onHint?.('탐침을 대고 있어요. 값이 일정해지면 기록해요.');
+      return;
+    }
+    const next=climateAction(quest,state,action);
+    if(next===state) {
+      options.onHint?.('아직 놓을 수 없어요. '+lesson.guide);
+      return;
+    }
+    for(const item of items.values()) {
+      const zone=next.entries[item.id];
+      if(zone!==state.entries[item.id]) place(item,zone?landing(item.id,zone):item.home,Fixed);
+    }
+    state=next;
+    const message=state.ready?'기록을 완성했어요.':lesson.guide;
+    publish(message);
+    options.onHint?.(message);
+  }
   function finalPointer(e) {
     if(coastalDrag) {coastal.finalPointer(e,canvas);return;}
     if(!held || heldPointer!==e.pointerId) return;
@@ -230,6 +264,7 @@ async function mount(canvas,quest,options={}) {
     onHandMode:options.onHandMode,
     onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick,_ray,e) {
+      if(held && heldPointer===null) release(true);
       if (coastal?.handles(pick.part)) {
         const result=coastal.onDown(pick,e.pointerId);
         coastalDrag=result?.mode!=='orbit';
@@ -253,6 +288,17 @@ async function mount(canvas,quest,options={}) {
     onItemUp:release
   });
   function step() {
+    if(state.gas || state.heat) {
+      const next=state.gas?stepGas(state,timestep):stepHeat(state,timestep);
+      if(next!==state) {
+        state=next;
+        publishElapsed+=timestep;
+        if(publishElapsed>=.24 || (state.gas?gasSettled(state.gas):!state.heat.running)) {
+          publishElapsed=0;
+          publish(lesson.guide);
+        }
+      }
+    }
     if(coastal) {
       const before=state.coastal, after=coastal.step(timestep);
       if(after!==before) {
@@ -264,7 +310,9 @@ async function mount(canvas,quest,options={}) {
     }
     if(held?.id==='Probe') {
       updateProbeSample(performance.now());
-      if(climateProbeReady(probeSample)) liveReading('준비됐어요. 탐침을 놓아 기록하세요.');
+      if(climateProbeReady(probeSample) && heldPointer===null && gasSettled(state.gas)) release(false);
+      else if(climateProbeReady(probeSample)) liveReading(gasReading(state,probeSample.site)+
+        (gasSettled(state.gas)?' · 놓아 기록하세요.':' · 값이 바뀌고 있어요.'));
       else if(probeSample) liveReading('모형값 확인 중 '+Math.min(90,10*Math.floor(10*probeSample.elapsed/PROBE_SAMPLE_SECONDS))+'%');
       else liveReading('탐침 끝을 파란 지점에 맞추세요.');
     }
@@ -282,6 +330,11 @@ async function mount(canvas,quest,options={}) {
       if (distance(item.mesh.position,p)<.055 &&
           Math.abs(item.mesh.position.y-p.y)<.012 && Math.hypot(speed.x,speed.y,speed.z)<.10) {
         falling.delete(id);
+        if(!accepts(quest,id,zone,state)) {
+          place(item,item.home,Fixed);
+          options.onHint?.(lesson.guide);
+          continue;
+        }
         place(item,p,Fixed);
         state=record(quest,{...state,entries:{...state.entries,[id]:zone}});
         publish(lesson.zones[zone]+'에 놓았어요.');
@@ -321,6 +374,7 @@ async function mount(canvas,quest,options={}) {
   reset(options.initialValue);
   frame=requestAnimationFrame(animate);
   return {
+    act,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.31,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(lesson.guide);},

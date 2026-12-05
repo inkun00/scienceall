@@ -56,7 +56,8 @@ export function Quest({ unit, quest, record = {}, changeRecord, activityState, c
   const draft = record.draft ?? emptyDraft;
   const toolIds = Array.isArray(activityState?.tools) ? activityState.tools.filter((id) => earned.includes(id)) : [];
   const requiredPractice = stage === 'practice' && quest.activity?.kind === 'gas';
-  const activityReady = stage === 'question' ? !quest.activity || activityState?.ready : requiredPractice ? practiceState?.ready : true;
+  const activityReady = stage === 'question' ? !quest.activity || (visualLab?.isReady?.(activityState) ?? activityState?.ready)
+    : requiredPractice ? practiceState?.ready : true;
   const prior = prerequisiteFor(unit, quest);
   const suggestPrior = prior && (stage === 'practice' || stage === 'question' && !activityState?.ready && activityState?.checks >= 2);
   const work = quest.activity && <Activity activity={quest.activity} unitId={unit.id} lab={visualLab} value={activityState} change={changeActivity} toolIds={toolIds} />;
@@ -138,7 +139,7 @@ export function Quest({ unit, quest, record = {}, changeRecord, activityState, c
         <Activity activity={prior.quest.activity} unitId={prior.unit.id} lab={labFor(prior.unit, prior.quest)} value={priorState} change={changePrior} toolIds={toolIds} />
       </details>}
       {requiredPractice && practiceWork}
-      {stage === 'practice' && visualLab && !requiredPractice && <details className="tool-drawer revisit"><summary><Icon name="lab" size={19} /> 실험을 다시 조작하기</summary>
+      {stage === 'practice' && visualLab && !requiredPractice && <details className="tool-drawer revisit"><summary><Icon name="lab" size={19} /> {visualLab.evidenceActivity ? '자료를 다시 살펴보기' : '실험을 다시 조작하기'}</summary>
         {practiceWork}
       </details>}
       <section className="response-card" aria-label={stages[stage]}>
@@ -153,7 +154,7 @@ export function Quest({ unit, quest, record = {}, changeRecord, activityState, c
         </div> : <form onSubmit={submit}>
           <p className="quiz-prompt">{item.prompt}</p>
           <Choices item={item} choice={draft.choice} choose={(choice) => setDraft({ choice })} />
-          {stage !== 'practice' && <label className="reason-field"><span>그렇게 생각한 이유</span><textarea required maxLength={450} value={draft.reason} placeholder="실험에서 본 것과 고른 이유를 적어 봐요." onChange={(event) => setDraft({ reason: event.target.value })} /></label>}
+          {stage !== 'practice' && <label className="reason-field"><span>그렇게 생각한 이유</span><textarea required maxLength={450} value={draft.reason} placeholder={visualLab?.evidenceActivity ? '어떤 자료를 보고 골랐는지 적어 봐요.' : '실험에서 본 것과 고른 이유를 적어 봐요.'} onChange={(event) => setDraft({ reason: event.target.value })} /></label>}
           {!activityReady && <p className="quiet-text">위 관찰대를 끝낸 뒤 답을 보낼 수 있어요.</p>}
           <button type="submit" className="button primary" disabled={!activityReady || !Number.isInteger(draft.choice) || stage !== 'practice' && !draft.reason.trim()}>
             {stage === 'practice' ? '추가 퀘스트 확인' : demo ? '예제 답 확인' : apiReady ? '내 설명 확인' : '답 저장'} <Icon name="right" size={18} />

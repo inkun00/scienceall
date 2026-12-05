@@ -17,6 +17,7 @@ export function Matter3DShell({
   guideItems,
   logItems,
   toolbar,
+  activityControls,
   resetLabel = '처음 자리로',
   showLiveReading = false,
 }) {
@@ -122,6 +123,7 @@ export function Matter3DShell({
         </div>
       )}
       <p className="air-scale-hint" role="status">{hint || defaultHint}</p>
+      {!fallback && phase === 'ready' && activityControls?.(controlsRef)}
       {!fallback && (
         <details className="air-scale-guide">
           <summary>기구 다루는 법</summary>

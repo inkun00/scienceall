@@ -207,11 +207,13 @@ const g5Term1ALabs={
 };
 
 import * as term2B from './G4Term2BUnit3DLabs.jsx';
-import { lessons as term2BLessons } from '../physics/g4Term2BUnit3d.js';
+import { lessons as term2BLessons, record as climateRecord } from '../physics/g4Term2BUnit3d.js';
 
 function term2BEntry(quest,Component) {
   const {title,guide}=term2BLessons[quest];
-  return {title,prompt:guide,mode: '3D',version:quest==='rising-sea' ? 'g4-sea-level-melt-3d' : 'g4-2-b-3d',Component};
+  return {title,prompt:guide,mode: '3D',version:quest==='rising-sea' ? 'g4-sea-level-melt-3d' : 'g4-2-b-3d',Component,
+    evidenceActivity:quest==='climate-records'||quest==='climate-plan',
+    isReady:saved=>climateRecord(quest,saved).ready};
 }
 const term2BLabs={
   'g4-2-climate-change/climate-records': term2BEntry('climate-records',term2B.G4ClimateRecords3DLab),

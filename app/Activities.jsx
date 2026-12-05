@@ -135,7 +135,7 @@ export function Activity({ activity, unitId, lab, value = {}, change, toolIds })
     '--lab-art-ice': "url('/art/habitats/ice.webp')",
   });
   return <Workbench className={`picture-workbench${lab?.version === 'gas-pilot' ? ' gas-pilot-workbench' : ''}`} style={art}
-    expandable={Boolean(visual)} value={value} change={change} label={lab?.title ?? '관찰대'} headingClassName="picture-workbench-heading"
+    expandable={Boolean(visual)} evidenceActivity={lab?.evidenceActivity} value={value} change={change} label={lab?.title ?? '관찰대'} headingClassName="picture-workbench-heading"
     heading={<div className="workbench-heading-content">
       <span className="workbench-label"><Icon name={visual ? 'lab' : 'box'} size={16} /> {lab?.title ?? (visual ? '관찰대' : '카드 퍼즐')}</span>
       <h3>{lab?.prompt ?? activity.prompt ?? '자석의 두 극을 각각 마주 대 보세요.'}</h3>

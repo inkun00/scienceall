@@ -8,11 +8,13 @@ const WATER_G_PER_ML = 1;
 const HEAT_J_PER_SECOND = { land: 15, floating: 15 };
 const DRAIN_K = 2.5;
 const PLACES = ['rack', 'land', 'floating', 'bench'];
-export const coastalIceIds = ['IceA', 'IceB'];
+export const coastalIceIds = ['IceA', 'IceB', 'CupIce'];
+const allowed = (i, at) => PLACES.includes(at) &&
+  (at !== 'land' || i < 2) && (at !== 'floating' || i === 2);
 
 export function coastalState(saved) {
-  if (saved?.version !== 1) return {
-    version: 1, lamp: false, seaGrams: 0, runoffGrams: 0, cupGrams: 0,
+  if (![1, 2].includes(saved?.version)) return {
+    version: 2, lamp: false, seaGrams: 0, runoffGrams: 0, cupGrams: 0,
     ice: coastalIceIds.map(() => ({ grams: ICE_GRAMS, at: 'rack' })),
   };
   const finite = (x, cap) => Number.isFinite(x) ? Math.max(0, Math.min(x, cap)) : 0;
@@ -21,24 +23,40 @@ export function coastalState(saved) {
   const ice = coastalIceIds.map((_, i) => {
     const block = saved.ice?.[i];
     const grams = block ? finite(block.grams, ICE_GRAMS) : ICE_GRAMS;
-    let at = PLACES.includes(block?.at) ? block.at : 'rack';
+    let at = allowed(i, block?.at) ? block.at : 'rack';
     if (grams === 0) at = 'rack';
     if (at === 'land' || at === 'floating') {
       if (occupied.has(at)) at = 'rack';
       else occupied.add(at);
     }
-    budget += ICE_GRAMS - grams;
+    if (i < 2) budget += ICE_GRAMS - grams;
     return { grams, at };
   });
   const seaGrams = finite(saved.seaGrams, budget);
   const runoffGrams = finite(saved.runoffGrams, budget-seaGrams);
-  const cupGrams = finite(saved.cupGrams, budget-seaGrams-runoffGrams);
-  return { version: 1, lamp: saved.lamp === true, seaGrams, runoffGrams, cupGrams, ice };
+  // V1 shared both blocks. Keep verified runoff and flood progress, and
+  // return any mass spent in the cup (or missing from a damaged save).
+  let missing = budget - seaGrams - runoffGrams;
+  const legacy = saved.version === 1;
+  const cupWater = finite(saved.cupGrams, legacy ? Math.min(ICE_GRAMS, missing) : ICE_GRAMS);
+  const cupGrams = ICE_GRAMS - cupWater < 1e-9 ? ICE_GRAMS : cupWater;
+  const floating = legacy ? [0,1].find(i => saved.ice?.[i]?.at === 'floating') : undefined;
+  const first = floating ?? (ice[0].at === 'land' ? 1 : 0);
+  for (const i of [first, 1-first]) {
+    if (missing <= 1e-9) break;
+    const restored = Math.min(missing, ICE_GRAMS - ice[i].grams);
+    ice[i].grams += restored;
+    missing -= restored;
+  }
+  ice[2].grams = ICE_GRAMS - cupGrams;
+  if (!ice[2].grams) ice[2].at = 'rack';
+  if (floating !== undefined && ice[2].grams > 0) ice[2].at = 'floating';
+  return { version: 2, lamp: saved.lamp === true, seaGrams, runoffGrams, cupGrams, ice };
 }
 
 export function placeCoastalIce(state, index, at) {
   const block = state.ice[index];
-  if (!block?.grams || !PLACES.includes(at)) return state;
+  if (!block?.grams || !allowed(index, at)) return state;
   if ((at === 'land' || at === 'floating') &&
       state.ice.some((other, i) => i !== index && other.grams > 0 && other.at === at)) return state;
   return { ...state, ice: state.ice.map((other, i) => i === index ? { ...other, at } : other) };

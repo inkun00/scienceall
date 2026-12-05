@@ -4,8 +4,7 @@ import { coastalIceIds, coastalLevel, floatingCupLevel, ICE_GRAMS, TIME_ACCELERA
 
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 const land=v(-1.03,.61,-.48), cup=v(1.18,.081,.46);
-const onBench=[v(-1.32,.16,.53),v(-1.02,.16,.53)];
-const resting=[v(.33,.081,.61),v(.59,.081,.64)];
+const onBench=[v(-1.32,.16,.53),v(-1.02,.16,.53),v(.35,.16,.39)];
 const lampSwitch=v(-.30,.151,.26);
 const size=.192;
 // Rounded approximation to the ice/freshwater density ratio (0 °C, g/cm³).
@@ -78,7 +77,8 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     ['육지 위 얼음 받침',land.x,.61,land.z-.149,.37],
     ['민물 얼음 비교 컵',cup.x,.133,cup.z+.17,.37],
     ['전등 스위치',lampSwitch.x,.119,lampSwitch.z+.13,.26],
-    ['예비 얼음 · 각 70 g',-1.17,.117,.70,.30]
+    ['육지 얼음 · 각 70 g',-1.17,.117,.70,.46],
+    ['컵 비교 얼음',.35,.126,.54,.27]
   ]) bench.createPlaque(label,'#294f60',x,y,z,width,.077,-.68);
 
   const plane=new THREE.Plane(v(0,1,0)), hit=v(0,0,0);
@@ -87,7 +87,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     const factor=Math.cbrt(block.grams/ICE_GRAMS);
     if(block.at==='land') return land.clone().add(v(0,size*.5*factor,0));
     if(block.at==='floating') return v(cup.x,waterSurface(s,held)+size*(.5-iceDensity)*factor,cup.z);
-    return (block.at==='bench'?resting[i]:onBench[i]).clone().add(v(0,size*.5*factor,0));
+    return onBench[i].clone().add(v(0,size*.5*factor,0));
   };
   function onDown(pick, pointerId) {
     const i=coastalIceIds.indexOf(pick.part);
@@ -112,12 +112,23 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     }
   }
   const finalRay=new THREE.Raycaster(), ndc=new THREE.Vector2();
+  const over=(goal,p)=>Math.abs(goal.x-p.x)<.16 && Math.abs(goal.z-p.z)<.14;
   function finalPointer(e,canvas) {
     if(!drag||e.pointerId!==drag.pointerId) return;
     const rect=canvas.getBoundingClientRect();
     ndc.set(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
     finalRay.setFromCamera(ndc,bench.camera);
     onMove(finalRay);
+    // A finger over the raised tray can project behind it on the original
+    // pickup plane. Also accept a release directly over the visible opening.
+    if(drag.i>=0 && drag.valid && !over(drag.goal,land) && !over(drag.goal,cup)) {
+      const opening=drag.i===2?cup:land;
+      plane.constant=-(opening===cup?cup.y+.34:land.y);
+      if(finalRay.ray.intersectPlane(plane,hit) && over(hit,opening)) {
+        drag.goal.x=opening.x;
+        drag.goal.z=opening.z;
+      }
+    }
   }
   function onUp(cancelled) {
     if(!drag) {bench.showHand(null);return;}
@@ -132,12 +143,12 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
       tip(state.lamp?'전등을 껐어요. 이미 녹은 물은 계속 흘러요.':'전등을 켰어요. 받침과 비교 컵의 얼음이 녹아요.');
       return;
     }
-    const over=p=>Math.abs(goal.x-p.x)<.16 && Math.abs(goal.z-p.z)<.14;
-    const occupied=at=>state.ice.some((b,j)=>j!==i&&b.grams>0&&b.at===at) || fall?.at===at;
-    let destination=over(land)&&!occupied('land')?'land':over(cup)&&!occupied('floating')?'floating':
-      over(onBench[i])?'rack':'bench';
-    if(destination==='bench') tip('받침이나 비교 컵의 입구 위에 얼음을 내려놓아 보세요.');
+    const destination=over(goal,land)?'land':over(goal,cup)?'floating':'rack';
     const placed=placeCoastalIce(state,i,destination);
+    if(placed===state || (destination==='rack'&&!over(goal,onBench[i]))) {
+      tip(i===2?'컵 비교 얼음은 민물 컵에 띄워요.':'육지 얼음은 빈 육지 받침에 하나씩 놓아요.');
+      if(placed===state) return;
+    }
     const end=placeOf(placed.ice[i],i,placed,-1);
     // Leave the stored pose alone until the block lands; a canceled page
     // navigation cannot turn a floating block into a bench placement.
@@ -190,6 +201,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     });
   }
   return {handles:id=>id==='LampSwitch'||coastalIceIds.includes(id),onDown,onMove,onUp,finalPointer,step,render,
+    busy(){return Boolean(drag||fall);},
     cupLevel(){return floatingCupLevel(getState(),fall?.i??drag?.i??-1);},
     reset(){drag=null;fall=null;},guide:'시간은 '+TIME_ACCELERATION+'배 빠른 모형입니다. 받침에서 녹은 물만 마을 수조로 흐르고 비교 컵은 따로 있습니다.'};
 }

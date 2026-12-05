@@ -7,7 +7,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import {initializePhysics} from '../app/physics/piston3d.js';
 import {grade4} from '../app/content/grade4.js';
 import {incheonDecades,incheonClimateSource} from '../app/content/incheonClimate.js';
-import {advanceClimateProbe,climateProbeReady,PROBE_SAMPLE_SECONDS,carbonBalance,flux,elevations,floodedSites,
+import {gasSample,stepGas} from '../app/physics/g4Gas.js';
+import {stepHeat} from '../app/physics/g4Heat.js';
+import {advanceClimateProbe,climateProbeReady,PROBE_SAMPLE_SECONDS,climateAction,elevations,floodedSites,
   lessons,accepts,record,observation} from '../app/physics/g4Term2BUnit3d.js';
 
 test('Incheon source drives the quiz and chart; recent average is not the highest of the three',()=>{
@@ -19,9 +21,16 @@ test('Incheon source drives the quiz and chart; recent average is not the highes
   assert.deepEqual(card.activity.values,incheonDecades.map(p=>p.mean));
   assert.equal(card.question.options[card.question.correct],incheonDecades[1].years);
   assert.equal(observation('climate-records',{entries:{Early:'Climate',Middle:'Climate'}}),'');
-  const result=observation('climate-records',{entries:{Early:'Climate',Middle:'Climate',Late:'Climate'}});
-  assert.match(result,/0\.4 °C 높지만/);
-  assert.match(result,/0\.1 °C 낮아요/);
+  const quest='climate-records', entries={Diary:'Weather',Early:'Climate',Middle:'Climate',Late:'Climate'};
+  for(const changes of [{},{Middle:5},{Late:-1},{Middle:5,Late:1},{Middle:1,Late:-5}])
+    assert.equal(record(quest,{entries,changes,ready:true}).ready,false);
+  const changes={Middle:5,Late:-1};
+  assert.deepEqual(record(quest,{entries:{...entries,Middle:'Weather'},changes}).changes,{});
+  const state=record(quest,{entries,changes});
+  assert.ok(state.ready);
+  assert.deepEqual(record(quest,state),state);
+  assert.match(observation(quest,state),/0\.5 °C 올랐다가 0\.1 °C 내렸어요.*0\.4 °C 높아요/);
+  assert.deepEqual(record(quest).changes,{});
 });
 test('a probe must hold the same connection for a full sampling interval',()=>{
   const first=advanceClimateProbe(null,'Car',PROBE_SAMPLE_SECONDS-.1);
@@ -33,12 +42,16 @@ test('a probe must hold the same connection for a full sampling interval',()=>{
   assert.equal(observation('human-activities',{measured:{}}),'');
 });
 test('village emissions and uptake require a probe reading before classification',()=>{
-  assert.equal(carbonBalance(['Car','Plant','Forest','Forest']),5);
-  for (const id of Object.keys(flux)) {
-    const zone=flux[id]>0?'Increase':'Decrease';
+  const q='human-activities';
+  let state=record(q);
+  for (const [id,,zone] of lessons[q].rows) {
     assert.ok(!accepts('human-activities',id,zone));
     assert.ok(accepts('human-activities',id,zone,{measured:{[id]:true}}));
+    state=climateAction(q,gasSample(state,id),{type:'place',id,zone});
   }
+  assert.equal(state.ready,false);
+  state=stepGas(climateAction(q,state,{cars:4}),10);
+  assert.ok(record(q,gasSample(state,'Car')).ready);
 });
 test('connected coastal sites flood at their elevation and pins preserve observed order',()=>{
   for (const [cm,expected] of [[0,[]],[3,['Walk']],[6,['Walk']],[7,['Walk','House']],[12,Object.keys(elevations)]])
@@ -51,12 +64,24 @@ test('connected coastal sites flood at their elevation and pins preserve observe
 test('drought affects pond habitat and harvest, while a hot roof increases health risk',()=>{
   for (const [id,zone] of [['Habitat','Pond'],['Harvest','Field'],['Health','Roof']])
     for (const other of ['Pond','Field','Roof']) assert.equal(accepts('climate-impacts',id,other),zone===other);
+  const q='climate-impacts',entries={Habitat:'Pond',Harvest:'Field',Health:'Roof'};
+  let s=record(q,{entries,ready:true});
+  assert.equal(s.ready,false);
+  s=climateAction(q,s,{type:'heat-shade',shade:50});
+  s=stepHeat(climateAction(q,s,{type:'heat-start'}),6);
+  assert.equal(record(q,s).ready,false);
+  s=climateAction(q,s,{type:'heat-record'});
+  assert.ok(record(q,s).ready);
+  assert.equal(record(q,{...s,entries:{}}).ready,false);
 });
-test('both climate plan areas require every action',()=>{
+test('legacy plans keep affordable cards but need evidence for both choices',()=>{
   const entries={Bus:'Energy',Power:'Energy',Shade:'Heat',Shelter:'Heat'};
-  assert.ok(record('climate-plan',{entries}).ready);
-  for (const id of Object.keys(entries))
-    assert.ok(!record('climate-plan',{ready:true,entries:{...entries,[id]:'wrong'}}).ready);
+  const q='climate-plan',state=record(q,{entries,ready:true});
+  assert.deepEqual(state.entries,{Bus:'Energy',Shade:'Heat'});
+  assert.equal(state.ready,false);
+  const justified=record(q,{...state,plan:{Bus:'road',Shade:'square'}});
+  assert.ok(justified.ready);
+  assert.equal(climateAction(q,justified,{type:'remove',id:'Shade'}).ready,false);
 });
 
 function bytesFor(quest) {

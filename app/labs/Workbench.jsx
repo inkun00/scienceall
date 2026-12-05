@@ -111,12 +111,13 @@ class ApparatusBoundary extends React.Component {
 
   render() {
     return this.state.failed
-      ? <p role="alert">실험을 이어갈 수 없어요. 위의 ‘실험 초기화’를 눌러 처음부터 다시 해 보세요.</p>
+      ? <p role="alert">계속할 수 없어요. 위의 ‘{this.props.kind} 초기화’를 눌러 처음부터 다시 해 보세요.</p>
       : this.props.children;
   }
 }
 
-export function Workbench({ className, style, label, heading, headingClassName, children, value, change, mixing, expandable = true }) {
+export function Workbench({ className, style, label, heading, headingClassName, children, value, change, mixing, expandable = true, evidenceActivity = false }) {
+  const kind = evidenceActivity ? '활동' : '실험';
   const panel = useRef(null);
   const toggle = useRef(null);
   const wantsFullscreen = useRef(false);
@@ -343,22 +344,22 @@ export function Workbench({ className, style, label, heading, headingClassName, 
       {heading}
       {expandable && <div className="workbench-view-actions">
         <button type="button" className="workbench-size-toggle workbench-restart"
-          onClick={restart} aria-label="실험 초기화" title="기구와 이 실험의 관찰 기록을 처음 상태로 되돌려요.">
-          <Icon name="reset" size={18} /><span className="workbench-wide-label">실험 초기화</span><span className="workbench-compact-label">초기화</span>
+          onClick={restart} aria-label={kind+' 초기화'} title={'이 '+kind+'의 도구와 기록을 처음 상태로 되돌려요.'}>
+          <Icon name="reset" size={18} /><span className="workbench-wide-label">{kind} 초기화</span><span className="workbench-compact-label">초기화</span>
         </button>
         {maximized && compact && <button type="button" className="workbench-size-toggle"
           aria-pressed={showDetails} onClick={() => setShowDetails(open => !open)}>
-          {showDetails ? '실험대만 보기' : '조작·기록'}
+          {showDetails ? (evidenceActivity ? '카드만 보기' : '실험대만 보기') : '조작·기록'}
         </button>}
         {compact && <button type="button" className="workbench-size-toggle workbench-landscape-toggle"
           onClick={toggleLandscape} aria-pressed={landscape} aria-label={landscape ? '가로 보기 해제' : '가로 보기'}>가로 보기</button>}
         <button ref={toggle} type="button" className="workbench-size-toggle"
-          aria-label={maximized ? '원래 크기로' : '실험 화면 최대화'} aria-pressed={maximized} onClick={maximized ? restore : () => maximize()}>
+          aria-label={maximized ? '원래 크기로' : kind+' 화면 최대화'} aria-pressed={maximized} onClick={maximized ? restore : () => maximize()}>
           <Icon name={maximized ? 'minimize' : 'maximize'} size={18} />
           <span className="workbench-wide-label">{maximized ? '원래 크기로' : '최대화'}</span><span className="workbench-compact-label">닫기</span>
         </button>
       </div>}
-      {maximized && !showDetails && <div className="workbench-zoom-actions" role="group" aria-label="실험 화면 확대·축소">
+      {maximized && !showDetails && <div className="workbench-zoom-actions" role="group" aria-label={kind+' 화면 확대·축소'}>
         <span className="workbench-zoom-hint workbench-zoom-touch">두 손가락으로 확대·축소</span>
         <span className="workbench-zoom-hint workbench-zoom-mouse">마우스 휠로 확대·축소</span>
         <button type="button" className="workbench-size-toggle" onClick={resetZoom} onKeyDown={zoomKey}
@@ -368,6 +369,6 @@ export function Workbench({ className, style, label, heading, headingClassName, 
       </div>}
       {landscape && maximized && <p className="workbench-rotate-hint" role="status">가로로 바뀌지 않으면 휴대폰을 옆으로 돌려 주세요.</p>}
     </header>
-    <ApparatusBoundary key={value?.experimentRunId}>{children}</ApparatusBoundary>
+    <ApparatusBoundary key={value?.experimentRunId} kind={kind}>{children}</ApparatusBoundary>
   </section>;
 }
