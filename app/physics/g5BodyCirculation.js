@@ -1,12 +1,12 @@
 export const title = '물 펌프와 혈액 순환'
 export const question = '출구 판막을 열어 두었을 때와 판막이 작동할 때, 돌아온 물의 양은 각각 얼마였나요? 심장의 판막이 어떤 일을 하는지 이 결과로 설명해 보세요.'
 export const guideItems = [
-  '노란 손잡이를 아래 끝까지 끌어 놓으세요. 세 번 반복해 기록하고 출구 판막의 조건을 바꿔 보세요.',
-  '판막은 한쪽으로만 열리는 문이에요. 펌프 오른쪽 출구의 판막을 열어 두면 손잡이가 올라올 때 물이 어느 쪽으로 흐를까요?',
-  '두 통에는 물 40 mL씩, 펌프 안에는 10 mL가 있어요. 손잡이가 올라오는 데 약 1초 걸려요. 한 번 끝까지 누르면 10 mL가 나가요. 중간에 놓으면 그 자리에 멈춰요. 다시 잡아 끝까지 내리세요.',
+  '초록 압착구를 아래 끝까지 끌어 놓으세요. 세 번 반복해 기록하고 출구 판막의 조건을 바꿔 보세요.',
+  '판막은 한쪽으로만 열리는 문이에요. 펌프 오른쪽 출구의 판막을 열어 두면 압착구가 부풀어올 때 물이 어느 쪽으로 흐를까요?',
+  '두 통에는 물 40 mL씩, 병에는 빨대 끝이 잠기도록 물을 채웠어요. 압착구가 부풀어오는 데 약 1초 걸려요. 한 번 끝까지 누르면 10 mL가 나가요. 중간에 놓으면 그 자리에 멈춰요. 다시 잡아 끝까지 내리세요.',
   '오른쪽 통으로 보낸 양에서 되돌아온 양을 빼면 그 통에 늘어난 양이에요. 이 모형은 물 높이 차이의 영향을 빼고 두 길이 모두 열리면 양쪽에서 같은 양을 빨아들여요.',
   '심장이 오므라들면 혈액을 내보내요. 심장의 판막은 혈액이 거꾸로 흐르는 것을 막아요. 혈액은 혈관을 따라 심장 → 폐 → 심장 → 온몸 → 심장으로 돌아와요.',
-  '위 그림에서 밝은 빨강은 산소가 더 많은 혈액, 짙은 빨강은 산소가 더 적은 혈액이에요. 아래 물 펌프는 심장의 작용 일부를 보여 줘요. 물의 양과 움직이는 속도는 모형에서 정한 값이에요.',
+  '병이 한 개의 펌프 역할을 해요. 판막을 여는 장치와 중간에 멈추는 기능, 한 번에 이동하는 물의 양은 비교 실험용으로 정했어요.',
 ]
 
 export const startMl = 40
@@ -39,7 +39,7 @@ export function press(s, depth) {
 export const release = s => s.depth === 1 && s.phase === 'press'
   ? { ...s, phase: 'refill' } : s
 
-// The spring returns at constant speed. Neglect hydrostatic head and split
+// The bulb expands at constant speed. Neglect hydrostatic head and split
 // refill flow in proportion to the conductance of the two available paths.
 export function step(s, dt) {
   if (s.phase !== 'refill' || !Number.isFinite(dt) || dt <= 0) return s
@@ -97,8 +97,8 @@ export const describe = s => `${mode(s)} · 3회 · ${amounts(s.cycles.at(-1))}`
 export const reading = s => `${mode(s)} · ${s.cycles.length}/3회 · ${amounts(s)}`
 export function hint(s) {
   if (s.phase === 'done') return '오른쪽 통에 늘어난 물의 양을 확인하고 결과를 기록하세요.'
-  if (s.phase === 'refill') return '손잡이가 올라오는 동안 오른쪽 통의 수면과 출구 판막을 보세요.'
-  if (s.depth === 1) return '손잡이를 놓고 오른쪽 통의 수면을 보세요.'
-  if (s.depth > 0) return '노란 손잡이를 아래 끝까지 더 내리세요.'
+  if (s.phase === 'refill') return '압착구가 부풀어오는 동안 오른쪽 통의 수면과 출구 판막을 보세요.'
+  if (s.depth === 1) return '압착구를 놓고 오른쪽 통의 수면을 보세요.'
+  if (s.depth > 0) return '초록 압착구를 아래 끝까지 더 내리세요.'
   return guideItems[0]
 }

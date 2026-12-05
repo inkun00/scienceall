@@ -1,0 +1,1334 @@
+{
+  "credit": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "note": "3.0 OBJ headers carry the former CC BY-SA 2.1 Japan notice. Archive license updated 2025-02-27.",
+  "base": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/",
+  "sha256": {
+    "20110915/BodyParts3D_3.0_obj_99.zip": "2125f6d761b14ead4ee64f71713f56f3f0f29982693ff20aac63474470cb92f4",
+    "20110915/parts_list_e.txt": "824a34ed939a53375037d0d68b88ad2b63b1f0ae15a585632af2a63c2ab2e4af",
+    "LATEST/isa_BP3D_4.0_obj_99.zip": "ac7d9ab0b3d75b4c75445f0f39e3782f309bbb321d2191f449773107ae504793",
+    "LATEST/partof_BP3D_4.0_obj_99.zip": "1fba9424c85fafa28ccebf939fd4a6b36cce216f51ae5936f790b0419cccee11"
+  },
+  "transform": "(x,z,-y) / 1000, mm to m. No per-part offsets. Runtime smooth normals and educational colors.",
+  "reduction": "Official obj_99. Optional centroid vertex clustering in mm. Remove collapsed faces.",
+  "columns": [
+    "archive",
+    "OBJ",
+    "concept",
+    "English name",
+    "grid mm",
+    "input triangles",
+    "output triangles"
+  ],
+  "routes": {
+    "digestion": {
+      "mouth": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ1252",
+          "FMA59763",
+          "Gingiva of upper jaw",
+          0,
+          1848,
+          1848
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ1253",
+          "FMA59764",
+          "Gingiva of lower jaw",
+          0,
+          1918,
+          1918
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2761",
+          "FMA54640",
+          "Tongue",
+          0,
+          524,
+          524
+        ]
+      ],
+      "teeth": [
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1254",
+          "FMA55704",
+          "Left lower first secondary molar tooth",
+          0,
+          1762,
+          1762
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1255",
+          "FMA55693",
+          "Left lower first secondary premolar tooth",
+          0,
+          1176,
+          1176
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1256",
+          "FMA55703",
+          "Left lower second secondary molar tooth",
+          0,
+          1616,
+          1616
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1257",
+          "FMA55692",
+          "Left lower second secondary premolar tooth",
+          0,
+          1122,
+          1122
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1258",
+          "FMA57143",
+          "Left lower central secondary incisor tooth",
+          0,
+          918,
+          918
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1259",
+          "FMA57141",
+          "Left lower lateral secondary incisor tooth",
+          0,
+          960,
+          960
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1260",
+          "FMA55687",
+          "Left lower secondary canine tooth",
+          0,
+          1180,
+          1180
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1261",
+          "FMA55699",
+          "Left upper first secondary molar tooth",
+          0,
+          2156,
+          2156
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1262",
+          "FMA55690",
+          "Left upper first secondary premolar tooth",
+          0,
+          1610,
+          1610
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1263",
+          "FMA55700",
+          "Left upper second secondary molar tooth",
+          0,
+          1848,
+          1848
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1264",
+          "FMA55691",
+          "Left upper second secondary premolar tooth",
+          0,
+          1466,
+          1466
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1265",
+          "FMA55682",
+          "Left upper central secondary incisor tooth",
+          0,
+          1288,
+          1288
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1266",
+          "FMA55683",
+          "Left upper lateral secondary incisor tooth",
+          0,
+          1378,
+          1378
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1267",
+          "FMA55799",
+          "Left upper secondary canine tooth",
+          0,
+          1392,
+          1392
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1268",
+          "FMA55705",
+          "Right lower first secondary molar tooth",
+          0,
+          1762,
+          1762
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1269",
+          "FMA55694",
+          "Right lower first secondary premolar tooth",
+          0,
+          1180,
+          1180
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1270",
+          "FMA55706",
+          "Right lower second secondary molar tooth",
+          0,
+          1620,
+          1620
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1271",
+          "FMA55695",
+          "Right lower second secondary premolar tooth",
+          0,
+          1124,
+          1124
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1272",
+          "FMA57142",
+          "Right lower central secondary incisor tooth",
+          0,
+          920,
+          920
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1273",
+          "FMA57140",
+          "Right lower lateral secondary incisor tooth",
+          0,
+          958,
+          958
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1274",
+          "FMA55686",
+          "Right lower secondary canine tooth",
+          0,
+          1178,
+          1178
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1275",
+          "FMA55697",
+          "Right upper second secondary molar tooth",
+          0,
+          1850,
+          1850
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1276",
+          "FMA55698",
+          "Right upper first secondary molar tooth",
+          0,
+          2156,
+          2156
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1277",
+          "FMA55689",
+          "Right upper first secondary premolar tooth",
+          0,
+          1610,
+          1610
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1278",
+          "FMA55688",
+          "Right upper second secondary premolar tooth",
+          0,
+          1466,
+          1466
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1279",
+          "FMA55681",
+          "Right upper central secondary incisor tooth",
+          0,
+          1288,
+          1288
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1280",
+          "FMA55680",
+          "Right upper lateral secondary incisor tooth",
+          0,
+          1368,
+          1368
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1281",
+          "FMA55798",
+          "Right upper secondary canine tooth",
+          0,
+          1392,
+          1392
+        ]
+      ],
+      "throat": [
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2740",
+          "FMA46636",
+          "Left inferior pharyngeal constrictor",
+          0.9,
+          7422,
+          4268
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2747",
+          "FMA46632",
+          "Left superior pharyngeal constrictor",
+          0.9,
+          10702,
+          6270
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2742",
+          "FMA46633",
+          "Right middle pharyngeal constrictor",
+          0.9,
+          5904,
+          3370
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2754",
+          "FMA46634",
+          "Left middle pharyngeal constrictor",
+          0.9,
+          5912,
+          3432
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2759",
+          "FMA46631",
+          "Right superior pharyngeal constrictor",
+          0.9,
+          10702,
+          6116
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2752",
+          "FMA46635",
+          "Right inferior pharyngeal constrictor",
+          0.9,
+          7448,
+          4008
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2563",
+          "FMA7131",
+          "Esophagus",
+          0,
+          578,
+          578
+        ]
+      ],
+      "stomach": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2564",
+          "FMA7148",
+          "Stomach",
+          0,
+          1810,
+          1810
+        ]
+      ],
+      "liver": [
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7197",
+          "FMA7197",
+          "liver",
+          0,
+          3882,
+          3882
+        ]
+      ],
+      "small": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2573",
+          "FMA7206",
+          "Duodenum",
+          0,
+          1860,
+          1860
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2574",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          380,
+          380
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2575",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          276,
+          276
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2576",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          172,
+          172
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2577",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          314,
+          314
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2578",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          292,
+          292
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2579",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          280,
+          280
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2580",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          344,
+          344
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2581",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          198,
+          198
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2582",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          212,
+          212
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2583",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          198,
+          198
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2584",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          228,
+          228
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2585",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          288,
+          288
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2586",
+          "FMA14965",
+          "Middle part of ileum",
+          0,
+          264,
+          264
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2587",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          228,
+          228
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2588",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          266,
+          266
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2589",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          326,
+          326
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2590",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          184,
+          184
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2591",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          226,
+          226
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2592",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          236,
+          236
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2593",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          262,
+          262
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2594",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          220,
+          220
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2595",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          258,
+          258
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2596",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          226,
+          226
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2597",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          202,
+          202
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2598",
+          "FMA14966",
+          "Distal part of ileum",
+          0,
+          246,
+          246
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2599",
+          "FMA11338",
+          "Ileocecal junction",
+          0,
+          288,
+          288
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2600",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          256,
+          256
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2601",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          208,
+          208
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2602",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          270,
+          270
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2603",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          294,
+          294
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2604",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          198,
+          198
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2605",
+          "FMA14964",
+          "Proximal part of ileum",
+          0,
+          332,
+          332
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2606",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          320,
+          320
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2607",
+          "FMA16982",
+          "Middle part of jejunum",
+          0,
+          240,
+          240
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2608",
+          "FMA16982",
+          "Middle part of jejunum",
+          0,
+          262,
+          262
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2609",
+          "FMA16982",
+          "Middle part of jejunum",
+          0,
+          192,
+          192
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2610",
+          "FMA16982",
+          "Middle part of jejunum",
+          0,
+          296,
+          296
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2611",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          226,
+          226
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2612",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          248,
+          248
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2613",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          176,
+          176
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2614",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          232,
+          232
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2615",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          264,
+          264
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2616",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          444,
+          444
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2617",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          234,
+          234
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2618",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          222,
+          222
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2619",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          260,
+          260
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2620",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          284,
+          284
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2621",
+          "FMA16983",
+          "Distal part of jejunum",
+          0,
+          500,
+          500
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2622",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          160,
+          160
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2623",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          386,
+          386
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2624",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          172,
+          172
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2625",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          152,
+          152
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2626",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          330,
+          330
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2627",
+          "FMA16981",
+          "Proximal part of jejunum",
+          0,
+          190,
+          190
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2628",
+          "FMA16982",
+          "Middle part of jejunum",
+          0,
+          236,
+          236
+        ]
+      ],
+      "large": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2566",
+          "FMA14545",
+          "Ascending colon",
+          0,
+          3310,
+          3310
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2567",
+          "FMA14547",
+          "Descending colon",
+          0,
+          5588,
+          5588
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2572",
+          "FMA14546",
+          "Transverse colon",
+          0,
+          3472,
+          3472
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2571",
+          "FMA14544",
+          "Rectum",
+          0,
+          2118,
+          2118
+        ]
+      ]
+    },
+    "circulation": {
+      "heart": [
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ2428",
+          "FMA13884",
+          "Wall of ventricle",
+          1.3,
+          37442,
+          26498
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2438",
+          "FMA9531",
+          "Wall of left atrium",
+          1,
+          7544,
+          6696
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2439",
+          "FMA9457",
+          "Wall of right atrium",
+          1,
+          17784,
+          14290
+        ]
+      ],
+      "aorta": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3413",
+          "FMA3736",
+          "Ascending aorta",
+          0,
+          396,
+          396
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3411",
+          "FMA3768",
+          "Arch of aorta",
+          0,
+          670,
+          670
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ1931",
+          "FMA87217",
+          "Descending thoracic aorta",
+          0,
+          2290,
+          2290
+        ]
+      ],
+      "cava": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3645",
+          "FMA4720",
+          "Superior vena cava",
+          0,
+          598,
+          598
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3441",
+          "FMA10951",
+          "Inferior vena cava",
+          0,
+          1410,
+          1410
+        ]
+      ],
+      "pulmonary": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2966",
+          "FMA8612",
+          "Pulmonary trunk",
+          0,
+          1302,
+          1302
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2924",
+          "FMA50873",
+          "Left pulmonary artery",
+          0,
+          5450,
+          5450
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3019",
+          "FMA50872",
+          "Right pulmonary artery",
+          0,
+          678,
+          678
+        ]
+      ],
+      "veins": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2925",
+          "FMA49916",
+          "Left superior pulmonary vein",
+          0,
+          414,
+          414
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2933",
+          "FMA49916",
+          "Left superior pulmonary vein",
+          0,
+          472,
+          472
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2944",
+          "FMA49913",
+          "Left inferior pulmonary vein",
+          0,
+          310,
+          310
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2950",
+          "FMA49913",
+          "Left inferior pulmonary vein",
+          0,
+          326,
+          326
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ2955",
+          "FMA49913",
+          "Left inferior pulmonary vein",
+          0,
+          556,
+          556
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3020",
+          "FMA49914",
+          "Right superior pulmonary vein",
+          0,
+          324,
+          324
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3040",
+          "FMA49911",
+          "Right inferior pulmonary vein",
+          0,
+          196,
+          196
+        ]
+      ]
+    },
+    "breathing": {
+      "airway": [
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7394",
+          "FMA7394",
+          "trachea",
+          0,
+          5548,
+          5548
+        ],
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7409",
+          "FMA7409",
+          "bronchus",
+          1.3,
+          46252,
+          29670
+        ]
+      ],
+      "right": [
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7333",
+          "FMA7333",
+          "upper lobe of right lung",
+          0,
+          6078,
+          6078
+        ],
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7383",
+          "FMA7383",
+          "middle lobe of lung",
+          0,
+          4694,
+          4694
+        ],
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7337",
+          "FMA7337",
+          "lower lobe of right lung",
+          0,
+          13118,
+          13118
+        ]
+      ],
+      "left": [
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7370",
+          "FMA7370",
+          "upper lobe of left lung",
+          0,
+          8130,
+          8130
+        ],
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA7371",
+          "FMA7371",
+          "lower lobe of left lung",
+          0,
+          8860,
+          8860
+        ]
+      ],
+      "diaphragm": [
+        [
+          "20110915/BodyParts3D_3.0_obj_99.zip",
+          "FMA13295",
+          "FMA13295",
+          "diaphragm",
+          2.5,
+          42132,
+          24846
+        ]
+      ]
+    },
+    "muscles": {
+      "humerus": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3368",
+          "FMA23130",
+          "Right humerus",
+          0,
+          3784,
+          3784
+        ]
+      ],
+      "forearm": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3391",
+          "FMA23467",
+          "Right ulna",
+          0,
+          834,
+          834
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3349",
+          "FMA23464",
+          "Right radius",
+          0,
+          672,
+          672
+        ]
+      ],
+      "biceps": [
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1512",
+          "FMA37684",
+          "Short head of right biceps brachii",
+          0,
+          1856,
+          1856
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1478",
+          "FMA37686",
+          "Long head of right biceps brachii",
+          0,
+          1426,
+          1426
+        ]
+      ],
+      "triceps": [
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1480",
+          "FMA37695",
+          "Medial head of right triceps brachii",
+          0,
+          832,
+          832
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1477",
+          "FMA37697",
+          "Lateral head of right triceps brachii",
+          0,
+          2606,
+          2606
+        ],
+        [
+          "LATEST/isa_BP3D_4.0_obj_99.zip",
+          "FJ1479",
+          "FMA37699",
+          "Long head of right triceps brachii",
+          0,
+          1588,
+          1588
+        ]
+      ]
+    },
+    "excretion": {
+      "right": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3147",
+          "FMA7204",
+          "Right kidney",
+          0,
+          2310,
+          2310
+        ]
+      ],
+      "left": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3145",
+          "FMA7205",
+          "Left kidney",
+          0,
+          2982,
+          2982
+        ]
+      ],
+      "ureters": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3146",
+          "FMA15571",
+          "Right ureter",
+          0,
+          1924,
+          1924
+        ],
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3144",
+          "FMA15572",
+          "Left ureter",
+          0,
+          2062,
+          2062
+        ]
+      ],
+      "bladder": [
+        [
+          "LATEST/partof_BP3D_4.0_obj_99.zip",
+          "FJ3149",
+          "FMA15900",
+          "Urinary bladder",
+          0,
+          226,
+          226
+        ]
+      ]
+    }
+  }
+}

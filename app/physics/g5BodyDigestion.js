@@ -1,12 +1,11 @@
-export const title = '씹은 횟수와 영양소 흡수'
-export const question = '같은 시간이 지났을 때 어느 쪽에서 포도당이 더 많이 흡수됐나요? 녹말과 소화액이 닿는 면을 떠올려 까닭을 설명해 보세요.'
+export const title = '과자 부수기와 소화'
+export const question = '더 잘게 부순 과자는 소화액과 닿는 면이 어떻게 달라질까요? 두 기록에서 조각 수와 모의 흡수량을 비교해 보세요.'
 export const guideItems = [
-  '아래턱을 위로 끝까지 밀고 놓으면 한 번 씹어요. 모형에서 씹은 횟수만 바꿔 두 번 관찰해요.',
-  '노란 덩어리는 음식 속 녹말이에요. 잘게 나누면 소화액이 닿을 수 있는 면이 넓어져요.',
-  '녹말이 포도당(청록색 구슬)으로 분해되면 작은창자 벽을 거쳐 혈액으로 흡수돼요.',
-  '처음 녹말을 12칸으로 잡았어요. 한 칸이 분해되면 구슬 하나로 나타내요. 시간과 양은 비교용 모형 값이에요.',
-  '삼킨 뒤 모형 시간 12칸(약 12초)에서 멈춰요. 그 뒤 큰창자에서는 남은 내용물에서 물을 더 흡수해요. 물의 양은 세지 않아요. 실제 음식은 잘 씹어 먹어요.',
-  '기관을 펼쳐 보였어요. 입에서 시작되는 녹말의 소화도 작은창자에서 한꺼번에 나타내요.',
+  '공이로 지퍼백 속 과자를 누른 뒤 깔때기에 붓고 스타킹을 짜 보세요.',
+  '과자 한 장을 0~3회 누르면 1, 2, 4, 6조각으로 나뉜다고 정했어요. 같은 양의 물을 섞어 부어요.',
+  '그릇으로 빠지는 액체와 스타킹에 남는 건더기를 관찰해요. 체처럼 거르는 과정으로 포도당 흡수량을 잴 수는 없어요.',
+  '이어서 녹말 12칸이 포도당으로 분해되고 작은창자 벽을 지나 혈액으로 이동하는 과정을 계산해요. 더 잘게 나눌수록 소화액이 닿는 면이 넓어져요.',
+  '모형 시간 4부터 분해되고 두 칸 뒤 흡수된다고 가정했어요. 시간과 양은 실제 몸의 측정값과 달라요.',
 ]
 
 export const dose = 12
@@ -41,7 +40,7 @@ export function balance(count, time) {
 
 export const initial = () => ({ bites: [], jaw: 0, peak: 0, time: null })
 export function closeJaw(s, fraction) {
-  if (s.time !== null || s.bites.length >= maxBites || !Number.isFinite(fraction)) return s
+  if (s.pour != null || s.time !== null || s.bites.length >= maxBites || !Number.isFinite(fraction)) return s
   const jaw = Math.max(0, Math.min(1, fraction))
   return { ...s, jaw, peak: Math.max(s.peak, jaw) }
 }
@@ -51,11 +50,20 @@ export function openJaw(s) {
   return { ...s, bites, jaw: 0, peak: 0 }
 }
 export const biteCount = s => s.bites.length + Number(s.peak >= contact)
-export const actionLabel = s => s.time === null ? '모형 삼키기' : null
+export const actionLabel = s => s.pour == null && s.time === null ? '물 섞어 붓기' : null
+export function pour(s) {
+  return actionLabel(s) && !s.peak ? {...s,pour:0,squeeze:0} : s
+}
+export function squeeze(s,d) {
+  return s.pour===1 && s.time===null && Number.isFinite(d)
+    ? {...s,squeeze:Math.max(0,Math.min(1,d))} : s
+}
+export const finishSqueeze=s=>s.squeeze===1 ? {...s,strained:true} : s
 export function swallow(s) {
-  return s.time === null && s.peak === 0 ? { ...s, time: 0 } : s
+  return s.time === null && s.peak === 0 && (s.pour==null || s.pour===1 && s.strained && s.squeeze===1) ? { ...s, time: 0 } : s
 }
 export function advance(s, dt) {
+  if (s.pour<1 && dt>0 && Number.isFinite(dt))return {...s,pour:Math.min(1,s.pour+dt/2)}
   if (s.time === null || s.time === stopTime || !Number.isFinite(dt) || dt <= 0) return s
   const next = s.time + dt
   return { ...s, time: next >= stopTime - 1e-9 ? stopTime : next }
@@ -63,7 +71,8 @@ export function advance(s, dt) {
 
 export function save(s) {
   if (!resumable(s) || s.time !== stopTime) return null
-  return { dose, bites: s.bites, time: s.time, ...balance(s.bites.length, s.time) }
+  if (s.pour!=null && (s.pour!==1 || s.squeeze!==1))return null
+  return { ...(s.pour===1?{pieces:pieces(s.bites.length)}:{}), dose, bites: s.bites, time: s.time, ...balance(s.bites.length, s.time) }
 }
 function validBites(bites) {
   if (!Array.isArray(bites) || bites.length > maxBites) return false
@@ -78,27 +87,23 @@ export function resumable(s) {
 }
 export function valid(sample) {
   if (sample?.dose !== dose || sample.time !== stopTime || !validBites(sample.bites)) return false
+  if ('pieces' in sample && sample.pieces!==pieces(sample.bites.length))return false
   const expected = balance(sample.bites.length, stopTime)
   return Object.entries(expected).every(([key, n]) => sample[key] === n)
 }
 export const compare = (a, b) => valid(a) && valid(b) && a.bites.length !== b.bites.length
 
-const tally = s => `흡수 ${s.blood}칸 · 미흡수 ${s.starch+s.glucose}칸(녹말 ${s.starch} + 포도당 ${s.glucose})`
-export const describe = s => `${s.bites.length}회 씹음 · 모형 시간 ${s.time} · 처음 ${dose}칸 → ${tally(s)}`
+export const pieces = n => cuts(n).reduce((a,b)=>a*b)
+const tally = s => `혈액으로 ${s.blood}칸 · 남은 녹말 ${s.starch} + 포도당 ${s.glucose}칸`
+export const describe = s => `${s.bites.length}회 ${s.pieces?'누름 · '+s.pieces+'조각':'씹음'} · 모의 계산 12/12 · ${tally(s)}`
 export function reading(s) {
-  const n = biteCount(s)
-  if (s.time === null) {
-    const [x, z] = cuts(n)
-    return `${n}회 씹음 · ${x * z}조각 · 녹말 ${dose}칸`
-  }
-  return `모형 시간 ${Math.floor(s.time)}/${stopTime} · ${tally(balance(n, s.time))}`
+  const n=biteCount(s)
+  return `${n}회 누름 · ${pieces(n)}조각` + (s.time===null?'':` · 모의 계산 ${Math.floor(s.time)}/12 · ${tally(balance(n,s.time))}`)
 }
 export function hint(s) {
-  if (s.time === null) return biteCount(s) === maxBites
-    ? '이제 ‘모형 삼키기’를 눌러 음식이 이동하는 길을 관찰해요.'
-    : '아래턱을 위로 끝까지 밀고 놓아요. 모형에서 0~3회 씹고 ‘모형 삼키기’를 누르세요.'
-  if (s.time < 1.6) return '식도의 움직임으로 음식이 위로 이동해요.'
-  if (s.time < gutEntry) return '위에서 음식이 위액과 섞인 뒤 작은창자로 이동해요.'
-  if (s.time < stopTime) return '작은창자 벽을 지나는 것은 녹말(노란 덩어리)과 포도당(청록 구슬) 중 어느 쪽인가요?'
-  return '지금까지 혈액에 흡수된 양을 기록해요. 작은창자에 남은 녹말도 더 소화될 수 있어요.'
+  if(s.pour==null)return biteCount(s)===3?'물 섞어 붓기를 누르세요.':'나무 공이를 아래로 끌어 과자를 0~3회 부수고 물 섞어 붓기를 누르세요.'
+  if(s.pour<1)return '젖은 과자가 깔때기를 지나 스타킹으로 내려가요.'
+  if(s.strained && s.time===null)return '그릇에는 액체가, 스타킹에는 건더기가 남아요. 이 도구로 흡수량을 잴 수는 없어요. 다음은 조각 수에 따른 모의 계산이에요.'
+  if(s.time===null)return '스타킹을 옆으로 끝까지 밀어 짜세요. 그릇에 무엇이 떨어지나요?'
+  return '그릇의 액체는 흡수량을 뜻하지 않아요. 조각 수로 계산한 포도당의 이동을 인체 모형에서 비교해 보세요.'
 }

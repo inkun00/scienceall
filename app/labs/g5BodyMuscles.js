@@ -1,38 +1,71 @@
-import * as m from '../physics/g5BodyMuscles.js'
-import {ink,rim,white,red,water} from './g5BodyScene.js'
+import {measure} from '../physics/g5BodyMuscles.js'
+import {steel,brass,rubber,orange} from './g5BodyScene.js'
 
-export function draw({oval,pipe,label,hit,grip},s) {
-  const {angle,flex,extend}=m.measure(s)
-  const a=angle*Math.PI/180, cx=218, cy=212
-  const tip=[cx+129*Math.sin(a),cy-129*Math.cos(a)]
-  pipe([[cx,41],[cx,cy],tip],24,'#d4bc8d',1)
-  pipe([[cx,41],[cx,cy],tip],16,white,2)
-  oval(cx,cy,90,90,rim,3)
-  oval(cx,cy,77,77,'#b7cbda',4)
-  pipe([[cx,cy],[cx+34*Math.sin(a),cy-34*Math.cos(a)]],7,ink,5)
-  oval(cx,cy,16,16,white,6)
-  for (const side of [-1,1]) {
-    const color=side===1?red:water, x=cx+side*44
-    const active=s.side===side, tension=side===1?flex:extend
-    const bottom=137+(active?-72*s.depth:Math.abs(angle-100)*.45)
-    const slack=active?Math.max(0,1-5*s.depth):1
-    oval(x,(bottom+32)/2,34+6*tension,bottom-32,color,4)
-    pipe([[x,bottom],[x-side*11*slack,(bottom+cy)/2],[x,cy]],6,tension?ink:rim,5)
-    const name=side===1?'굽힘':'폄'
-    label(x,16,name+' 근육',17)
-    if (!s.side || active) {
-      for (let i=0;i<=5;i++) {
-        const y=137-72*i/5
-        pipe([[x+side*34,y],[x+side*(i===5?48:41),y]],3,rim,2)
-      }
-      grip(x,bottom,'↑')
-      hit(name,x,bottom,82,75,name+' 근육 당기기',
-        (p,dx,dy)=>m.pull(p,side,s.depth-dy/72),m.release)
-    }
+export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,print}){
+  const p=group(scene,208,153,0), wood='#b67c4c', card='#e7bc79'
+  box(p,0,-127,-24,190,16,76,wood)
+  box(p,0,10,-41,24,260,19,wood)
+  box(p,0,139,-22,150,18,34,wood)
+  shadow(208,17,-23,119,58)
+  const polar=(r,a,z)=>[r*Math.sin(a*Math.PI/180),r*Math.cos(a*Math.PI/180),z]
+  const scale=cylinder(p,0,0,-17,99,4,'#f5f1da')
+  scale.rotation.x=Math.PI/2
+  ring(p,0,0,-13,99,1.7,steel,true)
+  for(let a=0;a<=180;a+=5)rod(p,polar(a%10?89:82,a,-13),polar(96,a,-13),a%10?.65:1.1,'#35596b')
+  for(let a=30;a<=150;a+=30)print(p,...polar(68,a,-13),a)
+  function pin(g,x,y,z){
+    const shaft=cylinder(g,x,y,z-7,3,16,steel)
+    shaft.rotation.x=Math.PI/2
+    ring(g,x,y,z,5,1,'#744b28',true)
+    ball(g,x,y,z+1,5,5,2.4,brass)
   }
-  label(74,164,'줄 = 힘줄')
-  label(84,218,'팔꿈치 축')
-  label(402,tip[1],'아래팔뼈')
-  label(172,292,'안쪽 각도 '+Math.round(angle)+'°')
-  label(380,60,'시작 100°')
+  function strip(g,y,h){
+    box(g,0,y,0,32,h,4,card)
+    box(g,0,y,2.1,31,h-1,.6,'#f4d69f')
+  }
+  strip(p,67,166)
+  pin(p,0,138,4)
+  const fore=group(p,0,0,6)
+  strip(fore,49,172)
+  box(fore,0,99,3,2,68,.7,rubber)
+  pin(fore,0,0,5)
+  const bands=[-1,1].map(side=>{
+    const x=side*56, end=side*26, color=side===1?orange:rubber
+    pin(fore,0,end,6)
+    pin(p,x,138,1)
+    rod(p,[x,138,0],[x,51,0],2.4,steel)
+    const handle=grip(side===1?'굽힘':'폄',group(p,x,0,21))
+    box(handle,0,0,-10,18,20,22,color)
+    ring(handle,0,0,2,14,4.5,color,true)
+    ball(handle,0,0,3,10,10,4,brass)
+    // Suspended rubber loop and cotton tie terminate on the moving pin.
+    const elastic=group(p)
+    tube(elastic,[[-1,0,0],[-5,4,0],[-6,19,0],[-3,38,0],[0,40,0],[3,38,0],[6,19,0],[5,4,0],[1,0,0]],2,color)
+    const cord=Array.from({length:6},()=>rod(p,[0,0,0],[0,1,0],1.25,'#604936'))
+    return (s,angle)=>{
+      const d=s.side===side?s.depth:0
+      handle.position.y=65+55*d
+      const [u,v]=polar(end,angle,0)
+      const dy=handle.position.y-13-v, dx=x-u, len=Math.hypot(dx,dy)
+      const t=17/len
+      const a=[u+dx*t,v+dy*t,20]
+      const slack=9*Math.max(0,1-5*d)
+      let prev=[u,v,14]
+      cord.forEach((place,i)=>{
+        const k=(i+1)/cord.length
+        const sag=slack*Math.sin(Math.PI*k)
+        const next=[u+dx*t*k+side*sag,v+dy*t*k-.4*sag,14+6*k]
+        place(prev,next)
+        prev=next
+      })
+      elastic.position.set(...a)
+      elastic.rotation.z=-Math.atan2(dx,dy)
+      elastic.scale.set(1-.35*d,(len-17)/40,1)
+    }
+  })
+  return s=>{
+    const {angle}=measure(s)
+    fore.rotation.z=-angle*Math.PI/180
+    bands.forEach(fn=>fn(s,angle))
+  }
 }

@@ -1,43 +1,67 @@
-import * as m from '../physics/g5BodyCirculation.js'
-import {ink,rim,pale,white,water,gold,mint} from './g5BodyScene.js'
+import {levels} from '../physics/g5BodyCirculation.js'
+import {brass,orange,rubber} from './g5BodyScene.js'
 
-export function draw({box,pipe,label,hit,grip},s) {
-  const poor='#842d50', rich='#c63438'
-  box(240,49,460,88,white)
-  label(50,50,'온몸')
-  label(430,50,'폐')
-  label(240,27,'→ 대정맥 → 오른심장 → 폐동맥 →',18,poor)
-  label(240,71,'← 대동맥 ← 왼심장 ← 폐정맥 ←',18,rich)
-  const filling=s.phase==='refill', pushing=s.phase==='press'&&s.depth>0
-  const y=119+82*s.depth
-  pipe([[80,265],[400,265]],20,rim,1)
-  pipe([[80,265],[400,265]],13,water,2)
-  m.levels(s).forEach((volume,i)=>{
-    const x=i?406:74
-    box(x,213,99,144,rim,3)
-    box(x,212,88,133,pale,4)
-    const height=volume*1.65
-    box(x,278-height/2,86,height,water,5)
-    label(x,121,i?'받는 통':'주는 통')
-    label(x,310,Math.round(volume*10)/10+' mL')
-  })
-  box(240,227,87,112,rim,3)
-  box(240,226,76,103,pale,4)
-  const h=82*(1-s.depth)
-  box(240,275-h/2,75,h,water,5)
-  box(240,y+67,75,14,ink,6)
-  box(240,y+30,14,66,rim,6)
-  for (const stop of [119,201]) box(288,stop,16,3,rim,3)
-  grip(240,y,'↓')
-  if(s.phase==='press') hit('pump',240,y,94,66,'펌프 누르기',
-    (p,dx,dy)=>m.press(p,s.depth+dy/82),m.release)
-  for (const [x,opened,color] of [[159,filling,mint],[321,s.open||pushing,gold]]) {
-    pipe([[x,255],opened?[x+18,256]:[x,274]],8,color,6)
+export function build({scene,group,cup,shadow,turn,ring,cylinder,tube,grip,ball}){
+  const p=group(scene,240,0,0)
+  function liquid(parent,r,base){
+    const m=cylinder(parent,0,base,0,r,1,'water')
+    return h=>{m.position.y=base+h/2;m.scale.y=h}
   }
-  label(159,196,'입구',17)
-  label(320,196,'출구',17)
-  label(159,229,filling?'→':'닫힘',18)
-  label(321,229,pushing?'→':filling&&s.open?'←':s.open?'열림':'닫힘',18)
-  label(240,307,s.open?'출구 판막 열어 둠':'출구 판막 작동')
-  if(m.actionLabel(s)) hit('valve',321,247,71,84,'출구 판막 바꾸기',null,m.toggle)
+  const jars=[-138,138].map(x=>{
+    const g=group(p,x,35,0)
+    cup(g,51,132,15,10)
+    shadow(240+x,34,0,64)
+    return liquid(g,48,6)
+  })
+  // Inverted cup under a PET bottle. A sealed dropper bulb pressurizes air.
+  const stand=group(p,0,116,0)
+  stand.rotation.z=Math.PI
+  cup(stand,50,81,100)
+  shadow(240,34,0,68)
+  turn(p,[[0,116],[41,116],[48,123],[48,215],[45,224],[19,242],[16,246],[16,255]],'glass')
+  for(const y of [123,132,213,220])ring(p,0,y,0,y===220?47:48,2,'glass')
+  const tank=liquid(p,46,121)
+  cylinder(p,0,251,0,18,15,brass)
+  ring(p,0,245,0,18,2,'#c48b30')
+  const bulb=grip('pump',turn(group(p,0,257),[[11,0],[12,10],[23,19],[29,29],[30,40],[27,50],[18,59],[0,64]],rubber))
+  // Upper inlet sleeve inside bottle. Lower outlet sleeve outside.
+  const flows=[]
+  for(const [points,c] of [
+    [[[-151,47,0],[-151,180,0],[-145,201,0],[-123,204,0],[-45,204,0],[-23,201,0],[-20,187,0]],orange],
+    [[[21,135,0],[21,169,0],[27,181,0],[49,184,0],[98,184,0],[144,181,0],[150,168,0],[150,51,0]],'#277aae']
+  ]){
+    const shift={value:0}
+    flows.push(shift)
+    const fluid=tube(p,points,4.4,c===orange?'#df594d':'#b6486a')
+    fluid.material.onBeforeCompile=shader=>{
+      shader.uniforms.shift=shift
+      shader.vertexShader='varying float path;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npath=uv.x;')
+      shader.fragmentShader='varying float path;uniform float shift;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        diffuseColor.rgb+=vec3(.55,.29,.18)*smoothstep(.86,.96,cos(44.*(path-shift)));
+      `)
+    }
+    tube(p,points,6,'glass')
+  }
+  for(const [x,y] of [[-46,204],[46,184]])ball(p,x,y,0,7,11,11,'#d9b27b')
+  function sleeve(g,color){
+    ring(g,0,0,0,7,1.6,color)
+    ring(g,0,-32,0,7,1.6,color)
+    return ball(g,0,-16,0,11,19,11,color)
+  }
+  const inlet=sleeve(group(p,-20,188,0),orange)
+  const outlet=grip('valve',group(p,63,184,0))
+  outlet.rotation.z=Math.PI/2
+  const flap=sleeve(outlet,'#286cb4')
+  const spacer=ring(outlet,0,-16,0,12,2.5,brass)
+  return s=>{
+    levels(s).forEach((ml,i)=>jars[i](ml*1.5))
+    flows[0].value=s.drawn*.045
+    flows[1].value=(s.sent-s.back)*.045
+    tank(55-16.4*s.depth)
+    bulb.scale.set(1+.09*s.depth,1-.51*s.depth,1+.09*s.depth)
+    inlet.scale.x=s.phase==='refill'?13:6
+    flap.scale.x=s.open||s.phase==='press'&&s.depth?13:6
+    spacer.visible=s.open
+  }
 }

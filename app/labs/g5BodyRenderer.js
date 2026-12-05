@@ -1,52 +1,70 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {bench} from './g5BodyScene.js'
+import {build as digestion} from './g5BodyDigestion.js'
+import {build as excretion} from './g5BodyExcretion.js'
+import {build as breathing} from './g5BodyBreathing.js'
+import {build as muscles} from './g5BodyMuscles.js'
+import {build as circulation} from './g5BodyCirculation.js'
 
-export function mount(canvas) {
+export function mount(canvas,q){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
-  const scene=new T.Scene()
-  const camera=new T.OrthographicCamera(0,480,0,-340,1,1000)
-  camera.position.z=600
-  const key=new T.DirectionalLight(0xfff5e7,1.85)
-  key.position.set(-3,5,5)
-  scene.add(key,new T.AmbientLight(0xffffff,1.95))
-  const geometry={
-    box:new RoundedBoxGeometry(1,1,1,3,.09),
-    oval:new T.SphereGeometry(.5,28,20),
-    rod:new T.CylinderGeometry(.5,.5,1,24).rotateZ(Math.PI/2),
+  renderer.shadowMap.enabled=true
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  const scene=new T.Scene(), camera=new T.OrthographicCamera(-240,240,170,-170,1,2000)
+  camera.position.set(240,q==='excretion'?475:350,1000)
+  camera.lookAt(240,170,0)
+  scene.add(new T.HemisphereLight(0xfff6e8,0xc8dce9,1.6))
+  for(const [x,y,z,intensity] of [[-2,4,4,2.35],[2,1,-2,2.7]]){
+    const light=new T.DirectionalLight(0xffffff,intensity)
+    light.target.position.set(240,170,0)
+    scene.add(light.target)
+    light.position.set(240+100*x,170+100*y,100*z)
+    if(z>0){
+      light.castShadow=true
+      Object.assign(light.shadow.camera,{left:-290,right:290,top:290,bottom:-290,far:1000})
+      light.shadow.camera.updateProjectionMatrix()
+      light.shadow.mapSize.set(1024,1024)
+      light.shadow.normalBias=.85
+      light.shadow.intensity=.54
+    }
+    scene.add(light)
   }
-  const materials=new Map(), meshes=[]
-  let current=[]
-  function draw(shapes=current) {
-    current=shapes
-    const width=Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio))
-    if (!width) return
-    if (canvas.width!==width || canvas.height!==Math.round(width*340/480))
-      renderer.setSize(width,Math.round(width*340/480),false)
-    shapes.forEach(({kind,x,y,w,h,color,layer,angle},i)=>{
-      if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.48}))
-      const material=materials.get(color)
-      if (!meshes[i]) {
-        meshes[i]=new T.Mesh(geometry[kind],material)
-        scene.add(meshes[i])
-      }
-      const m=meshes[i]
-      m.visible=w>0 && h>0
-      m.geometry=geometry[kind]
-      m.material=material
-      m.position.set(x,-y,layer*36)
-      m.rotation.z=-angle
-      m.scale.set(w,h,Math.min(kind==='rod'?h:Math.min(w,h),32))
-    })
-    for (let i=shapes.length;i<meshes.length;i++) meshes[i].visible=false
-    renderer.render(scene,camera)
-  }
-  const observer=new ResizeObserver(()=>draw())
+  const kit=bench(scene)
+  const update=({digestion,excretion,breathing,muscles,circulation})[q](kit)
+  const render=()=>renderer.render(scene,camera)
+  const observer=new ResizeObserver(()=>{
+    if(!canvas.clientWidth)return
+    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false)
+    render()
+  })
   observer.observe(canvas)
-  return {draw,dispose(){
-    observer.disconnect()
-    Object.values(geometry).forEach(g=>g.dispose())
-    materials.forEach(m=>m.dispose())
-    renderer.dispose()
-    renderer.forceContextLoss()
-  }}
+  const ray=new T.Raycaster(),point=new T.Vector3()
+  return {
+    draw(s,svg){
+      update(s)
+      render()
+      for(const el of svg.querySelectorAll('[data-part]')){
+        const {min,max}=new T.Box3().setFromObject(kit.handles[el.dataset.part])
+        const top=170*(1-point.set(min.x,max.y,min.z).project(camera).y)
+        const bottom=170*(1-point.set(max.x,min.y,max.z).project(camera).y)
+        for(const [key,val] of Object.entries({x:min.x-8,y:top-8,width:max.x-min.x+16,height:bottom-top+16}))
+          el.setAttribute(key,val)
+      }
+    },
+    hit(id,x,y){
+      // Sample a small finger pad around the actual curved handle.
+      for(const [dx,dy] of [[0,0],[0,7],[0,-7],[7,0],[-7,0]]){
+        ray.setFromCamera(new T.Vector2((x+dx)/240-1,1-(y+dy)/170),camera)
+        if(ray.intersectObject(kit.handles[id],true).length)return true
+      }
+      return false
+    },
+    dispose(){
+      observer.disconnect()
+      scene.traverse(o=>o.shadow?.dispose())
+      kit.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+    }
+  }
 }
