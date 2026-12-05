@@ -4,6 +4,7 @@ import { clamp, lessons, record } from '../physics/g5Term1AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 import { createObservations } from './g5StrataObservations.js';
 import { createTank } from './g5StrataTank.js';
+import { speedOptions } from '../physics/g5Sediment.js';
 
 const toolsByQuest={
   deposition:['Cup0','Cup1','Cup2'], layers:['Ruler'],
@@ -175,7 +176,7 @@ async function mount(canvas,quest,options={}) {
   return {
     infer(i,answer) {if (!held && activity.infer) publish(activity.infer(state,i,answer));},
     setSpeed(speed) {
-      if (quest!=='deposition' || held==='Hand' || ![1,600].includes(speed)) return;
+      if (!tank || held==='Hand' || !speedOptions.includes(speed)) return;
       tick();
       state.speed=speed;
       publish();

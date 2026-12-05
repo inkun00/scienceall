@@ -3,7 +3,7 @@ import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import {
   lessons, record, environments, fossilClues, fossilConclusions, grainDescriptions, rockNames, sediments, lightPath, media,
 } from '../physics/g5Term1AUnit3d.js';
-import { capacity, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed, soilColors } from '../physics/g5Sediment.js';
+import { capacity, classroomSpeed, speedOptions, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed, soilColors } from '../physics/g5Sediment.js';
 import './g5-strata.css';
 
 const loadRuntime=()=>import('./g5Term1AUnit3dRuntime.js');
@@ -18,7 +18,9 @@ const depositionGuide=[
   '컵을 더 기울일수록 흙이 빨리 나와요. 컵을 잡은 채 마우스 휠을 굴려도 기울기를 바꿀 수 있어요. 다음 재료는 아래층을 고르게 편 뒤에 부어 보세요.',
   '흙이 모두 가라앉으면 ‘위에서 보기’를 눌러 보세요. 흙을 톡 짚으면 그곳의 층을 볼 수 있어요. 높은 곳에서 낮은 쪽으로 여러 번 밀어 보세요. 손을 뗀 뒤 한곳을 1초쯤 꾹 누르면 흙이 다져져요.',
   '세 재료를 조금씩이라도 쌓고 다지면 기록이 완성돼요. 더 부었다면 새로 쌓인 곳을 다시 다져 보세요. ‘시점 초기화’를 누르면 컵까지 모두 보여요.',
-  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 모형 시간은 알갱이가 수조 안으로 떨어지고 가라앉는 동안만 흘러요. 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요.`,
+  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 1배에서는 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요. 600배에서는 물속 속도를 모두 600배로 높여요.`,
+  '‘수업용 빠르게’에서는 세 재료의 물속 속도에 같은 값을 더해요. 자갈, 모래, 진흙 순으로 빠르지만 실제 속도의 비율은 달라져요. 수조 안에서 알갱이가 떨어지는 동안 수업용 관찰 시간과 1배·600배의 모형 시간을 따로 재요.',
+  '한곳에 많이 부어 흙이 수면 가까이 쌓이면 새로 들어온 흙이 옆으로 퍼져요. 이 수조의 수면 높이는 일정해요.',
   '흙은 한 묶음을 여덟 등분해서 부어요. 바닥을 작은 칸으로 나누어 쌓인 양과 빈틈으로 두께를 계산해요. 흙이 흘러나오고 퍼지고 다져지는 정도는 수업용 예시예요. 물살, 알갱이의 뭉침, 암석으로 굳는 과정은 다루지 않아요.',
 ];
 
@@ -123,12 +125,15 @@ function Lab({quest,mountName,value,change}) {
       {(deposition || !strata) && <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>}
       {!strata && quest!=='lens' && <LightTools key={quest} {...{quest,controls}}/>}
       {deposition && <div className="strata-time" role="group" aria-label="가라앉는 과정 보기">
-        <span>모형에서 흐른 시간 <b>{elapsedTime(state.elapsed)}</b></span>
-        {[1,600].map(n=><button key={n} type="button" aria-pressed={state.speed===n}
-          onClick={()=>controls.current?.setSpeed(n)}>{n}배</button>)}
+        <span>{state.speed===classroomSpeed
+          ? <>관찰 시간 <b>{elapsedTime(state.classroomElapsed)}</b></>
+          : <>모형 시간 <b>{elapsedTime(state.elapsed)}</b></>}</span>
+        {speedOptions.map(n=><button key={n} type="button" aria-pressed={state.speed===n}
+          onClick={()=>controls.current?.setSpeed(n)}>{n===classroomSpeed?'수업용 빠르게':n+'배'}</button>)}
       </div>}
       {deposition && <small className="strata-time-note">
-        빈 바닥까지 진흙이 가라앉는 시간은 1배에서 약 {Math.round(mudSeconds/60)}분, 600배에서 약 {Math.round(mudSeconds/600)}초예요. 물속에서만 빨라져요.
+        수면에서 빈 바닥까지 진흙은 1배에서 약 {Math.round(mudSeconds/60)}분, 600배에서 {(mudSeconds/600).toFixed(1)}초 걸려요.
+        {' '}‘수업용 빠르게’는 진흙을 {classroomSpeed}배로 보여 줘서 {(mudSeconds/classroomSpeed).toFixed(1)}초 걸려요. 자갈과 모래는 움직임이 보이도록 배율을 낮췄어요. 물속에서만 빨라져요.
         <strong className="strata-gesture">다 가라앉으면 흙이나 손을 잡아요. 낮은 쪽으로 밀어 펴고, 손을 뗐다 꾹 눌러 다져요.</strong>
         {state.migrated && <span>예전 기록에는 위치가 없어 재료를 바닥에 나누어 놓았어요. 재료의 양과 순서는 유지하고 평균 두께는 새 모형에 맞춰 ⅛로 바꿨어요. 처음부터 붓고 싶으면 기구·기록을 초기화하세요.</span>}
       </small>}

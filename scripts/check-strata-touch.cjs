@@ -58,9 +58,17 @@ function observe() {
 
 const tests = {
   async deposition({ page, grab, move, end, touch, state, initial, reset }) {
-    const { bedHeight, cellCenter, cellHeight, floorY, waterY } = await import('../app/physics/g5Sediment.js');
+    const { bedHeight, capacity, cellCenter, cellHeight, classroomSpeed, floorY, maxPourRate, waterY }
+      = await import('../app/physics/g5Sediment.js');
+    assert.deepEqual(initial.remaining, [60, 60, 60]);
+    assert.equal(initial.speed, classroomSpeed);
     const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 });
     const button = name => page.getByRole('button', { name, exact: true });
+    async function snapshot(name) {
+      if (!process.env.STRATA_SCREENSHOT_DIR) return;
+      const path = require('node:path').join(process.env.STRATA_SCREENSHOT_DIR, 'strata-' + name + '.png');
+      await page.screenshot({ path, fullPage: true });
+    }
     const mass = (stack, i) => stack.reduce((n, p) => n + (p.i === i ? p.n ?? 1 : 0), 0);
     async function inventory() {
       const s = await state();
@@ -68,7 +76,7 @@ const tests = {
         const moving = mass(s.sinking, i);
         const settled = mass(s.cells.flat(), i);
         assert.equal(s.spilled[i], mass(s.spills, i));
-        assert.equal(s.remaining[i] + moving + settled + s.spilled[i], 20);
+        assert.equal(s.remaining[i] + moving + settled + s.spilled[i], capacity);
         return [s.remaining[i], moving, settled, s.spilled[i]];
       });
       const values = await page.locator('.strata-inventory tbody td').allTextContents();
@@ -76,7 +84,7 @@ const tests = {
       return s;
     }
     async function speed(n) {
-      const control = button(n + '배');
+      const control = button(n === classroomSpeed ? '수업용 빠르게' : n + '배');
       await control.tap();
       assert.equal(await control.getAttribute('aria-pressed'), 'true');
       assert.equal((await state()).speed, n);
@@ -95,12 +103,13 @@ const tests = {
       return { x, z };
     }
     assert.match(await page.locator('.air-scale-guide').textContent(), /손/);
+    await snapshot('initial');
     await grab('Cup2');
     await move([.75, -.28]);
     await wait(() => window.strata.state().spilled[2] > 0);
     await move([.75, .20]);
     const upright = (await state()).remaining[2];
-    assert.ok(upright > 0 && upright < 20, 'Right the cup during a partial spill');
+    assert.ok(upright > 0 && upright < capacity, 'Right the cup during a partial spill');
     await page.waitForTimeout(450); // More than two bundles at the maximum flow rate.
     assert.equal((await state()).remaining[2], upright);
     await end(true);
@@ -114,6 +123,9 @@ const tests = {
     await speed(600);
 
     // Follow the stream across the tank, including a sideways drag after a wheel adjustment.
+    const mobile = page.viewportSize();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const mouseTo = ({ x, y }) => page.mouse.move(x, y);
     await page.locator('.air-scale-surface canvas').evaluate(el =>
       el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -133,9 +145,9 @@ const tests = {
       const { rim, air } = await sample.jsonValue();
       await sample.dispose();
       assert.equal(air.length, 3, 'A visible stream remains in the air at 600×');
-      // At full tilt six bundles per second give a real 1/48 s between grains.
+      // Each bundle has eight grains. Air time is independent of the water speed.
       if (rim.tilt > 89.99) {
-        assert.ok(Math.abs((air[1].v - air[2].v) / 9.81 - 1/48) < 1e-5,
+        assert.ok(Math.abs((air[1].v - air[2].v) / 9.81 - 1/(8 * maxPourRate)) < 1e-5,
           'Free fall still uses real seconds at 600×');
       }
       for (const p of air) {
@@ -153,13 +165,57 @@ const tests = {
     const last = await samplePour(.17);
     assert.ok(last.x - first.x > .7, 'Stream follows the moving cup');
     assert.ok(Math.abs(last.tilt - wheelTilt) < 2, 'Sideways drag retains wheel tilt');
+    await snapshot('mouse');
     await wait(() => !window.strata.state().remaining[0] && !window.strata.state().sinking.length);
     await page.waitForTimeout(250);
     await page.mouse.up();
     const empty = await inventory();
-    assert.equal(mass(empty.cells.flat(), 0), 20, 'An empty cup stops emitting');
+    assert.equal(mass(empty.cells.flat(), 0), capacity, 'An empty cup stops emitting');
+    await page.setViewportSize(mobile);
     await grab('Cup0', true);
     await end();
+    await reset.tap();
+    await speed(1);
+    await speed(classroomSpeed);
+    // Pour all three cups into the same corner. Measure wall time including
+    // the last grain settling, and frame intervals without copying state per frame.
+    for (const i of [2,0,1]) {
+      await grab('Cup' + i);
+      const timing = await page.evaluateHandle(({ i, capacity }) => {
+        const result = {};
+        const gaps = [];
+        const start = performance.now();
+        let previous;
+        function frame(now) {
+          if (previous !== undefined) gaps.push(now - previous);
+          previous = now;
+          const s = window.strata.state();
+          const elapsed = Math.round(performance.now() - start);
+          // Only this cup is moving. Each airborne or sinking grain is 1/8 bundle.
+          if (s.remaining[i] + s.spilled[i] + s.sinking.length / 8 < capacity) result.firstMs ??= elapsed;
+          if (!s.remaining[i]) result.pourMs ??= elapsed;
+          if (s.remaining[i] || s.sinking.length) return requestAnimationFrame(frame);
+          gaps.sort((a, b) => a - b);
+          Object.assign(result, { totalMs: elapsed,
+            frames: gaps.length + 1, p95Ms: Math.round(gaps[Math.floor(gaps.length * .95)]),
+            maxMs: Math.round(gaps.at(-1)) });
+        }
+        requestAnimationFrame(frame);
+        return result;
+      }, { i, capacity });
+      await move([.355, -.475]);
+      await wait(t => t.pourMs, timing);
+      await end();
+      await wait(t => t.totalMs, timing);
+      console.log('Corner cup', i, await timing.jsonValue());
+      await timing.dispose();
+      const s = await inventory();
+      assert.equal(s.elapsed, 0);
+      assert.ok(s.classroomElapsed > 0);
+      assert.equal(mass(s.cells.flat(), i), capacity);
+      assert.ok(s.cells.every((_, k) => floorY + cellHeight(s, k) <= waterY));
+    }
+    await snapshot('corner');
     await reset.tap();
     await speed(600);
 
@@ -169,12 +225,12 @@ const tests = {
       if (i === 2) await speed(1);
       await grab('Cup' + i);
       await move([i === 1 ? -.63 : .17, -.28]);
-      await wait(i => window.strata.state().remaining[i] <= 16, i);
+      await wait(({ i, capacity }) => window.strata.state().remaining[i] <= capacity - 4, { i, capacity });
       await end(i === 0);
       const remaining = (await state()).remaining[i];
-      assert.ok(remaining > 0 && remaining <= 16, 'Release or cancel keeps the partial pour');
+      assert.ok(remaining > 0 && remaining <= capacity - 4, 'Release or cancel keeps the partial pour');
       if (i === 2) {
-        assert.equal(mass((await inventory()).sinking, i) + remaining, 20);
+        assert.equal(mass((await inventory()).sinking, i) + remaining, capacity);
         await grab('Hand', true);
         await end();
         await speed(600);
@@ -188,7 +244,7 @@ const tests = {
     const settled = await state();
     const right = s => s.cells.filter((_, k) => cellCenter(k).x > .1);
     assert.equal(mass(right(settled).flat(), 1), 0);
-    assert.equal(mass(right(settled).flat(), 0), 20 - settled.remaining[0]);
+    assert.equal(mass(right(settled).flat(), 0), capacity - settled.remaining[0]);
     assert.ok(right(settled).some(stack => stack[0]?.i === 0 && stack.at(-1).i === 2));
     assert.equal(settled.ready, false);
 
@@ -247,6 +303,7 @@ const tests = {
     await button('위에서 보기').tap();
     await tamp(false, true);
     await inventory();
+    await speed(1); // The shared reload check must preserve this non-default choice.
   },
 
   async layers({ drop, state, initial, page, cdp }) {

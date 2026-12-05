@@ -6,12 +6,18 @@ export function settlingSpeed(mm) {
   return rg * d * d / (18e-6 + Math.sqrt(.75 * rg * d ** 3));
 }
 
-export const capacity = 20;
+export const capacity = 60, calibrationBundles = 20, maxPourRate = 15;
+export const classroomSpeed = 1800; // mud multiplier, not a uniform model clock
+export const speedOptions = [classroomSpeed, 1, 600];
 export const pourUnit = 1/8, pourAngle = 42;
 export const floorY = .12, waterY = .56, spillY = .10;
 export const diameters = [8, .6, .01];
 export const soilColors = ['#595c60', '#e6ac4f', '#984b30'];
 const speeds = diameters.map(settlingSpeed);
+// Add the same water velocity to every grain in the classroom animation.
+// This compresses the wait for fines while preserving all speed differences.
+const classroomVelocities = speeds.map(v => v + (classroomSpeed-1)*speeds[2]);
+const waterSpeed = (i,speed) => speed===classroomSpeed ? classroomVelocities[i] : speeds[i]*speed;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 const indices = [0, 1, 2];
@@ -33,10 +39,10 @@ export const cellCenter = k => ({
 export const cellHeight = (state,k) => state.cells[k]?.reduce((sum,l)=>sum+l.height,0) ?? 0;
 export const bedHeight = state => state.cells.reduce((sum,_,k)=>sum+cellHeight(state,k),0)/size;
 
-// Illustrative mean thickness of a full cup spread across the entire floor.
+// Mean thickness of the original 20 bundles spread across the entire floor.
 export const layerThickness = (i, pressure) =>
   volumeScale * [.14, .105, .09][i] * (1 - [.20, .32, .45][i] * clamp(pressure, 0, 1));
-const heightAt = (i,n,pressure) => size * layerThickness(i,pressure) * n / capacity;
+const heightAt = (i,n,pressure) => size * layerThickness(i,pressure) * n / calibrationBundles;
 
 function add(stack,i,n,height) {
   const last=stack.at(-1);
@@ -53,11 +59,12 @@ function migrate(state,saved) {
   const fullCups = !Array.isArray(saved.layers);
   const layers = fullCups ? indices.filter(i =>
     Math.abs(parseFloat(saved.entries?.[i])-100*layerThickness(i,0)/volumeScale)<eps)
-    .map(i=>({i,n:capacity,height:layerThickness(i,finite(saved.pressure,0))/volumeScale})) : saved.layers;
+    .map(i=>({i,n:calibrationBundles,height:layerThickness(i,finite(saved.pressure,0))/volumeScale})) : saved.layers;
   let k=0;
-  for (const l of layers.slice(0,3*capacity)) {
+  for (const l of layers.slice(0,3*calibrationBundles)) {
     if (!indices.includes(l?.i) || !Number.isInteger(l.n) || l.n<=0) continue;
-    const {i}=l, n=Math.min(l.n,state.remaining[i]);
+    const {i}=l, n=Math.min(l.n,calibrationBundles-(capacity-state.remaining[i]));
+    if (!n) continue;
     const max=heightAt(i,part,0);
     const h=clamp(finite(l.height*volumeScale*size*part/l.n,max),heightAt(i,part,1),max);
     for (let j=0;j<n/part;j++) {
@@ -73,7 +80,9 @@ function migrate(state,saved) {
 export function depositionRecord(saved={}) {
   saved ??= {};
   const state = {
-    speed: saved.speed===600 ? 600 : 1, elapsed: Math.max(0, finite(saved.elapsed, 0)),
+    speed: speedOptions.includes(saved.speed) ? saved.speed : classroomSpeed,
+    elapsed: Math.max(0, finite(saved.elapsed, 0)),
+    classroomElapsed: Math.max(0, finite(saved.classroomElapsed, 0)),
     cells: Array.from({length:size},()=>[]), sinking: [], spilled: [0,0,0], spills: [], remaining: [capacity,capacity,capacity],
     pressBefore: 0, migrated: saved.migrated===true, hand:null, comparison:null,
   };
@@ -167,7 +176,7 @@ function advanceParticle(p,dt,speed) {
   if (dt<air) {
     fall(p,dt);
   } else {
-    p.y = Math.min(p.y,waterY)-(dt-air)*speed*speeds[p.i];
+    p.y = Math.min(p.y,waterY)-(dt-air)*waterSpeed(p.i,speed);
     p.v = 0;
   }
 }
@@ -180,6 +189,23 @@ const neighbors = Array.from({length:size},(_,k)=>{
   }
   return near;
 });
+
+// Leave 2 cm of water above the bed. If a crest fills up, let incoming
+// grains cross it to the closest cell with room, then resume rolling.
+// Even all three loose cups average less than 13 cm over the floor.
+const maxBed = waterY-floorY-.02;
+function crestEdge(state,k,h) {
+  const x=k%cols, z=Math.floor(k/cols);
+  let next=k, nearest=Infinity;
+  for (let j=0;j<size;j++) {
+    const d=((j%cols-x)*dx)**2+((Math.floor(j/cols)-z)*dz)**2;
+    if (d<nearest && cellHeight(state,j)+h<=maxBed) {
+      next=j;
+      nearest=d;
+    }
+  }
+  return next;
+}
 
 // Roll incoming grains down the steepest adjacent slope until stable.
 // The illustrative repose slope and the walls bound each pile locally.
@@ -194,6 +220,7 @@ function deposit(state,{i,n=1,x,z}) {
         const slope=(top-cellHeight(state,index))/distance;
         if (slope>steepest) { next=index; steepest=slope; }
       }
+      if (next===k && top>maxBed) next=crestEdge(state,k,h);
       if (next===k) break;
       k=next;
     }
@@ -216,13 +243,14 @@ export function settle(state,dt,speed=1) {
       const top = floorY+cellHeight(state,cellIndex(p.x,p.z));
       const air = airTime(p);
       firstEntry = Math.min(firstEntry,air);
-      const t = air+Math.max(0,Math.min(waterY,p.y)-top)/(speed*speeds[p.i]);
+      const t = air+Math.max(0,Math.min(waterY,p.y)-top)/waterSpeed(p.i,speed);
       if (t<contact) {contact=t;first=j;}
     });
     const step = Math.min(dt,contact);
     state.sinking.forEach(p=>advanceParticle(p,step,speed));
-    // Run the model clock faster only while grains are in the water.
-    state.elapsed += step + Math.max(0,step-firstEntry)*(speed-1);
+    // The classroom animation has no single physical time multiplier.
+    if (speed===classroomSpeed) state.classroomElapsed+=step;
+    else state.elapsed += step + Math.max(0,step-firstEntry)*(speed-1);
     if (contact>dt) break;
     dt -= step;
     deposit(state,state.sinking.splice(first,1)[0]);
@@ -234,7 +262,7 @@ export function settle(state,dt,speed=1) {
 // in the cup and may be discarded on release without losing any material.
 export function advancePour(state,seconds,cup) {
   let landed=false;
-  const rate = cup && state.remaining[cup.i] ? 6*clamp((cup.tilt-pourAngle)/(90-pourAngle),0,1) : 0;
+  const rate = cup && state.remaining[cup.i] ? maxPourRate*clamp((cup.tilt-pourAngle)/(90-pourAngle),0,1) : 0;
   if (rate) {
     const lip = cupLip(cup.position,cup.tilt);
     while (state.remaining[cup.i] && seconds>0) {
