@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Vector3, Quaternion } from 'three';
 import { createSolutionsApparatus } from '../app/labs/g5Solutions3dRuntime.js';
 import { validStirEvidence } from '../app/physics/g5StirEvidence.js';
 import { validBrineEvidence } from '../app/physics/g5BrineEvidence.js';
@@ -222,6 +224,37 @@ test('text-only lab completions cannot unlock a quest before or after mounting',
   }
 });
 
+test('the hotplate dial follows its marked arc and restores an old sliding control by setting',async t=>{
+  let snapshot;
+  const lab=await setup(t,'temperature',{onChange:s=>{snapshot=s;}});
+  const glb=readFileSync(new URL('../public/models/g5-sol-temperature.glb',import.meta.url));
+  const {nodes}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  const knob=nodes.find(n=>n.name==='Heat'), panel=nodes.find(n=>n.name==='HeatPanel');
+  const index=nodes.find(n=>n.name==='DialIndex');
+  assert.deepEqual(knob.translation,panel.translation);
+  assert.ok(knob.children.includes(nodes.indexOf(index)));
+  const pivot=new Vector3(...panel.translation), slope=new Quaternion(...panel.rotation);
+  const point=(x,z)=>new Vector3(x,index.translation[1],z).applyQuaternion(slope).add(pivot);
+  const {body,collider}=lab.items.Heat;
+  const marker=()=>new Vector3(...index.translation).applyQuaternion(body.rotation()).add(body.translation());
+  assert.ok(body.isFixed() && lab.grab('Heat'));
+  lab.move(point(0,0)); assert.equal(lab.state.setpoint,20);
+  for (const [x,z,temp] of [[-.04,0,20],[0,-.04,50],[.04,0,80]]) {
+    const p=point(x,z);
+    lab.move(p); run(lab,.05);
+    assert.equal(lab.state.setpoint,temp);
+    assert.ok(pivot.distanceTo(body.translation())<1e-6);
+    assert.ok(p.distanceTo(marker())<1e-6);
+    assert.ok(collider.containsPoint(p));
+  }
+  lab.release();run(lab,.5);
+  assert.ok(lab.state.waterTemp>20 && lab.state.waterTemp<lab.state.hotplateTemp);
+  lab.reset({...snapshot,poses:{...snapshot.poses,Heat:{x:.35,y:.18,z:.44}}});
+  assert.ok(marker().distanceTo(point(.04,0))<1e-6);
+  lab.reset();
+  assert.ok(marker().distanceTo(point(-.04,0))<1e-6);
+});
+
 test('two stable zero residues are observations but not evidence of a temperature difference',async t=>{
   let snapshot;
   const q='temperature',lab=await setup(t,q,{onChange:s=>{snapshot=s;}});
@@ -286,6 +319,116 @@ test('only the supported beaker heats; bench cooling precipitates dissolved suga
   run(lab,40); near(b.dissolved.sugar,40.8,.2);
   assert.deepEqual(lab.state.saved.observations[0],cold);
   assert.ok(lab.state.hotplateTemp>79 && lab.state.waterTemp<21);
+});
+
+test('the fixed syringe barrel supports the salt cup without moving the thumb',async t=>{
+  const lab=await setup(t,'concentration');
+  lift(lab,'Salt');
+  move(lab,.46,.65,.27);
+  move(lab,.46,.15,.27);
+  near(position(lab,'Salt').y,.283,.012);
+  near(position(lab,'Piston').x,1.20,.0001);
+  near(lab.state.injected,0,.0001);
+});
+
+function checkWater(s,source,barrel,injected) {
+  near(s.sourceWater,source,.001);
+  near(s.barrelWater,barrel,.001);
+  near(s.injected,injected,.001);
+  near(s.sourceWater+s.barrelWater+s.injected,200,1e-6);
+  near(s.beakers[0].water+s.overflow,100+s.injected,1e-6);
+}
+
+test('partial piston strokes transfer water in one direction and resume after reload',async t=>{
+  let snapshot;
+  const lab=await setup(t,'concentration',{onChange:s=>{snapshot=s;}});
+  checkWater(lab.state,160,40,0);
+  assert.ok(lab.grab('Piston'));
+  move(lab,.99,.20,.27,1.5);
+  checkWater(lab.state,160,20,20);
+  const injected=lab.state.injected;
+  move(lab,1.095,.20,.27,1.5);
+  lab.release();
+  checkWater(snapshot,150,30,20);
+  assert.equal(lab.state.injected,injected);
+  const restored=await setup(t,'concentration',{initialValue:snapshot});
+  checkWater(restored.state,150,30,20);
+  near(position(restored,'Piston').x,1.095,.00001);
+  assert.ok(restored.grab('Piston'));
+  move(restored,.885,.20,.27,1.5);
+  checkWater(restored.state,150,10,40);
+});
+
+test('the last draw stops at the remaining supply and dry strokes cannot add water',async t=>{
+  let snapshot;
+  const lab=await setup(t,'concentration',{onChange:s=>{snapshot=s;}});
+  assert.ok(lab.grab('Piston'));
+  move(lab,.78,.20,.27,1.5);
+  move(lab,.885,.20,.27,1.5);
+  move(lab,.78,.20,.27,1.5);
+  for (let i=1;i<=3;i++) {
+    move(lab,1.20,.20,.27,1.5);
+    move(lab,.78,.20,.27,1.5);
+    checkWater(lab.state,150-40*i,0,50+40*i);
+  }
+  move(lab,1.20,.20,.27,1.5);
+  lab.release();
+  checkWater(snapshot,0,30,170);
+  // A fully extended piston can now contain less than a full barrel.
+  const restored=await setup(t,'concentration',{initialValue:snapshot,onChange:s=>{snapshot=s;}});
+  checkWater(restored.state,0,30,170);
+  assert.ok(restored.grab('Piston'));
+  near(position(restored,'Piston').x,1.20,.00001);
+  move(restored,.99,.20,.27,1.5);
+  checkWater(restored.state,0,10,190);
+  move(restored,.78,.20,.27,1.5);
+  const s=restored.state;
+  checkWater(s,0,0,200);
+  assert.equal(s.sourceWater,0);
+  assert.equal(s.barrelWater,0);
+  near(s.overflow,125,1e-6);
+  const {injected,overflow}=s;
+  for (const x of [1.20,.99,.78]) {
+    restored.move({x,y:.20,z:.27});
+    for (let j=0;j<1.5/STEP;j++) {
+      restored.step();
+      assert.equal(s.stream,0);
+    }
+    near(position(restored,'Piston').x,x,.00001);
+    assert.equal(s.injected,injected);
+    assert.equal(s.overflow,overflow);
+  }
+  restored.rinseBeaker();
+  checkWater(snapshot,160,40,0);
+  assert.equal(snapshot.overflow,0);
+  near(snapshot.poses.Piston.x,1.20,.00001);
+});
+
+test('legacy saves infer syringe water while retaining poses and valid dilution readings',async t=>{
+  let snapshot;
+  const lab=await setup(t,'concentration',{onChange:s=>{snapshot=s;}});
+  pour(lab,'Salt',0,15); run(lab,10);
+  assert.ok(lab.grab('Piston'));
+  move(lab,.78,.20,.27,1.5);
+  move(lab,.885,.20,.27,1.5);
+  lab.release(); run(lab,8);
+  assert.ok(validBrineEvidence(snapshot));
+  const legacy={...snapshot};
+  delete legacy.sourceWater;
+  delete legacy.barrelWater;
+  lab.reset(legacy);
+  checkWater(snapshot,150,10,40);
+  assert.deepEqual(snapshot.poses,legacy.poses);
+  assert.deepEqual(snapshot.observations,legacy.observations);
+  assert.ok(validBrineEvidence(snapshot));
+  // Leave only the undelivered water, even if the former supply exceeded 200 mL.
+  const fullBeaker={...legacy,beakers:[{...legacy.beakers[0],water:175}]};
+  lab.reset({...fullBeaker,injected:195,overflow:120});
+  checkWater(snapshot,0,5,195);
+  lab.reset({...fullBeaker,injected:240,overflow:165});
+  assert.equal(snapshot.sourceWater,0);
+  assert.equal(snapshot.barrelWater,0);
+  assert.equal(snapshot.injected,240);
 });
 
 test('one-way syringe dilutes brine, sinks the density bead and overflows on repeated strokes',async t=>{

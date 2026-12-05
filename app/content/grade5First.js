@@ -614,11 +614,11 @@ function vesselForFloat(parts) {
   return ['weak', 'strong'].find(id => Math.abs(parts[id].x - parts.float.x) <= 11);
 }
 const densityLab = {
-  note: '곧은 부표가 물에서 50 mm 잠긴다고 가정해요. 소금물의 밀도가 높으면 같은 무게를 떠받치는 데 필요한 깊이가 줄어요. 손을 놓고 읽으세요.',
+  note: '빨대 비중계가 물에서 50 mm 잠긴다고 가정해요. 소금물의 밀도가 높으면 같은 무게를 떠받치는 데 필요한 깊이가 줄어요. 손을 놓고 읽으세요.',
   parts: [
     fixed('weak', '소금 4 g이 녹은 용액', 'container', 29, 58, '#85bedb', 30, 43),
     fixed('strong', '소금 18 g이 녹은 용액', 'container', 71, 58, '#78aac9', 30, 43),
-    mobile('float', '같은 눈금 부표', 'probe', 51, 74, '#e8a953', { width: 4, height: 32 }),
+    mobile('float', '빨대 비중계', 'probe', 51, 74, '#e8a953', { width: 4, height: 32 }),
   ],
   initialState: parts => ({ y: parts.float.y, v: 0 }),
   step({ parts, held, state, dt }) {
@@ -647,8 +647,8 @@ const densityLab = {
   read({ parts, held, state }) {
     const vessel = vesselForFloat(parts);
     const depth = limit(state.y + 16 - 44.5, 0, 32) * 3;
-    return [['부표 위치', vessel ? parts[vessel].label : '비커 밖'],
-      ['부표 상태', held ? '잡고 있음' : Math.abs(state.v) > .05 ? '움직임' : '정지'],
+    return [['비중계 위치', vessel ? parts[vessel].label : '비커 밖'],
+      ['비중계 상태', held ? '잡고 있음' : Math.abs(state.v) > .05 ? '움직임' : '정지'],
       ['잠긴 길이', vessel ? depth.toFixed(1) : 0, 'mm']];
   },
   output() {
@@ -699,12 +699,12 @@ const solutions = courseUnit({
       lab: concentrationLab,
     },
     {
-      id: 'compare', title: '부표 눈금으로 비교하기', mission: '같은 부표를 두 비커에 번갈아 넣고 용액 속에 잠긴 눈금을 비교해.',
-      concept: '같은 물질의 용액에서 진하기 비교하기', guide: '같은 물질로 만든 두 용액을 같은 온도에서 비교하면 이 모형의 부표가 더 진한 소금물에서 덜 잠긴다.',
-      question: ['이 실험에서 같은 부표가 덜 잠긴 용액은?', ['묽은 소금물', '같은 소금으로 만든 두 용액이라 항상 똑같다', '진한 소금물'], 2],
+      id: 'compare', title: '빨대 비중계로 비교하기', mission: '아래쪽에 추를 넣은 빨대 비중계를 두 비커에 번갈아 띄워. 어느 쪽에서 덜 잠기는지 비교해.',
+      concept: '같은 물질의 용액에서 진하기 비교하기', guide: '같은 온도에서 같은 빨대 비중계를 띄우면 더 진한 소금물에서 덜 잠긴다.',
+      question: ['이 실험에서 빨대 비중계가 덜 잠긴 용액은?', ['묽은 소금물', '같은 소금으로 만든 두 용액이라 항상 똑같다', '진한 소금물'], 2],
       transfer: ['정해진 진하기의 소금물을 다시 만들 때 어떤 기록이 가장 도움이 될까?', ['물과 소금 각각의 질량', '담은 비커의 손잡이 색', '책상 위치와 이름'], 0],
-      remedy: ['두 소금물의 진하기를 부표로 비교할 때 어떤 조작이 공평할까?', ['한쪽에만 다른 부표를 띄운다', '같은 부표를 두 곳에 번갈아 띄운다', '물과 기름을 섞어 둔다'], 1],
-      recheck: ['세 비커에서 같은 부표 실험을 했더니 잠긴 길이가 모두 달랐어. 진한 쪽을 고르는 방법은?', ['잠긴 길이가 가장 긴 쪽을 찾는다', '아무 비커나 고른다', '잠긴 길이가 가장 짧은 쪽을 찾는다'], 2],
+      remedy: ['두 소금물의 진하기를 빨대 비중계로 비교할 때 어떤 조작이 공평할까?', ['한쪽에만 다른 비중계를 띄운다', '같은 비중계를 두 곳에 번갈아 띄운다', '물과 기름을 섞어 둔다'], 1],
+      recheck: ['세 비커에 같은 빨대 비중계를 띄웠더니 잠긴 길이가 모두 달랐어. 가장 진한 소금물을 고르는 방법은?', ['잠긴 길이가 가장 긴 쪽을 찾는다', '아무 비커나 고른다', '잠긴 길이가 가장 짧은 쪽을 찾는다'], 2],
       lab: densityLab,
     },
   ],

@@ -24,32 +24,37 @@ const notes={
   },
   temperature:{
     dose:'차가운 물에 설탕이 1 g 이상 남고 따뜻한 물에서 1 g 이상 더 녹아야 기록을 비교해요. 설탕 한 컵(68 g)으로 다시 해 보세요.',
-    heat:'비커를 가열판에 올리고 80 °C로 설정하세요. 물은 약 78.9 °C까지 데워져요.',
-    cool:'가열판을 20 °C로 설정하고 설탕 알갱이가 다시 생기는지 살펴보세요.',
+    heat:'비커를 가열판에 두고 손잡이를 빨간 눈금(80 °C)까지 돌리세요. 물은 약 78.9 °C까지 데워져요.',
+    cool:'손잡이를 파란 눈금(20 °C)까지 돌리고 설탕 알갱이가 다시 생기는지 살펴보세요.',
     settling:'가열판을 20 °C 또는 80 °C로 설정하고 수온과 알갱이의 양이 일정해질 때까지 기다리세요.',
   },
   concentration:{
-    dose:'소금은 15~18 g 정도 넣으면 작은 부표가 뜨고 가라앉는 모습을 보기 좋아요.',
+    dose:'소금은 15~18 g 정도 넣으면 밀도 구슬이 뜨고 가라앉는 모습을 보기 좋아요.',
     saturated:'녹지 않은 소금이 남아요. 비커 비우기를 누르고 소금을 15~18 g 정도만 넣으세요.',
     restart:'첫 기록 전에 물을 넣었거나 소금 양이 달라졌어요. 비커 비우기를 누르고 다시 비교하세요.',
     overflow:'소금물도 함께 넘쳐 소금 양이 달라질 수 있어요. 비커 비우기를 누르고 다시 비교하세요.',
-    bead:'작은 부표가 눌리거나 제자리를 벗어났어요. 컵을 쟁반으로 옮기세요.',
-    settling:'소금이 다 녹고 작은 부표가 멈출 때까지 기다리세요.',
-    dilute:'주사기 손잡이를 왼쪽 끝까지 한 번 밀어 물을 더하세요.',
+    bead:'밀도 구슬이 눌리거나 제자리를 벗어났어요. 컵을 쟁반으로 옮기세요.',
+    settling:'소금이 다 녹고 밀도 구슬이 멈출 때까지 기다리세요.',
+    dilute:'주사기 오른쪽의 청록색 손잡이를 왼쪽 끝까지 한 번 밀어 물 40 mL를 더하세요.',
   },
-  compare:{float:'아직 기록이 없는 비커의 한가운데 부표를 놓으세요. 벽에 기대지 않고 똑바로 뜨면 기록돼요.'},
+  compare:{float:'아직 기록이 없는 비커 한가운데에 빨대 비중계를 놓으세요. 벽에 기대지 않고 똑바로 뜨면 기록돼요.'},
 };
 
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const pouring=['dissolve','solute-type','temperature','concentration'].includes(quest);
   const guideItems=[guide];
+  if (quest==='compare') guideItems.push('비중계는 빨대 밑에 추를 넣고 양 끝을 막아 만들었어요. ‘눈높이에서 보기’를 누르고 수면에 닿는 눈금을 읽으세요. 빨대 바닥부터 잰 길이예요.');
   if (pouring) guideItems.push('컵을 비커 위로 옮기면 기울고 38°를 넘으면 흘러요. Q/E 또는 Shift+휠로 기울기, Alt+드래그로 높이를 조절해요.',
     '‘다시 채우기’는 컵만 채워요. 재료를 더 부으면 바뀐 양으로 다시 관찰하세요.');
   if (solutionQuests.includes(quest)) guideItems.push('‘처음 자리로’를 누르면 이 실험의 기구와 관찰 기록이 초기화돼요.');
-  if (quest==='temperature') guideItems.push('수업용 모형은 가열과 냉각 시간을 줄였어요. 설정을 바꾼 뒤 약 15초, 비커를 쟁반에 옮겨 식힐 때는 약 1분 기다리세요. 가열판이 80 °C일 때 물은 약 78.9 °C예요.');
+  if (quest==='temperature') guideItems.push('손잡이를 누른 채 반원 눈금을 따라 움직여요. 가열판 앞의 숫자는 설정 온도예요. 비커의 온도계로 물의 온도 변화를 보세요.',
+    '수업용 모형은 가열과 냉각 시간을 줄였어요. 설정을 바꾼 뒤 약 15초, 비커를 쟁반에 옮겨 식힐 때는 약 1분 기다리세요. 가열판이 80 °C일 때 물은 약 78.9 °C예요.');
   if (quest==='concentration') guideItems.push('이 모형에서 소금 15~18 g은 보통 10초 안팎이면 첫 기록이 떠요. 양에 따라 더 오래 걸려요.',
-    '물 1 mL를 1 g으로 보고 물의 양으로 수위를 정해요. 175 mL를 넘으면 물과 녹은 소금이 함께 흘러나와요. ‘비커 비우기’를 누르면 물 100 mL로 다시 시작해요.');
+    '주황색 밀도 구슬은 속에 물이 들어가지 않게 밀봉한 작은 캡슐이에요. 물을 더하면 구슬의 위치가 어떻게 달라지나요?',
+    '주사기의 한 눈금은 2 mL예요. 손잡이를 당기면 왼쪽 급수 비커의 물이 주사기로 들어와요. 밀면 다른 관을 따라 가운데 실험 비커로 나가요. 두 밸브가 물이 거꾸로 흐르는 걸 막아 줘요.',
+    '급수 비커가 비면 손잡이를 당겨도 물이 더 들어오지 않아요. 이 모형에서는 주사기의 빈 공간을 공기로 보고, 밀면 남은 물부터 내보내요. 관 속 물의 양은 계산에서 빼요.',
+    '물 1 mL를 1 g으로 보고 물의 양으로 수위를 정해요. 175 mL를 넘으면 물과 녹은 소금이 함께 흘러나와요. ‘비커 비우기’를 누르면 실험 비커 100 mL, 급수 비커 160 mL, 주사기 40 mL로 다시 시작해요.');
   if (quest==='dissolve' || quest==='solute-type') guideItems.push('젓지 않아도 천천히 녹아요. 이 모형에서는 수십 초면 변화가 작아져요. 실제로 걸리는 시간은 알갱이 크기와 젓는 속도에 따라 달라요.');
   const solution=solutionQuests.includes(quest);
   const entries=solution?(value?.solutionsVersion===solutionsVersion?value.entries:[]):record(quest,value).entries;
@@ -63,6 +68,8 @@ function Lab({quest,mountName,value,change}) {
     {label:'현재 온도',value:`설정 ${value.setpoint.toFixed(1)} °C · 물 ${value.temp.toFixed(1)} °C`});
   if (b && quest==='concentration') {
     readings.push({label:'비커에 남은 양',value:`물 ${b.water.toFixed(1)} g · 소금 ${b.salt.toFixed(2)} g`});
+    if (Number.isFinite(value.sourceWater) && Number.isFinite(value.barrelWater))
+      readings.push({label:'급수 장치에 남은 물',value:`급수 비커 ${value.sourceWater.toFixed(1)} mL · 주사기 ${value.barrelWater.toFixed(1)} mL`});
     if (value.overflow>0) readings.push({label:'넘친 양',value:`물 ${value.overflow.toFixed(2)} g · 소금 ${(value.overflowSalt??0).toFixed(2)} g`});
   }
   if (solution) {

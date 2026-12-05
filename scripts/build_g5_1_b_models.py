@@ -1,10 +1,47 @@
-"""Build ten Y-up exhibits with ordinary Python or Blender 4.5."""
+"""Build Y-up exhibits. Use --solutions [lesson] to rebuild only chemistry."""
+import json
+import struct
 from math import acos, cos, dist, hypot, pi, sin
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_g4_2_a_models import Exhibit, ROOT, ball, write_glb
+from build_g3_earth_sea_models import SHAPES, COLORS, revolve
+
+
+# Linear RGB, opacity, metalness and roughness.
+SOL_MATERIALS = {}
+
+
+def write_solution(s, out):
+    # Keep the shared triangle exporter and its default material palette intact.
+    used = sorted({color for _,_,_,shape,color,*_ in s.nodes if shape})
+    palette = COLORS.copy()
+    class Buffer:
+        def write_bytes(self, data):
+            self.data = data
+    buf = Buffer()
+    try:
+        COLORS.clear()
+        for key in used:
+            COLORS[key] = SOL_MATERIALS[key][:4] if key in SOL_MATERIALS else palette[key]
+        write_glb(s, buf)
+    finally:
+        COLORS.clear()
+        COLORS.update(palette)
+    end = 20 + struct.unpack_from('<I', buf.data, 12)[0]
+    doc = json.loads(buf.data[20:end])
+    doc['asset']['generator'] = 'ScienceAll solution apparatus'
+    for mat in doc['materials']:
+        if mat['name'] in SOL_MATERIALS:
+            metal, rough = SOL_MATERIALS[mat['name']][4:]
+            mat['pbrMetallicRoughness'].update(metallicFactor=metal, roughnessFactor=rough)
+    header = json.dumps(doc,separators=(',',':')).encode()
+    header += b' '*(-len(header)%4)
+    tail = buf.data[end:]
+    out.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 20+len(header)+len(tail),
+                                len(header), b'JSON') + header + tail)
 
 
 def tube(s, color, a, b, r, parent=None, name=None):
@@ -32,48 +69,66 @@ def rail(s, name, x, z, travel):
 
 
 def solutions(s, q):
+    from g5_solution_glass import MATERIALS, beaker, solute_cup, stirrer, balance
+    SOL_MATERIALS.clear()
+    SOL_MATERIALS.update(MATERIALS)
     pair = q in ('solute-type','compare')
-    base = .20 if q in ('dissolve','temperature') else .085
-    if base == .20:
-        s.box(None,(0,.138,-.17),(.90,.12,.85),'rock')
-        s.part('tube','trim',(0,.193,-.2),(.35,.02,.35))
+    base = .203 if q in ('dissolve','temperature') else .085
+    if q=='dissolve':
+        balance(s)
     for i, x in enumerate((-.65,.65) if pair else (0,)):
-        g = s.vessel('Beaker'+str(i),x,base,-.2,.285,.51,'air')
         h = .49-base if q=='compare' else .27
-        s.part('tube','water',(0,h/2,0),(.251,h,.251),g,'Liquid'+str(i))
-        for j in range(1,10):
-            s.box(None,(-.08,j*.047,.245+j*.002),(.06 if j%2 else .10,.005,.012),'trim',g)
-        if q not in ('compare','concentration'):
+        g = beaker(s,i,x,base,h)
+        if q!='compare':
             for j in range(30):
-                a, r = j*2.4,.195*((j+.5)/30)**.5
-                s.part('stone','white',(r*cos(a),.039+.01*sin(j)**2,r*sin(a)),(.024,.019,.022),g,f'Grain{i}_{j}')
+                a, r = j*2.4,.146*((j+.5)/30)**.5
+                s.part('stone','Crystals',(r*cos(a),.033,.064+r*sin(a)),(.021,.013,.018),g,f'Grain{i}_{j}',a)
     if q!='compare':
         cups = [('Salt',-.90),('Sugar',.90)] if pair else [('Salt' if q=='concentration' else 'Sugar',-.94)]
         for name,x in cups:
-            g=s.vessel(name,x,.08,.43,.154,.21,'glass')
-            s.part('tube','white',(0,.086,0),(.132,.14,.132),g,name+'Fill')
-            s.box(None,(0,.11,.145),(.12,.05,.009),'sea' if name=='Salt' else 'gold',g)
+            solute_cup(s,name,x)
     if q in ('dissolve','solute-type'):
-        g=s.group('Rod',(0 if pair else .90,.10,.48))
-        tube(s,'glass',(0,0,-.22),(0,.05,.19),.022,g)
-        tube(s,'trim',(0,.05,.16),(0,.065,.27),.035,g)
+        stirrer(s,pair)
     if q=='temperature':
-        rail(s,'Heat',-.35,.44,.70)
-        tube(s,'glass',(.20,.28,-.22),(.20,.88,-.22),.035)
-        s.part('tube','red',(.2,.48,-.22),(.014,.40,.014),name='Mercury')
-        for j in range(7):
-            s.box(None,(.23,.56+j*.05,-.22),(.045,.007,.015),'dark')
+        from g5_solution_heater import HEATER_MATERIALS, hotplate, thermometer
+        SOL_MATERIALS.update(HEATER_MATERIALS)
+        hotplate(s)
+        thermometer(s)
     if q=='concentration':
-        tube(s,'glass',(.44,.20,.27),(.89,.20,.27),.085)
-        tube(s,'trim',(.27,.20,.27),(.46,.20,.27),.027)
-        g=s.group('Piston',(1.20,.20,.27))
-        tube(s,'white',(-.42,0,0),(0,0,0),.038,g)
-        tube(s,'gold',(-.03,0,0),(.03,0,0),.109,g)
+        from g5_solution_syringe import syringe, SYRINGE_MATERIALS
+        SOL_MATERIALS.update(SYRINGE_MATERIALS)
+        syringe(s)
     if q=='compare':
-        g=s.group('Float',(0,.30,.43))
-        s.part('tube','sand',(0,0,0),(.047,.42,.047),g)
-        for j in range(21):
-            s.part('tube','red' if j%5==0 else 'trim',(0,-.20+j*.02,0),(.048,.006,.048),g)
+        straw_hydrometer(s)
+
+
+def straw_hydrometer(s):
+    # A sealed length of clear straw with a rolled paper scale and steel
+    # ballast held by modelling clay. Keep the displaced cylinder identical
+    # to the physics body. Measure every mark from the *bottom* of the plug.
+    SOL_MATERIALS.update({
+        'strawWall': (.78,.90,.97,.19,0,.16),
+        'ballast': (.12,.16,.20,1,.42,.28),
+        'clay': (.85,.073,.022,1,0,.64),
+        'metricInk': (.012,.036,.055,1,0,.58),
+    })
+    g=s.group('Float',(0,.30,.43))
+    SHAPES['strawShell']=revolve([(.044,-.21),(.047,-.21),(.047,.21),
+                                  (.044,.21),(.044,-.21)],32)
+    s.part('strawShell','strawWall',(0,0,0),(1,1,1),g,'Straw')
+    s.part('tube','clay',(0,-.201,0),(.044,.018,.044),g,'BottomPlug')
+    s.part('tube','clay',(0,.205,0),(.044,.010,.044),g,'TopPlug')
+    for j in range(4):
+        s.part('tube','ballast',(0,-.184+j*.016,0),(.037,.015,.037),g,'Weight'+str(j))
+    s.part('tube','white',(0,.04,0),(.041,.316,.041),g,'PaperScale')
+    for cm in range(10,41,5):
+        s.part('tube','clay',(0,cm*.01-.21,0),(.043,.004,.043),g,'Mark'+str(cm))
+    # Short divisions leave space for the numbers on the paper.
+    SHAPES['strawTicks']=[face for face in revolve([(.042,-.001),(.042,.001)],32)
+                          if all(x < -.009 and z > 0 for x,_,z in face)]
+    for cm in range(11,40):
+        if cm%5:
+            s.part('strawTicks','metricInk',(0,cm*.01-.21,0),(1,1,1),g)
 
 
 def muscles(s):
@@ -166,11 +221,19 @@ def build():
               ('dissolve','solute-type','temperature','concentration','compare')}
     for make in (muscles,digestion,breathing,circulation,excretion):
         exhibits['body-'+make.__name__]=make
+    if '--solutions' in sys.argv:
+        requested = sys.argv[sys.argv.index('--solutions')+1:]
+        exhibits = {k:f for k,f in exhibits.items() if k.startswith('sol-')}
+        if requested:
+            exhibits = {'sol-'+q:exhibits['sol-'+q] for q in requested}
     for key,make in exhibits.items():
         s=Exhibit()
         s.box('Tray',(0,.047,0),(2.98,.062,1.50),'navy')
         make(s)
         out=ROOT/'public'/'models'/f'g5-{key}.glb'
+        if key.startswith('sol-'):
+            write_solution(s,out)
+            continue
         write_glb(s,out)
         if bpy:
             bpy.ops.wm.read_factory_settings(use_empty=True)
