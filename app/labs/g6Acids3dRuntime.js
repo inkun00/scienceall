@@ -82,11 +82,11 @@ export async function createAcidsApparatus(q, options={}) {
       throw new RangeError('Unknown acids quest '+q);
   }
 
-  let state, target, dwell, lastCup, sprayTime, pistonMarks, readings, squeezing, squeezeTime, bubbleTime;
+  let state, target, dwell, lastCup, sprayTime, readings, squeezing, squeezeTime, bubbleTime;
   function zone(p) {
     return centers.findIndex(x => daily ?
       Math.abs(p.x-x)<.42 && Math.abs(p.z-cupZ)<.295 :
-      Math.hypot(p.x-x,p.z-cupZ)<radius-.018);
+      Math.hypot(p.x-x,p.z-cupZ)<radius*.89);
   }
   const pos = id => items[id].body.translation();
   function publish() {
@@ -123,7 +123,7 @@ export async function createAcidsApparatus(q, options={}) {
     }
     state = {saved:s.record(q,initial), held:null, time:0, drops:[], spills:0, puddles:[],
       indicatorName:indicators.includes(initial?.indicatorName)?initial.indicatorName:'BTB',
-      contaminated:false, tipPH:null, colors:centers.map(()=>null),
+      contaminated:false, tipPH:null, colors:centers.map(()=>null), counts:centers.map(()=>0),
       capped:Boolean(initial?.capped), chalk:[s.carbonate(0),s.carbonate(0)], acidSeconds:[0,0],
       submerged:[-1,-1], bubbles:[], escapedCO2:0, retainedCO2:0, dissolved:0, masses:[150,150],
       acidMl:0, baseMl:0, temperature:22, pH:null, overflow:false, streams:[0,0],
@@ -136,7 +136,6 @@ export async function createAcidsApparatus(q, options={}) {
     squeezing=false;
     squeezeTime=0;
     bubbleTime=[0,0];
-    pistonMarks=[0,0];
     readings=[null,null];
     publish();
   }
@@ -188,6 +187,8 @@ export async function createAcidsApparatus(q, options={}) {
   }
   function cycleIndicator() {
     state.indicatorName=indicators[(indicators.indexOf(state.indicatorName)+1)%indicators.length];
+    state.colors.fill(null);state.counts.fill(0);
+    state.message='새 표본에 '+state.indicatorName+'을 떨어뜨리세요';
     publish();
   }
   function rinseDropper() {
@@ -197,7 +198,7 @@ export async function createAcidsApparatus(q, options={}) {
   }
   function indicatorStep(dt) {
     const p=pos('Dropper'), i=zone(p);
-    if (i>=0 && p.y<.36) {
+    if (i>=0 && p.y<.372) {
       state.contaminated=true;
       state.tipPH=s.samples[i];
     }
@@ -224,7 +225,7 @@ export async function createAcidsApparatus(q, options={}) {
     for (let k=state.drops.length-1;k>=0;k--) {
       const drop=state.drops[k], p=drop.body.translation(), i=zone(p);
       drop.age+=dt;
-      if (drop.source==='indicator' && i>=0 && p.y<=.372) {
+      if (drop.source==='indicator' && drop.indicator===state.indicatorName && i>=0 && p.y<=.372) {
         // A dirty tip carries a small fraction of the previous sample into the test drop.
         let pH=s.samples[i];
         if (drop.tipPH!==null) {
@@ -237,14 +238,17 @@ export async function createAcidsApparatus(q, options={}) {
         state.colors[i]=result.color;
         if (drop.tipPH===null) {
           log(i,(drop.indicator==='BTB'?'':drop.indicator+' · ')+result.name);
-          state.message=s.lessons[q][2][i]+' · '+result.name;
+          state.message=s.lessons[q][2][i]+' · '+(++state.counts[i])+'방울 · '+result.name;
         }
       } else if (daily && i>=0 && p.y<=.175) {
         const agent=drop.source==='Cleaner0'?'vinegar':'detergent';
         state.coating[i]=agent;
         state.smear[i]=!s.cleans(agent,i?'oil':'scale');
         if (state.smear[i]) state.message='얼룩이 반응하지 않고 번졌어요';
-      } else if (p.y<=floorY+.015) spill(p);
+      } else if (p.y<=floorY+.015) {
+        spill(p);
+        if (q==='indicator') state.message='컵 밖에 떨어졌어요 · 끝을 용액 위로 옮기세요';
+      }
       else if (drop.age<3) continue;
       physics.world.removeRigidBody(drop.body);
       state.drops.splice(k,1);
@@ -269,14 +273,17 @@ export async function createAcidsApparatus(q, options={}) {
     const supported=[0,0];
     for (let j=0;j<2;j++) {
       const id='Chalk'+j, {body,collider}=items[id], p=body.translation();
-      const i=body.isEnabled() && p.y<.372 ? zone(p) : -1;
+      const {x,y,z,w}=body.rotation(),half=collider.halfExtents();
+      const depth=half.x*Math.abs(2*(x*y+z*w))+half.y*Math.abs(1-2*(x*x+z*z))+half.z*Math.abs(2*(y*z-x*w));
+      const fraction=s.immersed(p.y,depth);
+      const i=body.isEnabled() && fraction>0 ? zone(p) : -1;
       state.submerged[j]=i;
       if (i<0) continue;
-      const v=body.linvel(), mass=body.mass();
+      const v=body.linvel(), mass=body.mass()*fraction;
       body.addForce(point(-3*mass*v.x,mass*(3.6-3*v.y),-3*mass*v.z),true);
       let result=state.chalk[j];
       if (i===0) {
-        state.acidSeconds[j]+=dt;
+        state.acidSeconds[j]+=dt*fraction;
         const next=s.carbonate(state.acidSeconds[j]);
         const gas=next.co2Grams-result.co2Grams;
         bubbleTime[j]+=dt;
@@ -299,12 +306,14 @@ export async function createAcidsApparatus(q, options={}) {
         }
       }
       supported[i]+=result.grams;
-      if (!state.saved.entries[i] && (i===1 ? state.acidSeconds[j]===0 : state.acidSeconds[j]>.7))
+      if (!state.saved.entries[i] && (i===1 ? fraction>.99 && state.acidSeconds[j]===0 : state.acidSeconds[j]>.7))
         log(i,result.grams.toFixed(1)+' g · '+(i?'기포 없음':'CO₂ 발생'));
     }
     state.masses=[150+supported[0]+state.dissolved-state.escapedCO2,150+supported[1]];
     state.message=(state.capped?'풍선에 모인 CO₂ '+state.retainedCO2.toFixed(2):
       '빠져나간 CO₂ '+state.escapedCO2.toFixed(2))+' g';
+    if (state.submerged.every(i=>i<0) && state.chalk.some(c=>c.grams>0))
+      state.message+=' · 조각을 용액에 담그세요';
     if (!state.saved.entries[1] && state.submerged.some((i,j)=>i===1 && state.acidSeconds[j]>0))
       state.message='이미 작아진 조각이에요 · 물에는 새 조각을 넣으세요';
   }
@@ -315,36 +324,38 @@ export async function createAcidsApparatus(q, options={}) {
       const {body,home}=items['Piston'+i];
       body.setTranslation(home,true);
       body.setLinvel(zero,true);
-      pistonMarks[i]=0;
     }
     Object.assign(state,{acidMl:0,baseMl:0,pH:null,temperature:22,overflow:false,
       streams:[0,0],spills:0,puddles:[],message:'비커를 헹궜어요'});
   }
   function mixingStep(dt) {
     const before=Math.min(state.acidMl,state.baseMl);
+    const oldVolume=state.acidMl+state.baseMl;
     for (let i=0;i<2;i++) {
       const id='Piston'+i, body=items[id].body;
       // The syringe seal supports a released plunger against its weight.
       if (state.held!==id) body.addForce(point(0,body.mass()*9.81,0),true);
       const mark=Math.round(s.clamp((.68-pos(id).y)*100,0,25));
       const key=i?'baseMl':'acidMl';
-      const dose=Math.min(25-state[key],Math.max(0,mark-pistonMarks[i]));
-      pistonMarks[i]=mark;
+      const dose=Math.max(0,mark-state[key]);
       state[key]+=dose;
       state.streams[i]=dose ? .25 : Math.max(0,state.streams[i]-dt);
     }
     const {acidMl,baseMl}=state;
     const reacted=Math.min(acidMl,baseMl)-before;
-    state.temperature=22+(state.temperature-22)*Math.exp(-dt/65)+6.5*reacted/25;
     if (state.overflow || acidMl+baseMl>40) {
       if (!state.overflow) spill(point(.28,floorY,.04));
       state.overflow=true;
       state.pH=null;
+      state.temperature=null;
       state.message=overflowWarning;
       return;
     }
     state.pH=s.mixingPH(acidMl,baseMl);
     if (state.pH===null) return;
+    // Internal energy estimate only: 0.01 M, ~56 kJ/mol, 4.18 J/(mL K).
+    const heat=(state.temperature-22)*oldVolume*4.18*Math.exp(-dt/65)+.56*reacted;
+    state.temperature=22+heat/(4.18*(acidMl+baseMl));
     const band=s.indicator(state.pH), observation=s.mixingVolumes(acidMl,baseMl);
     state.message=observation+' · '+band.name;
     // Skip transient colors that disappear between rendered frames.
@@ -362,9 +373,12 @@ export async function createAcidsApparatus(q, options={}) {
     sprayTime-=dt;
     if (sprayTime<=0) { spray(); sprayTime=.14; }
     const agent=id==='Cleaner0'?'vinegar':'detergent';
-    if (p.y>.27 || state.coating[i]!==agent || !s.cleans(agent,i?'oil':'scale')) return;
-    const v=items[id].body.linvel(), speed=Math.abs(v.x)+Math.abs(v.z);
-    if (speed<.035 || Math.hypot(p.x-sides[i],p.z-cupZ)>.29) return;
+    if (state.coating[i]!==agent || !s.cleans(agent,i?'oil':'scale')) return;
+    const v=body.linvel(),speed=s.wipeSpeed(p.x-sides[i],p.z-cupZ,p.y,state.stains[i],v.x,v.z);
+    if (speed<.035) {
+      if (state.stains[i]) state.message='제거 '+Math.round((1-state.stains[i])*100)+'% · 병 밑 패드를 얼룩에 대고 문지르세요';
+      return;
+    }
     state.stains[i]=Math.max(0,state.stains[i]-speed*dt*.95);
     state.cleaning[i]=true;
     state.message=s.lessons[q][2][i]+' 제거 '+Math.round((1-state.stains[i])*100)+'%';
@@ -424,7 +438,7 @@ export async function createAcidsApparatus(q, options={}) {
       state.time+=h;
       if (state.held) {
         const body=items[state.held].body, p=body.translation();
-        const clearance=daily?.19:lake?.32:0;
+        const clearance=daily?.19:lake?.32:q==='indicator'||q==='carbonate'?.56:0;
         // Raise the tool before crossing the rim. Lower manual targets still hit it.
         physics.pullBodyToward(body,clearance && target.y>clearance && p.y<clearance
           ? point(p.x,target.y,p.z) : target);
@@ -506,9 +520,9 @@ async function mount(canvas,q,options={}) {
   ownModelResources();
   const drops=pool(q==='indicator'||q==='daily-use'?48:0,water,.014);
   const puddles=pool(24,water,.04);
-  const balloons=[], lcds=[], lastMass=[], streams=[], patches=[], stains=[], fish=[];
+  const balloons=[], lcds=[], lastMass=[], streams=[], patches=[], stains=[], fish=[], pads=[];
   const bubbles=pool(q==='carbonate'||q==='daily-use'?32:0,gas,.012);
-  let thermometer, inletStream;
+  let inletStream;
   if (q==='carbonate') {
     const rubber=material('#e084a6',.48), steel=material('#587279');
     sides.forEach((x,i)=>{
@@ -523,12 +537,11 @@ async function mount(canvas,q,options={}) {
       rod(point(x,.40,cupZ),outlet,.019,tube);
       streams.push(rod(outlet,point(outlet.x,.11,cupZ),.012,material(i?'#78bfe8':'#efb86a',.8)));
     });
-    rod(point(.14,.11,-.30),point(.14,.57,-.30),.018,material('#d0e5e9',.58));
-    thermometer=bead(material('#db5245'),.14,.2,-.30,.011,.10,.011);
   } else if (q==='daily-use') {
     sides.forEach((x,i)=>{
       patches.push(bead(material(i?'#bda05d':'#79b8d1',.48),x,.169,cupZ,.25,.006,.12));
       stains.push(node('Stain'+i));
+      pads.push(shape(bag.track(new THREE.CylinderGeometry(.09,.09,1,24)),material('#d89f57'),x,0,cupZ));
     });
   } else if (q==='acidification') {
     inletStream=shape(cube,material('#b7c676',.74),0,0,0);
@@ -546,14 +559,16 @@ async function mount(canvas,q,options={}) {
       const home=lab.items[part].body.translation();
       offset.copy(home).sub(p);
       plane.setFromNormalAndCoplanarPoint(up,p);
-      drag={id:part,x:e.clientX,y:e.clientY,origin:home,target:{...home},moved:false,manual:false};
+      drag={id:part,x:e.clientX,y:e.clientY,origin:home,target:{...home},moved:false,manual:false,
+        start:performance.now(),touch:e.pointerType==='touch'};
       if (q==='indicator' && e.shiftKey) lab.setSqueezing(true);
     },
     onItemMove(ray,e) {
       if (!drag) return;
-      if (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<3) return;
+      if (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<(drag.id.startsWith('Piston')?.4:3)) return;
+      if (!drag.moved) drag.vertical=drag.touch && performance.now()-drag.start>=650;
       drag.moved=true;
-      if (drag.id.startsWith('Piston')) {
+      if (drag.id.startsWith('Piston') || drag.vertical) {
         drag.target.y=drag.origin.y+2*(drag.y-e.clientY)/Math.max(1,canvas.clientHeight);
       } else {
         if (!ray.ray.intersectPlane(plane,hit)) return;
@@ -644,10 +659,12 @@ async function mount(canvas,q,options={}) {
         m.scale.y=.54-bottom;
         m.position.y=(.54+bottom)/2;
       });
-      thermometer.scale.y=.07+.018*(state.temperature-22);
-      thermometer.position.y=.11+thermometer.scale.y;
     } else if (q==='daily-use') {
       stains.forEach((stain,i)=>{
+        const p=tools['Cleaner'+i].position;
+        const bottom=Math.max(p.y-.071, sides.some(x=>Math.abs(x-p.x)<.42 && Math.abs(p.z-cupZ)<.295)?.16:floorY);
+        pads[i].scale.y=Math.max(.006,p.y+.02-bottom);
+        pads[i].position.set(p.x,bottom+pads[i].scale.y/2,p.z);
         stain.scale.setScalar(Math.sqrt(state.stains[i]));
         patches[i].visible=Boolean(state.coating[i]) && state.stains[i]>0;
         patches[i].scale.x=state.smear[i]?.34:.21;

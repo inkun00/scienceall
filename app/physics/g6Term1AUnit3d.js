@@ -12,6 +12,19 @@ export const lessons = {
 
 export function record(q, value) {
   const entries = lessons[q][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
+  if (q==='compare') {
+    const times=/^A ([\d.]+) s \/ B ([\d.]+) s$/.exec(entries[1]);
+    let previousVerdict=value?.previousVerdict;
+    if (times && times[1]===times[2] && entries[2] && entries[2]!=='같은 빠르기') {
+      previousVerdict=entries[2];entries[2]='같은 빠르기';
+    }
+    if (previousVerdict) return {entries,ready:entries.every(Boolean),previousVerdict};
+  }
+  if (q==='braking') {
+    const previousBrake=value?.previousBrake;
+    return {entries,ready:entries.every(Boolean),flatBrake:value?.flatBrake??!entries.some(Boolean),
+      ...(previousBrake && {previousBrake})};
+  }
   if (q === 'carbonate') {
     const mass=/^([\d.]+) g/.exec(entries[1]);
     const used=mass && Number(mass[1])<2;
@@ -61,6 +74,13 @@ export function mixingPH(acidMl,baseMl) {
   return total ? excessPH(.01*(acidMl-baseMl)/total) : null;
 }
 export const cleans = (tool,stain) => (tool==='vinegar' && stain==='scale') || (tool==='detergent' && stain==='oil');
+// Approximate the chalk by its vertical extent and the stain by an ellipse.
+export const immersed = (y,half) => clamp((.372-y+half)/(2*half),0,1);
+export function wipeSpeed(dx,dz,y,remaining,vx,vz) {
+  const scale=Math.sqrt(remaining);
+  if (y>.231 || Math.hypot(dx/(.264*scale+.09),dz/(.176*scale+.09))>1) return 0;
+  return Math.hypot(vx,vz);
+}
 export function lake(hours) {
   const pH = excessPH(2e-5 * -Math.expm1(-Math.max(0,hours)/24));
   return {pH, activity:clamp((pH-4)/3,0,1)};
@@ -76,7 +96,7 @@ export function gateResult(xA,xB,tA,tB) {
   const distance = Math.abs(trackCm(xA)-trackCm(xB)), seconds=Math.abs(tB-tA);
   return {distance, seconds, speed:speed(0,distance,seconds)};
 }
-export const faster = (a,b) => Math.abs(a-b)<.0001 ? '같은 빠르기' : a<b ? 'A가 더 빠름' : 'B가 더 빠름';
+export const faster = (a,b) => Math.abs(a-b)<.01 ? '같은 빠르기' : a<b ? 'A가 더 빠름' : 'B가 더 빠름';
 export const gravity=9.81, friction=.25, heights=[.14,.32];
 export const braking = (height,mu=friction) => ({speed:Math.sqrt(2*gravity*height), distance:height/mu});
 // Integrate a constant braking acceleration, including the fractional final step.

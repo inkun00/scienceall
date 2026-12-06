@@ -46,24 +46,20 @@ export async function createMotionApparatus(q, options={}) {
   let surface;
   for (const z of lanes) {
     const x=braking ? .45:0, hx=braking ? .90:1.37, hz=braking ? .30:.195;
-    surface=solid(x,.125,z,hx,.045,hz,braking ? .25:0);
+    // Extend the deck under the slope so wheels cannot catch its vertical edge.
+    surface=solid(braking?x-.10:x,.125,z,braking?hx+.10:hx,.045,hz,braking ? .25:0);
     for (const side of [-1,1]) {
       rail(x,.177,z+side*(hz-.005),hx,.007,.005);
       rail(side*(rubberX+.013),.23,z,.013,.06,hz,true);
     }
   }
   if (braking) for (const r of ramps) {
-    const slab=physics.addRamp(-.85,.15+r.height/2,r.z,Math.hypot(.8,r.height),.29,.04,r.angle);
+    const slab=physics.addRamp(-.85,.15+r.height/2,r.z,1.12/Math.cos(r.angle),.29,.04,r.angle);
     slab.setFriction(0);
     // The GLB places the cart origin at the very lip. Support its rear axle at launch.
     const extensionX=-1.33;
     const extensionY=.15+r.height/2+(extensionX+.85)*Math.tan(r.angle);
-    physics.addRamp(extensionX,extensionY,r.z,.166/Math.cos(r.angle),.29,.04,r.angle).setFriction(0);
     rails.push({x:extensionX,y:extensionY,z:r.z,hx:.083/Math.cos(r.angle),hy:.02,hz:.145,angle:r.angle});
-    // A shallow overlapping wedge fills the seam between the rotated slab and flat deck.
-    const vertices=[];
-    for (const z of [r.z-.145,r.z+.145]) vertices.push(-.48,.15,z,-.48,rampTop(r,-.48)-.001,z,-.42,.17,z,-.42,.15,z);
-    world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(vertices)).setFriction(0));
   }
   function dynamic(id,home,shape,extra={}) {
     const item=physics.addDynamicBody({...home,shape,mass:1,friction:0,restitution:0,
@@ -80,6 +76,11 @@ export async function createMotionApparatus(q, options={}) {
     attach(item,box(.075,.03,.07),.015,.148,0);
     // Rounded tyre contacts roll over the seam and let gravity pitch the chassis.
     for (const x of [-.092,.092]) for (const dz of [-.101,.101]) {
+      // A spherical contact has a unique bottom point even on the ramp seam.
+      if (braking || compare) {
+        attach(item,RAPIER.ColliderDesc.ball(.044),x,.044,Math.sign(dz)*.072);
+        continue;
+      }
       const wheel=RAPIER.ColliderDesc.cylinder(.015,.044)
         .setRotation({x:Math.SQRT1_2,y:0,z:0,w:Math.SQRT1_2});
       attach(item,wheel,x,.044,dz);
@@ -117,9 +118,13 @@ export async function createMotionApparatus(q, options={}) {
     options.onChange?.(braking?{...saved,wet}:saved);
   }
   function log(i,value) {
+    if (braking && !saved.flatBrake && value) {
+      saved=s.record(q,{flatBrake:true,previousBrake:saved.previousBrake??saved.entries});
+    }
     if (saved.entries[i]===value) return;
+    if (braking && !saved.flatBrake && !saved.previousBrake) saved={...saved,previousBrake:saved.entries};
     const entries=saved.entries.slice(); entries[i]=value;
-    saved=s.record(q,{entries}); publish();
+    saved=s.record(q,{...saved,entries}); publish();
   }
   // Keep the last full run visible until all readings from its replacement exist.
   function logRun(entries) {
@@ -143,6 +148,7 @@ export async function createMotionApparatus(q, options={}) {
   }
   function launchBrake(repeat=true) {
     if (repeat && !brake && !staged && carts[0].body.translation().x>=-.45) chooseHeight(selectedHeight);
+    if (staged) pose(carts[0],staged,ramps[selectedHeight].angle);
     const p=carts[0].body.translation();
     if (!staged && (p.x>=-.45 || brake)) return;
     staged=null;physics.pullBodyToward(carts[0].body,null);
@@ -161,6 +167,12 @@ export async function createMotionApparatus(q, options={}) {
   function beginRun() {
     const start=carts[0].body.translation().x;
     run={start,t:0,travel:0,stamps:[null,null],gateX:[]};
+    if (gates.length) {
+      run.origins=gates.map(g=>g.body.translation());
+      run.direction=Math.sign(carts[0].body.linvel().x);
+      if (run.origins.some(g=>(g.x-start)*run.direction<=0))
+        run.invalid='두 문 바깥에서 문을 향해 밀어 주세요';
+    }
     marks=[start];flashes=[0,0];
   }
   function pushCart() {
@@ -171,10 +183,13 @@ export async function createMotionApparatus(q, options={}) {
   }
   function grab(id) {
     held=id;target={...items[id].body.translation()};
-    if (q==='speed-gates'||q==='position-time') run=null;
+    if (q==='speed-gates'||q==='position-time') {
+      run=null;
+      message=q==='speed-gates'?'문을 맞추고 바깥에서 다시 미세요':'놓은 위치에서 새로 시간을 재요';
+    }
     if (compare && id.startsWith('Cart')) race=null;
     if (braking && id==='Cart') {staged=null;brake=null;crash=false;}
-    if (id==='Line') {log(2,'');if (!brake) resetCones();}
+    if (id==='Line') {log(2,'');if (!brake) resetCones();else brake.movedLine=true;}
   }
   function release(flick=0,cancelled=false) {
     if (!held) return;
@@ -237,14 +252,24 @@ export async function createMotionApparatus(q, options={}) {
       message=run.t.toFixed(2)+' s · 위치 '+cm(s.trackCm(after));
       return;
     }
+    if (run.stamps.every(t=>t!==null)) return;
+    if ((after-before)*run.direction<-.0001) run.invalid='방향이 바뀌었어요 · 바깥에서 다시 밀어 주세요';
     gates.forEach(({body},i)=>{
       const g=body.translation();
-      if (Math.abs(g.z+.2)>=.12 || Math.abs(g.z-p.z)+.116>.1575 || p.y<g.y-.025 || p.y+.178>g.y+.363) return;
+      if (Math.abs(g.x-run.origins[i].x)>.003 || Math.abs(g.z-p.z)+.116>.1575 ||
+          p.y<g.y-.025 || p.y+.178>g.y+.363)
+        run.invalid='문이 움직였거나 궤도에서 벗어났어요 · 가운데에 놓고 다시 미세요';
+      for(let j=0;j<body.numColliders();j++) world.contactPairsWith(body.collider(j),other=>{
+        if(other.parent()?.handle===carts[0].body.handle && physics.hasContact(body.collider(j),other))
+          run.invalid='기둥에 충돌했어요 · 문을 맞추고 다시 미세요';
+      });
+      if (run.invalid) return;
       const time=s.crossing(before,after,g.x,t,STEP);
       if (time===null) return;
       flashes[i]=elapsed+.2;
       if (run.stamps[i]===null) {run.stamps[i]=time;run.gateX[i]=g.x;}
     });
+    if (run.invalid) {message=run.invalid;return;}
     if (run.stamps.every(t=>t!==null)) {
       const result=s.gateResult(...run.gateX,...run.stamps);
       if (result.seconds>0) {
@@ -260,7 +285,7 @@ export async function createMotionApparatus(q, options={}) {
       message='출발 높이 '+(brake.height*100).toFixed(1)+' cm · 현재 속력 '+Math.hypot(v.x,v.y).toFixed(2)+' m/s';
       return;
     }
-    entrySpeed??=Math.hypot(v.x,v.y);
+    entrySpeed??=Math.abs(v.x);
     for (const cone of cones) {
       for (let i=0;i<cart.body.numColliders();i++) {
         if (physics.hasContact(cart.body.collider(i),cone.collider) ||
@@ -272,16 +297,19 @@ export async function createMotionApparatus(q, options={}) {
     message=crash?'안전선 충돌! 제동 거리보다 가까워요':'제동 거리 '+(p.x+.45).toFixed(2)+' m';
     brake.stopped=Math.hypot(v.x,v.y,v.z)<.025?brake.stopped+STEP:0;
     if (brake.stopped<.2) return;
-    if (!crash && !brake.bumper && !brake.mixedSurface) {
+    if (!crash && !brake.bumper && !brake.mixedSurface && !brake.movedLine) {
+      if (brake.lane===1) log(2,'');
       log(brake.lane,'높이 '+(brake.height*100).toFixed(1)+' cm · 진입 '+entrySpeed.toFixed(2)+' m/s · 정지 '+(p.x+.45).toFixed(2)+' m');
       if (brake.lane===1 && brake.height>=ramps[1].height-.012 && items.Line.body.translation().x>p.x+.145 &&
         cones.every(c=>Math.abs(c.body.rotation().w)>.98)) log(2,'안전선까지 '+(items.Line.body.translation().x-p.x-.145).toFixed(2)+' m 여유');
     }
     if (brake.bumper && !crash) message='완충대에 닿았어요 · 출발 높이를 낮춰 보세요';
+    if (brake.mixedSurface || brake.movedLine) message='도중에 조건이 바뀌었어요 · 차를 다시 놓으세요';
     brake=null;
   }
   function step() {
     const before=carts.map(c=>c.body.translation().x);
+    if (braking) surface.setFriction(brake && entrySpeed==null ? 0 : wet?.12:.25);
     physics.stepFixed(STEP,()=>{
       if (held) physics.pullBodyToward(items[held].body,target);
       if (braking && held==='Cart') message='출발 높이 '+(Math.max(0,carts[0].body.translation().y-.17)*100).toFixed(1)+' cm';

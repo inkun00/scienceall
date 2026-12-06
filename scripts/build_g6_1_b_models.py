@@ -99,10 +99,10 @@ def sun(s):
             tube(s,'air',a,b,.011)
     points=[]
     for j in range(41):
-        t=j/40
-        az=pi*(.5+t)
-        alt=(22+43*sin(pi*t))*pi/180
-        points.append((.95*cos(alt)*sin(az),.10+.95*sin(alt),-.95*cos(alt)*cos(az)))
+        hour_angle=(-60+3*j)*pi/180
+        latitude=37*pi/180
+        points.append((-.95*sin(hour_angle),.10+.95*cos(latitude)*cos(hour_angle),
+                       .95*sin(latitude)*cos(hour_angle)))
     for a,b in zip(points,points[1:]):
         tube(s,'trim',a,b,.014)
     ball(s,'gold',points[0],(.094,)*3,name='Sun')

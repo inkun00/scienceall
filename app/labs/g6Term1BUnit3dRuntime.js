@@ -36,8 +36,9 @@ function drawSection(ctx,w,h,q,i,sharpness) {
     const radius=stem?90:53+17*i;
     oval(w/2,h/2,radius*1.65,radius,stem?'#83ae69':['#709555','#86ab58','#dd6045'][i]);
     oval(w/2,h/2,radius*1.32,radius*.79,stem?'#dbdba4':'#f1d69b');
-    for(let j=0;j<8;j++){
-      const a=j*Math.PI/4;
+    const count=stem?6:8;
+    for(let j=0;j<count;j++){
+      const a=j*2*Math.PI/count;
       oval(w/2+radius*(stem?1.19:.60)*Math.cos(a),h/2+radius*(stem?.68:.45)*Math.sin(a),
         stem?9:5+2*i,stem?8:4+2*i,stem?'#b62e32':i===2?'#704e34':'#b49b68');
     }
@@ -87,6 +88,8 @@ async function mount(canvas,q,options={}) {
     bench.preparePart(mesh,id,targets,highlights);
   }
   const [title,guide,labels]=science.lessons[q];
+  // The workshop light would cast a second, stationary gnomon shadow.
+  if(q==='sun-path') model.traverse(mesh=>{mesh.receiveShadow=false;});
   const board=bench.createWallBoard(0,1.61,-1.48,2.85,.50);
   const screen=['cells','stems','flower-fruit'].includes(q)
     ? bench.createWallBoard(0,q==='cells'?.98:1.02,q==='cells'?-.41:-.66,q==='cells'?.81:1.0,.39):null;
@@ -123,7 +126,8 @@ async function mount(canvas,q,options={}) {
   }
   const sight=q==='orbit'?new THREE.ArrowHelper(vec(1),vec(),.38,0xffcd4f,.08,.05):null;
   if(sight) model.add(sight);
-  let saved,held,setting,elapsed,engaged,current,frame,previous,acc=0;
+  let saved,held,setting,elapsed,times,engaged,current,frame,previous,acc=0;
+  let origin,notice;
   const plane=new THREE.Plane(),hit=vec(),offset=vec();
   function park(id){
     const item=items[id];
@@ -134,6 +138,7 @@ async function mount(canvas,q,options={}) {
   }
   function reset(value){
     held=null;elapsed=0;setting=0;engaged=false;current=guide;
+    times=[0,0];notice='';
     saved=science.record(q,value);Object.keys(items).forEach(park);
     bench.showHand(null);bench.setHighlights(highlights,null);options.onChange?.(saved);
   }
@@ -151,15 +156,32 @@ async function mount(canvas,q,options={}) {
     const id=held,item=items[id],p=item.mesh.position;
     held=null;bench.showHand(null);
     if(id===handle) return;
-    if(cancelled){park(id);return;}
-    const candidates=q==='orbit'?Object.keys(sockets):[id];
-    const slot=candidates.find(key=>{
-      const [x,,z]=sockets[key];return Math.hypot(p.x-x,p.z-z)<.31;
-    });
-    if(!slot || (id==='Lens'&&!landed('Stem'))){park(id);return;}
-    const [x,y,z,base]=sockets[slot];
+    if(cancelled){
+      park(id);item.socket=origin.socket;p.copy(origin.p);
+      item.body.setTranslation(p,true);item.body.setNextKinematicTranslation(p);
+      if(origin.dynamic) item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+      notice='이동을 취소했어요';return;
+    }
+    let slot=id;
+    if(id==='Stem') park('Lens');
+    if(q==='orbit'){
+      const view=science.orbitView(p.x,p.z);
+      if(!view){park(id);notice='지구를 둥근 궤도 위에 놓으세요';return;}
+      p.set(.65*view.x,.215,.65*view.z);
+      if(view.station===null){item.socket='Ring';return;}
+      slot='Station'+view.station;
+    } else {
+      if(id==='Lens'&&!landed('Stem')){park(id);notice='먼저 줄기를 물에 담그세요';return;}
+      const [x,,z]=id==='Lens'?items.Stem.mesh.position.toArray():sockets[id];
+      if(!science.fits(id,p.x-x,p.z-z)){
+        park(id);
+        notice=q==='roots'||q==='leaves'?'같은 쪽 받침 안에 맞추세요':id==='Lens'?'줄기 끝에 맞추세요':'받침 가운데에 맞추세요';
+        return;
+      }
+    }
+    const [,y,,base]=sockets[slot];
     if(q==='cells'||q==='flower-fruit') ids.filter(k=>k!==id).forEach(park);
-    item.socket=slot;p.set(x,y+base+.12,z);
+    item.socket=slot;p.y=y+base+.12;
     item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
     item.body.setTranslation(p,true);item.body.setLinvel(vec(),true);
   }
@@ -167,9 +189,9 @@ async function mount(canvas,q,options={}) {
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick){
       held=pick.part;
-      const item=items[held];item.socket=null;
-      if(held==='Stem'){park('Lens');elapsed=0;}
-      if(q==='leaves'||q==='roots') elapsed=0;
+      const item=items[held];
+      origin={socket:item.socket,p:item.mesh.position.clone(),dynamic:item.body.isDynamic()};
+      notice='';item.socket=null;
       item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
       offset.copy(item.mesh.position).sub(pick.point);
@@ -183,10 +205,10 @@ async function mount(canvas,q,options={}) {
       if(held===handle) {
         setting=science.clamp((hit.x+.78)/1.56,0,1);
         const mark=Math.round(setting*2)/2;
-        if(held==='Time' && Math.abs(setting-mark)<.0225) setting=mark;
+        if(held==='Time' && Math.abs(setting-mark)<.005) setting=mark;
       }
       else items[held].mesh.position.set(science.clamp(hit.x,-1.38,1.38),
-        held==='Lens'?.86:q==='cells'?.54:.40,science.clamp(hit.z,-1.17,1.17));
+        held==='Lens'?.86:q==='cells'?.54:q==='orbit'?.215:.40,science.clamp(hit.z,-1.17,1.17));
     },onItemUp:release,
   });
   function observe(){
@@ -206,9 +228,10 @@ async function mount(canvas,q,options={}) {
         }
       }
     } else if(q==='roots'||q==='leaves'){
-      if(ids.every(landed)) elapsed=Math.min(5,elapsed+dt);
-      const levels=[false,true].map(b=>science.waterLevel(b,elapsed));
-      const count=science.dropletCount(true,elapsed);
+      ids.forEach((id,i)=>{times[i]=science.contactTime(times[i],landed(id),dt);});
+      elapsed=Math.min(...times);
+      const levels=times.map((t,i)=>science.waterLevel(i,t));
+      const count=science.dropletCount(true,times[0]);
       if(q==='roots'){
         levels.forEach((ml,i)=>{
           const mesh=node('Water'+i);mesh.scale.y=.30*ml/100;mesh.position.y=.02+mesh.scale.y/2;
@@ -218,14 +241,15 @@ async function mount(canvas,q,options={}) {
         drops.forEach((dot,j)=>{dot.visible=j<count;});
         current='왼쪽 '+count+'방울 · 오른쪽 0방울';
       }
+      current+=' · '+times.map(t=>t.toFixed(1)+'초').join(' / ');
       if(elapsed===5) ids.forEach((_,i)=>log(i,q==='roots'?Math.round(levels[i])+' mL':science.dropletCount(!i,elapsed)+'방울'));
     } else if(q==='stems'){
-      if(landed('Stem')) elapsed=Math.min(5,elapsed+dt);
+      elapsed=science.contactTime(elapsed,landed('Stem'),dt);
       const height=science.capillaryHeight(elapsed);
       for(let j=0;j<6;j++){
         const m=node('Dye'+j);m.visible=height>.001;m.scale.y=height;m.position.y=height/2;
       }
-      const inspecting=elapsed===5 && landed('Lens');
+      const inspecting=elapsed===5 && landed('Stem') && landed('Lens');
       screen(String(Boolean(inspecting)),(ctx,w,h)=>drawSection(ctx,w,h,q,inspecting?0:-1,1));
       current='물관을 따라 '+Math.round(height*100)+' cm 상승';
       if(elapsed===5) log(0,current);
@@ -235,28 +259,34 @@ async function mount(canvas,q,options={}) {
       node('Sun').position.set(.95*s.x,.10+.95*s.y,.95*s.z);
       shadow.position.set(s.shadowX/2,.106,s.shadowZ/2);shadow.scale.z=s.length;
       shadow.rotation.y=Math.atan2(s.shadowX,s.shadowZ);
-      current=hour.toFixed(1)+'시 · 고도 '+s.altitude.toFixed(0)+'° · 그림자 '+(s.length*100).toFixed(0)+' cm';
+      const minutes=Math.round(hour*60);
+      current=Math.floor(minutes/60)+'시 '+minutes%60+'분 · 고도 '+s.altitude.toFixed(1)+'° · 그림자 '+(s.length*100).toFixed(1)+' cm';
       const i=Math.round(setting*2);
-      if(engaged && Math.abs(setting*2-i)<.045) log(i,['서북서','북','동북동'][i]+'쪽 · '+(s.length*100).toFixed(0)+' cm');
+      if(engaged && setting*2===i) log(i,['서북서','북','동북동'][i]+'쪽 · '+(s.length*100).toFixed(0)+' cm');
     } else if(q==='star-path'){
       const hours=setting*6,deg=science.starAngle(hours);
       node('Sky').rotation.z=THREE.MathUtils.degToRad(deg);
-      current=hours.toFixed(1)+'시간 · 북극성 중심 반시계 방향 '+deg.toFixed(0)+'°';
+      current=hours.toFixed(2)+'시간 · 북쪽을 볼 때 반시계 방향 '+deg.toFixed(1)+'°';
       const i=Math.round(setting*2);
-      if(engaged && Math.abs(setting*2-i)<.045) log(i,deg.toFixed(0)+'° · 북극성 위치 거의 일정');
+      if(engaged && setting*2===i) log(i,deg.toFixed(0)+'° · 북극성 위치 거의 일정');
     } else if(q==='day-night'){
       const angle=setting*360,light=science.illuminance(angle);
       node('Globe').rotation.y=THREE.MathUtils.degToRad(angle);
-      current='마을의 상대 조도 '+Math.round(light*100)+'% · '+(light>.001?'낮':'밤');
+      current=((Math.round(angle)%360+360)%360)+'° · 마을의 상대 조도 '+Math.round(light*100)+'% · '+science.dayPhase(angle);
       if(engaged && (light>.8||Math.cos(angle*Math.PI/180)<-.5)) log(light>.8?0:1,light>.8?'태양 쪽을 향함':'태양 반대쪽을 향함');
     } else if(q==='orbit'){
-      sight.visible=Boolean(landed('Earth'));
+      const p=node('Earth').position,s=science.orbitView(p.x,p.z);
+      const settled=landed('Earth');
+      sight.visible=Boolean(s && (held==='Earth'||items.Earth.socket==='Ring'||settled));
       if(sight.visible){
-        const p=node('Earth').position,s=science.orbitPhase(Math.atan2(-p.z,p.x));
-        sight.position.copy(p);sight.setDirection(vec(s.x,-.13,s.z).normalize());
-        current=labels[s.i]+' 밤하늘 · '+s.sky;log(s.i,s.sky);
+        sight.position.copy(p);sight.setDirection(vec(p.x,p.y-.245,p.z).normalize());
+        current='봄 기준 '+(Math.round(s.degrees)%360)+'° · 태양 반대쪽';
+        if(settled && s.station!==null){
+          current+=' · '+labels[s.i]+' 별자리 예 '+s.sky;log(s.i,s.sky);
+        }
       }
     }
+    if(notice) current=current===guide?notice:notice+' · '+current;
   }
   function advance(){
     for(const {body,mesh} of Object.values(items)){

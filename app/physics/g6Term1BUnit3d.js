@@ -25,6 +25,10 @@ export function record(quest,value) {
   return {entries,ready:entries.every(Boolean)};
 }
 export const clarity = (slide,focus) => Math.exp(-((focus-[.35,.72][slide])**2)/.013);
+// Clearance for the sample under the objective, cup opening, cover and stage.
+const clearance={Slide:.055,Plant:.125,Stem:.14,Lens:.075,Cover:.08,Specimen:.14};
+export const fits=(id,dx,dz)=>Math.hypot(dx,dz)<=clearance[id.replace(/\d+$/,'')];
+export const contactTime=(t,contact,dt)=>clamp(t+(contact?dt:0),0,5);
 export const waterLevel = (blocked,t) => 100-(blocked?1:36)*clamp(t/5,0,1);
 export const capillaryHeight = t => .60*Math.sqrt(clamp(t/5,0,1));
 export const dropletCount = (leafy,t) => leafy ? Math.floor(32*clamp(t/5,0,1)) : 0;
@@ -41,10 +45,21 @@ export function sunPath(hour,h=.30) {
 }
 export const starAngle = hours => 15*hours;
 export const illuminance = degrees => Math.max(0,Math.cos(radians(degrees)));
+export function dayPhase(degrees) {
+  const dot=Math.cos(radians(degrees));
+  return Math.abs(dot)<.01?'낮밤 경계':dot>0?'낮':'밤';
+}
 export const constellations = ['사자자리','백조자리','페가수스자리','오리온자리'];
 export function orbitPhase(angle) {
   const i=((Math.round(angle/(Math.PI/2))%4)+4)%4;
   return {i,sky:constellations[i],x:Math.cos(angle),z:-Math.sin(angle)};
+}
+export function orbitView(x,z) {
+  if(Math.abs(Math.hypot(x,z)-.65)>.085) return null;
+  const angle=Math.atan2(-z,x),phase=orbitPhase(angle);
+  const station=mounts.orbit['Station'+phase.i];
+  return {...phase,degrees:(angle*180/Math.PI+360)%360,
+    station:Math.hypot(x-station[0],z-station[2])<=.105?phase.i:null};
 }
 
 // Coordinates of the contact surfaces, and the distance from each object's origin to its base.

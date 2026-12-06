@@ -183,7 +183,7 @@ function piston(lab,i,y) {
   lab.release();
   advance(lab,6);
 }
-test('piston displacement dispenses once per downstroke, retains volume on refill, heats, cools and overflows',()=>
+test('piston dispenses to the deepest mark, retains volume on withdrawal, heats, cools and overflows',()=>
   experiment('mixing',lab=>{
     advance(lab,60);
     const a=lab.state;
@@ -196,7 +196,7 @@ test('piston displacement dispenses once per downstroke, retains volume on refil
     assert.equal(a.acidMl,15);
     piston(lab,1,.53);
     near(a.pH,mixingPH(15,15),.00001);
-    assert.ok(a.temperature>25.5);
+    near(a.temperature,22+.56/(2*4.18),.003);
     const warm=a.temperature;
     advance(lab,120);
     assert.ok(a.temperature<warm && a.temperature>22);
@@ -207,7 +207,7 @@ test('piston displacement dispenses once per downstroke, retains volume on refil
     assert.equal(a.acidMl,25);
     assert.ok(a.overflow && a.puddles.length===1);
     assert.match(a.message,/비커가 넘쳤어요/);
-    near(a.temperature,28.5,1);
+    assert.equal(a.temperature,null);
     piston(lab,1,.68);
     assert.equal(a.baseMl,25);
     lab.rinseBeaker();
