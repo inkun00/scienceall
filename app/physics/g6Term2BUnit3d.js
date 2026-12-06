@@ -1,9 +1,9 @@
 export { createSupport, createFoot } from './g6Term2AUnit3d.js';
 export const lessons = {
-  'closed-loop': ["전선 끝을 이어 불 켜기","두 집게를 같은 단자에 놓은 뒤 하나를 다른 단자로 옮기세요.",["같은 단자","서로 다른 단자"]],
+  'closed-loop': ["전선 끝을 이어 불 켜기","집게 한 개의 금속 끝을 단자에 대고, 나머지 집게를 다른 단자에 대 보세요.",["한 끝만 연결","서로 다른 단자"]],
   'conductor': ["시험편 회로","시험편을 하나씩 두 접점 사이에 놓고 전류를 비교하세요.",["구리","흑연","플라스틱"]],
   'series': ["직렬 전지와 밝기","빈 슬롯에 도선과 두 번째 전지를 번갈아 끼워 보세요.",["연결 도선","두 번째 전지"]],
-  'electromagnet': ["전자석과 철 조각","철 조각을 철심 가까이 놓고 전원을 켜세요. 감은 수를 바꾸고 전원을 끄세요.",["30회 흡착","60회 흡착","전원을 끈 뒤"]],
+  'electromagnet': ["전자석과 철 조각","철을 처음 위치에 두고 전원을 켜세요. 2초 뒤 끄고 철을 다시 놓아 감은 수만 바꿔 비교하세요.",["30회 감았을 때","60회 감았을 때","전원을 끈 뒤"]],
   'efficient': ["같은 밝기, 다른 소비 전력","탐침으로 두 조명과 TV를 재세요. TV 플러그를 뽑고 다시 재세요.",["LED","백열전구","TV 대기","TV 플러그 뽑힘"]],
   'heat-survey': ["마을의 표면 온도 지도","같은 시각에 온도계를 세 곳에 대고 표면 온도를 비교하세요.",["나무 그늘","풀밭","아스팔트"]],
   'rain-design': ["같은 비가 내린 마을","바닥을 시험대에 놓고 비 내리기를 누르세요. 두 바닥에 모인 물을 비교하세요.",["빗물 정원","단단한 포장"]],
@@ -41,13 +41,19 @@ export const toolLabels = {
   Thermometer: '표면 온도계',
   Garden: '빗물 정원', Paving: '단단한 포장',
   Survey: '측량기', Lens: '생물 돋보기', Tester: '수질 측정기',
-  Temp: '온도계', Gauge: '우량계', Camera: '생태 카메라', Map: '온도 지도', Volume: '유출량', Tracks: '발자국 사진', Climate: '기후 연구원', Engineer: '수자원 공학자', Biologist: '생태학자',
+  Temp: '온도계', Gauge: '우량계', Camera: '생태 카메라', Map: '온도 지도', Volume: '강수량', Tracks: '발자국 사진', Climate: '기후 연구원', Engineer: '수자원 공학자', Biologist: '생태학자',
 };
 
 export const planGroups = [['Temp','Gauge','Camera'],['Map','Volume','Tracks'],['Climate','Engineer','Biologist']];
 export function record(q,value) {
   const entries = lessons[q][2].map((_,i)=>typeof value?.entries?.[i]==='string' ? value.entries[i] : '');
-  return { entries, ready:entries.every(Boolean) };
+  const old=entries.slice();
+  if(q==='closed-loop' && entries[0].startsWith('같은 단자')) entries[0]='';
+  if(q==='electromagnet') for(const i of [0,1]) if(entries[i].includes('흡착')) entries[i]='';
+  const choices=q==='career-plan' && entries.map((label,i)=>planGroups[i].find(id=>toolLabels[id]===label));
+  if(choices) choices.forEach((id,i)=>{if(!id)entries[i]='';});
+  const previous=value?.previous ?? (entries.some((v,i)=>v!==old[i]) ? old : undefined);
+  return { entries, ...(previous && {previous}), ready:choices ? proposalComplete(choices) : entries.every(Boolean) };
 }
 export const loopClosed = (a,b) => (a===0 && b===1) || (a===1 && b===0);
 export const conductorCurrent = id => 1.5 / (18 + ({Copper:1, Graphite:17}[id] ?? Infinity));
@@ -65,4 +71,5 @@ export function rainfall(id,litres=30) {
 }
 export const clue = (id,slot) => toolsByQuest['job-tools'][slot]===id
   ? ['높이 차 1.2 m','물가에 남은 새 발자국','하천 수온 21.8 °C'][slot] : '';
-export const proposalComplete = choices => planGroups.every((group,i)=>group.includes(choices[i]));
+export const proposalComplete = choices => planGroups.every((group,i)=>group.includes(choices[i])) &&
+  planGroups[0].indexOf(choices[0])===planGroups[1].indexOf(choices[1]);

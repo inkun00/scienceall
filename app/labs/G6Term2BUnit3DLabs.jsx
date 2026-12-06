@@ -1,21 +1,40 @@
 import React from 'react';
+import './g6-second.css';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record } from '../physics/g6Term2BUnit3d.js';
 
 const loadRuntime=()=>import('./g6Term2BUnit3dRuntime.js');
 
+const notes={
+  'closed-loop':'집게의 은색 끝을 단자에 놓아요. 합선은 위험해요. 실제 전지로 따라 하지 마세요. 전류와 전지 온도는 모형 값이에요.',
+  conductor:'같은 전지와 전구를 써요. 전류는 이 크기와 재료의 시험편에 정한 모형 값이에요.',
+  series:'같은 1.5 V 전지와 저항이 일정한 전구 모형이에요. 전력이 4배여도 눈에 보이는 밝기가 꼭 4배가 되지는 않아요.',
+  electromagnet:'철을 직접 옮기면 자유 관찰이에요. 비교할 때는 철을 다시 놓고 전원을 켜세요. 같은 전류를 흘려 2초 동안 한꺼번에 가장 많이 붙은 개수를 기록해요. 개수와 시간은 모형 값이에요.',
+  efficient:'같은 밝기의 조명 두 개와 TV의 예예요. W는 지금 쓰는 전력, Wh는 측정하는 동안 쓴 전기 에너지의 합이에요. 플러그를 TV 옆 자리에서 끌어 빼 보세요.',
+  'heat-survey':'맑은 날 오후 2시, 가상 마을의 땅 표면 온도예요. 어디에 그늘을 만들면 좋을까요?',
+  'rain-design':'같은 넓이에 비 30 L가 내려요. 이 마을에서는 정원에 80%, 포장에 10%가 스며들고 나머지는 흘러가요. 실제 비율은 흙과 날씨에 따라 달라요.',
+  'job-tools':'가상 마을의 조사 자료예요. 하천 물의 온도만으로 물이 깨끗한지 알 수 있을까요?',
+  'career-plan':'기구로 직접 얻을 수 있는 자료를 고르세요. 어느 전문가와도 협력할 수 있어요. 내가 맡고 싶은 일과 이 자료를 어디에 쓸지 설명해 보세요.',
+};
+
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
-  const {entries}=record(quest,value);
+  const {entries,previous}=record(quest,value);
   return <Matter3DShell {...{mountName,loadRuntime,value,change}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={[guide]}
+    showLiveReading="below" resetLabel="기구·기록 초기화"
+    activityControls={()=><>
+      <p className="quiet-text">{notes[quest]}</p>
+      {previous && <p className="quiet-text">이전 기록 · {previous.filter(Boolean).join(' / ')}. 비교 조건이 바뀌었어요. 빈칸을 다시 관찰해 보세요.</p>}
+    </>}
+    defaultHint={guide} guideItems={[guide,'기구나 이름표가 작으면 두 손가락을 벌리거나 마우스 휠로 확대해요. 시점 초기화를 눌러도 기록은 남아요.']}
     logItems={labels.map((label,i)=>({label,value:entries[i] || '관찰 전'}))}
-    toolbar={controls=><div className="story-controls-row">
+    toolbar={controls=><div className="story-controls-row g6-second-toolbar">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
       {quest==='series' && <button type="button" onClick={()=>controls.current?.flipCell?.()}>전지 방향 뒤집기 (±)</button>}
       {quest==='electromagnet' && <>
         <button type="button" onClick={()=>controls.current?.togglePower()}>전원 켜기 / 끄기</button>
+        <button type="button" onClick={()=>controls.current?.restoreIron()}>철 다시 놓기 · 전원 끄기</button>
         <button type="button" onClick={()=>controls.current?.toggleTurns()}>30회 / 60회 전환</button>
         <button type="button" onClick={()=>controls.current?.flipPolarity?.()}>전지 극성 반전 (±)</button>
       </>}

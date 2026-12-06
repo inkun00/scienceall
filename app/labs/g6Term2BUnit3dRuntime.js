@@ -40,7 +40,7 @@ async function mount(canvas,q,options={}) {
   });
   const [title,guide,labels]=science.lessons[q];
   const board=bench.createWallBoard(0,1.5,-1.4,2.84,.55);
-  let saved,held,candidate,rainTime;
+  let saved,held,candidate,origin,rainTime;
   let reading=guide,frame,last,acc=0;
   const plane=new THREE.Plane(), hit=vec(), offset=vec();
   function move(item,p,dynamic){
@@ -69,7 +69,7 @@ async function mount(canvas,q,options={}) {
   function log(i,message){
     if(saved.entries[i]===message) return;
     const entries=[...saved.entries]; entries[i]=message;
-    saved=science.record(q,{entries});options.onChange?.(saved);
+    saved=science.record(q,{...saved,entries});options.onChange?.(saved);
   }
   function land(item,i){
     for(const other of items) if(other!==item && other.slot===i){
@@ -91,8 +91,7 @@ async function mount(canvas,q,options={}) {
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick){
       held=items.find(it=>it.id===pick.part);
-      candidate=held.slot;
-      if(q===planQuest && held.slot>=0) log(held.slot,'');
+      origin=candidate=held.slot;
       if(q==='rain-design' && held.slot>=0) rainTime=-1;
       held.slot=-1;move(held,held.mesh.position,false);
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
@@ -110,11 +109,14 @@ async function mount(canvas,q,options={}) {
         held.mesh.position.copy(stations[candidate]);held.mesh.position.y+=.12;
       } else held.mesh.position.set(clamp(hit.x,-1.31,1.31),.26,clamp(hit.z,-.91,.91));
     },
-    onItemUp(){
+    onItemUp(cancelled){
       if(!held) return;
+      if(cancelled) candidate=origin;
+      if(q===planQuest && origin>=0 && candidate!==origin) log(origin,'');
       if(candidate>=0 && (q!==planQuest || science.planGroups[candidate].includes(held.id))){
         if(q==='rain-design') rainTime=-1;
         land(held,candidate);
+        options.onHint?.(guide);
       } else {
         if(candidate>=0) options.onHint?.('블록과 같은 범주의 칸에 놓으세요.');
         park(held);
@@ -153,6 +155,8 @@ async function mount(canvas,q,options={}) {
     } else if(q===planQuest){
       const choices=[];
       for(const it of landed){choices[it.slot]=it.id;log(it.slot,science.toolLabels[it.id]);}
+      if(choices[0] && choices[1] && !science.proposalComplete([choices[0],choices[1],'Climate']))
+        reading='이 기구로 모을 수 있는 증거를 다시 골라 보세요.';
       if(science.proposalComplete(choices)) reading=choices.map(id=>science.toolLabels[id]).join(' · ');
     }
   }
@@ -172,6 +176,7 @@ async function mount(canvas,q,options={}) {
       const p=held.mesh.position;
       bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
     }
+    options.onLiveReading?.(reading===guide?'':reading);
     const lines=[reading,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);

@@ -6,7 +6,7 @@ export const lessons = {
   'heating-angle': ['같은 빛을 받는 두 지표', '램프를 손으로 움직여 각도를 바꾸고, 두 지표에 같은 시간 동안 비춰 보세요.', ['왼쪽 지표 중심의 온도 변화', '오른쪽 지표 중심의 온도 변화']],
   'axis-tilt': ['자전축과 계절 변화', '각 지구본을 여름과 겨울 받침에 모두 놓아 보세요.', ['23.5° 여름', '23.5° 겨울', '0° 여름', '0° 겨울']],
   'material-change': ['표본의 변화 전후', '렌즈를 각 표본대에 놓고 확대 화면에서 변화 전후를 비교하세요.', ['얼음과 물', '철과 종이']],
-  'oxygen-cover': ['덮개 속 가상 불꽃', '촛불을 덮고 살짝 들어 본 뒤 다시 덮으세요. 불꽃이 꺼지면 덮개를 치우세요.', ['틈을 열었을 때', '완전히 덮었을 때', '꺼진 뒤 열었을 때']],
+  'oxygen-cover': ['덮개 속 가상 불꽃', '가상 촛불을 덮으세요. 덮개를 위아래로 끌어 틈을 바꾸고 놓으세요. 꺼지면 옆으로 치우세요.', ['틈을 열었을 때', '완전히 덮었을 때', '꺼진 뒤 열었을 때']],
   products: ['연소 전후 기체 분석', '두 시료병에 탐침을 놓고 물방울과 석회수 반응을 비교하세요.', ['연소 전', '연소 후']],
   'air-impact': ['같은 밝기로 마을 비추기', '두 자리에 발전기를 놓으세요. 화석 전원을 청정 전원으로 바꿔 보세요.', ['화석 전원 포함', '청정 전원만']],
 };
@@ -23,7 +23,10 @@ export const stationLabels = {
 export function record(quest, value) {
   const entries = quest==='heating-angle' ? heatingObservationEntries(value?.heat) :
     lessons[quest][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
-  return { entries, ready: entries.every(Boolean) };
+  const old = value?.entries;
+  const previous = quest==='heating-angle' && (value?.previous ??
+    (Array.isArray(old) && old.some((v,i)=>v && !entries[i]) ? old : undefined));
+  return { entries, ...(previous && {previous}), ready: entries.every(Boolean) };
 }
 const solarTickSpacing = .78;
 const solarSnapRadius = .04;
@@ -176,7 +179,7 @@ export function materialChange(sample) {
 }
 export const freshCandle = () => ({ oxygen: 21, lit: true });
 export function stepCandle({ oxygen, lit }, cover, seconds) {
-  const supply = cover === 'sealed' ? 0 : cover === 'ajar' ? 1 : 3;
+  const supply = typeof cover==='number' ? clamp(cover,0,1) : cover === 'sealed' ? 0 : cover === 'ajar' ? 1 : 3;
   const consumption = lit && cover !== 'open' ? 1.2 : 0;
   const next = supply ? 21 - consumption / supply + (oxygen - 21 + consumption / supply) * Math.exp(-supply * seconds)
     : Math.max(15, oxygen - consumption * seconds);

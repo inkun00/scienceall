@@ -119,3 +119,17 @@ test('all eight labs override upperLabs, load the named apparatus, and require e
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });
+
+test('unpaired heating notes are preserved without granting a comparison',()=>{
+  const old={entries:['왼쪽 24도','오른쪽 22도'],ready:true};
+  const value=s.record('heating-angle',old);
+  assert.equal(value.ready,false);
+  assert.deepEqual(s.record('heating-angle',value).previous,old.entries);
+});
+
+test('two released air gaps admit different amounts of air; opening early saves the flame',()=>{
+  const sealed=s.stepCandle(s.freshCandle(),'sealed',3);
+  const small=s.stepCandle(sealed,.25,10), large=s.stepCandle(sealed,1,10);
+  assert.ok(small.lit && large.lit && small.oxygen<large.oxygen);
+  assert.ok(s.stepCandle(sealed,'open',5).lit);
+});

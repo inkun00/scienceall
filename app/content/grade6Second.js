@@ -197,7 +197,7 @@ const combustion = unit('combustion', '물질의 연소', '맑은 공기를 되�
   '분석소가 연소의 증거와 공기를 지킬 방법을 전시했어요. 가상 실험 기록이 마을의 선택을 도와줍니다.', [
   {
     id: 'material-change', title: '모양 변화와 물질 변화 비교하기',
-    mission: '얼음 표본과 철 표본에 관찰 렌즈를 대고 전후 모습을 확인해요.',
+    mission: '얼음, 철, 종이 표본에 관찰 렌즈를 대고 전후 모습을 확인해요.',
     concept: '물질의 상태·모양이 달라지는 경우와 새로운 물질이 생기는 경우를 구별할 수 있다.',
     guide: '녹은 얼음도 물이라는 점과, 철에 생긴 녹은 철과 다른 성질을 가진 물질이라는 점을 구별한다. 변화 전에 없던 증거를 말한다.',
     question: answer('얼음이 녹아서 물이 될 때 물질은 어떻게 되었나요?', '물의 상태가 바뀌었다', '철이 만들어졌다', '물과 다른 새 물질이 만들어졌다', 1),
@@ -373,7 +373,7 @@ const electricity = unit('electricity', '전기의 이용', '별빛 마을의 �
     recheck: answer('켜진 회로의 전선 한 가닥을 전구에서 빼면?', '전기가 흐르는 길이 끊겨 전구가 꺼진다', '전구가 계속 같은 밝기로 빛난다', '전구가 더 밝아진다', 1),
     lab: {
       ...filament(p => loopCurrent(p)),
-      note: '모형 전지는 1.5 V, 전구의 저항은 18 Ω이에요. 집게가 서로 다른 단자에 닿아야 전구에 전류가 흘러요. 같은 단자에 닿으면 보호 회로가 전류를 차단해요.',
+      note: '모형 전지는 1.5 V, 전구의 저항은 18 Ω이에요. 집게가 서로 다른 단자에 닿아야 전구에 전류가 흘러요. 같은 단자에 두 집게가 닿으면 합선되어 위험해요. 실제 전지로 따라 하지 마세요.',
       parts: [
         fixed('cell', '전지 모형', 'block', 19, 46, { height: 31, color: '#765b9a' }),
         fixed('bulb', '전구 모형', 'lamp', 81, 46, { color: '#c4cfd4' }),
@@ -384,7 +384,7 @@ const electricity = unit('electricity', '전기의 이용', '별빛 마을의 �
       ready({ parts }) { return loopClosed(parts); },
       read({ parts, state }) {
         const connected = [parts.positive, parts.negative].filter(pin).length;
-        return [['전구에 닿은 전선', connected, ' 개'], ['회로', loopClosed(parts) ? '두 단자에 하나씩 연결됨' : connected === 2 ? '같은 단자 · 보호 회로 작동' : '연결 길을 더 확인하세요'],
+        return [['전구에 닿은 전선', connected, ' 개'], ['회로', loopClosed(parts) ? '두 단자에 하나씩 연결됨' : connected === 2 ? '같은 단자 · 합선 위험' : '연결 길을 더 확인하세요'],
           ['전구 전류', (1000*loopCurrent(parts)).toFixed(1), ' mA'],
           ['전구', bulbReading(state?.heat ?? 18*loopCurrent(parts)**2)]];
       },

@@ -37,11 +37,14 @@ function verifyDynamic(lab) {
 test('the two bulb nodes, a direct clip short, and battery heating and cooling',async t=>{
   const lab=await apparatus(t,'closed-loop');
   verifyDynamic(lab);
-  place(lab,'Red',.24,-.15);
+  place(lab,'Red',.32,-.32); // only the handle overlaps the pad
+  assert.equal(lab.state.saved.entries[0],'');
+  place(lab,'Red',.2427,-.09163);
+  assert.match(lab.state.message,/한 끝/);
   place(lab,'Black',.40,-.15);
   assert.equal(lab.state.voltage,0);
-  assert.equal(lab.state.current,0);
-  assert.equal(lab.state.saved.entries[0],'같은 단자 · 전구 꺼짐');
+  assert.ok(lab.state.shorted);
+  assert.equal(lab.state.saved.entries[0],'한 끝만 연결 · 전구 꺼짐');
   place(lab,'Black',.98,-.15);
   near(lab.state.current,1.5/18);
   assert.equal(lab.state.voltage,1.5);
@@ -51,9 +54,16 @@ test('the two bulb nodes, a direct clip short, and battery heating and cooling',
   // Stack the clip housings with jaws farther apart than the proximity threshold.
   place(lab,'Black',-.30,.54);
   assert.ok(lab.physics.hasContact(lab.items.Red.collider,lab.items.Black.collider));
-  assert.ok(lab.state.shorted);
-  // Side by side with a small air gap exercises the separate jaw-distance rule.
-  place(lab,'Black',-.198,.35);
+  assert.equal(lab.state.shorted,false);
+  // An air gap cannot carry current.
+  place(lab,'Black',-.194,.35);
+  assert.equal(lab.state.shorted,false);
+  lab.reset();
+  lab.grab('Black');lab.move({x:-.38,y:.10,z:.60});
+  advance(lab,180);lab.release();advance(lab);
+  assert.ok(lab.state.shorted,'metal touching metal');
+  place(lab,'Black',.4,-.15);
+  place(lab,'Red',.24,-.15);
   assert.ok(lab.state.shorted);
   advance(lab,600);
   assert.equal(lab.state.current,3);
@@ -132,6 +142,11 @@ test('coil turns change physical pickup, polarity reverses the compass, power lo
   advance(lab,600);
   assert.ok(lab.state.attached.length===3 && ids.every(id=>!onTray(id)),'60 turns: '+lab.state.attached);
   verifyDynamic(lab);
+  assert.equal(lab.state.saved.entries[1],'','turn change during pickup cannot count as matched trial');
+  lab.restoreIron();
+  lab.togglePower();
+  advance(lab,600);
+  assert.ok(lab.state.saved.entries[1]);
   const angle60=lab.state.compassAngle;
   assert.ok(angle60>angle30 && angle30>0);
   lab.flipPolarity();
@@ -148,9 +163,30 @@ test('coil turns change physical pickup, polarity reverses the compass, power lo
   assert.ok(lab.state.saved.ready);
 });
 
+test('compare the largest simultaneous pickup over equal intervals, even if iron bounces',async t=>{
+  const lab=await apparatus(t,'electromagnet');
+  for (const delay of [38,40,60]) for (const turns of [30,60]) {
+    lab.reset();
+    lab.grab('Iron2');lab.move({x:.7,y:.37,z:.48});advance(lab,40);lab.release();
+    lab.togglePower();advance(lab,delay);lab.restoreIron();
+    if(turns===60) lab.toggleTurns();
+    advance(lab,delay);lab.togglePower();
+    const slot=turns===30?0:1;
+    let maximum=0;
+    for(let i=0;i<120;i++){
+      assert.equal(lab.state.saved.entries[slot],'');
+      lab.step();
+      maximum=Math.max(maximum,lab.state.attached.length);
+    }
+    assert.equal(lab.state.saved.entries[slot],'처음 위치 · 2초 동안 최대 '+maximum+'개 붙음');
+  }
+});
+
 test('meter contact integrates Wh and both hand and toolbar operate the physical TV plug',async t=>{
   const lab=await apparatus(t,'efficient');
   verifyDynamic(lab);
+  place(lab,'Meter',-.86,-.14);
+  assert.equal(lab.state.slot,-1,'the case alone cannot measure');
   for (const [i,watts] of [9,60,4].entries()) {
     place(lab,'Meter',[-.86,0,.86][i],.07);
     assert.equal(lab.state.slot,i);
@@ -159,6 +195,10 @@ test('meter contact integrates Wh and both hand and toolbar operate the physical
     advance(lab,120);
     near(lab.state.energyWh-previous,watts*120*STEP/3600,1e-8);
   }
+  place(lab,'Plug',.81,.59);
+  assert.equal(lab.state.plugged,false);
+  lab.togglePlug();advance(lab,180);
+  assert.ok(lab.state.plugged);assert.equal(lab.state.watts,4);
   place(lab,'Plug',1.37,-.32);
   assert.equal(lab.state.plugged,false);
   assert.equal(lab.state.watts,0);
@@ -201,4 +241,17 @@ test('observations persist independently of live physics and explicit reset rele
   assert.equal(lab.state.held,null);
   assert.equal(lab.state.polarity,1);
   assert.ok(lab.physics.hasContact(lab.items.Cell.collider,lab.physics.floor));
+});
+
+test('dragging or cancelling on the contacts cannot earn evidence',async t=>{
+  const lab=await apparatus(t,'conductor');
+  lab.grab('Copper');
+  lab.move({x:0,y:.45,z:0});advance(lab);
+  lab.move({x:0,y:.14,z:0});advance(lab);
+  assert.equal(lab.state.saved.entries[0],'');
+  lab.release(true);advance(lab);
+  near(position(lab,'Copper').x,-.72,.01);
+  assert.equal(lab.state.current,0);
+  place(lab,'Copper',0,0);
+  assert.match(lab.state.saved.entries[0],/78.9/);
 });

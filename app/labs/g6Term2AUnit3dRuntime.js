@@ -112,19 +112,36 @@ async function mount(canvas, q, options={}) {
     item.body.setTranslation(item.mesh.position,true);
     item.body.setLinvel(vec(),true);
   }
-  let candidate=-1, originSlot=-1;
+  function liftCover(gap){
+    const item=items.Cover;
+    item.slot=0;ajar=gap;elapsed=0;
+    item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+    item.mesh.position.copy(stations[0]);item.mesh.position.y+=.18*gap;
+  }
+  let candidate=-1, originSlot=-1, originGap, dragX, dragY;
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick){
       held=items[pick.part];candidate=originSlot=held.slot;
       held.slot=-1;
       held.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-      elapsed=0;ajar=false;
+      originGap=Number(ajar);dragX=dragY=0;elapsed=0;ajar=false;
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
       offset.copy(held.mesh.position).sub(pick.point);
       if(held.id==='Time') solarGesture.begin(held.mesh.position.x);
     },
-    onItemMove(ray){
+    onItemMove(ray,event,dx,dy){
+      if(held?.id==='Cover' && originSlot===0){
+        dragX+=dx;dragY+=dy;
+        if(Math.abs(dragX)<30 && Math.abs(dragY)>Math.abs(dragX)){
+          candidate=0;
+          const gap=clamp(originGap-dragY/60,0,1);
+          ajar=gap<.09?0:Math.max(.25,gap);
+          held.mesh.position.copy(stations[0]);held.mesh.position.y+=.18*ajar;
+          return;
+        }
+        ajar=0;
+      }
       if(!held || !ray.ray.intersectPlane(plane,hit)) return;
       hit.add(offset);
       if(held.id==='Time'){
@@ -152,7 +169,14 @@ async function mount(canvas, q, options={}) {
         }
       } else {
         const slot=cancelled?originSlot:candidate;
-        if(slot<0) park(held);else drop(held,slot);
+        if(held.id==='Cover'){
+          if(cancelled || (!dragX&&!dragY&&originSlot===0)) ajar=originGap;
+          if(slot<0) ajar=0;
+          options.onHint?.(guide);
+        }
+        if(slot<0) park(held);
+        else if(held.id==='Cover' && ajar) liftCover(ajar);
+        else drop(held,slot);
       }
       held=null;bench.showHand(null);
     },
@@ -183,7 +207,7 @@ async function mount(canvas, q, options={}) {
         const globe=items[id];
         if(!landed(globe)) return;
         const i=globe.slot, s=science.season(i===0?1:3,j===0?23.5:0);
-        const reading='남중 고도 '+s.altitude+'°';log(j*2+i,reading);
+        const reading='남중 고도 '+s.altitude+'° · 낮 '+s.daylight.toFixed(1)+'시간';log(j*2+i,reading);
         readings.push(labels[j*2+i]+' '+reading);
       });
       if(readings.length) current=readings.join(' / ');
@@ -196,14 +220,15 @@ async function mount(canvas, q, options={}) {
         log(slot,current);
       }
     } else if(q==='oxygen-cover'){
-      const mode=ajar?'ajar':slot===0?'sealed':'open';
+      if(held){current='덮개를 놓으면 관찰이 이어져요.';return;}
+      const mode=ajar || (slot===0?'sealed':'open');
       candle=science.stepCandle(candle,mode,dt);
       const f=clamp((candle.oxygen-15)/6,0,1), flame=node('Flame');
       flame.visible=candle.lit;flame.scale.set(.046*f,.083*f,.046*f);flame.position.y=.44+.083*f;
       const gauge=node('Oxygen');gauge.scale.y=.63*candle.oxygen/21;gauge.position.y=.105+gauge.scale.y/2;
-      current='산소 '+candle.oxygen.toFixed(1)+'% · '+(candle.lit?'타는 중':'꺼짐');
-      if(mode==='ajar' && candle.lit){elapsed+=dt;if(elapsed>=1) log(0,'틈으로 공기가 들어와 계속 탐');}
-      if(mode==='sealed' && !candle.lit) log(1,'산소 감소로 불꽃이 꺼짐');
+      current=(ajar?'틈 '+Math.round(ajar*100)+'%':mode==='sealed'?'닫힘':'열림')+' · 산소 '+candle.oxygen.toFixed(1)+'% · '+(candle.lit?'타는 중':'꺼짐');
+      if(ajar && candle.lit){elapsed+=dt;if(elapsed>=1) log(0,'틈으로 공기가 들어와 계속 탐');}
+      if(mode==='sealed' && !candle.lit && candle.oxygen<=15.01) log(1,'산소 감소로 불꽃이 꺼짐');
       if(!held && item.slot<0 && !candle.lit && candle.oxygen>20.8) log(2,'산소가 회복되어도 꺼진 채 유지');
     } else if(q==='products'){
       if(slot>=0) elapsed+=dt;
@@ -211,7 +236,7 @@ async function mount(canvas, q, options={}) {
       node('Cloud').visible=tested && s.cloudy;
       for(let j=0;j<9;j++) node('Drop'+j).visible=tested && s.droplets;
       if(tested){
-        current='H₂O '+s.water+'% · CO₂ '+s.co2+'% · '+(s.cloudy?'물방울 · 석회수 혼탁':'물방울 없음 · 맑음');log(slot,current);
+        current='수증기 '+s.water+'% · 이산화 탄소 '+s.co2+'% · '+(s.cloudy?'물방울 · 석회수 뿌옇게 변함':'물방울 없음 · 맑음');log(slot,current);
       } else if(slot>=0) current='시료 분석 중…';
     } else if(q==='air-impact'){
       const sources=ids.filter(id=>landed(items[id])), s=science.generation(sources);
@@ -219,7 +244,7 @@ async function mount(canvas, q, options={}) {
         windows[0].material.color.set(s.target?'#ffce60':sources.length?'#aa9052':'#3a464b');
         windows[0].material.emissive.set(s.target?'#aa6818':'#000000');
       }
-      current='밝기 '+s.brightness+' / 목표 100 · 작동 중 배출 '+s.emissions.toFixed(1)+' g';
+      current='밝기 '+s.brightness+' / 목표 100 · 이산화 탄소 배출 '+s.emissions.toFixed(1)+' g';
       if(s.target) log(s.emissions?0:1,current);
     }
   }
@@ -239,6 +264,7 @@ async function mount(canvas, q, options={}) {
     if(held){
       const p=held.mesh.position;bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.06,pose:'grab'});
     }
+    options.onLiveReading?.(current===guide?'':current);
     const lines=[current,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
@@ -249,11 +275,7 @@ async function mount(canvas, q, options={}) {
       const item=items.Cover;
       if(!item || held || item.slot<0) {options.onHint?.('먼저 덮개를 촛불에 놓으세요.');return;}
       if(ajar){ajar=false;drop(item,0);}
-      else {
-        ajar=true;elapsed=0;
-        item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-        item.mesh.position.y=stations[0].y+.065;
-      }
+      else liftCover(1);
       options.onHint?.(ajar?'덮개 아래에 틈이 생겼어요.':'덮개를 내렸어요.');
     },
     freshTrial(){park(items.Cover);ajar=false;held=null;elapsed=0;candle=science.freshCandle();bench.showHand(null);},

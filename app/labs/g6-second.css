@@ -1,0 +1,11 @@
+@media (max-width: 600px) {
+  .workbench:not(.is-maximized) .g6-second-toolbar + .air-scale-surface .lab-3d-overlay-btns {
+    position: static;
+    padding: .25rem;
+  }
+  .workbench:not(.is-maximized) .g6-second-toolbar + .air-scale-surface .lab-3d-reset-cam {
+    flex: 1 1 auto;
+    min-height: 44px;
+    font-size: .8rem;
+  }
+}

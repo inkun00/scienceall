@@ -54,7 +54,7 @@ test('each field tool reveals its own evidence',()=>{
 });
 test('proposal requires one choice in each category',()=>{
   for(const a of s.planGroups[0]) for(const b of s.planGroups[1]) for(const c of s.planGroups[2])
-    assert.ok(s.proposalComplete([a,b,c]));
+    assert.equal(s.proposalComplete([a,b,c]),s.planGroups[0].indexOf(a)===s.planGroups[1].indexOf(b));
   assert.ok(!s.proposalComplete(['Temp','Map']));
   assert.ok(!s.proposalComplete(['Map','Temp','Climate']));
 });
@@ -109,8 +109,19 @@ test('nine registered 3D overrides include each movable tool, support and record
     const tray=nodes.get('Tray');
     assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
-    const entries=s.lessons[q][2].map(()=> '기록');
+    const entries=q==='career-plan'?['온도계','온도 지도','생태학자']:s.lessons[q][2].map(()=> '기록');
     assert.ok(s.record(q,{entries}).ready);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
+  }
+});
+
+test('old observations stay visible when a comparison or proposal needs new evidence',()=>{
+  for (const [q,entries] of [['closed-loop',['같은 단자 · 전구 꺼짐','켜짐']],
+    ['electromagnet',['철 조각 1개 흡착','철 조각 3개 흡착','떨어짐']],
+    ['career-plan',['우량계','유출량','수자원 공학자']]]) {
+    const saved=s.record(q,{entries,ready:true});
+    assert.ok(!saved.ready);
+    assert.deepEqual(saved.previous,entries);
+    assert.deepEqual(s.record(q,saved),saved);
   }
 });

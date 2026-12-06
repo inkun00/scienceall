@@ -73,9 +73,10 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
   rig.add(light,spot);
   const board=bench.createWallBoard(0,1.37,-1.16,2.72,.65);
   let lab=createHeatingBench(options.initialValue?.heat), frame,last,lastPublished='',lastDisplay='',publishTime=0,displayTime=Infinity,gesture=null,loosePosition=null;
+  let previous=record(q,options.initialValue).previous;
   function publish(force=false){
     const heat=lab.snapshot(), signature=JSON.stringify(heat,(_,x)=>typeof x==='number'?Math.round(x*10)/10:x);
-    if(force||signature!==lastPublished){ lastPublished=signature;options.onChange?.({...record(q,{heat}),heat}); }
+    if(force||signature!==lastPublished){ lastPublished=signature;options.onChange?.({...record(q,{heat,previous}),heat}); }
   }
   function select(i){
     if(gesture?.part==='Lamp')return;
@@ -198,7 +199,7 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
     selectHeatPlate:select,toggleHeatPower:power,nudgeHeatAngle:nudge,
     eyeLevel(){bench.cameraRig.setView({azimuth:0,polar:1.26,distanceRatio:.92,targetWorld:{x:0,y:.48,z:0}});},
     resetCamera:bench.cameraRig.reset,
-    resetApparatus(){gesture=null;loosePosition=null;lab=createHeatingBench();displayTime=Infinity;bench.showHand(null);bench.setHighlights(highlights,null);publish(true);options.onHint?.(guide);},
+    resetApparatus(){previous=undefined;gesture=null;loosePosition=null;lab=createHeatingBench();displayTime=Infinity;bench.showHand(null);bench.setHighlights(highlights,null);publish(true);options.onHint?.(guide);},
     dispose(){cancelAnimationFrame(frame);unbind();canvas.removeEventListener('keydown',keyboard);document.removeEventListener('visibilitychange',resetWallClock);bench.dispose([model,rig]);},
   };
 }
