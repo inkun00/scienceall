@@ -1,0 +1,10 @@
+.mixtures-adjust { touch-action: none; user-select: none; cursor: move; }
+.air-scale-lab:has(.mixtures-adjust) .lab-3d-live-reading {
+  white-space: pre-line;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+@media (max-width: 600px) {
+  .story-controls-row:has(.mixtures-adjust) { flex-wrap: wrap; }
+  .story-controls-row:has(.mixtures-adjust) > button { flex: 1 1 42%; }
+}

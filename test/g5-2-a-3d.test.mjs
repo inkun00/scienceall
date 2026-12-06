@@ -9,40 +9,19 @@ const complete=(q,indices)=>indices.reduce((v,i)=>s.observe(q,v,i),s.record(q));
 test('mesh opening selects by particle diameter',()=>{
   for(const [mesh,expected] of [['Fine',[true,false,false]],['Coarse',[true,true,false]]])
     assert.deepEqual(s.grainRadii.map(r=>s.passesMesh(r,mesh)),expected);
-  const coarse=s.observe('sieve',{},0,{sand:8,gravel:0});
-  assert.equal(coarse.ready,false);
-  assert.ok(s.observe('sieve',coarse,1,{sand:4,gravel:0}).ready);
 });
 test('only iron within range accelerates toward the magnet',()=>{
   const delta={x:.1,y:.1,z:0},rest={x:0,y:0,z:0};
   assert.ok(s.magneticForce(true,delta,rest,.08).x>0);
   assert.deepEqual(s.magneticForce(false,delta,rest,.08),rest);
   assert.deepEqual(s.magneticForce(true,{...delta,x:.8},rest,.08),rest);
-  assert.ok(complete('magnet-sort',[2,0,3,1]).ready);
-  assert.ok(!complete('magnet-sort',[0,0,0,0]).ready);
 });
-test('the denser lower layer exits into its own cup first',()=>{
+test('the denser lower layer exits first',()=>{
   assert.ok(s.liquids[0].density>s.liquids[1].density);
-  assert.equal(complete('layers',[1]).entries[1],'');
-  assert.deepEqual(complete('layers',[0,1]).entries,['물 60 mL','식용유 40 mL']);
 });
-test('filtering retains sand and evaporation recovers the dissolved salt',()=>{
-  for(let stage=0;stage<=3;stage++) {
-    const a=s.separation(stage);
-    assert.equal(a.drySalt+a.dissolved,8);
-    assert.equal(a.sandOnPaper+a.sandInCup,12);
-    if(stage>0) assert.equal(a.water+a.evaporated,50);
-  }
-  assert.equal(s.separation(2).sandOnPaper,12);
-  assert.equal(s.separation(3).drySalt,8);
-  assert.ok(!complete('salt-sand',[0,2]).ready);
-  assert.ok(complete('salt-sand',[0,1,2]).ready);
-});
-test('finer layers reduce turbidity while dissolved material passes through',()=>{
-  const a=[0,1,2].map(s.filtering);
-  assert.ok(a[2].turbidity<a[1].turbidity && a[1].turbidity<a[0].turbidity);
-  assert.deepEqual(a.map(v=>v.dissolved),[2,2,2]);
-  assert.ok(complete('clean-water',[2,0,1]).ready);
+test('stage indices alone cannot fabricate mixture readings',()=>{
+  for(const q of ['sieve','magnet-sort','layers','salt-sand','clean-water'])
+    assert.ok(!complete(q,[0,1,2,3]).entries.some(Boolean));
 });
 test('each instrument must sample all three sites',()=>{
   assert.match(s.weather(0,0),/23 °C/);

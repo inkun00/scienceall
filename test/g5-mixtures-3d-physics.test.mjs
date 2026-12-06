@@ -187,3 +187,122 @@ test('fine apertures pass small sand while retaining large sand and gravel',tria
   assert.ok(lab.grains.every(g=>g.radius===.012 || !g.caught));
   assert.ok(lab.state.saved.entries[1]);
 }));
+
+test('hand deposits and contact inside the bin cannot certify transport',trial('magnet-sort',lab=>{
+  for(let i=0;i<4;i++) place(lab,'Iron'+i,.90+.18*(i%2),.45,-.29+.18*(i>>1));
+  assert.equal(lab.state.saved.ready,false);
+  carry(lab,'Magnet',.99,.28,-.2); lab.release(); advance(lab,1);
+  assert.ok(!lab.state.saved.entries.some(Boolean));
+}));
+
+test('a 25 g batch records measured solvent and evaporation; refill cannot certify a dry dump',trial('salt-sand',lab=>{
+  const s=lab.state;
+  s.mass.Bottle.water-=25; s.mass.Sample.water+=25;
+  advance(lab,4); pour(lab,'Sample',-.27,-.2); place(lab,'Dish',.95,.34,-.2); advance(lab,12);
+  conserved(s); close(s.evaporated,25); assert.ok(s.saved.ready);
+  for(const i of [0,2]) assert.match(s.saved.entries[i],/25(?:[.]0+)? g/);
+  lab.refill(); place(lab,'Dish',.52,.19,.46);
+  const d=p(lab,'Dish'); pour(lab,'Sample',d.x-.27,d.z);
+  conserved(s); close(s.mass.Dish.sand,12); assert.ok(!s.saved.entries.some(Boolean));
+  lab.reset(); lab.step(); close(s.temperature,20);
+}));
+
+test('missing gravel invalidates the active sieve and is counted outside',trial('sieve',lab=>{
+  place(lab,'Coarse',0,.52,-.2); pour(lab,'Sample',-.23,-.18);
+  lab.grains.at(-1).body.setTranslation({x:.60,y:.2,z:.45},true);
+  advance(lab,1);
+  assert.equal(lab.state.saved.entries[0],'');
+  assert.ok(lab.state.inventory.outside[2]>=1);
+  for(let i=0;i<3;i++) close(Object.values(lab.state.inventory).reduce((n,a)=>n+a[i],0),4);
+}));
+
+test('sub-mL oil contamination and overturned cup losses are accounted by component',trial('layers',lab=>{
+  const s=lab.state;
+  place(lab,'Cup0',0,.095,-.2); lab.setOpening(.2);
+  while(s.oil>39.15) lab.step();
+  lab.setOpening(0);
+  assert.ok(s.cups[0].oil<1 && s.cups[0].oil>.84);
+  assert.equal(s.saved.entries[0],'');
+  place(lab,'Cup0',-.75,.10,.25); carry(lab,'Cup0',-.75,.54,.25);
+  lab.setTilt('Cup0',1.65); advance(lab,2);
+  for(const [k,n] of [['water',60],['oil',40]]) {
+    close(s.cups[0][k],0); close(s[k]+s.spill[k],n);
+  }
+  close(s.spilledMl,s.spill.water+s.spill.oil);
+  lab.refill(); assert.ok(!s.saved.entries.some(Boolean));
+}));
+
+test('disturbed liquid discharges both components until settled',trial('layers',lab=>{
+  place(lab,'Cup0',0,.095,-.2); lab.disturb(1); lab.setOpening(.4); advance(lab,.5);
+  assert.ok(lab.state.cups[0].oil>0);
+  lab.setOpening(0); advance(lab,10);
+  const oil=lab.state.oil;
+  lab.setOpening(.4); advance(lab,.5); close(lab.state.oil,oil);
+}));
+
+test('removing cloth preserves each drainage interval and weighted comparator',trial('clean-water',lab=>{
+  place(lab,'Cloth',0,.9,-.2); carry(lab,'Mud',-.28,1.12,-.2);
+  lab.setTilt('Mud',1.2); advance(lab,1.2); lab.release(); lab.grab('Cloth');
+  move(lab,0,1.2,-.2); advance(lab,6);
+  const s=lab.state,[first,last]=s.portions;
+  assert.deepEqual(first.layers,['Cloth']); assert.deepEqual(last.layers,[]);
+  close(first.volume+last.volume,100); close(first.end,last.start); close(last.end,s.filterTime);
+  close(s.turbidity,(12*first.volume+100*last.volume)/100);
+  assert.ok(!s.saved.entries.some(Boolean)); assert.match(s.reading,/천.*없음/);
+}));
+
+test('magnet observations survive contamination, but hand replacement loses credit',trial('magnet-sort',lab=>{
+  const start=p(lab,'Iron0');
+  carry(lab,'Magnet',start.x+.11,.235,start.z);
+  move(lab,start.x+.11,.48,start.z); move(lab,1.06,.48,-.2,2.4);
+  lab.release(); advance(lab,2);
+  const s=lab.state;
+  assert.ok(s.saved.entries[0]);
+  place(lab,'Magnet',-.9,.2,.48);
+  place(lab,'Plastic0',1.09,.45,-.12);
+  assert.equal(s.plastic,1); assert.equal(s.saved.entries[0],'');
+  place(lab,'Plastic0',-.8,.25,.22);
+  assert.ok(s.saved.entries[0]);
+  lab.grab('Iron0'); assert.equal(s.saved.entries[0],'');
+  place(lab,'Iron0',.99,.45,-.2);
+  assert.ok(s.past[0]); assert.equal(s.saved.entries[0],'');
+  lab.reset(); assert.ok(!s.past.some(Boolean));
+}));
+
+test('too little solvent leaves salt on paper even when the dish dries',trial('salt-sand',lab=>{
+  const s=lab.state;
+  s.mass.Bottle.water-=10; s.mass.Sample.water+=10;
+  advance(lab,4); pour(lab,'Sample',-.27,-.2);
+  close(s.mass.Paper.saltSolid,4.4); close(s.mass.Paper.sand,12);
+  assert.ok(s.evaporated>0 && s.temperature===20);
+  place(lab,'Dish',.95,.34,-.2); advance(lab,10);
+  close(s.evaporated,10); close(s.mass.Dish.saltSolid,3.6);
+  conserved(s); assert.ok(!s.saved.ready);
+  lab.reset(); lab.step(); close(s.temperature,20);
+}));
+
+test('a partially tilted full cup spills the upper layer first and keeps the rest',trial('layers',lab=>{
+  place(lab,'Cup0',0,.095,-.2); lab.setOpening(1); advance(lab,10);
+  place(lab,'Cup0',-.75,.10,.25); carry(lab,'Cup0',-.75,.54,.25);
+  lab.setTilt('Cup0',.30); advance(lab,1);
+  const {cups,spill}=lab.state;
+  assert.ok(spill.oil>0 && cups[0].oil>0); close(spill.water,0);
+  close(cups[0].oil+spill.oil,40); close(cups[0].water,60);
+}));
+
+test('catching unsieved grains in the receiver does not prove mesh passage',trial('sieve',lab=>{
+  pour(lab,'Sample',-.29,-.2);
+  const s=lab.state;
+  assert.ok(s.inventory.bin[2]>0);
+  assert.ok(!s.saved.entries.some(Boolean));
+  for(let i=0;i<3;i++) assert.equal(Object.values(s.inventory).reduce((n,a)=>n+a[i],0),4);
+}));
+
+test('a cancelled magnet drag cannot certify an accidental deposit',trial('magnet-sort',lab=>{
+  const start=p(lab,'Iron0');
+  carry(lab,'Magnet',start.x+.11,.235,start.z);
+  move(lab,start.x+.11,.48,start.z); move(lab,1.06,.48,-.2,2.4);
+  lab.release(true); advance(lab,2);
+  assert.ok(lab.state.iron>0);
+  assert.ok(!lab.state.saved.entries.some(Boolean));
+}));

@@ -1,4 +1,5 @@
 import React from 'react';
+import './g5-mixtures.css';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record } from '../physics/g5Term2AUnit3d.js';
 
@@ -8,16 +9,29 @@ const refills={sieve:'시료 다시 담기', layers:'분별 깔때기 다시 채
   'salt-sand':'처음 혼합물로 다시 채우기', 'clean-water':'흙탕물 다시 채우기'};
 
 function Lab({quest,mountName,value,change}) {
-  const [title,originalGuide,labels]=lessons[quest];
-  const guide=quest==='clean-water'?'여과층을 원하는 순서로 겹쳐 넣고 흙탕물을 부어 보세요.':originalGuide;
-  const handling='잡은 채 Alt를 누르고 위아래로 움직이면 높이가 바뀌어요. Q/E 또는 Shift+휠로 통을 기울이거나 꼭지를 조절하세요.';
+  const [title,guide,labels]=lessons[quest];
+  const touch=React.useRef(null);
+  const mixtures=!!refills[quest] || quest==='magnet-sort';
+  const handling='통을 붓는 곳 옆에 대면 자동으로 기울어요. 기구를 잡은 채 다른 손으로 높이·기울기 칸을 밀어 직접 조절해요. 컴퓨터에서는 Alt를 누르고 위아래로 움직이면 높이가 바뀌어요. Q/E 또는 Shift+휠로 통을 기울이거나 꼭지를 조절하세요.';
   const state=record(quest,value);
   return <Matter3DShell {...{mountName,loadRuntime,value,change}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={refills[quest] || quest==='magnet-sort'?[guide,handling]:[guide]}
-    logItems={labels.map((label,i)=>({label,value:state.entries[i]||'관찰 전'}))}
+    showLiveReading={mixtures?'below':false} defaultHint={guide} guideItems={mixtures?[guide,handling]:[guide]}
+    logItems={labels.map((label,i)=>({label:quest==='sieve'||quest==='clean-water'?label+' · 비교 기록':label,value:state.entries[i]||'관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {mixtures && <button type="button" className="mixtures-adjust"
+        onPointerDown={e=>{
+          touch.current={x:e.clientX,y:e.clientY};
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e=>{
+          if(!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          controls.current?.adjust(e.clientX-touch.current.x,e.clientY-touch.current.y);
+          touch.current={x:e.clientX,y:e.clientY};
+        }}>
+        다른 손으로 ↕ 높이{quest!=='magnet-sort' && ' · ↔ 기울기'}
+      </button>}
       {quest==='layers' && <button type="button" onClick={()=>controls.current?.toggleValve?.()}>꼭지 열기 / 닫기</button>}
       {refills[quest] && <button type="button" onClick={()=>controls.current?.refill?.()}>{refills[quest]}</button>}
     </div>}/>;
