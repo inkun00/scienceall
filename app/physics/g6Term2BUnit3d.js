@@ -58,7 +58,7 @@ export function record(q,value) {
 export const loopClosed = (a,b) => (a===0 && b===1) || (a===1 && b===0);
 export const conductorCurrent = id => 1.5 / (18 + ({Copper:1, Graphite:17}[id] ?? Infinity));
 // Each sample is a lumped resistor with half its resistance per contact.
- // Solve KCL at two internal nodes with a unit potential difference at the posts.
+// Solve KCL at two internal nodes with a unit potential difference at the posts.
 export function sampleNetwork([cl,cr],[gl,gr],joint) {
   const l=cl?2:0,r=cr?2:0,u=gl?2/17:0,v=gr?2/17:0;
   const link=joint?1/9:0;
@@ -77,8 +77,9 @@ export const devicePower = (slot,plugged) => [9,60,plugged?4:0][slot];
 export const surfaceTemperature = slot => [28,34,44][slot];
 export const advanceRain = (time,dt,ready) => ready && time>=0 ? Math.min(2,time+dt) : time;
 export const rainAfterDrop = (time,from,to) => from===to ? time : -1;
-export function rainfall(id,litres=30) {
-  const infiltrated = litres * (id==='Garden' ? .8 : .1);
+export function rainfall(id,litres=30,garden=1) {
+  const f=id==='Garden'?Math.min(1,Math.max(0,garden)):0;
+  const infiltrated = litres * (.8*f + .1*(1-f));
   return { infiltrated, runoff:litres-infiltrated };
 }
 export const clue = (id,slot) => toolsByQuest['job-tools'][slot]===id

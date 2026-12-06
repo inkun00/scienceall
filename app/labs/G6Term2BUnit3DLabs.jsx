@@ -12,7 +12,7 @@ const notes={
   electromagnet:'전원 스위치를 눌러 켜고 끄거나 좌우로 끌어 전류 설정(0~100%)을 바꿔요. 철이나 전류를 바꾸면 자유 관찰이에요. 철 다시 놓기는 전류도 100%로 돌려요. 끌어당기는 힘에는 상한이 있어요. 나침반은 코일과 지구 자기장을 합친 방향을 보여 주는 모형이에요. 비교할 때는 철을 다시 놓고 전원을 켜세요. 같은 전류를 흘려 2초 동안 한꺼번에 가장 많이 붙은 개수를 기록해요. 개수와 시간은 모형 값이에요.',
   efficient:'같은 밝기의 조명 두 개와 TV의 예예요. W는 지금 재는 기기의 전력이에요. 누적 Wh는 기기를 바꿔도 이어서 더한 전기 에너지예요. 각 기기를 잰 시간만 포함해요. 플러그를 TV 옆 자리에서 끌어 빼 보세요.',
   'heat-survey':'맑은 날 오후 2시, 가상 마을의 땅 표면 온도예요. 어디에 그늘을 만들면 좋을까요?',
-  'rain-design':'같은 넓이에 비 30 L가 내려요. 이 마을에서는 정원에 80%, 포장에 10%가 스며들고 나머지는 흘러가요. 실제 비율은 흙과 날씨에 따라 달라요.',
+  'rain-design':'정원의 주황색 경계를 좌우로 끌어 포장과 나눠 보세요. 전체 넓이는 일정해요. 30 L로 정원 전체와 포장 블록을 비교하면 기록돼요. 이 마을에서는 정원에 80%, 포장에 10%가 스며들고 나머지는 흘러가요. 실제 비율은 흙과 날씨에 따라 달라요.',
   'job-tools':'가상 마을의 조사 자료예요. 하천 물의 온도만으로 물이 깨끗한지 알 수 있을까요?',
   'career-plan':'기구로 직접 얻을 수 있는 자료를 고르세요. 어느 전문가와도 협력할 수 있어요. 내가 맡고 싶은 일과 이 자료를 어디에 쓸지 설명해 보세요.',
 };
@@ -39,7 +39,8 @@ function Lab({quest,mountName,value,change}) {
         <button type="button" onClick={()=>controls.current?.flipPolarity?.()}>전지 극성 반전 (±)</button>
       </>}
       {quest==='efficient' && <button type="button" onClick={()=>controls.current?.togglePlug()}>TV 플러그 뽑기 / 꽂기</button>}
-      {quest==='rain-design' && <button type="button" onClick={()=>controls.current?.startRain()}>비 30 L 내리기</button>}
+      {quest==='rain-design' && [30,15,60].map(amount=>
+        <button type="button" key={amount} onClick={()=>controls.current?.startRain(amount)}>비 {amount} L 내리기</button>)}
     </div>}/>;
 }
 

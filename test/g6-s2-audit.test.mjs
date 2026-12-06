@@ -63,3 +63,11 @@ test('weak coil current is a free trial and needle responds to field superpositi
   assert.equal(lab.state.attached.length,0);
   near(Math.cos(lab.state.compassAngle),1);
 });
+
+test('mixed ground and variable rain partition every litre',()=>{
+  for(const rain of [0,5,30,60])for(const garden of [0,.13,.5,1]){
+    const s=b.rainfall('Garden',rain,garden);
+    near(s.infiltrated+s.runoff,rain);
+    near(s.runoff,rain*(.9-.7*garden));
+  }
+});

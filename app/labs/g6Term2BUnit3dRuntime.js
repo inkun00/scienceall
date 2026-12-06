@@ -40,7 +40,30 @@ async function mount(canvas,q,options={}) {
   });
   const [title,guide,labels]=science.lessons[q];
   const board=bench.createWallBoard(0,1.5,-1.4,2.84,.55);
-  let saved,held,candidate,origin,rainTime;
+  let saved,held,candidate,origin,rainTime,rainAmount,garden,boundaryDrag;
+  let landscape,paved,boundary;
+  if(q==='rain-design'){
+    const tile=node('Garden');
+    landscape=new THREE.Group();
+    for(const detail of [...tile.children])if(detail.position.y>.10)landscape.add(detail);
+    paved=new THREE.Mesh(new THREE.BoxGeometry(.48,.04,.37),
+      new THREE.MeshStandardMaterial({color:0x737783}));
+    paved.position.y=.13;
+    boundary=new THREE.Mesh(new THREE.SphereGeometry(.074,20,14),
+      new THREE.MeshStandardMaterial({color:0xffad28}));
+    boundary.name='Boundary';
+    tile.add(landscape,paved,boundary);
+    bench.preparePart(paved,'Garden',targets,highlights);
+    bench.preparePart(boundary,'Boundary',targets,highlights);
+  }
+  function setArea(value){
+    garden=clamp(Math.round(value*100)/100,0,1);
+    landscape.scale.x=Math.max(.001,garden);
+    landscape.position.x=.24*(garden-1);landscape.visible=garden>0;
+    paved.scale.x=Math.max(.001,1-garden);
+    paved.position.x=.24*garden;paved.visible=garden<1;
+    boundary.position.set(.48*garden-.24,.19,.21);
+  }
   let reading=guide,frame,last,acc=0;
   const plane=new THREE.Plane(), hit=vec(), offset=vec();
   function move(item,p,dynamic){
@@ -55,7 +78,7 @@ async function mount(canvas,q,options={}) {
     move(item,item.home,false);
   }
   function reset(value){
-    held=null; rainTime=-1;
+    held=boundaryDrag=null;rainTime=-1;rainAmount=30;if(boundary)setArea(1);
     items.forEach(park);
     saved=science.record(q,value);
     if(q===planQuest) saved.entries.forEach((label,i)=>{
@@ -82,22 +105,28 @@ async function mount(canvas,q,options={}) {
     move(item,p,true);
   }
   const settled=item=>item.slot>=0 && Math.abs(item.mesh.position.y-stations[item.slot].y)<.009 && Math.abs(item.body.linvel().y)<.06;
-  function startRain(){
-    if(held) return;
+  function startRain(amount=30){
+    if(held||boundaryDrag) return;
     if(!items.some(settled)){options.onHint?.('먼저 바닥 블록을 시험 구역에 놓으세요.');return;}
-    rainTime=0;options.onHint?.('같은 양의 비를 내리고 있어요.');
+    rainTime=0;rainAmount=amount;options.onHint?.(amount+' L의 비를 고르게 내리고 있어요.');
   }
   // The shared controller forwards orbitBy(dx, dy), panBy(dx, dy) and zoomBy(e.deltaY).
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick){
+      if(pick.part==='Boundary'){
+        boundaryDrag={start:garden,dx:0};return;
+      }
       held=items.find(it=>it.id===pick.part);
       origin=candidate=held.slot;
       held.slot=-1;move(held,held.mesh.position,false);
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
       offset.copy(held.mesh.position).sub(pick.point);
     },
-    onItemMove(ray){
+    onItemMove(ray,event,dx){
+      if(boundaryDrag){
+        boundaryDrag.dx+=dx;setArea(boundaryDrag.start+boundaryDrag.dx/100);return;
+      }
       if(!held || !ray.ray.intersectPlane(plane,hit)) return;
       hit.add(offset);candidate=-1;
       let closest=.245;
@@ -110,6 +139,13 @@ async function mount(canvas,q,options={}) {
       } else held.mesh.position.set(clamp(hit.x,-1.31,1.31),.26,clamp(hit.z,-.91,.91));
     },
     onItemUp(cancelled){
+      if(boundaryDrag){
+        if(cancelled)setArea(boundaryDrag.start);
+        else if(garden!==boundaryDrag.start&&items[0].slot===0){
+          rainTime=-1;options.onHint?.('넓이가 바뀌었어요. 비를 다시 내려 보세요.');
+        }
+        boundaryDrag=null;return;
+      }
       if(!held) return;
       if(cancelled) candidate=origin;
       if(q==='rain-design') rainTime=science.rainAfterDrop(rainTime,origin,candidate);
@@ -118,7 +154,7 @@ async function mount(canvas,q,options={}) {
         land(held,candidate);
         options.onHint?.(guide);
       } else {
-        if(candidate>=0) options.onHint?.('블록과 같은 범주의 칸에 놓으세요.');
+        if(!cancelled)options.onHint?.(candidate>=0?'블록과 같은 범주의 칸에 놓으세요.':'받침 밖이에요. 도구를 받침에 다시 놓아 보세요.');
         park(held);
       }
       held=null;bench.showHand(null);
@@ -131,21 +167,27 @@ async function mount(canvas,q,options={}) {
     if(q==='heat-survey' && first){
       reading='오후 2시 · 표면 온도 '+science.surfaceTemperature(slot)+' °C';log(slot,reading);
     } else if(q==='rain-design'){
-      rainTime=science.advanceRain(rainTime,dt,!held && !!first);
-      const fraction=Math.max(0,rainTime/2), s=science.rainfall(first?.id,30*fraction);
+      const changing=boundaryDrag&&first?.id==='Garden';
+      const area=first?.id==='Garden'?garden:0;
+      const caption='정원 '+Math.round(100*area)+'% · 포장 '+Math.round(100*(1-area))+'%';
+      if(first)reading=caption;
+      rainTime=science.advanceRain(rainTime,dt,!held && !changing && !!first);
+      const fraction=Math.max(0,rainTime/2), s=science.rainfall(first?.id,rainAmount*fraction,changing?boundaryDrag.start:garden);
       for(let i=0;i<13;i++){
         const drop=node('Drop'+i);
         drop.visible=!!first && rainTime>=0 && rainTime<2;
         drop.position.y=.90-.40*((fraction*7+i/13)%1);
       }
       const water=node('Runoff');water.visible=!!first && fraction>0;
-      water.scale.y=.31*s.runoff/30;water.position.y=.092+water.scale.y/2;
-      if(first && rainTime>=0){
-        reading='강우 '+(fraction*30).toFixed(0)+' L · 침투 '+s.infiltrated.toFixed(1)+' L · 유출 '+s.runoff.toFixed(1)+' L';
-        if(rainTime===2) log(first.i,reading);
+      water.scale.y=.31*s.runoff/60;water.position.y=.092+water.scale.y/2;
+      if(first && !changing && rainTime>=0){
+        reading='강우 '+(fraction*rainAmount).toFixed(0)+' L · 침투 '+s.infiltrated.toFixed(1)+' L · 유출 '+s.runoff.toFixed(1)+' L';
+        const classic=rainAmount===30&&(first.i===1||garden===1);
+        if(rainTime===2&&classic)log(first.i,reading);
+        if(!classic)reading=caption+' · '+reading+' · 자유 관찰';
       }
       if(rainTime>=0 && rainTime<2 && (held || !first))
-        reading='강우 '+(fraction*30).toFixed(0)+' L · 잠시 멈춤';
+        reading='강우 '+(fraction*rainAmount).toFixed(0)+' L · 잠시 멈춤';
     } else if(q==='job-tools'){
       const messages=[];
       for(const it of landed){
