@@ -86,7 +86,7 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
   function power(){
     if(gesture?.part==='Lamp')return;
     const result=lab.togglePower();
-    options.onHint?.(messages[result]);publish(true);
+    options.onHint?.(!lab.state.aligned?'램프가 레일 밖에 있어 빛이 닿지 않아요. 각도와 거리를 맞춰 다시 켜세요.':messages[result]);publish(true);
   }
   function nudge(change){
     if(gesture?.part==='Lamp')return;
@@ -134,7 +134,8 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
         if(cancelled){lab.setAim(g.angle,g.aligned,g.distance);loosePosition=g.loosePosition;}
         else if(g.moved){
           lab.setAim(lab.state.angles[lab.state.selected],g.nearRail);
-          if(!g.nearRail)options.onHint?.('램프를 곡선 레일 가까이 옮겨 놓으면 다시 빛을 비출 수 있어요.');
+          if(g.nearRail)options.onHint?.(lab.state.power?messages.unstable:'램프가 지표 중심을 향해요. 거리와 각도를 확인하세요.');
+          else options.onHint?.('램프를 곡선 레일 가까이 옮겨 놓으면 다시 빛을 비출 수 있어요.');
         }
         publish(true);
       }else if(!cancelled&&g.pointerTravel<10){
@@ -209,7 +210,7 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
     matchDistance(){
       if(gesture)return;
       lab.setAim(lab.state.angles[lab.state.selected],true,lab.state.reference?.distance??1);
-      loosePosition=null;publish(true);
+      loosePosition=null;publish(true);options.onHint?.("거리를 맞췄어요. 비교할 판이 20 °C로 식으면 전원을 켜세요.");
     },
     selectHeatPlate:select,toggleHeatPower:power,nudgeHeatAngle:nudge,
     eyeLevel(){bench.cameraRig.setView({azimuth:0,polar:1.26,distanceRatio:.92,targetWorld:{x:0,y:.48,z:0}});},

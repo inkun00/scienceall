@@ -71,3 +71,41 @@ test('mixed ground and variable rain partition every litre',()=>{
     near(s.runoff,rain*(.9-.7*garden));
   }
 });
+
+test('the cell holder must mate both bottom contacts, not its insulating edge',async t=>{
+  const lab=await createElectricityApparatus('series');t.after(()=>lab.dispose());
+  const cell=lab.items.Cell.body;
+  cell.setTranslation({x:.095,y:.194,z:0},true);advance(lab);
+  near(lab.state.voltage,0);
+  cell.setTranslation({x:0,y:.194,z:0},true);advance(lab);
+  near(lab.state.voltage,3);
+});
+test('contact thermometer retains its temperature between samples and stabilizes',()=>{
+  const t=b.thermometerStep(28,2,.25);
+  assert.ok(t>28&&t<44);
+  near(b.thermometerStep(t,2,.75),b.thermometerStep(28,2,1));
+  assert.ok(b.thermometerStep(t,0,.25)<t);
+  assert.ok(b.thermometerStep(t,undefined,.25)<t);
+});
+
+test('drop guide seats the second sample beside the first, not hovering on its corner',async t=>{
+  const lab=await createElectricityApparatus('conductor');t.after(()=>lab.dispose());
+  lab.items.Copper.body.setTranslation({x:-.239,y:.194,z:-.04},true);advance(lab);
+  lab.grab('Graphite');lab.move({x:.212,y:.37,z:-.04});advance(lab);
+  lab.release();advance(lab);
+  near(lab.state.current,1.5/36);
+});
+
+test('displayed volumes conserve rain even when both parts end in half a tenth',()=>{
+  for(const litres of [14.875,15,30,60]) for(let i=0;i<=100;i++){
+    const [total,soil,surface]=b.rainVolumes(litres,b.rainfall('Garden',litres,i/100),Number.isInteger(litres));
+    near(+total,+soil + +surface);
+    if(Number.isInteger(litres))near(+surface,litres*(.9-.7*i/100));
+  }
+});
+test('post side with a 13 mm air gap cannot add a parallel branch',async t=>{
+  const lab=await createElectricityApparatus('conductor');t.after(()=>lab.dispose());
+  lab.items.Copper.body.setTranslation({x:0,y:.151,z:-.168},true);
+  lab.items.Graphite.body.setTranslation({x:0,y:.194,z:0},true);
+  advance(lab);near(lab.state.current,1.5/35);
+});

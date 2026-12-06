@@ -64,7 +64,7 @@ async function mount(canvas,q,options={}) {
     paved.position.x=.24*garden;paved.visible=garden<1;
     boundary.position.set(.48*garden-.24,.19,.21);
   }
-  let reading=guide,frame,last,acc=0;
+  let thermometer,reading=guide,frame,last,acc=0;
   const plane=new THREE.Plane(), hit=vec(), offset=vec();
   function move(item,p,dynamic){
     item.mesh.position.copy(p);
@@ -79,7 +79,7 @@ async function mount(canvas,q,options={}) {
   }
   function reset(value){
     held=boundaryDrag=null;rainTime=-1;rainAmount=30;if(boundary)setArea(1);
-    items.forEach(park);
+    thermometer=25;items.forEach(park);
     saved=science.record(q,value);
     if(q===planQuest) saved.entries.forEach((label,i)=>{
       const item=items.find(it=>science.planGroups[i].includes(it.id) && science.toolLabels[it.id]===label);
@@ -164,8 +164,12 @@ async function mount(canvas,q,options={}) {
   function observe(){
     const landed=items.filter(settled), first=landed[0], slot=first?.slot;
     reading=guide;
-    if(q==='heat-survey' && first){
-      reading='오후 2시 · 표면 온도 '+science.surfaceTemperature(slot)+' °C';log(slot,reading);
+    if(q==='heat-survey'){
+      thermometer=science.thermometerStep(thermometer,slot,dt);
+      const target=science.surfaceTemperature(slot);
+      if(first&&Math.abs(thermometer-target)<.05){
+        reading='오후 2시 · 표면 온도 '+target+' °C';log(slot,reading);
+      }else reading='온도계 '+thermometer.toFixed(1)+' °C · '+(first?'값이 안정될 때까지 기다려요':'표면 접촉 없음');
     } else if(q==='rain-design'){
       const changing=boundaryDrag&&first?.id==='Garden';
       const area=first?.id==='Garden'?garden:0;
@@ -181,13 +185,14 @@ async function mount(canvas,q,options={}) {
       const water=node('Runoff');water.visible=!!first && fraction>0;
       water.scale.y=.31*s.runoff/60;water.position.y=.092+water.scale.y/2;
       if(first && !changing && rainTime>=0){
-        reading='강우 '+(fraction*rainAmount).toFixed(0)+' L · 침투 '+s.infiltrated.toFixed(1)+' L · 유출 '+s.runoff.toFixed(1)+' L';
+        const [total,soil,flow]=science.rainVolumes(fraction*rainAmount,s,rainTime===2);
+        reading='강우 '+total+' L · 침투 '+soil+' L · 유출 '+flow+' L';
         const classic=rainAmount===30&&(first.i===1||garden===1);
         if(rainTime===2&&classic)log(first.i,reading);
         if(!classic)reading=caption+' · '+reading+' · 자유 관찰';
       }
       if(rainTime>=0 && rainTime<2 && (held || !first))
-        reading='강우 '+(fraction*rainAmount).toFixed(0)+' L · 잠시 멈춤';
+        reading='강우 '+(fraction*rainAmount).toFixed(1)+' L · 잠시 멈춤';
     } else if(q==='job-tools'){
       const messages=[];
       for(const it of landed){

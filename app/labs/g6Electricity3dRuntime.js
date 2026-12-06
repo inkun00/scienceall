@@ -77,6 +77,19 @@ export async function createElectricityApparatus(q, options={}) {
       state.polarity=origin.polarity;
       state.plugged=origin.plugged;
     }
+    if(!cancelled && q==='conductor' && ['Copper','Graphite'].includes(state?.held)){
+      // A narrow placement guide aligns adjoining ends before the physical drop.
+      // The circuit still reads actual contacts after collision and settling.
+      const id=state.held,other=id==='Copper'?'Graphite':'Copper';
+      const p=pos(id),base=pos(other),sign=Math.sign(p.x-base.x),plastic=pos("Plastic");
+      if(p.y>base.y+.07 && p.y<.55 && Math.abs(p.z-base.z)<.12 &&
+        (Math.abs(plastic.x-p.x)>.5||Math.abs(plastic.z-p.z)>.16) &&
+        Math.abs(Math.abs(p.x-base.x)-.46)<.04 &&
+        posts.some(post=>touches(other,post))){
+        items[id].body.setTranslation(v(base.x+sign*.4605,Math.max(.20,base.y+.04),p.z),true);
+        items[id].body.setLinvel(v(),true);
+      }
+    }
     if (state?.held) physics.pullBodyToward(items[state.held].body,null);
     if (state) state.held=null;
     target=null;
@@ -177,7 +190,14 @@ export async function createElectricityApparatus(q, options={}) {
     const bridges=[],contacts={};
     let single=false;
     for (const id of s.toolsByQuest[q]) {
-      const [left,right]=contacts[id]=posts.map(post=>touches(id,post));
+      const [left,right]=contacts[id]=posts.map((post,i)=>{
+        if(!items[id].collider.contactCollider(post,.0015))return false;
+        if(id!=='Cell')return true;
+        const p=pos(id),sign=i?1:-1;
+        // Only the isolated pads underneath the cell holder conduct.
+        return Math.abs(p.x+sign*.21-post.translation().x)<.08 && Math.abs(p.z)<.16 &&
+          Math.abs(p.y-.193)<.005;
+      });
       if (left && right) bridges.push(id);
       else if (left || right) single=true;
     }
@@ -198,6 +218,7 @@ export async function createElectricityApparatus(q, options={}) {
     }
     if (!bridges.length) {
       state.message='접점에 닿지 않음 · 0 mA · 전구 꺼짐';
+      if(items.Cell&&posts.some(post=>touches('Cell',post)))state.message='전지 받침의 아래 접점을 슬롯 중앙에 맞춰요 · 0 mA';
       if (single) state.message='한쪽 접점만 닿아 회로가 열려 있어요';
       return;
     }
@@ -364,6 +385,12 @@ async function mount(canvas,q,options={}) {
     return m?.material;
   }
   const bulb=isolate('Bulb');
+  // Holder minus is wired to the left post. GLB Cell plus points right.
+  const seriesOrientation=new THREE.Quaternion().setFromAxisAngle(v(0,1,0),Math.PI);
+  if(meshes.Cell)for(const sign of [-1,1]){
+    const pad=mesh(new THREE.BoxGeometry(.10,.006,.16),standard(0xe0ad4e),meshes.Cell);
+    pad.position.set(sign*.21,.002,0);
+  }
   const wires=[];
   function wire(anchor,id,offset,color) {
     const rod=new THREE.CylinderGeometry(.012,.012,1,8);
@@ -488,10 +515,11 @@ async function mount(canvas,q,options={}) {
     lab.step(dt);
     const state=lab.state;
     for (const [id,m] of Object.entries(meshes)) syncMeshFromBody(m,lab.items[id].body);
+    if(meshes.Cell)meshes.Cell.quaternion.multiply(seriesOrientation);
     for (const update of wires) update();
     if (bulb) {
       bulb.emissive.setHex(0xffa12d);
-      bulb.emissiveIntensity=q==='conductor'?state.current*14:state.lampPower*8;
+      bulb.emissiveIntensity=state.lampPower*8;
       bulb.color.setHex(state.lampPower>0?0xffdb94:0x889399);
     }
     if (ammeter) {

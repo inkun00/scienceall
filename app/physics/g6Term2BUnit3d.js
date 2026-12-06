@@ -75,12 +75,25 @@ export function seriesCircuit(id) {
 export const magneticForce = (on,turns,r) => on ? .00065 * turns / Math.max(.065,r)**2 : 0;
 export const devicePower = (slot,plugged) => [9,60,plugged?4:0][slot];
 export const surfaceTemperature = slot => [28,34,44][slot];
+export function thermometerStep(temp,slot,dt){
+  const surface=surfaceTemperature(slot);
+  const target=surface??25,tau=surface===undefined?2:.25;
+  return temp+(target-temp)*(-Math.expm1(-dt/tau));
+}
 export const advanceRain = (time,dt,ready) => ready && time>=0 ? Math.min(2,time+dt) : time;
 export const rainAfterDrop = (time,from,to) => from===to ? time : -1;
 export function rainfall(id,litres=30,garden=1) {
   const f=id==='Garden'?Math.min(1,Math.max(0,garden)):0;
   const infiltrated = litres * (.8*f + .1*(1-f));
   return { infiltrated, runoff:litres-infiltrated };
+}
+// Display a partition of the rounded total. Final 1% area steps need up to
+// three decimals at 15 L. Keep the original 30 L records unchanged.
+export function rainVolumes(litres,{runoff},done){
+  const scale=done?1000:10;
+  const total=Math.round(litres*scale),flow=Math.round(runoff*scale);
+  const part=n=>Number.isInteger(n/scale)?(n/scale).toFixed(1):String(n/scale);
+  return [String(total/scale),part(total-flow),part(flow)];
 }
 export const clue = (id,slot) => toolsByQuest['job-tools'][slot]===id
   ? ['높이 차 1.2 m','물가에 남은 새 발자국','하천 수온 21.8 °C'][slot] : '';

@@ -237,11 +237,11 @@ async function mount(canvas, q, options={}) {
         }
         if(slot<0 && !held.onRing){
           park(held);
-          if(!cancelled)options.onHint?.(orbit?'궤도나 받침 위에 놓아 보세요.':guide);
+          if(!cancelled)options.onHint?.(orbit?'궤도나 받침 위에 놓아 보세요.':held.id==='Cover'?guide:'받침 밖이에요. 표지 위에 다시 놓아 보세요.');
         }
         else if(held.onRing)options.onHint?.('받침 사이의 위치예요. 비교 기록은 받침에서 남겨요.');
         else if(held.id==='Cover' && ajar) liftCover(ajar);
-        else drop(held,slot);
+        else {drop(held,slot);options.onHint?.(guide);}
       }
       held=null;bench.showHand(null);
     },
