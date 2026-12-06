@@ -129,11 +129,12 @@ const g6Term1ALabs={
 };
 
 import * as g5Term2B from './G5Term2BUnit3DLabs.jsx';
-import { lessons as g5Term2BLessons } from '../physics/g5Term2BUnit3d.js';
+import { lessons as g5Term2BLessons,record as g5Term2BRecord } from '../physics/g5Term2BUnit3d.js';
 
 function g5Term2BEntry(quest,Component) {
   const [title,prompt]=g5Term2BLessons[quest];
-  return {title,prompt,mode: '3D',version:'g5-2-b-3d',Component};
+  return {title,prompt,mode: '3D',version:'g5-2-b-3d',Component,
+    ...(quest==='conduction'?{isReady:saved=>g5Term2BRecord(quest,saved).ready}:{})};
 }
 const g5Term2BLabs={
   'g5-2-heat/thermometer': g5Term2BEntry('thermometer',g5Term2B.G5HeatThermometer3DLab),

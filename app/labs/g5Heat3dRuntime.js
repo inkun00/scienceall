@@ -13,6 +13,8 @@ const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const box = (x,y,z) => RAPIER.ColliderDesc.cuboid(x,y,z);
 const pos = item => item.body.translation();
 const temp = t => t.toFixed(1)+' °C';
+// Rapier also reports predicted solver contacts across small gaps.
+const touches=(a,b)=>a.contactCollider(b,1e-5)?.distance<=1e-5;
 const {clamp} = THREE.MathUtils;
 const experiments = {thermometer, contact, conduction, 'heat-paths':heatPaths, insulation};
 const shieldRailXs=[.39,.91], shieldRailY=.43, shieldRailHalf=[.015,.02,.16];
@@ -23,7 +25,7 @@ export async function createHeatApparatus(q, options={}) {
   const physics = await createPhysicsBenchWorld({gravity:-9.81, floorY, bounds});
   const items = {};
   const state = {held:null};
-  let target, signature;
+  let target, origin, signature;
   function item(id,x,y,z,shape) {
     const part = physics.addDynamicBody({x,y,z,shape,mass:.25,lockRotations:true,restitution:0});
     part.body.setAdditionalSolverIterations(6);
@@ -47,8 +49,16 @@ export async function createHeatApparatus(q, options={}) {
     state.warning = message;
   }
   const experiment = build({physics,item,state,observe,warn});
-  function release() {
-    if (state.held) physics.pullBodyToward(items[state.held].body,null);
+  function release(cancelled=false) {
+    if (state.held) {
+      const {body}=items[state.held];
+      physics.pullBodyToward(body,null);
+      if (cancelled) {
+        body.setTranslation(origin,true);
+        body.setLinvel(v(),true);
+        physics.world.propagateModifiedBodyPositionsToColliders();
+      }
+    }
     state.held = null;
     target = null;
   }
@@ -57,6 +67,7 @@ export async function createHeatApparatus(q, options={}) {
     release();
     state.held = id;
     target = v().copy(pos(items[id]));
+    origin=target.clone();
     return true;
   }
   function move(p) {
@@ -109,23 +120,25 @@ function thermometer({physics,item,state,observe,warn}) {
       const p = pos(thermo);
       const bulbY = p.y+.036;
       const i = xs.findIndex(x=>Math.hypot(p.x-.02-x,p.z+.025-z)<.222);
-      state.inWater = i>=0 && bulbY<=.39;
+      state.inWater = i>=0 && bulbY+.035<=.39;
       state.bottom = state.inWater && (bulbY<.135 || physics.hasContact(thermo.collider,vessels[i].floor));
       warn(state.bottom?'구부가 바닥에 닿았어요! 조금 들어 올려 측정하세요':'');
       let medium = state.inWater?s.baths[i]:22;
       if (state.bottom) medium+=Math.sign(22-medium)*2.5;
       state.temperature=s.equilibrate(state.temperature,medium,.95,dt);
       dwell.forEach((d,j)=>{
-        if (d.update(state.inWater && !state.bottom && j===i && Math.abs(state.temperature-medium)<.45,dt).settled)
+        if (d.update(state.inWater && !state.bottom && j===i && Math.abs(state.temperature-medium)<.05,dt).settled)
           observe(j,temp(state.temperature));
       });
-      state.reading='온도계 '+temp(state.temperature);
+      state.reading='온도계 '+temp(state.temperature)+' · '+(state.bottom?'바닥에 닿음':
+        !state.inWater?'구부를 물속에 담그세요':Math.abs(state.temperature-medium)<.05?'눈금이 멈췄어요':'눈금이 변하고 있어요');
     },
   };
 }
 
 function contact({physics,item,state,observe}) {
-  const tank = ()=>box(.24,.20,.23).setTranslation(0,.20,0);
+  // Leave room for the solver's resting gap inside the visible side walls.
+  const tank = ()=>box(.239,.20,.229).setTranslation(0,.20,0);
   const hot=item('Hot',-.65,.08,z,tank()), cold=item('Other',.65,.08,z,tank());
   let spacer;
   function toggleSpacer() {
@@ -158,20 +171,27 @@ function contact({physics,item,state,observe}) {
     reset() {
       if (spacer) toggleSpacer();
       state.pair=[60,15];
+      state.contactSeconds=0;
       observe(0,state.pair.map(temp).join(' / '));
     },
     advance(dt) {
-      state.touching=physics.hasContact(hot.collider,cold.collider);
-      if (state.touching) state.pair=s.contact(...state.pair,dt);
+      const a=pos(hot),b=pos(cold);
+      state.touching=Math.abs(a.x-b.x)<=.480001 && Math.abs(a.z-b.z)<=.460001 &&
+        Math.abs(a.y-b.y)<.29 && physics.hasContact(hot.collider,cold.collider);
+      if (state.touching) {
+        state.pair=s.contact(...state.pair,dt);
+        state.contactSeconds+=dt;
+      }
       state.pair=state.pair.map(t=>s.equilibrate(t,22,.0008,dt));
-      state.reading=state.pair.map(temp).join(' / ');
+      state.reading=state.pair.map(temp).join(' / ')+' · '+(state.touching?'접촉':'분리')+
+        ' · 총 접촉 '+state.contactSeconds.toFixed(2)+'초';
       if (state.touching && state.pair[1]>20) observe(1,state.reading);
       if (state.touching && Math.abs(state.pair[0]-state.pair[1])<1.5) observe(2,state.reading);
     },
   };
 }
 
-function conduction({physics,item,state,observe}) {
+function conduction({physics,item,state,warn}) {
   const rows=[-.42,.07];
   const rods=rows.map(depth=>physics.addStaticBox(0,.27,depth,1.05,.0375,.06));
   const clampTool=item('Clamp',-.64,.11,.52,box(.13,.045,.0475).setTranslation(-.08,.05,0));
@@ -185,17 +205,24 @@ function conduction({physics,item,state,observe}) {
   }
   function sample(tool,colliders) {
     const p=pos(tool);
-    const row=rods.findIndex(rod=>colliders.some(c=>physics.hasContact(c,rod)));
+    const row=rods.findIndex(rod=>colliders.some(c=>touches(c,rod)));
     if (row<0) return null;
     return {row,cell:clamp(Math.round((p.x+.98)/.14),0,14)};
   }
   const clampColliders=Array.from({length:clampTool.body.numColliders()},(_,i)=>clampTool.body.collider(i));
+  let runs, reading;
+  function saveReading() {
+    if (!reading) return warn('탐침 끝을 막대에 대고 기록하세요.');
+    state.saved=s.record('conduction',{...state.saved,samples:[...state.saved.samples,reading]});
+    warn(state.saved.ready?'같은 칸에서 같은 시간 동안 가열한 두 온도를 비교해 보세요.':
+      '관찰을 기록했어요. 비교하려면 두 막대에서 칸 번호를 맞추세요. 다시 할 때는 기록을 두고 막대를 식히세요.');
+  }
   return {
-    controls:{rods,beads},
+    controls:{rods,beads,saveReading},
     reset() {
       state.profiles=rows.map(()=>Array(15).fill(22));
-      state.heatedSeconds=[0,0];
-      state.lastHeatedCell=[null,null];
+      runs=[null,null];
+      state.source=state.probe=reading=null;
       for (const b of beads) {
         if (b.drop) physics.world.removeRigidBody(b.drop.body);
         b.drop=null;
@@ -203,11 +230,14 @@ function conduction({physics,item,state,observe}) {
     },
     advance(dt) {
       const source=sample(clampTool,clampColliders);
-      state.source=source;
       if (source) {
-        state.heatedSeconds[source.row]+=dt;
-        state.lastHeatedCell[source.row]=source.cell;
+        const {row,cell}=source;
+        if (row!==state.source?.row || cell!==state.source.cell)
+          runs[row]={cell,ticks:0,fresh:!runs[row] && state.profiles[row].every(t=>t===22),recorded:false};
+        runs[row].ticks++;
       }
+      state.source=source;
+      state.heatedSeconds=runs.map(run=>run?run.ticks*STEP:0);
       // STEP * 18 = 0.30, below the explicit diffusion stability limit of 0.5.
       state.profiles=state.profiles.map((cells,r)=>cells.map((t,i)=>{
         if (source?.row===r && source.cell===i) return 80;
@@ -219,15 +249,27 @@ function conduction({physics,item,state,observe}) {
         b.drop=physics.addDynamicBody({...b.home,shape:RAPIER.ColliderDesc.ball(.014),mass:.002,restitution:.06});
         b.drop.body.setLinvel(v(0,0,.09),true);
       }
-      state.probe=sample(probe,[tip,probe.collider]);
+      state.probe=sample(probe,[tip]);
       state.probeTemperature=null;
-      state.reading='탐침을 막대에 대세요';
+      reading=null;
+      const name=row=>row===0?'구리':'나무';
+      state.reading=source?name(source.row)+' 집게 '+(source.cell+1)+'번 · 연속 '+
+        state.heatedSeconds[source.row].toFixed(2)+'초':'집게 분리';
+      state.probeReading='탐침 끝을 막대에 대세요';
       if (state.probe) {
         const {row,cell}=state.probe;
+        const run=runs[row];
         state.probeTemperature=state.profiles[row][cell];
-        state.reading=(row===0?'구리':'나무')+' '+(cell+1)+'번 칸 · '+temp(state.probeTemperature);
-        if (state.heatedSeconds[row]>=5 && cell!==state.lastHeatedCell[row])
-          observe(row,s.lessons.conduction[2][row]+' · '+state.reading);
+        state.probeReading=name(row)+' 탐침 '+(cell+1)+'번 · '+temp(state.probeTemperature);
+        reading={row,probe:cell,source:run?.cell??null,seconds:state.heatedSeconds[row],
+          heating:source?.row===row,fresh:!!run?.fresh,initial:run?.fresh?22:null,
+          input:run?80:null,temperature:state.probeTemperature};
+        // Sample inside the fixed-step loop, even if a render spans tick 300.
+        // Late observations retain their actual time and cannot qualify.
+        if (run && !run.recorded && reading.seconds>=5) {
+          saveReading();
+          run.recorded=true;
+        }
       }
     },
   };
@@ -332,7 +374,7 @@ function heatPaths({physics,item,state,observe,warn}) {
   };
 }
 
-function insulation({physics,item,state,observe}) {
+function insulation({physics,item,state,observe,warn}) {
   const vessels=[-.65,.65].map(x=>physics.addHollowVessel(x,.08,z,.24,.40,.018,16));
   // A flat bearing surface follows the rim and leaves the cup mouth open.
   const seat=physics.addStaticBox(.65+.224,.47,z,.010,.010,.042);
@@ -349,7 +391,7 @@ function insulation({physics,item,state,observe}) {
   }
   const wrap=item('Wrap',-.58,.083,.49,panel(0));
   for (let i=1;i<16;i++) physics.world.createCollider(panel(i),wrap.body);
-  const supports=[seat,...vessels[1].walls];
+  const supports=[vessels[0].walls,[seat,...vessels[1].walls]];
   let trialMode;
   function refillHotWater() {
     state.pair=[70,70];
@@ -361,17 +403,29 @@ function insulation({physics,item,state,observe}) {
     reset:refillHotWater,
     advance(dt) {
       const p=pos(wrap), cover=pos(lid);
-      state.wrapped=Math.hypot(p.x-.65,p.z-z)<.028 && p.y<.14;
-      state.lidded=Math.hypot(cover.x-.65,cover.z-z)<.055 && lidFaces.some(collider=>
-        supports.some(support=>physics.isSupportedOn({body:lid.body,collider},support)));
-      const mode=Number(state.wrapped)+2*Number(state.lidded);
-      if (trialMode===null) trialMode=mode;
-      if (trialMode!==mode) trialMode=-1;
       const minutes=dt/1.5;
-      const evaporation=state.lidded?0:.043;
-      state.evaporationLoss=[.043*(state.pair[0]-22),evaporation*(state.pair[1]-22)];
-      state.pair[0]=s.equilibrate(state.pair[0],22,.10,minutes);
-      state.pair[1]=s.equilibrate(state.pair[1],22,.057*(state.wrapped?.32:1)+evaporation,minutes);
+      state.evaporationLoss=[];
+      let misplaced=false;
+      const modes=[-.65,.65].map((x,i)=>{
+        const bandDistance=Math.hypot(p.x-x,p.z-z), lidDistance=Math.hypot(cover.x-x,cover.z-z);
+        const wrapped=bandDistance<.028 && p.y<.14;
+        const lidded=lidDistance<.028 && Math.abs(cover.y-.494)<.003 && lidFaces.some(collider=>
+          supports[i].some(support=>physics.isSupportedOn({body:lid.body,collider},support)));
+        if ((!lidded && lidDistance<.46 && Math.abs(cover.y-.494)<.04) ||
+            (!wrapped && bandDistance<.24 && p.y<.51)) misplaced=true;
+        const evaporation=lidded?0:.043;
+        state.evaporationLoss[i]=evaporation*(state.pair[i]-22);
+        state.pair[i]=s.equilibrate(state.pair[i],22,.057*(wrapped?.32:1)+evaporation,minutes);
+        return Number(wrapped)+2*Number(lidded);
+      });
+      const mode=modes[1];
+      state.wrapped=!!(mode&1);
+      state.lidded=!!(mode&2);
+      if (trialMode===null) trialMode=mode;
+      if (trialMode!==mode || modes[0] || misplaced) trialMode=-1;
+      warn(modes[0]?'기준 컵은 그대로 두세요. 오른쪽 컵에 끼운 뒤 물을 새로 채우세요.':
+        misplaced?'띠나 뚜껑을 컵 가운데에 맞춰 끼우고 물을 새로 채우세요.':
+        trialMode<0?'조건이 바뀌었어요. 두 컵에 물을 새로 채워 비교하세요.':'');
       state.minutes+=minutes;
       const minutesShown=Math.floor((state.minutes+1e-10)*10)/10;
       state.reading='모형 '+minutesShown.toFixed(1)+'분 · 기준 '+temp(state.pair[0])+' / 실험 '+temp(state.pair[1]);
@@ -487,7 +541,7 @@ async function mount(canvas,q,options={}) {
       const start=drag?.switchStart;
       if (start && !drag.switchMoved && !cancelled && event &&
           Math.hypot(event.clientX-start.x,event.clientY-start.y)<=8) lab.toggleLamp();
-      lab.release(); drag=null; bench.showHand(null);
+      lab.release(cancelled); drag=null; bench.showHand(null);
     },
   });
   function render(now) {
@@ -544,7 +598,10 @@ async function mount(canvas,q,options={}) {
       const p=pos(items[state.held]);
       bench.showHand({x:p.x+.05,y:p.y+.08,z:p.z+.05,pose:'grab'});
     }
-    const lines=[state.reading??'',state.lampReading,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length].filter(Boolean);
+    const lines=[state.reading,state.lampReading||state.probeReading].filter(Boolean);
+    options.onLiveReading?.((q==='insulation'?'':'모형 · ')+lines.join(' · '));
+    lines.push(q==='conduction'?(state.saved.ready?'비교 완료':'같은 칸 · 연속 5초에 비교'):
+      '관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length);
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,s.lessons[q][0],lines));
     bench.renderer.render(bench.scene,bench.camera);
     frame=requestAnimationFrame(render);
@@ -554,6 +611,8 @@ async function mount(canvas,q,options={}) {
     eyeLevel() {bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus() {lab.reset(); drag=null; bench.showHand(null); bench.setHighlights(highlights,null);},
+    restartRods() {lab.reset(state.saved); drag=null; bench.showHand(null); bench.setHighlights(highlights,null);},
+    saveReading:lab.saveReading,
     setCarryHeight(height) {
       carryHeight=height;
       if (drag?.goal) {drag.goal.y=height; lab.move(drag.goal);}

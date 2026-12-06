@@ -6,8 +6,8 @@ export const terrains = [
 export const baths = [10, 25, 55];
 export const lessons = {
   thermometer:['세 비커의 온도 재기','온도계를 각 비커에 담그고 눈높이에서 액체 기둥이 멈추는 눈금을 읽으세요.',['찬물','미지근한 물','따뜻한 물']],
-  contact:['두 물통의 열평형','붉은 물통을 파란 물통 옆면에 밀어 붙이고 두 온도가 어떻게 변하는지 보세요.',['처음 온도','접촉 후','열평형']],
-  conduction:['막대를 따라가는 열','집게를 막대 왼쪽 끝에 놓고 탐침으로 가운데를 재세요. 다른 막대도 같은 시간 가열해 비교하세요.',['구리 · 5초','나무 · 5초']],
+  contact:['두 물통을 붙이면 온도는 어떻게 변할까?','잡을 높이를 낮춰 붉은 물통을 파란 물통 옆면에 밀어 붙이세요. 두 온도의 차이가 1.5 °C보다 작아지면 마지막 관찰을 기록해요.',['처음 온도','접촉 후','온도가 가까워졌을 때']],
+  conduction:['막대를 따라가는 열','탐침을 먼저 놓고 다른 칸에 집게를 놓으세요. 두 막대에서 집게와 탐침의 칸 번호를 각각 맞춰 모형 5초 뒤의 온도를 비교해요.',['구리 · 비교','나무 · 비교']],
   'heat-paths':['대류와 복사','수조 아래에 가열판을 놓으세요. 열등 스위치를 눌러 가림판이 없을 때와 불투명 가림판으로 완전히 가렸을 때의 온도를 비교하세요. 두 번 모두 검은 판을 충분히 식힌 뒤 시작하세요.',['대류','복사 · 열린 길','복사 · 가린 길']],
   insulation:['컵의 보온 성능','오른쪽 컵에 띠와 뚜껑을 하나씩 끼우세요. 놓을 때마다 두 컵에 같은 온도의 물을 새로 채워 5분간 비교해요.',['그대로','단열 띠','뚜껑','띠와 뚜껑']],
   'resource-stocks':['같은 출력으로 발전하기','전선 플러그를 두 발전기 단자에 번갈아 꽂고 10분 발전 후의 자원량을 비교하세요.',['화석연료','태양광']],
@@ -17,7 +17,32 @@ export const lessons = {
 };
 export function record(quest,saved) {
   const entries=lessons[quest][2].map((_,i)=>typeof saved?.entries?.[i]==='string' ? saved.entries[i] : '');
+  if (quest==='conduction') return conductionRecord(saved,entries);
   return {entries,ready:entries.every(Boolean)};
+}
+const validCell=i=>Number.isInteger(i)&&i>=0&&i<15;
+const comparable=a=>a.fresh===true && a.heating===true && a.seconds===5 &&
+  a.initial===22 && a.input===80 && validCell(a.source) && a.source!==a.probe;
+export function rodReading(a) {
+  const heat=a.source===null?'가열 전':(a.heating?'집게 ':'마지막 집게 ')+(a.source+1)+'번 · 연속 '+
+    a.seconds.toFixed(2)+'초'+(a.heating?'':' 후 분리')+(a.fresh?'':' · 재가열');
+  return heat+' · 탐침 '+(a.probe+1)+'번 · '+a.temperature.toFixed(1)+'\u00a0°C';
+}
+function conductionRecord(saved,entries) {
+  const legacy=(Array.isArray(saved?.legacy)?saved.legacy:entries).filter(x=>typeof x==='string'&&x);
+  const samples=(Array.isArray(saved?.samples)?saved.samples:[]).filter(a=>
+    (a?.row===0||a?.row===1) && validCell(a.probe) && (a.source===null||validCell(a.source)) &&
+    Number.isFinite(a.seconds) && a.seconds>=0 && Number.isFinite(a.temperature));
+  const candidates=samples.filter(comparable);
+  const pair=[null,null];
+  // Keep a completed comparison even when the learner goes on exploring.
+  for (const a of candidates) {
+    pair[a.row]=a;
+    const match=candidates.find(b=>b.row!==a.row && b.source===a.source && b.probe===a.probe);
+    if (match) {pair[1-a.row]=match;break;}
+  }
+  const ready=!!pair[0] && !!pair[1] && pair[0].source===pair[1].source && pair[0].probe===pair[1].probe;
+  return {samples,legacy,entries:pair.map(a=>a?rodReading(a):''),ready};
 }
 export function equilibrate(initial,target,rate,seconds) {
   return target+(initial-target)*Math.exp(-rate*seconds);

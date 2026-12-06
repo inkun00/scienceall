@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHeatApparatus } from '../app/labs/g5Heat3dRuntime.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
+import { record,lessons } from '../app/physics/g5Term2BUnit3d.js';
 
 async function experiment(t,q) {
   const lab=await createHeatApparatus(q);
@@ -112,7 +113,9 @@ test('a movable clamp drives continuous diffusion and detached wax falls under g
   assert.ok(lab.beads.filter(b=>b.row===0).every(b=>b.drop.body.translation().y<.13));
   assert.deepEqual(state.probe,{row:0,cell:11});
   close(state.probeTemperature,state.profiles[0][11],.001);
-  assert.match(state.saved.entries[0],/구리 · 5초/);
+  assert.equal(state.saved.entries[0],'');
+  assert.ok(state.saved.samples[0].seconds>20);
+  assert.equal(state.saved.samples[0].probe,11);
   carry(lab,'Clamp',.98,.34,.07);
   assert.deepEqual(state.source,{row:1,cell:14});
   assert.ok(state.profiles[0][0]>40);
@@ -120,11 +123,141 @@ test('a movable clamp drives continuous diffusion and detached wax falls under g
   run(lab,5);
   assert.deepEqual(state.probe,{row:1,cell:4});
   assert.ok(state.probeTemperature<24);
-  assert.match(state.saved.entries[1],/나무 · 5초/);
+  assert.match(state.saved.entries[1],/집게 15번 · 연속 5.00초 · 탐침 5번/);
+  assert.equal(state.saved.ready,false);
   assert.ok(lab.beads.filter(b=>b.row===1 && b.cell<=8).every(b=>!b.drop));
   carry(lab,'Clamp',0,.34,.07);
   assert.deepEqual(state.source,{row:1,cell:7});
   assert.ok(state.profiles[1][14]>40);
+});
+
+test('comparison samples the exact fifth second inside batched frames and checks both positions',async t=>{
+  const lab=await experiment(t,'conduction'),{state}=lab;
+  function trial(row,source,probe) {
+    lab.reset(state.saved);
+    const z=row?.07:-.42;
+    carry(lab,'Probe',probe*.14-.98,.42,z+.12);
+    carry(lab,'Clamp',source*.14-.98,.39,z);
+    for (let i=0;i<60;i++) lab.step(.097);
+    const a=state.saved.samples.at(-1);
+    assert.deepEqual([a.row,a.source,a.probe,a.seconds,a.fresh],[row,source,probe,5,true]);
+    return a;
+  }
+  const copper=trial(0,0,7);
+  close(copper.temperature,61.3,.05);
+  trial(1,14,7);
+  assert.equal(state.saved.ready,false);
+  trial(1,0,10);
+  assert.equal(state.saved.ready,false);
+  const wood=trial(1,0,7);
+  close(wood.temperature,22,.05);
+  assert.ok(state.saved.ready);
+  for (const change of [{seconds:5+STEP},{fresh:false},{heating:false},{initial:25},{input:75}])
+    assert.equal(record('conduction',{ready:true,samples:[copper,{...wood,...change}]}).ready,false);
+  const old=['구리 · 5초','나무 · 5초'];
+  lab.reset({entries:old,ready:true});
+  assert.deepEqual(state.saved.legacy,old);
+  assert.equal(state.saved.ready,false);
+  lab.reset();
+  assert.deepEqual(state.saved.samples,[]);
+  trial(1,14,4);
+  trial(0,14,4);
+  assert.ok(state.saved.ready);
+});
+
+test('a stalled frame cannot skip an observation interval',async t=>{
+  for (const q of ['thermometer','contact','conduction','heat-paths','insulation']) {
+    const lab=await experiment(t,q);
+    if (q==='thermometer') carry(lab,'Thermo',.94,.22,-.24,false);
+    if (q==='contact') {
+      carry(lab,'Other',1.21,.085,.15);
+      carry(lab,'Hot',.68,.085,.15,false);
+      move(lab,.82,.082,.15,.6);
+    }
+    if (q==='conduction') {
+      carry(lab,'Probe',0,.42,-.30);
+      carry(lab,'Clamp',-.98,.39,-.42);
+    }
+    if (q==='heat-paths') lab.toggleLamp();
+    const before=lab.state.saved;
+    lab.step(300);
+    assert.deepEqual(lab.state.saved,before,q);
+  }
+});
+
+test('probe handle, cancelled drop, interrupted heating and changing cells cannot fake a fresh trial',async t=>{
+  const lab=await experiment(t,'conduction'),{state}=lab;
+  carry(lab,'Probe',0,.40,-.52);
+  assert.equal(state.probe,null);
+  carry(lab,'Clamp',-.98,.65,-.42,false);
+  lab.release(true);
+  run(lab,1);
+  assert.equal(state.source,null);
+  carry(lab,'Probe',0,.42,-.30);
+  carry(lab,'Clamp',-.98,.39,-.42);
+  run(lab,2);
+  lab.grab('Clamp');
+  move(lab,-.98,.50,-.42);
+  lab.saveReading();
+  assert.equal(state.saved.samples.at(-1).heating,false);
+  lab.release();
+  run(lab,3);
+  assert.ok(state.heatedSeconds[0]<3);
+  run(lab,3);
+  assert.equal(state.saved.samples.at(-1).fresh,false);
+  lab.grab('Clamp');
+  move(lab,-.56,.30,-.42);
+  assert.ok(state.heatedSeconds[0]<1);
+  run(lab,6);
+  assert.equal(state.saved.entries[0],'');
+});
+
+test('predicted contacts across air and stacked tanks cannot exchange heat',async t=>{
+  const lab=await experiment(t,'contact'),{state}=lab;
+  assert.equal(lessons.contact[2][2],'온도가 가까워졌을 때');
+  carry(lab,'Hot',.16,.08,-.24,false);
+  run(lab,5);
+  assert.equal(state.contactSeconds,0);
+  carry(lab,'Hot',.65,.55,-.24);
+  run(lab,5);
+  assert.equal(state.contactSeconds,0);
+  assert.equal(state.saved.entries[1],'');
+});
+
+test('partly submerged bulb and moving to another bath before settling cannot record',async t=>{
+  const lab=await experiment(t,'thermometer'),{state}=lab;
+  carry(lab,'Thermo',-.94,.345,-.24,false);
+  run(lab,7);
+  assert.equal(state.inWater,false);
+  move(lab,-.94,.22,-.24,1);
+  assert.ok(state.temperature<22 && state.temperature>10);
+  carry(lab,'Thermo',.94,.22,-.24,false);
+  assert.deepEqual(state.saved.entries,['','','']);
+  run(lab,8);
+  assert.equal(state.saved.entries[2],'55.0 °C');
+});
+
+test('covering the reference cup, an off-center lid and a mid-trial change require a refill',async t=>{
+  const lab=await experiment(t,'insulation'),{state}=lab;
+  carry(lab,'Lid',-.65,.55,-.24);
+  lab.refillHotWater();
+  run(lab,8);
+  assert.ok(state.pair[0]>state.pair[1]+5);
+  assert.equal(state.saved.entries[0],'');
+  carry(lab,'Lid',.695,.55,-.24);
+  lab.refillHotWater();
+  run(lab,8);
+  assert.equal(state.lidded,false);
+  assert.equal(state.saved.entries[0],'');
+  carry(lab,'Lid',.65,.55,-.24);
+  run(lab,8);
+  assert.equal(state.saved.entries[2],'');
+  lab.refillHotWater();
+  for(let i=0;i<449;i++)lab.step();
+  assert.match(state.reading,/4.9분/);
+  assert.equal(state.saved.entries[2],'');
+  lab.step();
+  assert.match(state.saved.entries[2],/5.0분 · 기준 51.1/);
 });
 
 test('bottom heating drives a decaying circulation; ray coverage controls continuous radiation',async t=>{

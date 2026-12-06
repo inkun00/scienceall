@@ -1,27 +1,42 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
-import { lessons,record } from '../physics/g5Term2BUnit3d.js';
+import { lessons,record,rodReading } from '../physics/g5Term2BUnit3d.js';
 
 const loadRuntime=()=>import('./g5Term2BUnit3dRuntime.js');
 
 function Lab({quest,mountName,value,change}) {
   const [title,originalGuide,labels]=lessons[quest];
   const guide=({
-    thermometer:'온도계를 비커 위로 옮긴 뒤 구부가 바닥에서 조금 뜨도록 잡고 눈금을 읽으세요.',
-    conduction:'집게를 원하는 칸에 놓고 다른 칸에 탐침을 대세요. 두 막대의 온도와 밀랍이 떨어지는 순서를 비교하세요.',
-    insulation:'오른쪽 컵에 띠나 뚜껑을 끼운 뒤 뜨거운 물을 새로 채우세요. 모형에서는 약 7.5초에 실제 5분에 해당하는 변화를 보여 줘요.',
+    thermometer:'온도계를 비커에 내려놓으세요. 잡을 높이를 낮춘 뒤 다시 잡아 구부가 물에 잠기고 바닥에서 조금 뜬 채 눈금이 멈출 때까지 기다리세요.',
+    conduction:'두 막대는 22 °C에서 시작해요. 집게가 닿은 칸은 80 °C로 유지돼요. 왼쪽부터 1~15번이에요. 연속 5초에 자동 기록해요. 늦게 재거나 다시 가열한 값은 탐색 기록에 남아요.',
+    insulation:'오른쪽 컵에 띠나 뚜껑을 끼운 뒤 물을 새로 채우세요. 약 7.5초 동안 조건을 유지하면 모형 5분의 온도를 기록해요.',
   })[quest]??originalGuide;
   const heat=mountName.startsWith('mountG5Heat');
   const state=record(quest,value);
+  const logItems=labels.map((label,i)=>({label,value:state.entries[i]||'관찰 전'}));
+  if (quest==='conduction') {
+    if (!state.ready && state.entries.every(Boolean))
+      logItems.push({label:'비교 보류',value:'집게와 탐침의 칸을 각각 맞춰 다시 재세요.'});
+    state.samples.forEach((a,i)=>{
+      const reading=rodReading(a);
+      if (reading!==state.entries[a.row])
+        logItems.push({label:'탐색 '+(i+1)+' · '+(a.row?'나무':'구리'),value:reading});
+    });
+    state.legacy.forEach((entry,i)=>logItems.push({label:'이전 기록 '+(i+1)+' · 시간 미확인',value:entry}));
+  }
   return <Matter3DShell {...{mountName,loadRuntime,value,change}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={[guide,heat?'잡을 높이를 정하고 기구를 끌어 옮기세요. 잡은 채 Q/E 키로 내리거나 올릴 수 있어요.':'기구를 앞쪽 빈자리로 옮겨 분리할 수 있어요.']}
-    logItems={labels.map((label,i)=>({label,value:state.entries[i]||'관찰 전'}))}
+    defaultHint={guide} guideItems={[guide,heat?'잡을 높이를 정하고 기구를 끌어 옮기세요. 잡은 채 Q/E 키로 내리거나 올릴 수 있어요. 온도와 시간은 모형에서 계산한 값이에요.':'기구를 앞쪽 빈자리로 옮겨 분리할 수 있어요.']}
+    showLiveReading={heat?'below':false} logItems={logItems}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
       {heat && <label>잡을 높이 <input type="range" min=".08" max=".90" step=".01" defaultValue=".58"
         onChange={e=>controls.current?.setCarryHeight?.(Number(e.target.value))}/></label>}
       {quest==='contact' && <button type="button" onClick={()=>controls.current?.toggleSpacer?.()}>단열 칸막이 끼우기 / 빼기</button>}
+      {quest==='conduction' && <>
+        <button type="button" onClick={()=>controls.current?.saveReading?.()}>지금 온도 기록</button>
+        <button type="button" onClick={()=>controls.current?.restartRods?.()}>기록을 두고 막대 식히기</button>
+      </>}
       {quest==='heat-paths' && <>
         <button type="button" aria-pressed={Boolean(value?.lampPowered)} onClick={()=>controls.current?.toggleLamp?.()}>열등 전원</button>
         <button type="button" onClick={()=>controls.current?.toggleShieldType?.()}>가림판 · 불투명 / 유리</button>
