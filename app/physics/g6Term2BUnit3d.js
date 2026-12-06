@@ -57,6 +57,16 @@ export function record(q,value) {
 }
 export const loopClosed = (a,b) => (a===0 && b===1) || (a===1 && b===0);
 export const conductorCurrent = id => 1.5 / (18 + ({Copper:1, Graphite:17}[id] ?? Infinity));
+// Each sample is a lumped resistor with half its resistance per contact.
+ // Solve KCL at two internal nodes with a unit potential difference at the posts.
+export function sampleNetwork([cl,cr],[gl,gr],joint) {
+  const l=cl?2:0,r=cr?2:0,u=gl?2/17:0,v=gr?2/17:0;
+  const link=joint?1/9:0;
+  const a=l+r+link,b=u+v+link,det=a*b-link*link;
+  const g=det>0 ? (r*(b*l+link*u)+v*(a*u+link*l))/det :
+    (cl&&cr?1:0)+(gl&&gr?1/17:0);
+  return g ? 1.5/(18+1/g) : 0;
+}
 export function seriesCircuit(id) {
   const voltage = id==='Cell' ? 3 : id==='Bridge' ? 1.5 : 0;
   return { voltage, current:voltage/18, power:voltage**2/18 };

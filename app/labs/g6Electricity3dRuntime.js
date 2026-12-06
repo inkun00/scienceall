@@ -95,7 +95,7 @@ export async function createElectricityApparatus(q, options={}) {
     }
     state={saved:s.record(q,initial),message:s.lessons[q][1],held:null,time:0,
       voltage:0,current:0,lampPower:0,shorted:false,temperature:24,polarity:1,
-      power:false,turns:30,attached:[],compassAngle:0,plugged:true,slot:-1,watts:0,energyWh:0};
+      power:false,drive:1,turns:30,attached:[],compassAngle:0,plugged:true,slot:-1,watts:0,energyWh:0};
     options.onChange?.(state.saved);
   }
   function log(i,message) {
@@ -139,7 +139,7 @@ export async function createElectricityApparatus(q, options={}) {
     state.power=!state.power;
     falling.clear();
     trialPeak=0;
-    trialStart=state.power && !state.held && Object.entries(items).every(([id,item])=>
+    trialStart=state.power && state.drive===1 && !state.held && Object.entries(items).every(([id,item])=>
       v().copy(pos(id)).distanceTo(item.home)<.01 && Math.abs(item.body.rotation().w)>.999 &&
       v().copy(item.body.linvel()).length()<.05) ? state.time : null;
     if (!state.power && !state.held) state.attached.forEach(id=>falling.add(id));
@@ -174,31 +174,35 @@ export async function createElectricityApparatus(q, options={}) {
     } else {stableKey=null;state.message='금속 끝이 단자에 닿지 않음 · 전구 꺼짐';}
   }
   function slotCircuit() {
-    const bridges=[];
+    const bridges=[],contacts={};
     let single=false;
     for (const id of s.toolsByQuest[q]) {
-      const [left,right]=posts.map(post=>touches(id,post));
+      const [left,right]=contacts[id]=posts.map(post=>touches(id,post));
       if (left && right) bridges.push(id);
       else if (left || right) single=true;
     }
     lamp(0,0);
     if (bridges.length!==1) stableKey=null;
+    if(q==='conductor'){
+      const joint=!!items.Copper.collider.contactCollider(items.Graphite.collider,.0015);
+      const amps=s.sampleNetwork(contacts.Copper,contacts.Graphite,joint);
+      const joined=joint&&contacts.Copper.some(Boolean)&&contacts.Graphite.some(Boolean);
+      if(bridges.length || amps){
+        lamp(18*amps,amps);
+        const names=joined?['Copper','Graphite']:bridges;
+        state.message=names.map(name=>s.toolLabels[name]).join(' + ')+' · '+(amps*1000).toFixed(1)+' mA · '+(amps?'전구 켜짐':'전구 꺼짐');
+        if(bridges.length===1&&!joined)sample(s.toolsByQuest[q].indexOf(bridges[0]),state.message);
+        else {stableKey=null;state.message+=' · 비교할 때는 하나씩 놓으세요';}
+        return;
+      }
+    }
     if (!bridges.length) {
+      state.message='접점에 닿지 않음 · 0 mA · 전구 꺼짐';
       if (single) state.message='한쪽 접점만 닿아 회로가 열려 있어요';
       return;
     }
     const id=bridges[0];
-    if (q==='conductor') {
-      // Parallel samples share the same two posts, in series with the lamp.
-      const conductance=bridges.reduce((sum,name)=>{
-        const amps=s.conductorCurrent(name);
-        return amps ? sum+1/(1.5/amps-18) : sum;
-      },0);
-      const amps=conductance ? 1.5/(18+1/conductance) : 0;
-      lamp(18*amps,amps);
-      state.message=bridges.map(name=>s.toolLabels[name]).join(' + ')+' · '+(amps*1000).toFixed(1)+' mA · '+(amps?'전구 켜짐':'전구 꺼짐');
-      if (bridges.length===1) sample(s.toolsByQuest[q].indexOf(id),state.message);
-    } else if (bridges.length>1) {
+    if (bridges.length>1) {
       state.message='도선과 전지를 하나씩 연결하세요';
     } else if (id==='Cell' && state.polarity<0) {
       stableKey=null;
@@ -221,7 +225,7 @@ export async function createElectricityApparatus(q, options={}) {
       const scale=radial>1e-4 ? Math.max(0,radial-.112)/radial : 0;
       const delta=v(-p.x*scale,.48-(p.y+.035),-(p.z+.17)*scale);
       const r=delta.length();
-      if (r>.0001) body.addForce(delta.multiplyScalar(Math.min(.75,s.magneticForce(true,state.turns,r))/r),true);
+      if (r>.0001) body.addForce(delta.multiplyScalar(Math.min(.75,s.magneticForce(true,state.turns*state.drive,r))/r),true);
     }
   }
   function magnet(dt) {
@@ -237,7 +241,7 @@ export async function createElectricityApparatus(q, options={}) {
     }
     state.attached=[...attached];
     const count=state.attached.length;
-    state.message=(state.power?'전원 켜짐':'전원 꺼짐')+' · '+state.turns+'회 · 붙은 철 '+count+'개';
+    state.message=(state.power?'전원 켜짐':'전원 꺼짐')+' · '+state.turns+'회 · 전류 설정 '+Math.round(100*state.drive)+'% · 붙은 철 '+count+'개';
     if (state.power && trialStart===null) state.message+=' · 자유 관찰';
     if (Number.isFinite(trialStart)) {
       trialPeak=Math.max(trialPeak,count);
@@ -252,7 +256,8 @@ export async function createElectricityApparatus(q, options={}) {
     }
     // North is -Z. At higher current the coil dominates the local earth field.
     const bearing=Math.atan2(.36,.62);
-    const angle=state.power ? bearing*(state.turns===60?1:.72)+(state.polarity<0?Math.PI:0) : 0;
+    const coil=state.power?state.polarity*state.turns*.5*state.drive:0;
+    const angle=Math.atan2(coil*Math.sin(bearing),1+coil*Math.cos(bearing));
     const error=angle-state.compassAngle;
     state.compassAngle+=Math.atan2(Math.sin(error),Math.cos(error))*(1-Math.exp(-5*dt));
   }
@@ -269,7 +274,7 @@ export async function createElectricityApparatus(q, options={}) {
     state.slot=slot;
     state.watts=slot<0?0:s.devicePower(slot,state.plugged);
     state.energyWh+=state.watts*dt/3600;
-    if (slot<0) {stableKey=null;return;}
+    if (slot<0) {stableKey=null;state.message="탐침 접촉 없음 · 누적 "+state.energyWh.toFixed(3)+" Wh";return;}
     const reading=state.watts+' W · '+(slot<2?'같은 밝기의 조명':state.plugged?'TV 대기 중':'플러그 뽑힘');
     sample(slot===2 && !state.plugged?3:slot,reading);
     state.message=reading+' · 누적 '+state.energyWh.toFixed(3)+' Wh';
@@ -298,6 +303,11 @@ export async function createElectricityApparatus(q, options={}) {
     restoreIron(){
       const {saved,turns}=state;
       reset(saved);state.turns=turns;
+    },
+    setDrive(value){
+      if(!Number.isFinite(value))return;
+      trialStart=null;
+      state.drive=THREE.MathUtils.clamp(value,0,1);
     },
     toggleTurns(){trialStart=null;state.turns=state.turns===30?60:30;},
     flipPolarity(){trialStart=null;state.polarity*=-1;},
@@ -434,14 +444,15 @@ async function mount(canvas,q,options={}) {
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown({part,point}) {
-      if (part==='Power' || part==='Turns') {drag={switch:part};return;}
+      if (part==='Power' || part==='Turns') {drag={switch:part,dx:0,travel:0};return;}
       lab.grab(part);
       const origin=lab.items[part].body.translation();
       plane.setFromNormalAndCoplanarPoint(up,point);
       offset.copy(origin).sub(point);
       drag={target:v().copy(origin),height:Math.max(origin.y,.37)};
     },
-    onItemMove(ray) {
+    onItemMove(ray,event,dx,dy) {
+      if(drag?.switch){drag.dx+=dx;drag.travel+=Math.hypot(dx,dy);return;}
       if (!drag || drag.switch || !ray.ray.intersectPlane(plane,hit)) return;
       const [surface]=ray.intersectObjects(dropSurfaces,true);
       drag.target.copy(surface?.point??hit).add(offset);
@@ -459,8 +470,11 @@ async function mount(canvas,q,options={}) {
       lab.move(drag.target);
     },
     onItemUp(cancelled){
-      if(!cancelled && drag?.switch==='Power') lab.togglePower();
-      if(!cancelled && drag?.switch==='Turns') lab.toggleTurns();
+      if(!cancelled && drag?.switch==='Power'){
+        if(drag.travel<5)lab.togglePower();
+        else if(Math.abs(drag.dx)>=3)lab.setDrive(Math.round(lab.state.drive*100+drag.dx)/100);
+      }
+      if(!cancelled && drag?.switch==='Turns' && drag.travel<5) lab.toggleTurns();
       drag=null;lab.release(cancelled);bench.showHand(null);
     },
   });

@@ -38,3 +38,28 @@ test('small air gap crosses extinction once, then refills irrespective of step s
   }
   near(a.stepCandle(a.freshCandle(),'sealed',5).oxygen,15);
 });
+
+import {createElectricityApparatus} from '../app/labs/g6Electricity3dRuntime.js';
+const advance=(lab,n=180)=>{for(let i=0;i<n;i++)lab.step();};
+test('side contact joins two half bridges, removing the joint opens the loop',async t=>{
+  const lab=await createElectricityApparatus('conductor');t.after(()=>lab.dispose());
+  const place=(id,x,z)=>lab.items[id].body.setTranslation({x,y:.194,z},true);
+  place('Copper',-.23,0);place('Graphite',.23,0);advance(lab);
+  near(lab.state.current,1.5/36);
+  assert.deepEqual(lab.state.saved.entries,['','','']);
+  place('Graphite',.25,0);advance(lab);near(lab.state.current,0);
+  place('Copper',0,-.09);place('Graphite',0,.09);advance(lab);
+  near(lab.state.current,1.5/(18+17/18));
+});
+test('weak coil current is a free trial and needle responds to field superposition',async t=>{
+  const lab=await createElectricityApparatus('electromagnet');t.after(()=>lab.dispose());
+  advance(lab);lab.setDrive(.05);lab.togglePower();advance(lab,400);
+  assert.equal(lab.state.attached.length,0);
+  assert.equal(lab.state.saved.entries[0],'');
+  const weak=lab.state.compassAngle;
+  lab.setDrive(1);advance(lab,400);
+  assert.ok(lab.state.compassAngle>weak);
+  lab.setDrive(0);advance(lab,400);
+  assert.equal(lab.state.attached.length,0);
+  near(Math.cos(lab.state.compassAngle),1);
+});
