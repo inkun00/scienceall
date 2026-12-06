@@ -90,3 +90,25 @@ test('legacy strings cannot mark the new experiment ready, and corrupted pairs d
     assert.equal(record('heating-angle',{heat:{reference,matched}}).ready,false);
   }
 });
+
+test('residual warmth cannot reverse the 85°/90° rise at the longest distance',()=>{
+  const run=(h,angle,seconds)=>{
+    h.setAim(angle,true,1.4);h.togglePower();h.step(seconds);
+    return h.togglePower();
+  };
+  for(const warmFirst of [true,false]){
+    const h=createHeatingBench();
+    if(!warmFirst){assert.equal(run(h,85,2.332),'reference');h.select(1);}
+    run(h,90,.25);h.step(19.3);
+    assert.equal(run(h,90,2.332),'warm');
+    assert.equal(h.state.matched,null);
+    h.step(60);
+    assert.equal(run(h,90,2.332),warmFirst?'reference':'matched');
+    if(warmFirst){h.select(1);assert.equal(run(h,85,2.332),'matched');}
+    const [a,b]=[h.state.reference,h.state.matched].sort((x,y)=>x.angle-y.angle);
+    assert.ok(a.end-a.start<b.end-b.start);
+  }
+  const reference={plate:0,angle:90,start:20.049,elapsed:3,end:25};
+  const matched={plate:1,angle:85,start:20,elapsed:3,end:25};
+  assert.ok(record('heating-angle',{heat:{reference,matched}}).ready);
+});

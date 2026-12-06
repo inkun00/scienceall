@@ -79,14 +79,17 @@ export const HEATING_MIN_TIME=2;
 export const HEATING_START_TOLERANCE=.05;
 const HEATING_COOLING=.085, HEATING_K=1/500, HEATING_DIFF=5;
 const distanceOf=t=>t.distance??1;
+// At 1.4×, the smallest allowed beam difference (85° vs 90°) gives
+// 0.00388 °C/s. Limit extra cooling to 0.085 × 0.04 = 0.0034 °C/s.
+const startTolerance=t=>distanceOf(t)>1 ? .04 : HEATING_START_TOLERANCE;
 const validHeatingTrial=t=>t && (t.plate===0||t.plate===1) &&
   [t.angle,t.start,t.elapsed,t.end].every(Number.isFinite) &&
   Number.isFinite(distanceOf(t))&&distanceOf(t)>=1&&distanceOf(t)<=1.4&&t.angle>=15&&t.angle<=90&&t.elapsed>=HEATING_MIN_TIME-1e-8&&
-  Math.abs(t.start-HEATING_AMBIENT)<=HEATING_START_TOLERANCE;
+  Math.abs(t.start-HEATING_AMBIENT)<=startTolerance(t);
 
 function validHeatingPair(a,b){
   return validHeatingTrial(a)&&validHeatingTrial(b)&&a.plate!==b.plate&&distanceOf(a)===distanceOf(b)&&
-    Math.abs(a.start-b.start)<=HEATING_START_TOLERANCE&&
+    Math.abs(a.start-b.start)<=startTolerance(a)&&
     Math.abs(a.angle-b.angle)>=HEATING_DIFF&&Math.abs(a.elapsed-b.elapsed)<1e-7;
 }
 export function heatingObservationEntries(value) {
@@ -160,13 +163,13 @@ export function createHeatingBench(value) {
     if(!trial?.valid)return 'unstable';
     if(trial.elapsed<HEATING_MIN_TIME-1e-8)return 'too-short';
     if(!state.reference){
-      if(trial.start>HEATING_AMBIENT+HEATING_START_TOLERANCE)return 'warm';
+      if(Math.abs(trial.start-HEATING_AMBIENT)>startTolerance(trial))return 'warm';
       state.reference=finish(trial,trial.elapsed,state.temperatures[trial.plate]);
       return 'reference';
     }
     if(trial.plate===state.reference.plate)return 'same-plate';
-    if(Math.abs(trial.start-HEATING_AMBIENT)>HEATING_START_TOLERANCE ||
-      Math.abs(trial.start-state.reference.start)>HEATING_START_TOLERANCE)return 'warm';
+    if(Math.abs(trial.start-HEATING_AMBIENT)>startTolerance(trial) ||
+      Math.abs(trial.start-state.reference.start)>startTolerance(trial))return 'warm';
     if(trial.distance!==distanceOf(state.reference))return 'distance';
     if(Math.abs(trial.angle-state.reference.angle)<HEATING_DIFF)return 'angle';
     if(!trial.sample)return 'need-time';
