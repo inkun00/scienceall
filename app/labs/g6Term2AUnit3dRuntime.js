@@ -171,7 +171,7 @@ async function mount(canvas, q, options={}) {
         if(Math.abs(dragX)<30 && Math.abs(dragY)>Math.abs(dragX)){
           candidate=0;
           const gap=clamp(originGap-dragY/60,0,1);
-          ajar=gap<.09?0:Math.max(.25,gap);
+          ajar=Math.round(gap*100)/100;
           held.mesh.position.copy(stations[0]);held.mesh.position.y+=.18*ajar;
           return;
         }
@@ -286,15 +286,17 @@ async function mount(canvas, q, options={}) {
         log(slot,current);
       }
     } else if(q==='oxygen-cover'){
-      if(held){current='덮개를 놓으면 관찰이 이어져요.';return;}
+      if(held||(!ajar&&item.slot===0&&slot<0)){current='덮개를 놓으면 관찰이 이어져요.';return;}
       const mode=ajar || (slot===0?'sealed':'open');
+      const wasLit=candle.lit;
       candle=science.stepCandle(candle,mode,dt);
-      const f=clamp((candle.oxygen-15)/6,0,1), flame=node('Flame');
+      const f=.24+.76*clamp((candle.oxygen-15)/6,0,1), flame=node('Flame');
       flame.visible=candle.lit;flame.scale.set(.046*f,.083*f,.046*f);flame.position.y=.44+.083*f;
       const gauge=node('Oxygen');gauge.scale.y=.63*candle.oxygen/21;gauge.position.y=.105+gauge.scale.y/2;
       current=(ajar?'틈 '+Math.round(ajar*100)+'%':mode==='sealed'?'닫힘':'열림')+' · 산소 '+candle.oxygen.toFixed(1)+'% · '+(candle.lit?'타는 중':'꺼짐');
-      if(ajar && candle.lit){elapsed+=dt;if(elapsed>=1) log(0,'틈으로 공기가 들어와 계속 탐');}
-      if(mode==='sealed' && !candle.lit && candle.oxygen<=15.01) log(1,'산소 감소로 불꽃이 꺼짐');
+      if(ajar>=.2 && candle.lit){elapsed+=dt;if(elapsed>=1) log(0,'틈으로 공기가 들어와 계속 탐');}
+      if(wasLit&&!candle.lit&&ajar)options.onHint?.('작은 틈에서는 산소 공급이 부족해요. 새 촛불로 틈을 더 열거나 완전히 닫아 비교하세요.');
+      if(mode==='sealed' && wasLit && !candle.lit) log(1,'산소 감소로 불꽃이 꺼짐');
       if(!held && item.slot<0 && !candle.lit && candle.oxygen>20.8) log(2,'산소가 회복되어도 꺼진 채 유지');
     } else if(q==='products'){
       if(slot>=0) elapsed+=dt;

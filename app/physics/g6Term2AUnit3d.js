@@ -189,9 +189,17 @@ export const freshCandle = () => ({ oxygen: 21, lit: true });
 export function stepCandle({ oxygen, lit }, cover, seconds) {
   const supply = typeof cover==='number' ? clamp(cover,0,1) : cover === 'sealed' ? 0 : cover === 'ajar' ? 1 : 3;
   const consumption = lit && cover !== 'open' ? 1.2 : 0;
-  const next = supply ? 21 - consumption / supply + (oxygen - 21 + consumption / supply) * Math.exp(-supply * seconds)
-    : Math.max(15, oxygen - consumption * seconds);
-  return { oxygen: next, lit: lit && next > 15.01 };
+  if(!(seconds>0 && Number.isFinite(seconds)))return {oxygen,lit};
+  // Integrate dO/dt = supply*(21-O)-consumption until extinction.
+  // Use the remaining time for ventilation without consumption.
+  const deficit=consumption-6*supply;
+  if(lit && deficit>0){
+    const crossing=supply?Math.log1p((oxygen-15)*supply/deficit)/supply:(oxygen-15)/consumption;
+    if(seconds+1e-10>=crossing)
+      return {oxygen:21-6*Math.exp(-supply*Math.max(0,seconds-crossing)),lit:false};
+  }
+  const dt=supply?-Math.expm1(-supply*seconds)/supply:seconds;
+  return {oxygen:clamp(oxygen+dt*(supply*(21-oxygen)-consumption),15,21),lit};
 }
 export function gasSample(after) {
   const water = after ? 4 : 1, co2 = after ? 3 : 0.04;

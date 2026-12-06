@@ -25,3 +25,16 @@ test('local patch flux and footprint conserve beam power, comparison holds dista
   assert.equal(run(1,90,1.4),'matched');
   assert.ok(a.record('heating-angle',{heat:lab.snapshot()}).ready);
 });
+
+test('small air gap crosses extinction once, then refills irrespective of step size',()=>{
+  for(const gap of [0,.001,.1,.2,.25,1]){
+    let fine=a.freshCandle();
+    for(let i=0;i<1200;i++) fine=a.stepCandle(fine,gap,.01);
+    const whole=a.stepCandle(a.freshCandle(),gap,12);
+    near(whole.oxygen,fine.oxygen);
+    assert.ok(whole.oxygen>=15 && whole.oxygen<=21);
+    assert.equal(whole.lit,gap>=.2);
+    assert.equal(a.stepCandle(whole,'open',10).lit,whole.lit);
+  }
+  near(a.stepCandle(a.freshCandle(),'sealed',5).oxygen,15);
+});
