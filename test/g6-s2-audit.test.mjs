@@ -109,3 +109,24 @@ test('post side with a 13 mm air gap cannot add a parallel branch',async t=>{
   lab.items.Graphite.body.setTranslation({x:0,y:.194,z:0},true);
   advance(lab);near(lab.state.current,1.5/35);
 });
+
+test('the passive sample network is bounded and independent of lead direction',()=>{
+  for(let mask=0;mask<32;mask++){
+    const [left,right,l,r,joint]=[1,2,4,8,16].map(bit=>!!(mask&bit));
+    const current=b.sampleNetwork([left,right],[l,r],joint);
+    near(current,b.sampleNetwork([right,left],[r,l],joint));
+    assert.ok(current>=0 && current<=1.5/18);
+    if(!(left||l)||!(right||r))near(current,0);
+  }
+});
+test('changing distance during exposure invalidates a trial, legacy distance is one',()=>{
+  const h=a.createHeatingBench();
+  h.togglePower();h.step(1);h.setAim(55,true,1.2);h.step(1);h.setAim(55,true,1);
+  assert.equal(h.togglePower(),'unstable');
+  const reference={plate:0,angle:30,start:20,elapsed:3,end:22.65};
+  const matched={plate:1,angle:90,start:20,elapsed:3,end:25.3};
+  const read=t=>a.record('heating-angle',{heat:{reference,matched:t}});
+  assert.ok(read(matched).ready);
+  assert.ok(read({...matched,distance:1}).ready);
+  assert.ok(!read({...matched,distance:1.01}).ready);
+});
