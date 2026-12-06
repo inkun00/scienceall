@@ -83,6 +83,7 @@ async function mount(canvas,q,options={}) {
   }
   const settled=item=>item.slot>=0 && Math.abs(item.mesh.position.y-stations[item.slot].y)<.009 && Math.abs(item.body.linvel().y)<.06;
   function startRain(){
+    if(held) return;
     if(!items.some(settled)){options.onHint?.('먼저 바닥 블록을 시험 구역에 놓으세요.');return;}
     rainTime=0;options.onHint?.('같은 양의 비를 내리고 있어요.');
   }
@@ -92,7 +93,6 @@ async function mount(canvas,q,options={}) {
     onItemDown(pick){
       held=items.find(it=>it.id===pick.part);
       origin=candidate=held.slot;
-      if(q==='rain-design' && held.slot>=0) rainTime=-1;
       held.slot=-1;move(held,held.mesh.position,false);
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
       offset.copy(held.mesh.position).sub(pick.point);
@@ -112,9 +112,9 @@ async function mount(canvas,q,options={}) {
     onItemUp(cancelled){
       if(!held) return;
       if(cancelled) candidate=origin;
+      if(q==='rain-design') rainTime=science.rainAfterDrop(rainTime,origin,candidate);
       if(q===planQuest && origin>=0 && candidate!==origin) log(origin,'');
       if(candidate>=0 && (q!==planQuest || science.planGroups[candidate].includes(held.id))){
-        if(q==='rain-design') rainTime=-1;
         land(held,candidate);
         options.onHint?.(guide);
       } else {
@@ -131,7 +131,7 @@ async function mount(canvas,q,options={}) {
     if(q==='heat-survey' && first){
       reading='오후 2시 · 표면 온도 '+science.surfaceTemperature(slot)+' °C';log(slot,reading);
     } else if(q==='rain-design'){
-      if(first && rainTime>=0) rainTime=Math.min(2,rainTime+dt);
+      rainTime=science.advanceRain(rainTime,dt,!held && !!first);
       const fraction=Math.max(0,rainTime/2), s=science.rainfall(first?.id,30*fraction);
       for(let i=0;i<13;i++){
         const drop=node('Drop'+i);
@@ -144,6 +144,8 @@ async function mount(canvas,q,options={}) {
         reading='강우 '+(fraction*30).toFixed(0)+' L · 침투 '+s.infiltrated.toFixed(1)+' L · 유출 '+s.runoff.toFixed(1)+' L';
         if(rainTime===2) log(first.i,reading);
       }
+      if(rainTime>=0 && rainTime<2 && (held || !first))
+        reading='강우 '+(fraction*30).toFixed(0)+' L · 잠시 멈춤';
     } else if(q==='job-tools'){
       const messages=[];
       for(const it of landed){

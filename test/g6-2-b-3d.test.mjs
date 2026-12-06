@@ -6,6 +6,18 @@ import {initializePhysics} from '../app/physics/piston3d.js';
 import * as s from '../app/physics/g6Term2BUnit3d.js';
 
 const read=path=>readFileSync(new URL(path,import.meta.url));
+test('rain pauses until resettled and only a changed placement ends the trial',()=>{
+  const elapsed=s.advanceRain(0,.75,true);
+  assert.equal(s.advanceRain(elapsed,3,false),.75);
+  for(const origin of [-1,0]){
+    const restored=s.rainAfterDrop(elapsed,origin,origin);
+    assert.equal(s.advanceRain(restored,.25,true),1);
+    assert.equal(s.advanceRain(restored,2,true),2);
+  }
+  for(const [from,to] of [[0,-1],[-1,0]]){
+    assert.equal(s.advanceRain(s.rainAfterDrop(elapsed,from,to),3,true),-1);
+  }
+});
 function model(name){
   const bytes=read('../public/models/g6-'+name+'.glb');
   assert.equal(bytes.toString('ascii',0,4),'glTF');

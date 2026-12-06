@@ -65,6 +65,8 @@ export function seriesCircuit(id) {
 export const magneticForce = (on,turns,r) => on ? .00065 * turns / Math.max(.065,r)**2 : 0;
 export const devicePower = (slot,plugged) => [9,60,plugged?4:0][slot];
 export const surfaceTemperature = slot => [28,34,44][slot];
+export const advanceRain = (time,dt,ready) => ready && time>=0 ? Math.min(2,time+dt) : time;
+export const rainAfterDrop = (time,from,to) => from===to ? time : -1;
 export function rainfall(id,litres=30) {
   const infiltrated = litres * (id==='Garden' ? .8 : .1);
   return { infiltrated, runoff:litres-infiltrated };
