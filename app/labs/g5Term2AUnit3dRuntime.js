@@ -1,177 +1,276 @@
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { initializePhysics } from '../physics/piston3d.js';
-import * as science from '../physics/g5Term2AUnit3d.js';
+import * as wx from '../physics/g5Weather.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 
-const parts={
-  station:['Thermo','Wind','Rain'], 'dew-fog-cloud':['Parcel'], 'sea-breeze':['Lamp','Shade'],
-  'pressure-map':['Barometer'],
-};
+const {parts,sites,centerZ}=wx;
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const clamp=THREE.MathUtils.clamp;
-const near=(p,x,z,r=.28)=>Math.hypot(p.x-x,p.z-z)<r;
-const sites=[-.91,0,.91];
-const centerZ=-.20;
 
 async function mount(canvas,q,options={}) {
-  await initializePhysics();
+  const sea=q==='sea-breeze', dew=q==='dew-fog-cloud', station=q==='station', pressure=q==='pressure-map';
   const model=(await new GLTFLoader().loadAsync('/models/g5-wx-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.55,0,-1.40),vec(1.55,1.35,.88)),
-    {direction:vec(.48,5,6.5),minZoom:.35,maxPolar:1.565});
+    {direction:vec(.12,5,6.5),padding:1.01,fov:26,minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
-  const nodes=new Map();
-  model.traverse(object=>nodes.set(object.name,object));
-  const node=name=>nodes.get(name);
-  const world=new RAPIER.World({x:0,y:-9.81,z:0});
-  world.timestep=1/120;
-  const box=(half,pos,parent)=>world.createCollider(RAPIER.ColliderDesc.cuboid(...half).setTranslation(...pos),parent);
-  box([1.49,.031,.75],[0,.047,0]);
+  const node=name=>model.getObjectByName(name);
+  const xs=wx.positions(q);
+  const labels=sea?['모래 · 육지','물 · 바다']:dew?wx.zones:pressure?['서쪽 저기압','동쪽 고기압']:wx.places;
+  const [title]=wx.lessons[q];
   const tools={}, targets=[],highlights={};
+  const paint=color=>new THREE.MeshStandardMaterial({color});
+  function shape(parent,geometry,color,x,y,z) {
+    const mesh=new THREE.Mesh(geometry,paint(color));
+    mesh.position.set(x,y,z);parent.add(mesh);return mesh;
+  }
+  function block(parent,color,x,y,z,w,h,d) {
+    return shape(parent,new THREE.BoxGeometry(w,h,d),color,x,y,z);
+  }
+  function tool(id,x) {
+    const g=new THREE.Group(); g.name=id;g.position.set(x,.085,.49);model.add(g);return g;
+  }
+  let arrow,water,upper;
+  const stands=[],lights=[];
+  if(dew || pressure) {
+    const wet=tool('Wet',.91);
+    block(wet,0x139391,0,.029,0,.21,.056,.17);
+    block(wet,0xffbc32,0,.098,0,.21,.095,.17);
+    for(let j=0;j<6;j++) shape(wet,new THREE.SphereGeometry(.014,8,6),0xb26914,(j%3-1)*.055,.14,j<3?-.04:.04);
+  }
+  if(dew) {
+    // Replace the decorative ball of permanent droplets with a measuring probe.
+    const old=node('Parcel');old.visible=false;old.name='UnusedParcel';
+    const meter=tool('Parcel',0);
+    block(meter,0xf0f5ed,0,.13,0,.16,.26,.08);
+    block(meter,0x174a57,0,.18,.042,.12,.09,.01);
+    block(meter,0xe24e33,0,.07,.045,.035,.035,.012);
+    const pack=tool('Ice',-.91);
+    block(pack,0x36bdfa,0,.09,0,.21,.17,.15);
+    for(const x of [-.055,0,.055]) block(pack,0xd4ffff,x,.09,.077,.014,.125,.01);
+    shape(model,new THREE.CylinderGeometry(.18,.14,.19,32),0x638d99,-.91,.26,-.29);
+    shape(model,new THREE.CylinderGeometry(.19,.19,.024,32),0xc6d3da,-.91,.365,-.29);
+  }
+  if(pressure) {
+    // The source GLB includes fixed clouds above the houses.
+    for(const child of model.children) if(child.position.y>.5) child.visible=false;
+    const lift=tool('Lift',-.91);
+    arrow=new THREE.Group();arrow.position.y=.17;lift.add(arrow);
+    block(arrow,0xe65728,0,-.05,0,.075,.18,.075);
+    shape(arrow,new THREE.ConeGeometry(.105,.14,12),0xe65728,0,.095,0);
+  }
+  if(sea) {
+    node('Shade').scale.x=1;
+    node('Shade').position.set(.96,.11,.51);
+    for(const x of xs) {
+      const glow=new THREE.PointLight(0xffbc4a,0,.62);
+      glow.position.set(x,.52,centerZ);model.add(glow);lights.push(glow);
+    }
+    block(model,0x556775,0,1.075,centerZ,2,.025,.025);
+    upper=node('Arrow').clone();upper.name='Return';upper.position.y=.62;model.add(upper);
+  }
+  if(station) water=shape(node('Rain'),new THREE.CylinderGeometry(.074,.074,1,24),0x078fde,0,.055,0);
   for(const id of parts[q]) {
     const mesh=node(id),home=mesh.position.clone();
-    const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...home.toArray()));
-    const bounds=new THREE.Box3().setFromObject(mesh);
-    const half=bounds.getSize(vec()).multiplyScalar(.5), offset=bounds.getCenter(vec()).sub(home);
-    world.createCollider(RAPIER.ColliderDesc.cuboid(...half.toArray()).setTranslation(...offset.toArray()).setSensor(true),body);
     bench.preparePart(mesh,id,targets,highlights);
-    tools[id]={mesh,home,body};
+    if(!sea) {
+      const grip=new THREE.Group();grip.position.y=.12;mesh.add(grip);
+      bench.addGrabHitbox(grip,.236,.24,.20,id,targets);
+    }
+    if(station) stands.push(block(model,0x815d41,0,.24,-.08,.19,.18,.19));
+    tools[id]={mesh,home};
   }
-  const plaque=(label,x,z,w=.67)=>bench.createPlaque(label,'#27545e',x,.13,z,w,.10,-1);
-  const [title,guide,labels]=science.lessons[q];
-  const signage={
-    station:[['나무 그늘',-.91],['운동장',0],['강가',.91]],
-    'dew-fog-cloud':labels.map((l,i)=>[l,sites[i]]),
-    'sea-breeze':[['육지',-.65],['바다',.65]],'pressure-map':[['서쪽 마을',-.73],['동쪽 마을',.73]],
-  };
-  signage[q].forEach(([l,x])=>plaque(l,x,.18,.51));
-  if(q==='station') ['온습도계','풍향·풍속계','우량계'].forEach((l,i)=>plaque(l,sites[i],.68));
-  const board=bench.createWallBoard(0,1.06,-1.33,2.70,.53);
-  let state,held=null,selected=null;
-  let lastReading='',night=false,phase=0,frame,previous,acc=0;
-  const drops=[];
+  if(sea) node('Shade').material.color.setHex(0xa9582b);
+  const plaque=(label,x,z,w=.78,y=.15)=>bench.createPlaque(label,'#244451',x,y,z,w,.16,-1,label.length>5?46:56);
+  labels.forEach((l,i)=>plaque(l,xs[i],.20,.78,dew&&i===2 ? 0.70:.15));
+  if(sea) plaque('가림판',.96,.69,.63,.17);
+  else parts[q].forEach((id,i)=>plaque(wx.names[id],sites[i],.68));
+  const board=bench.createWallBoard(0,1.06,-1.33,2.70,.59);
+  let state,held=null,start,moved=false,frame,previous,elapsed=0,phase=0,lastSlot=-1,lastSaved='';
   const plane=new THREE.Plane(),hit=vec(),offset=vec(),up=vec(0,1,0);
   const sphere=new THREE.SphereGeometry(1,12,8);
-  const colors={sand:0xdebc7e,rock:0x626c63,water:0x40b8ed,oil:0xf5ba39,mud:0x90603c,white:0xf1faff};
-  const paint=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new THREE.MeshStandardMaterial({color})]));
-  function bead(radius,color) {
-    const mesh=new THREE.Mesh(sphere,paint[color]);
-    mesh.scale.setScalar(radius);model.add(mesh);return mesh;
-  }
-  function updateBoard() {
-    const lines=[lastReading||'기구를 손으로 잡고 실험하세요.', '관찰 기록 '+state.entries.filter(Boolean).length+' / '+labels.length];
-    board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-  }
-  function log(i,data) {
-    state=science.observe(q,state,i,data);lastReading=state.entries[i];updateBoard();options.onChange?.(state);
-  }
-  function hint(message) {options.onHint?.(message);}
-  function home(id) {
-    const {mesh,home:p}=tools[id];mesh.position.copy(p);mesh.rotation.set(0,0,0);
-  }
-  if(q==='dew-fog-cloud' || q==='sea-breeze') {
-    for(let i=0;i<36;i++){const mesh=bead(.014,'water');mesh.visible=false;drops.push(mesh);}
-  }
-  function visuals() {
-    if(q==='sea-breeze') {
-      const {land,sea}=science.breeze(night);
-      node('Arrow').rotation.y=night?0:Math.PI;
-      [land,sea].forEach((t,i)=>{
-        const m=node('Mercury'+i);m.scale.y=(t-10)*.012;m.position.y=.15+m.scale.y/2;
-      });
+  const drops=Array.from({length:36},(_,i)=>{
+    const dot=new THREE.Mesh(sphere,paint(dew?0x117bde:sea&&i<18?0xffbc20:station?0x0663ae:0xffffff));
+    model.add(dot);return dot;
+  });
+  function display(save=false) {
+    const lines=wx.reading(q,state.scene);
+    const progress=state.entries.filter(Boolean).length+' / '+state.entries.length;
+    options.onLiveReading?.(lines.join('\n')+' · 기록 '+progress);
+    const full=station&&lines.length===4;
+    board(lines.join('|')+progress,(ctx,w,h)=>drawBoard(ctx,w,h,
+      (full?lines[0].split(' · ')[0]:title)+'   '+progress,full?lines.slice(1):lines));
+    if(save) {
+      const key=JSON.stringify(state);
+      if(key!==lastSaved) {
+        lastSaved=key;
+        options.onChange?.({...state,scene:{...state.scene}});
+      }
     }
   }
-  function release() {
+  function place() {
+    const s=state.scene;
+    for(const [k,id] of parts[q].entries()) {
+      const {mesh,home}=tools[id],i=s[id],p=mesh.position;
+      p.copy(home);
+      if(sea) {
+        if(id==='Lamp') p.x=i;
+        else if(i!==2) p.set(i,.64,centerZ);
+      } else if(i>=0) {
+        const y=station ? 0.15+((s.raised>>k)&1)*.18:pressure ? 0.19:[.17,.19,.71][i];
+        p.set(xs[i]+(k-1)*.25,y,station?-.08:pressure ? 0.01:k===1 ? 0.01:-.14);
+      }
+      if(station) {
+        stands[k].visible=i>=0&&p.y>.2;
+        stands[k].position.x=p.x;
+      }
+    }
+    if(pressure) arrow.rotation.z=s.down?Math.PI:0;
+    if(dew) node('Ice').children[0].material.color.setHex(s.weak?0xa6dafa:0x36bdfa);
+    if(sea) {
+      node('Lamp').material.color.setHex(s.on?0xffb217:0xba8681);
+      lights.forEach((light,i)=>{light.intensity=.13*wx.light(s,xs[i]);});
+    }
+    model.updateMatrixWorld(true);
+  }
+  function move(ray,e) {
     if(!held) return;
-    const id=held,p=node(id).position,at=near(p,0,centerZ);
-    if(q==='station' || id==='Parcel' || id==='Barometer') {
-      const xs=id==='Barometer'?[-.73,.73]:sites;
-      const i=xs.findIndex(x=>near(p,x,centerZ,.37));
-      if(i<0) home(id);
-      else if(q==='station') {
-        const k=parts.station.indexOf(id);
-        p.set(xs[i]+(k-1)*.18,.15,centerZ+.12);log(i*3+k);
-      } else if(id==='Parcel') {
-        p.set(xs[i], [.24,.32,.84][i],centerZ);
-        selected=i;log(i);
-      } else {p.set(xs[i],.19,centerZ+.15);log(i);}
-    } else if(q==='sea-breeze') {
-      night=id==='Shade' && at;
-      if(night) node('Shade').position.set(0,.74,centerZ);else home('Shade');
-      log(Number(night));
-    } else home(id);
-    held=null;bench.showHand(null);visuals();
+    moved ||= Math.hypot(e.clientX-start[0],e.clientY-start[1])>4;
+    if(!moved) return;
+    if(!ray.ray.intersectPlane(plane,hit)) {hit.set(9,0,9);return;}
+    hit.add(offset);
+    if(held==='Lamp' && hit.z>.20) {
+      const basin=ray.ray.intersectPlane(new THREE.Plane(up,-.24),vec());
+      if(basin && Math.abs(basin.z-centerZ)<.34) hit.set(basin.x+offset.x,.96,centerZ);
+    }
+    // Also accept the visible elevated shelf/rail when dragged from table level.
+    const high=dew ? 0.71:sea&&held==='Shade' ? 0.64:null;
+    if(high && (hit.z<-.58 || hit.y>.6&&hit.z>.18)) {
+      const level=hit.y>.6 ? 0.12:high;
+      const alt=ray.ray.intersectPlane(new THREE.Plane(up,offset.y-level),vec())?.add(offset);
+      if(alt && (level<.2 || !dew || Math.abs(alt.x-.91)<.39)) hit.copy(alt);
+    }
+    const p=node(held).position;
+    p.set(clamp(hit.x,-1.35,1.35),hit.y,held==='Lamp'?centerZ:clamp(hit.z,-.65,.69));
+  }
+  function release(cancelled,e) {
+    if(!held) return;
+    const rect=canvas.getBoundingClientRect();
+    const inside=e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom;
+    if(inside&&!cancelled) {
+      const ray=new THREE.Raycaster();
+      ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},bench.camera);
+      move(ray,e);
+    }
+    const ok=wx.drop(q,state.scene,held,hit,!moved,cancelled||!inside);
+    if(!cancelled) {
+      if(ok) lastSlot=-1;
+      options.onHint?.(ok?wx.tip(q,state):wx.names[held]+' 위치를 유지했어요. 표시된 자리 위에 놓아 보세요.');
+    }
+    held=null;bench.showHand(null);place();display(!cancelled);
   }
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
-    onItemDown(pick) {
-      held=pick.part;
-      offset.copy(node(held).position).sub(pick.point);
+    onItemDown(pick,ray,e) {
+      held=pick.part;start=[e.clientX,e.clientY];moved=false;
+      hit.copy(node(held).position);offset.copy(hit).sub(pick.point);
       plane.setFromNormalAndCoplanarPoint(up,pick.point);
     },
-    onItemMove(ray) {
-      if(!held || !ray.ray.intersectPlane(plane,hit)) return;
-      hit.add(offset);const p=node(held).position;
-      const x=clamp(hit.x,-1.30,1.30),z=clamp(hit.z,-.60,.66);
-      if(held==='Lamp') return;
-      p.set(x,held==='Shade'?.74:.47,z);
-    },
-    onItemUp:release,
+    onItemMove:move,onItemUp:release,
   });
-  function updateParticles() {
+  function visuals(dt) {
+    const s=state.scene;
+    const v=sea?wx.flow(s):0, wind=station?wx.wind(s):null;
+    if(sea) {
+      const lower=node('Arrow');
+      lower.visible=upper.visible=v!==0;
+      lower.rotation.y=v>0?0:Math.PI;
+      upper.rotation.y=v>0?Math.PI:0;
+      lower.scale.x=upper.scale.x=.35+.65*Math.abs(v);
+      [s.land,s.sea].forEach((t,i)=>{
+        const m=node('Mercury'+i);m.scale.y=(t-10)*.012;m.position.y=.15+m.scale.y/2;
+      });
+    }
+    if(station) {
+      node('Wind').rotation.y+=wind.speed*dt*2;
+      water.scale.y=wx.rainfall(s)*.25+.001;
+      water.position.y=.055+water.scale.y/2;
+      water.visible=s.minutes>10;
+    }
+    const air=dew||pressure?wx.air(s):null;
     for(let i=0;i<drops.length;i++) {
-      const dot=drops[i],f=(phase*1.55+i/36)%1,angle=i*2.4;
+      const dot=drops[i],angle=i*2.4;
       dot.visible=true;
-      if(q==='dew-fog-cloud' && selected!==null) {
-        dot.material=paint.water;
-        const y=[.18,.27,.83][selected];
-        dot.position.set(sites[selected]+.22*Math.cos(angle)*Math.sqrt(i/36),
-          y+(selected===0?0:.072*Math.sin(phase+i)),centerZ+.14*Math.sin(angle));
-      } else if(q==='sea-breeze') {
-        dot.material=paint.white;dot.visible=i<16;
-        dot.position.set((night?1:-1)*(2*f-1)*.72,.32+.21*f**5+.019*Math.sin(angle),centerZ+.05*Math.cos(angle));
-      } else dot.visible=false;
+      if(sea||station) {
+        // Advect each tracer from its previous position; no jump at reversal.
+        const low=i<18;
+        const speed=sea?v*.18:wind.speed*.24;
+        dot.userData.f=(dot.userData.f+dt*speed*(1+.09*Math.sin(angle))+1)%1;
+        const f=dot.userData.f-.5;
+        dot.scale.setScalar(.018);
+        if(sea) {
+          // Closed paths rise over the warmer basin and descend over the cooler one.
+          const theta=2*Math.PI*f;
+          dot.material.color.setHex(Math.cos(theta)>0?0xffbc20:0xffffff);
+          dot.position.set(.70*Math.sin(theta),.46-.15*Math.cos(theta)+.018*Math.sin(angle),.08+.05*Math.cos(angle));
+        } else {
+          dot.visible=s.Wind>=0&&low;
+          dot.position.set((xs[s.Wind]??0)+.73*f*wind.dx,.57+.035*Math.sin(angle),
+            centerZ+.62*f*wind.dz);
+        }
+      } else if(air.site<0) dot.visible=false;
+      else if(dew) {
+        const lid=air.site===0, r=Math.sqrt((i+.5)/36);
+        dot.visible=s.drops>=.02;
+        dot.scale.setScalar((lid ? 0.016:.024)*Math.cbrt(s.drops));
+        dot.position.set(xs[air.site]+(lid ? 0.168:.24)*Math.cos(angle)*r,
+          lid ? 0.38:[0,.46,1.01][air.site]+.08*Math.sin(phase+i),
+          -.29+.16*Math.sin(angle)*r);
+      } else if(i<24) {
+        dot.visible=s.drops>=.005;
+        dot.scale.set(.15,.09,.098).multiplyScalar(Math.sqrt(s.drops));
+        dot.position.set(xs[air.site]+(i%6-2.5)*.128,.72+.06*Math.cos(i),-.43+.058*Math.floor(i/6));
+      } else {
+        // Blue air tracers remain visible in a clear sky.
+        dot.material.color.setHex(0x178ace);
+        dot.scale.setScalar(.018);
+        dot.userData.f=(dot.userData.f+dt*(air.up ? 0.55:-.55)+1)%1;
+        dot.position.set(xs[air.site]+.42+.04*Math.sin(angle),.24+.48*dot.userData.f,-.28);
+      }
     }
-  }
-  function advance(dt) {
-    for(const {body,mesh} of Object.values(tools)) {
-      body.resetForces(true);body.resetTorques(true);
-      body.setNextKinematicTranslation(mesh.position);body.setNextKinematicRotation(mesh.quaternion);
-    }
-    world.step();
   }
   function reset(saved) {
-    held=null;selected=null;
-    state=science.record(q,saved);lastReading=state.entries.filter(Boolean).at(-1)||'';
-    night=q==='sea-breeze' && !!state.entries[1];
-    for(const id of parts[q]) home(id);
-    if(night) node('Shade').position.set(0,.74,centerZ);
-    if(q==='dew-fog-cloud') {
-      const i=state.entries.findLastIndex(Boolean);
-      if(i>=0){selected=i;node('Parcel').position.set(sites[i],[.24,.32,.84][i],centerZ);}
-    }
+    held=null;phase=elapsed=0;
+    state=wx.restore(q,saved);
+    lastSlot=state.samples[wx.slot(q,state.scene)]?wx.slot(q,state.scene):-1;
+    drops.forEach((d,i)=>{d.userData.f=sea?i/36:(i%18)/18;});
+    if(station) node('Wind').rotation.y=0;
     bench.showHand(null);bench.setHighlights(highlights,null);
-    visuals();updateBoard();options.onChange?.(state);
+    place();visuals(0);display(true);options.onHint?.(wx.tip(q,state));
   }
   function animate(now) {
-    const dt=Math.min(.08,(now-(previous??now))/1000);previous=now;acc+=dt;
-    while(acc>=world.timestep){advance(world.timestep);acc-=world.timestep;}
-    phase+=dt;
-    updateParticles();
+    const dt=held?0:Math.min(.12,(now-(previous??now))/1000);
+    previous=now;phase+=dt;elapsed+=dt;
+    if(dt>0) {
+      wx.advance(q,state.scene,dt);
+      const slot=wx.slot(q,state.scene);
+      if(slot>=0&&slot!==lastSlot) {
+        state=wx.capture(q,state);display(true);options.onHint?.(wx.tip(q,state));
+      }
+      lastSlot=slot;
+      if(elapsed>=.12) {
+        display(Math.floor(phase*2)!==Math.floor((phase-elapsed)*2));
+        elapsed=0;
+      }
+    }
+    visuals(dt);
     if(held){const p=node(held).position;bench.showHand({x:p.x+.06,y:p.y+.08,z:p.z+.05,pose:'grab'});}
     bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
   }
   reset(options.initialValue);frame=requestAnimationFrame(animate);
   return {
     eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.40,z:0}});},
-    resetCamera:bench.cameraRig.reset,resetApparatus(){reset();hint(guide);},
-    dispose(){
-      cancelAnimationFrame(frame);unbind();
-      for(const dot of drops) model.remove(dot);
-      sphere.dispose();Object.values(paint).forEach(material=>material.dispose());
-      world.free();bench.dispose([model]);
-    },
+    resetCamera:bench.cameraRig.reset,resetApparatus(){reset();},
+    dispose(){cancelAnimationFrame(frame);unbind();bench.dispose([model]);},
   };
 }
 

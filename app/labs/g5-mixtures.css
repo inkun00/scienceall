@@ -1,5 +1,5 @@
 .mixtures-adjust { touch-action: none; user-select: none; cursor: move; }
-.air-scale-lab:has(.mixtures-adjust) .lab-3d-live-reading {
+.air-scale-lab:has(.mixtures-adjust, .weather-note) .lab-3d-live-reading {
   white-space: pre-line;
   line-height: 1.55;
   word-break: keep-all;
@@ -7,4 +7,10 @@
 @media (max-width: 600px) {
   .story-controls-row:has(.mixtures-adjust) { flex-wrap: wrap; }
   .story-controls-row:has(.mixtures-adjust) > button { flex: 1 1 42%; }
+}
+
+.weather-note { font-size: .9rem; line-height: 1.55; word-break: keep-all; }
+.air-scale-lab:has(.weather-note) .air-scale-log dd { word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .workbench:not(.is-maximized) .air-scale-lab:has(.weather-note) canvas { aspect-ratio: 1.05; }
 }

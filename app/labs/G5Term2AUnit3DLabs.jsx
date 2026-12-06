@@ -1,3 +1,4 @@
+import { notes } from '../physics/g5Weather.js';
 import React from 'react';
 import './g5-mixtures.css';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
@@ -16,7 +17,13 @@ function Lab({quest,mountName,value,change}) {
   const state=record(quest,value);
   return <Matter3DShell {...{mountName,loadRuntime,value,change}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    showLiveReading={mixtures?'below':false} defaultHint={guide} guideItems={mixtures?[guide,handling]:[guide]}
+    showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling]:[guide]}
+    activityControls={mixtures?undefined:()=> <div className="weather-note">
+      <p>{notes[quest]} 변화 속도와 수치는 학습용 모형이에요. 두 손가락을 벌려 확대해요.</p>
+      {state.legacy.some(Boolean) && <details><summary>이전 모형의 기록 · 새 비교에서 제외</summary>
+        {state.legacy.map((text,i)=>text && <p key={i}>{quest==='station'?labels[i]+' · ':quest==='pressure-map'?['서쪽 · ','동쪽 · '][i]:''}{text}</p>)}
+      </details>}
+    </div>}
     logItems={labels.map((label,i)=>({label:quest==='sieve'||quest==='clean-water'?label+' · 비교 기록':label,value:state.entries[i]||'관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>

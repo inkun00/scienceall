@@ -23,32 +23,6 @@ test('stage indices alone cannot fabricate mixture readings',()=>{
   for(const q of ['sieve','magnet-sort','layers','salt-sand','clean-water'])
     assert.ok(!complete(q,[0,1,2,3]).entries.some(Boolean));
 });
-test('each instrument must sample all three sites',()=>{
-  assert.match(s.weather(0,0),/23 °C/);
-  assert.match(s.weather(1,1),/서풍 3.1/);
-  assert.match(s.weather(2,2),/0.8 mm/);
-  assert.ok(!complete('station',[0,3,6]).ready);
-  assert.ok(complete('station',Array.from({length:9},(_,i)=>i)).ready);
-});
-test('dew point and location determine condensation',()=>{
-  assert.equal(s.condensate(20,0),null);
-  assert.match(s.condensate(18,0),/이슬/);
-  assert.match(s.condensate(16,1),/안개/);
-  assert.match(s.condensate(10,2),/구름/);
-  assert.ok(complete('dew-fog-cloud',[1,2,0]).ready);
-});
-test('equal net heating and cooling reverse the surface wind',()=>{
-  const day=s.breeze(false),night=s.breeze(true);
-  assert.ok(day.land>day.sea && night.land<night.sea);
-  assert.match(day.direction,/해풍/);assert.match(night.direction,/육풍/);
-  assert.ok(complete('sea-breeze',[0,1]).ready);
-});
-test('western low-pressure town has the greater cloud cover',()=>{
-  assert.ok(s.pressure(0).hPa<s.pressure(1).hPa);
-  assert.ok(s.pressure(0).cloud>s.pressure(1).cloud);
-  assert.ok(complete('pressure-map',[1,0]).ready);
-});
-
 async function simulate(fn) {
   await initializePhysics();
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
