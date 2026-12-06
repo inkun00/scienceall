@@ -13,14 +13,20 @@ const exhibits = {
 };
 const z=-.24, dt=1/120;
 const vector=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
-const near=(p,x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
+// Hit the visible surface, even when the user grabs the top of a tall tool.
+const docks={
+  'resource-stocks':[-.76,.76].map(x=>({x,y:.14,z:.01,r:.21})),
+  'renewable-site':science.terrains.map(({x,top})=>({x,y:top,z})),
+  reuse:[{x:-.83,y:.45,z,r:.29}],
+  'efficient-home':[-.65,.65].map(x=>({x,y:.22,z,r:.23})),
+};
 
 async function mount(canvas,q,options={}) {
   await initializePhysics();
   const [asset,ids,labels]=exhibits[q];
   const model=(await new GLTFLoader().loadAsync('/models/g5-'+asset+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(vector(-1.55,0,-1.4),vector(1.55,1.36,.88)),
-    {direction:vector(.48,5,6.5),minZoom:.35,maxPolar:1.565});
+    {direction:vector(.48,5,6.5),padding:1,minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
   const nodes=new Map();
   model.traverse(n=>nodes.set(n.name,n));
@@ -46,24 +52,41 @@ async function mount(canvas,q,options={}) {
   const plaque=(label,x,y,z,w,h,rotation=-1)=>bench.createPlaque(label,'#245363',x,y,z,w,h,rotation);
   labels.forEach((label,i)=>plaque(label,(i-(labels.length-1)/2)*(labels.length===3?.94:1.32),.10,.24,.64,.093));
   const board=bench.createWallBoard(0,1.10,-1.30,2.76,.58);
-  const [title,guide]=science.lessons[q];
+  const [title]=science.lessons[q];
   let cable;
   if(q==='resource-stocks') {
     cable=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,1,10),new THREE.MeshStandardMaterial({color:0x273842}));
     model.add(cable);
+    bench.addGrabHitbox(node('Plug'),.24,.22,.22,'Plug',targets);
+    node('LoadGlobe').material=node('LoadGlobe').material.clone();
   }
   const meters=q==='efficient-home'?[-.65,.65].map(x=>plaque('대기',x,.203,.08,.46,.088,-1)):[];
-  let fuel,runFuel;
-  let saved,held,elapsed,current,previous,acc=0,frame;
-  const plane=new THREE.Plane(),hit=vector(),offset=vector(),up=vector(0,1,0);
+  // The round button between the two sockets in res-efficient.glb.
+  const button=q==='efficient-home'?node('Detail12'):null;
+  if(button) {
+    bench.preparePart(button,'Switch',targets,highlights);
+    button.scale.multiplyScalar(1.45);
+    plaque('전원',0,.106,.02,.29,.09);
+  }
+  if(q==='reuse') {
+    for(let i=0;i<10;i++) node('Box'+i).material=node('Box'+i).material.clone();
+    for(const id of ids) for(const bar of node(id).children.slice(1)) {
+      // Three.js also raycasts invisible meshes. Empty bins still have a rim.
+      bar.raycast=function(ray,hits) {if(this.visible) THREE.Mesh.prototype.raycast.call(this,ray,hits);};
+    }
+  }
+  let saved,trial,held,origin,aim,ticks,current,details,previous,acc=0,frame;
+  const plane=new THREE.Plane(),hit=vector(),up=vector(0,1,0);
   const slot=id=>tools[id].slot;
-  const atRest=id=>slot(id)>=0 && (!tools[id].dynamic ||
-    Math.abs(tools[id].mesh.position.y-seat(id).top-science.feet[id][1])<.009);
-  function seat(id){return science.terrainSeats[slot(id)];}
+  function atRest(id) {
+    const t=tools[id],seat=science.terrainSeats[t.slot],p=t.mesh.position;
+    return seat && Math.abs(p.x-seat.x)<.32 && Math.abs(p.z-seat.z)<.19 &&
+      Math.abs(p.y-seat.top-science.feet[id][1])<.009 && Math.abs(t.body.linvel().y)<.02;
+  }
   function observe(i,value) {
-    if(saved.entries[i]) return;
+    if(!value || saved.entries[i]) return;
     const entries=saved.entries.slice();entries[i]=value;
-    saved=science.record(q,{entries});options.onChange?.(saved);
+    saved=science.record(q,{...saved,entries});options.onChange?.(saved);
   }
   function setPosition(id,p,fall=false) {
     const t=tools[id];t.dynamic=fall;
@@ -75,47 +98,84 @@ async function mount(canvas,q,options={}) {
   function dock(id,index,x,y,z,fall=false) {
     tools[id].slot=index;setPosition(id,vector(x,y,z),fall);
   }
-  function resetTrial(id) {
-    elapsed=0;
-    if(id==='Plug') runFuel=fuel;
+  function home(id) {
+    tools[id].slot=-1;
+    setPosition(id,tools[id].home);
   }
-  function release() {
+  function switchLights() {
+    if(held || ids.some(id=>slot(id)<0)) {options.onHint?.('두 소켓에 전구를 하나씩 끼운 뒤 전원을 켜세요.');return;}
+    if(trial.seconds===3600) trial.seconds=0;
+    trial.power=!trial.power;
+    options.onHint?.('');
+  }
+  let press;
+  function release(cancelled,e) {
+    if(press) {
+      if(!cancelled && Math.hypot(press.x-e.clientX,press.y-e.clientY)<7) switchLights();
+      press=null;return;
+    }
     if(!held) return;
-    const id=held,p=tools[id].mesh.position.clone();
-    const zones=(xs,zz=z,r=.36)=>xs.findIndex(x=>near(p,x,zz,r));
-    let i;
-    if(id==='Plug' && (i=zones([-.76,.76],.01))>=0) dock(id,i,i?.76:-.76,.14,.01);
-    else if((id==='Solar'||id==='Wind') && (i=zones(science.terrains.map(t=>t.x),z,.45))>=0) {
-      const site=science.terrains[i];dock(id,i,site.x+(id==='Wind'?.18:-.18),site.top+.12,z,true);
-    } else if((id==='Timber'||id==='Used') && near(p,-.83,z,.41)) {
-      const other=id==='Used'?'Timber':'Used';
-      tools[other].slot=-1;setPosition(other,tools[other].home);
-      dock(id,0,-.83,.45,z);
-    } else if((id==='LED'||id==='Filament') && (i=zones([-.65,.65]))>=0 &&
-      slot(id==='LED'?'Filament':'LED')!==i) dock(id,i,i?.65:-.65,.183,z);
-    if(slot(id)<0) setPosition(id,tools[id].home);
-    resetTrial(id);held=null;bench.showHand(null);
+    const id=held,other=ids.find(k=>k!==id);
+    held=null;bench.showHand(null);
+    const rect=canvas.getBoundingClientRect();
+    if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom) cancelled=true;
+    const occupied=q==='efficient-home' && aim>=0 && slot(other)===aim;
+    if(cancelled || aim===undefined || occupied || aim===origin.slot) {
+      tools[id].slot=origin.slot;
+      setPosition(id,origin.position,origin.dynamic);
+      if(!cancelled && occupied) options.onHint?.('이미 전구가 있어요. 빈 소켓에 놓으세요.');
+      return;
+    }
+    options.onHint?.('');
+    if(aim<0) home(id);
+    else {
+      const {x,y,z}=docks[q][aim];
+      if(q==='renewable-site') dock(id,aim,x+(id==='Wind'?.18:-.18),y+.12,z,true);
+      else {
+        if(q==='reuse') home(other);
+        dock(id,aim,x,q==='efficient-home'?.183:y,z);
+      }
+    }
+    ticks=0;
+    if(q==='efficient-home') trial.power=false;
+    if(q==='resource-stocks') science.generate(trial,slot(id),0);
   }
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
-    onItemDown(pick) {
+    onItemDown(pick,ray,e) {
+      if(pick.part==='Switch') {press={x:e.clientX,y:e.clientY};return;}
       held=pick.part;const t=tools[held];
-      offset.copy(t.mesh.position).sub(pick.point);plane.setFromNormalAndCoplanarPoint(up,pick.point);
-      t.slot=-1;setPosition(held,t.mesh.position);resetTrial(held);
+      origin={slot:t.slot,position:t.mesh.position.clone(),dynamic:t.dynamic,x:e.clientX,y:e.clientY};
+      aim=undefined;
+      t.slot=-1;setPosition(held,t.mesh.position);
     },
-    onItemMove(ray) {
-      if(!held||!ray.ray.intersectPlane(plane,hit)) return;
-      const p=tools[held].mesh.position;
-      hit.add(offset);
-      p.set(THREE.MathUtils.clamp(hit.x,-1.31,1.31),.53,THREE.MathUtils.clamp(hit.z,-.64,.65));
+    onItemMove(ray,e) {
+      if(press && Math.hypot(press.x-e.clientX,press.y-e.clientY)>=7) press=null;
+      if(!held) return;
+      aim=undefined;
+      if(Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<3) {
+        tools[held].mesh.position.copy(origin.position);return;
+      }
+      const intersect=y=>ray.ray.intersectPlane(plane.set(up,-y),hit);
+      const i=docks[q].findIndex(d=>{
+        if(!intersect(d.y)) return false;
+        const dx=Math.abs(hit.x-d.x),dz=Math.abs(hit.z-d.z);
+        return d.r?Math.hypot(dx,dz)<d.r:dx<=.415 && dz<=.27;
+      });
+      if(i>=0) aim=i;
+      else if(intersect(.10) && Math.abs(hit.x)<1.48 && hit.z>.29 && hit.z<.76) aim=-1;
+      else if(!intersect(.30)) return;
+      tools[held].mesh.position.set(THREE.MathUtils.clamp(hit.x,-1.38,1.38),
+        hit.y+.07,THREE.MathUtils.clamp(hit.z,-.66,.71));
     },
     onItemUp:release,
   });
   function reset(initial) {
-    saved=science.record(q,initial);held=null;elapsed=0;fuel=40;runFuel=40;current='';
-    for(const id of ids){tools[id].slot=-1;setPosition(id,tools[id].home);}
+    saved=science.record(q,initial);held=press=null;trial=science.resourceTrial();ticks=0;current=details='';
+    ids.forEach(home);
+    if(q==='renewable-site') {node('Solar').rotation.y=0;node('Rotor').rotation.z=0;}
     bench.showHand(null);bench.setHighlights(highlights,null);
-    options.onChange?.(saved);
+    options.onHint?.('');options.onChange?.(saved);
   }
   function advance() {
     for(const {body,mesh,dynamic} of Object.values(tools)) {
@@ -124,63 +184,74 @@ async function mount(canvas,q,options={}) {
     }
     world.step();
     for(const {body,mesh,dynamic} of Object.values(tools)) if(dynamic) mesh.position.copy(body.translation());
-    elapsed+=dt;
+    // Tool moves are provisional until pointerup. Pause the model during a drag.
+    if(held) return;
+    ticks++;
     switch(q) {
       case 'resource-stocks': {
-        const i=slot('Plug'),seconds=i<0?0:elapsed*120;
-        const data=science.generator(i===0,seconds,runFuel);
-        fuel=data.fuel;
-        node('FuelGauge').scale.x=.39*data.fuel/40;
-        node('LoadGlobe').material.color.set(i>=0 && data.watts?'#ffe687':'#9eaaaa');
-        current=(i<0?0:data.watts)+' W · '+data.wh.toFixed(2)+' Wh · 연료 '+data.fuel.toFixed(2)+' g';
-        if(i>=0 && seconds>=600) {
-          const m=science.generator(i===0,600,runFuel);
-          observe(i,'10분 · '+m.wh.toFixed(2)+' Wh · '+(i?'햇빛 계속 공급':'연료 '+runFuel.toFixed(1)+' → '+m.fuel.toFixed(1)+' g'));
-        }
+        const i=slot('Plug'),watts=science.generate(trial,i,1);
+        const {mg,seconds,total,night}=trial;
+        node('FuelGauge').scale.x=.39*mg/40000;
+        node('LoadGlobe').material.color.set(watts?'#ffe687':'#9eaaaa');
+        const status=i<0?'분리':seconds===600?'측정 끝':i===0&&!mg?'연료 소진':i===1&&night?'햇빛 없음':labels[i];
+        current=(night?'밤':'낮')+' · '+status+' · '+watts+' W · '+(seconds/60).toFixed(1)+'분 · '+science.generationWh(seconds).toFixed(2)+' Wh';
+        details='남은 연료 '+(mg/1000).toFixed(3)+' g · 누적 '+science.generationWh(total).toFixed(2)+' Wh';
+        if(seconds===600) observe(i,science.generatorEntry(trial));
         break;
       }
       case 'renewable-site': {
         const readings=ids.map((id,k)=>{
           if(!atRest(id)) return '—';
-          const i=slot(id),w=science.sitePower(science.terrains[i],k===1);
-          if(k===1) node('Rotor').rotation.z+=w*.16*dt;
-          const reading=w.toFixed(1)+' W';
-          observe(3*k+i,reading);return reading;
+          const i=slot(id),r=science.siteReading(i,k===1,trial);
+          if(k===1) node('Rotor').rotation.z+=r.input*dt;
+          if(r.compare) observe(3*k+i,r.label);
+          return labels[i]+' '+r.label;
         });
-        current='태양광 '+readings[0]+' · 풍력 '+readings[1];break;
+        current=(trial.night?'밤':'낮')+' · '+(trial.turned?'반대 방향':'해 방향')+' · 태양광 '+readings[0];
+        details='풍력 '+readings[1];break;
       }
       case 'reuse': {
-        const reused=slot('Used')>=0,feeding=reused||slot('Timber')>=0;
-        const m=science.packing(feeding?elapsed*2:0,reused);
-        for(let i=0;i<10;i++) node('Box'+i).visible=i<m.boxes;
-        node('WoodGauge').scale.x=1.80*(20-m.wood)/20;
-        current='상자 '+m.boxes+'/10개 · 새 목재 '+m.wood+'단위 · 절약 '+m.saved+'단위';
-        if(m.boxes===10) observe(Number(reused),current);break;
+        const feeding=ids.find(id=>slot(id)>=0);
+        if(ticks%60===0) {
+          const next=trial.old+trial.made;
+          science.feedBox(trial,feeding);
+          if(trial.old+trial.made>next) node('Box'+next).material.color.set(feeding==='Used'?'#47ad79':'#c28850');
+        }
+        const {old,made}=trial,boxes=old+made;
+        for(let i=0;i<10;i++) node('Box'+i).visible=i<boxes;
+        node('WoodGauge').scale.x=1.80*(10-made)/10;
+        for(const id of ids) {
+          const remaining=id==='Timber'?(10-made)/10:(6-old)/6;
+          // Three colored bars in each bin represent its remaining contents.
+          node(id).children.slice(1).forEach((bar,i)=>{bar.visible=i<remaining*3;});
+        }
+        const status=boxes===10?(old&&old<6?'새 주문에서 6개를 다시 써요':'주문 완료'):
+          feeding==='Used'&&old===6?'목재 통으로 바꿔요':'상자 준비';
+        current=status+' · '+boxes+'/10개 · 재사용 '+old+'개 + 새 상자 '+made+'개';
+        details='목재 사용 '+2*made+'단위 · 남은 목재 '+(20-2*made)+'단위 · 남은 상자 '+(6-old)+'개';
+        if(boxes===10) observe(Number(old>0),science.boxEntry(trial));
+        break;
       }
       case 'efficient-home': {
-        const on=ids.every(id=>slot(id)>=0);
-        if(!on) {
-          elapsed=0;
-          for(const meter of meters) if(meter.last!=='대기'){
-            meter.last='대기';meter.update('대기','#245363');
-          }
-        }
-        const seconds=Math.min(3600,elapsed*720);
+        const connected=ids.every(id=>slot(id)>=0);
+        science.lightTime(trial,connected,6);
+        const {seconds,power}=trial;
+        button.material.color.set(power?'#41d585':'#dc5140');
         const lamps=ids.map((id,i)=>{
-          const m=science.lighting(i===0,seconds);
-          node(id+'Globe').material.color.set(on?'#fff4c4':i===0?'#e2edf1':'#dbac71');
-          const socket=slot(id);
-          if(socket>=0) {
-            const label=on?m.lumens+' lm · '+m.watts+' W · '+m.wh.toFixed(1)+' Wh':'대기';
-            if(meters[socket].last!==label){
-              meters[socket].last=label;meters[socket].update(label,'#245363');
-            }
-          }
-          if(seconds===3600) observe(i,m.lumens+' lm · '+m.watts+' W · '+m.wh+' Wh');
-          return m;
+          const m=science.lighting(!i,seconds);
+          node(id+'Globe').material.color.set(power?'#fff4c4':i===0?'#e2edf1':'#dbac71');
+          node(id+'Globe').material.emissive.set(power?'#ffcb66':'#000000');
+          node(id+'Globe').material.emissiveIntensity=.55;
+          if(seconds===3600) observe(i,science.lampEntry(!i));
+          return (power?m.watts:0)+' W · '+m.wh.toFixed(1)+' Wh';
         });
-        current=on?'각 800 lm · '+Math.round(seconds/60)+'분 · LED 9 W / '+lamps[0].wh.toFixed(1)+' Wh · 백열 60 W / '+lamps[1].wh.toFixed(1)+' Wh':'비교할 전구 두 개를 끼우세요';
-        break;
+        meters.forEach((meter,i)=>{
+          const label=lamps[ids.findIndex(id=>slot(id)===i)]??'빈 소켓';
+          if(meter.last!==label) {meter.last=label;meter.update(label,'#245363');}
+        });
+        const status=power?'각 800 lm':seconds===3600?'측정 끝':connected?'전원 꺼짐':'두 전구를 끼우세요';
+        current=status+' · 함께 켠 시간 '+(seconds/60).toFixed(1)+'분';
+        details='LED '+lamps[0]+' · 백열 '+lamps[1];break;
       }
     }
   }
@@ -194,8 +265,9 @@ async function mount(canvas,q,options={}) {
       const p=tools[held].mesh.position;
       bench.showHand({x:p.x+.06,y:p.y+.08,z:p.z+.05,pose:'grab'});
     }
-    const count=saved.entries.filter(Boolean).length;
-    const lines=[current,'관찰 기록 '+count+' / '+saved.entries.length];
+    const preview=aim===undefined?'놓을 자리로 끌어 주세요':aim<0?'분리':labels[aim];
+    const lines=held?['일시 정지 · '+preview,details]:[current,details];
+    options.onLiveReading?.('모형 · '+lines.join(' · '));
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
   }
   function animate(now) {
@@ -208,7 +280,11 @@ async function mount(canvas,q,options={}) {
   return {
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
-    resetApparatus(){reset();options.onHint?.(guide);},
+    resetApparatus(){reset();},
+    newOrder(){reset(saved);},
+    changeSky(){trial.night=!trial.night;},
+    turnPanel(){trial.turned=!trial.turned;node('Solar').rotation.y=trial.turned?Math.PI:0;},
+    switchLights,
     dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
   };
 }

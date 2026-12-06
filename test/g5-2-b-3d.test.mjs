@@ -95,7 +95,7 @@ const manifests={
   'resource-stocks':['res-stocks','Plug','LoadGlobe','FuelGauge','Source'],
   'renewable-site':['res-site','Solar','Wind','Rotor'],
   reuse:['res-reuse','Timber','Used','Box9','WoodGauge','Intake'],
-  'efficient-home':['res-efficient','LED','Filament','LEDGlobe','FilamentGlobe'],
+  'efficient-home':['res-efficient','LED','Filament','LEDGlobe','FilamentGlobe','Detail12'],
 };
 test('nine GLBs supply the interactive nodes and nine 3D entries override upperLabs',()=>{
   const index=readFileSync(new URL('../app/labs/index.js',import.meta.url),'utf8');
@@ -113,7 +113,7 @@ test('nine GLBs supply the interactive nodes and nine 3D entries override upperL
     const unit=asset.startsWith('heat-')?'heat':'resources';
     assert.ok(index.includes("'g5-2-"+unit+'/'+q+"': g5Term2BEntry('"+q+"'"));
     const entries=s.lessons[q][2].map(()=> '측정값');
-    assert.equal(s.record(q,{entries}).ready,q!=='conduction');
+    assert.equal(s.record(q,{entries}).ready,unit==='heat'&&q!=='conduction');
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });
