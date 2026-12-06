@@ -60,7 +60,11 @@ export function createSolarShadowGesture() {
 }
 const rad = Math.PI / 180;
 export function season(index, tilt = 23.5) {
-  const declination = [0, tilt, 0, -tilt][index];
+  return orbitReading([0,1,0,-1][index],tilt);
+}
+// Horizontal unit vector from Earth toward Sun projected onto the tilt plane.
+export function orbitReading(towardSun, tilt) {
+  const declination = Math.asin(Math.max(-1,Math.min(1,towardSun))*Math.sin(tilt*rad))/rad;
   return {
     altitude: 90 - Math.abs(37.5 - declination),
     daylight: 24 / Math.PI * Math.acos(-Math.tan(37.5 * rad) * Math.tan(declination * rad)),
@@ -74,27 +78,28 @@ export const HEATING_ANGLES=[15,90];
 export const HEATING_MIN_TIME=2;
 export const HEATING_START_TOLERANCE=.05;
 const HEATING_COOLING=.085, HEATING_K=1/500, HEATING_DIFF=5;
+const distanceOf=t=>t.distance??1;
 const validHeatingTrial=t=>t && (t.plate===0||t.plate===1) &&
   [t.angle,t.start,t.elapsed,t.end].every(Number.isFinite) &&
-  t.angle>=15&&t.angle<=90&&t.elapsed>=HEATING_MIN_TIME-1e-8&&
+  Number.isFinite(distanceOf(t))&&distanceOf(t)>=1&&distanceOf(t)<=1.4&&t.angle>=15&&t.angle<=90&&t.elapsed>=HEATING_MIN_TIME-1e-8&&
   Math.abs(t.start-HEATING_AMBIENT)<=HEATING_START_TOLERANCE;
 
 function validHeatingPair(a,b){
-  return validHeatingTrial(a)&&validHeatingTrial(b)&&a.plate!==b.plate&&
+  return validHeatingTrial(a)&&validHeatingTrial(b)&&a.plate!==b.plate&&distanceOf(a)===distanceOf(b)&&
     Math.abs(a.start-b.start)<=HEATING_START_TOLERANCE&&
     Math.abs(a.angle-b.angle)>=HEATING_DIFF&&Math.abs(a.elapsed-b.elapsed)<1e-7;
 }
 export function heatingObservationEntries(value) {
   const ref=value?.reference, pair=value?.matched;
   const entries=['',''];
-  const format=t=>t.angle.toFixed(1)+'° · '+t.elapsed.toFixed(1)+'초 · '+t.start.toFixed(1)+' → '+t.end.toFixed(1)+' °C (+'+(t.end-t.start).toFixed(1)+' °C)';
+  const format=t=>(distanceOf(t)===1?'':'거리 '+t.distance.toFixed(2)+'배 · ')+t.angle.toFixed(1)+'° · '+t.elapsed.toFixed(1)+'초 · '+t.start.toFixed(1)+' → '+t.end.toFixed(1)+' °C (+'+(t.end-t.start).toFixed(1)+' °C)';
   if(validHeatingTrial(ref)) entries[ref.plate]=format(ref);
   if(validHeatingPair(ref,pair)) entries[pair.plate]=format(pair);
   return entries;
 }
-export function heatingBeam(angle,active=true) {
+export function heatingBeam(angle,active=true,distance=1) {
   const projection=Math.sin(clamp(angle,...HEATING_ANGLES)*rad);
-  return {projection, area:1/projection, irradiance:active?1000*projection:0};
+  return {projection, area:distance**2/projection, irradiance:active?1000*projection/distance**2:0};
 }
 // Read equal-size sensor patches at the centre, not the whole illuminated area.
 // Plate conduction is not modelled; the loss term transfers heat to ambient air.
@@ -107,6 +112,7 @@ export function createHeatingBench(value) {
   const reference=validHeatingTrial(value?.reference)?{...value.reference}:null;
   const matched=validHeatingPair(reference,value?.matched)?{...value.matched}:null;
   const state={
+    distance:Number.isFinite(value?.distance)?clamp(value.distance,1,1.4):1,
     angles:[0,1].map(i=>Number.isFinite(value?.angles?.[i])?clamp(value.angles[i],...HEATING_ANGLES):55),
     temperatures:restoredTemps?value.temperatures.map(t=>clamp(t,HEATING_AMBIENT,HEATING_AMBIENT+24)):[HEATING_AMBIENT,HEATING_AMBIENT],
     selected:value?.selected===1?1:0, power:false, aligned:value?.aligned!==false,
@@ -114,20 +120,21 @@ export function createHeatingBench(value) {
     reference, matched, active:null
   };
   const angle=()=>state.angles[state.selected];
-  const finish=(t,elapsed,end)=>({plate:t.plate,angle:t.angle,start:t.start,elapsed,end});
+  const finish=(t,elapsed,end)=>({plate:t.plate,distance:t.distance,angle:t.angle,start:t.start,elapsed,end});
   function select(plate){
     if((plate!==0&&plate!==1)||plate===state.selected)return;
     state.selected=plate;state.aligned=true;
   }
-  function setAim(next,aligned){
+  function setAim(next,aligned,distance=state.distance){
+    if(Number.isFinite(distance))state.distance=clamp(distance,1,1.4);
     const a=Number.isFinite(next)?clamp(next,...HEATING_ANGLES):angle();
     state.angles[state.selected]=a;state.aligned=aligned;
   }
   function step(seconds){
     if(!(Number.isFinite(seconds)&&seconds>0)) return;
     const lit=state.power&&state.aligned, chosen=state.selected, t=state.active;
-    const beam=heatingBeam(angle(),lit);
-    if(t && (!lit||t.plate!==chosen||Math.abs(t.angle-angle())>1e-7))t.valid=false;
+    const beam=heatingBeam(angle(),lit,state.distance);
+    if(t && (!lit||t.distance!==state.distance||t.plate!==chosen||Math.abs(t.angle-angle())>1e-7))t.valid=false;
     if(lit){
       state.illuminated[chosen]+=seconds;
       if(t?.valid){
@@ -146,7 +153,7 @@ export function createHeatingBench(value) {
   function togglePower(){
     state.power=!state.power;
     if(state.power){
-      state.active={plate:state.selected,angle:angle(),start:state.temperatures[state.selected],elapsed:0,valid:state.aligned,sample:null};
+      state.active={distance:state.distance,plate:state.selected,angle:angle(),start:state.temperatures[state.selected],elapsed:0,valid:state.aligned,sample:null};
       return 'power-on';
     }
     const trial=state.active;state.active=null;
@@ -160,6 +167,7 @@ export function createHeatingBench(value) {
     if(trial.plate===state.reference.plate)return 'same-plate';
     if(Math.abs(trial.start-HEATING_AMBIENT)>HEATING_START_TOLERANCE ||
       Math.abs(trial.start-state.reference.start)>HEATING_START_TOLERANCE)return 'warm';
+    if(trial.distance!==distanceOf(state.reference))return 'distance';
     if(Math.abs(trial.angle-state.reference.angle)<HEATING_DIFF)return 'angle';
     if(!trial.sample)return 'need-time';
     state.matched=trial.sample;
@@ -167,7 +175,7 @@ export function createHeatingBench(value) {
   }
   function snapshot(){
     const {angles,temperatures,illuminated,selected,power,aligned,reference,matched,active}=state;
-    return {angles:[...angles],temperatures:[...temperatures],illuminated:[...illuminated],selected,power,aligned,reference,matched,
+    return {distance:state.distance,angles:[...angles],temperatures:[...temperatures],illuminated:[...illuminated],selected,power,aligned,reference,matched,
       elapsed:active?.valid?active.elapsed:0,comparable:active?.valid??true,
       sampleReady:!!(active?.valid&&active.sample&&validHeatingPair(reference,active.sample))};
   }

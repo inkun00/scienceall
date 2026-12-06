@@ -11,9 +11,9 @@ const tint=new THREE.Color(), hotTint=new THREE.Color('#af5f3b');
 const plateY=.19, trackZ=-.10;
 const pivot=[vec(-.64,plateY,trackZ),vec(.64,plateY,trackZ)];
 const inward=i=>i===0?1:-1;
-const pos=(i,angle)=>pivot[i].clone().add(vec(
-  inward(i)*HEATING_ARC_RADIUS*Math.cos(angle*Math.PI/180),
-  HEATING_ARC_RADIUS*Math.sin(angle*Math.PI/180),0));
+const pos=(i,angle,d=1)=>pivot[i].clone().add(vec(
+  inward(i)*HEATING_ARC_RADIUS*d*Math.cos(angle*Math.PI/180),
+  HEATING_ARC_RADIUS*d*Math.sin(angle*Math.PI/180),0));
 const messages={
   'power-on':'전원이 켜졌어요. 빛과 온도 변화를 살펴보세요.',
   unstable:'비추는 동안 램프의 자리나 각도가 바뀌었어요. 이 기록은 정식 비교에서 제외해요.',
@@ -21,6 +21,7 @@ const messages={
   warm:'시작 온도가 달라요. 판이 충분히 식으면 다시 시작하세요.',
   reference:'첫 기록을 남겼어요. 다른 판을 골라 다른 각도로 같은 시간만큼 비추세요.',
   'same-plate':'다른 지표에 비춘 결과를 비교 기록으로 남겨요.',
+  distance:'램프 거리가 달라요. 첫 거리로 맞추고 판이 식으면 다시 비춰 보세요.',
   angle:'두 각도가 너무 비슷해요. 5° 이상 다르게 비춰 보세요.',
   'need-time':'첫 기록과 같은 시간까지 더 오래 비춰 보세요.',
   matched:'같은 시간에 얼마나 따뜻해졌는지 비교할 수 있어요.',
@@ -65,9 +66,9 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
   const led=geometry(new THREE.SphereGeometry(.036,12,12),'#9f5262',{emissive:'#340c19'});
   led.position.copy(lever.position).add(vec(0,.075,0));rig.add(led);led.userData.part='Power';targets.push(led);
   const switchLabel=bench.createPlaque('램프 전원','#284956',0,.114,.76,.42,.10,-.95);
-  const light=new THREE.Mesh(new THREE.CylinderGeometry(.061,.061,1,24,1,true),
+  const light=new THREE.Mesh(new THREE.CylinderGeometry(.020,.043,1,24,1,true),
     new THREE.MeshBasicMaterial({color:'#ffce62',opacity:.23,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
-  const spot=new THREE.Mesh(new THREE.CircleGeometry(.062,36),
+  const spot=new THREE.Mesh(new THREE.CircleGeometry(.043,36),
     new THREE.MeshBasicMaterial({color:'#ffe894',opacity:.85,transparent:true,depthWrite:false}));
   spot.rotation.x=-Math.PI/2;
   rig.add(light,spot);
@@ -97,7 +98,7 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
     onHover:part=>bench.setHighlights(highlights,part),
     onItemDown({part,point}){
       const {selected,aligned,angles}=lab.state;
-      gesture={part,aligned,angle:angles[selected],moved:false,pointerTravel:0,loosePosition:loosePosition?.clone()??null};
+      gesture={part,distance:lab.state.distance,aligned,angle:angles[selected],moved:false,pointerTravel:0,loosePosition:loosePosition?.clone()??null};
       if(part==='Lamp'){
         // Set the drag plane through the actual grabbed pixel, parallel to the rail.
         dragPlane.setFromNormalAndCoplanarPoint(vec(0,0,1),point);
@@ -114,19 +115,23 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
       aim.copy(hit).add(offset);
       const i=lab.state.selected, p=pivot[i];
       const x=(aim.x-p.x)*inward(i), y=aim.y-p.y, radius=Math.hypot(x,y);
-      if(!gesture.moved && aim.distanceTo(pos(i,gesture.angle))<.017)return;
+      if(!gesture.moved && aim.distanceTo(pos(i,gesture.angle,gesture.distance))<.017)return;
       gesture.moved=true;
       const angle=THREE.MathUtils.radToDeg(Math.atan2(y,Math.max(0,x)));
       // The constrained arm follows the continuous angle; only a release near its rail latches it.
-      gesture.nearRail=Math.abs(radius-HEATING_ARC_RADIUS)<.18 && x>-.12 && y>0;
+      const ratio=radius/HEATING_ARC_RADIUS;
+      gesture.nearRail=ratio>.80 && ratio<1.54 && x>-.12 && angle>=9;
+      const reference=lab.state.reference?.distance??1;
+      const distance=Math.abs(ratio-reference)<.045?reference:
+        ratio<1.045?1:Math.round(ratio*100)/100;
       loosePosition=gesture.nearRail?null:aim.clone().clamp(vec(-1.18,.29,trackZ),vec(1.18,1.28,trackZ));
-      lab.setAim(angle,false);
+      lab.setAim(angle,false,gesture.nearRail?distance:gesture.distance);
     },
     onItemUp(cancelled){
       const g=gesture;gesture=null;
       if(!g)return;
       if(g.part==='Lamp'){
-        if(cancelled){lab.setAim(g.angle,g.aligned);loosePosition=g.loosePosition;}
+        if(cancelled){lab.setAim(g.angle,g.aligned,g.distance);loosePosition=g.loosePosition;}
         else if(g.moved){
           lab.setAim(lab.state.angles[lab.state.selected],g.nearRail);
           if(!g.nearRail)options.onHint?.('램프를 곡선 레일 가까이 옮겨 놓으면 다시 빛을 비출 수 있어요.');
@@ -158,18 +163,23 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
     const {selected,aligned,power:enabled,angles,temperatures,reference,active}=lab.state;
     const sampleReady=lab.snapshot().sampleReady;
     const angle=angles[selected], lit=enabled&&aligned;
-    lamp.position.copy(loosePosition??pos(selected,angle));
+    const d=lab.state.distance;
+    plates.forEach(({rail},i)=>{
+      rail.scale.set(d,d,1);
+      rail.position.x=pivot[i].x*(1-d);rail.position.y=plateY*(1-d);
+    });
+    lamp.position.copy(loosePosition??pos(selected,angle,d));
     if(!aligned&&!loosePosition&&!gesture)lamp.position.z+=.16;
     lamp.rotation.z=-inward(selected)*(Math.PI/2-angle*Math.PI/180);
     const point=pivot[selected];
-    const beam=heatingBeam(angle,lit);
+    const beam=heatingBeam(angle,lit,d);
     light.visible=spot.visible=lit;
     if(lit){
       beamLine.copy(lamp.position).sub(point);
       light.position.copy(point).addScaledVector(beamLine,.5);
       light.quaternion.setFromUnitVectors(up,beamLine.clone().normalize());
-      light.scale.y=beamLine.length();
-      spot.position.copy(point).add(vec(0,.003,0));spot.scale.set(beam.area,1,1);
+      light.scale.set(d,beamLine.length(),d);
+      spot.position.copy(point).add(vec(0,.003,0));spot.scale.set(beam.area/d,d,1);
     }
     const textKey=JSON.stringify([selected,enabled,aligned,angle.toFixed(1),temperatures.map(t=>t.toFixed(1)),
       reference?.elapsed.toFixed(1),active?.elapsed.toFixed(1),sampleReady]);
@@ -196,6 +206,11 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
   }
   publish(true);frame=requestAnimationFrame(animate);
   return {
+    matchDistance(){
+      if(gesture)return;
+      lab.setAim(lab.state.angles[lab.state.selected],true,lab.state.reference?.distance??1);
+      loosePosition=null;publish(true);
+    },
     selectHeatPlate:select,toggleHeatPower:power,nudgeHeatAngle:nudge,
     eyeLevel(){bench.cameraRig.setView({azimuth:0,polar:1.26,distanceRatio:.92,targetWorld:{x:0,y:.48,z:0}});},
     resetCamera:bench.cameraRig.reset,

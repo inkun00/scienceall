@@ -6,10 +6,10 @@ import { lessons, record } from '../physics/g6Term2AUnit3d.js';
 const loadRuntime=()=>import('./g6Term2AUnit3dRuntime.js');
 
 const notes={
-  'solar-shadow':'30 cm 막대를 세운 하루의 예예요. 태양의 길을 단순하게 그렸어요. 태양시 12시에 해가 가장 높아요.',
+  'solar-shadow':'북위 37°의 춘분에 30 cm 막대를 세운 하루의 예예요. 태양의 길을 단순하게 그렸어요. 태양시 12시에 해가 가장 높아요.',
   daylength:'북위 37.5°에서 춘분·하지·추분·동지 하루씩 비교해요. 산과 대기의 영향은 생략했어요.',
   'axis-tilt':'북위 37.5°에서 하지와 동지의 두 위치를 비교해요. 기울기가 0°인 지구는 상상한 모형이에요.',
-  'heating-angle':'램프와 판 사이 거리는 같아요. 가운데 온도가 변하는 속도는 모형에서 정했어요. 각도는 5° 이상 다르게 하고, 판이 20 °C로 식으면 비교해요.',
+  'heating-angle':'램프를 판에서 멀리 끌면 두 레일이 함께 늘어나요(1~1.4배). 퍼지는 빛을 단순화해 거리가 늘면 중심에서 받는 빛이 줄어요. 비교할 때는 거리를 맞춰요. 가운데 온도가 변하는 속도는 모형에서 정했어요. 각도는 5° 이상 다르게 하고, 판이 20 °C로 식으면 비교해요.',
   'material-change':'렌즈로 변화 전후를 그린 표본을 봐요. 철에 녹이 슬고 종이가 타면 처음과 어떤 점이 달라질까요?',
   'oxygen-cover':'화면에서만 관찰해요. 틈 크기, 산소 비율과 꺼지는 시간은 모형 값이에요. 덮개를 놓으면 시간이 흘러요. 새 촛불을 쓰면 앞 기록은 남아요.',
   products:'초가 충분한 산소에서 탄 경우예요. 두 시료를 같은 조건에서 식히고 석회수로 검사한 예예요. 기체 비율과 반응 시간은 모형 값이에요.',
@@ -38,6 +38,11 @@ function Lab({quest,mountName,value,change}) {
     logItems={labels.map((label,i)=>({label,value:entries[i] || '관찰 전'}))}
     toolbar={controls=><div className="story-controls-row g6-second-toolbar">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {['axis-tilt','daylength'].includes(quest) && <>
+        <p className="quiet-text">지구본을 궤도 중간에도 놓아 보세요. 빨간 북극 손잡이를 좌우로 끌면 축이 −35°~35° 기울어요. 궤도에서는 축 방향을 유지해요. 계절 이름과 기록은 기본 기울기와 받침 기준이에요.</p>
+        <button type="button" onClick={()=>controls.current?.restoreTilt()}>기본 기울기 복원</button>
+      </>}
+      {isHeating && <button type="button" onClick={()=>controls.current?.matchDistance()}>첫 거리로 맞추기</button>}
       {isHeating && <details className="air-scale-guide">
         <summary>버튼으로 조작하기</summary>
         <div className="story-controls-row">
@@ -50,7 +55,7 @@ function Lab({quest,mountName,value,change}) {
       </details>}
       {isHeating && <p className="quiet-text">
           모형 중심 온도: 왼쪽 {temperatures[0].toFixed(1)} °C · 오른쪽 {temperatures[1].toFixed(1)} °C
-          {' / '}빛 각도 {angles[chosen].toFixed(1)}°
+          {' / '}거리 {(heat?.distance??1).toFixed(2)}배 · 빛 각도 {angles[chosen].toFixed(1)}°
           {' / '}{heat?.power?(heat.aligned?'비추는 중':'정렬 안 됨'):'전원 꺼짐'}
           {heat?.power&&heat.comparable?(' '+heat.elapsed.toFixed(1)+'초'):''}
           {heat?.reference?(' / 비교 시간 '+heat.reference.elapsed.toFixed(1)+'초'):''}
