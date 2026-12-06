@@ -28,7 +28,7 @@ test('sections show successive development of ovary and ovule',()=>{
 test('horizontal projection of the gnomon points away from the Sun',()=>{
   const [am,noon,pm]=[8,12,16].map(hour=>s.sunPath(hour));
   assert.ok(am.shadowX<0 && noon.shadowZ<0 && pm.shadowX>0);
-  close(noon.shadowX,0);close(am.length,pm.length);assert.ok(am.length>noon.length);
+  close(noon.altitude,53);close(am.shadowZ,noon.shadowZ);close(noon.shadowX,0);close(am.length,pm.length);assert.ok(am.length>noon.length);
   for(const p of [am,noon,pm]){
     close(p.length,.30/Math.tan(p.altitude*Math.PI/180));
     close(p.shadowX,-.30*p.x/p.y);close(p.shadowZ,-.30*p.z/p.y);
@@ -91,4 +91,12 @@ test('all nine GLBs expose the required apparatus and replace the upper-grade la
     assert.ok(s.record(q,{entries}).ready);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
+});
+
+test('old shadow readings are preserved separately from equinox measurements',()=>{
+  const entries=['서쪽 · 74 cm','북쪽 · 14 cm','동쪽 · 74 cm'];
+  const saved=s.record('sun-path',{entries,ready:true});
+  assert.equal(saved.ready,false);
+  assert.deepEqual(saved.legacyEntries,entries);
+  assert.deepEqual(saved.entries,['','','']);
 });

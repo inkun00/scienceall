@@ -121,6 +121,11 @@ export async function createMotionApparatus(q, options={}) {
     const entries=saved.entries.slice(); entries[i]=value;
     saved=s.record(q,{entries}); publish();
   }
+  // Keep the last full run visible until all readings from its replacement exist.
+  function logRun(entries) {
+    if (entries.every((entry,i)=>saved.entries[i]===entry)) return;
+    saved=s.record(q,{entries});publish();
+  }
   function pose(item,p,angle=0) {
     physics.pullBodyToward(item.body,null);
     item.body.setTranslation(p,true);item.body.setRotation(pitch(angle),true);
@@ -157,7 +162,6 @@ export async function createMotionApparatus(q, options={}) {
     const start=carts[0].body.translation().x;
     run={start,t:0,travel:0,stamps:[null,null],gateX:[]};
     marks=[start];flashes=[0,0];
-    if (q==='position-time') log(0,cm(s.trackCm(start)));
   }
   function pushCart() {
     const body=carts[0].body, x=body.translation().x;
@@ -208,12 +212,15 @@ export async function createMotionApparatus(q, options={}) {
     after.forEach((x,i)=>{race.finish[i]??=s.crossing(before[i],x,finishX,race.t,STEP);});
     race.t+=STEP;
     if (!race.sampled && race.t>=.5-1e-8) {
-      race.sampled=true;log(0,after.map((x,i)=>'AB'[i]+' '+cm(s.trackCm(x)-s.trackCm(race.start[i]))).join(' / '));
+      race.sampled=true;race.distances=after.map((x,i)=>'AB'[i]+' '+cm(s.trackCm(x)-s.trackCm(race.start[i]))).join(' / ');
     }
     message=after.map((x,i)=>'AB'[i]+' '+cm(s.trackCm(x))).join(' / ');
     if (race.finish.every(t=>t!==null)) {
-      log(1,race.finish.map((t,i)=>'AB'[i]+' '+t.toFixed(2)+' s').join(' / '));
-      message=s.faster(...race.finish);log(2,message);
+      if (Math.abs(race.start[0]-race.start[1])>.012) {
+        message='출발 위치가 달라요 · 처음 자리로 돌려 다시 비교하세요';return;
+      }
+      message=s.faster(...race.finish);
+      logRun([race.distances,race.finish.map((t,i)=>'AB'[i]+' '+t.toFixed(2)+' s').join(' / '),message]);
     }
   }
   function readRun(before) {
@@ -222,10 +229,10 @@ export async function createMotionApparatus(q, options={}) {
     run.t+=STEP;run.travel+=Math.abs(after-before);
     if (q==='position-time') {
       const n=marks.length;
-      if (n<24 && run.t+1e-8>=n*.25 && Math.abs(after-before)>.00001) {
+      if (n<24 && run.t+1e-8>=n*.25) {
         marks.push(after);
-        if (n===1) log(1,cm(s.trackCm(after)));
-        if (n===2) log(2,cm(s.trackCm(after))+' · '+cm(run.travel/.024/.5)+'/s');
+        if (n===2 && run.travel>.0024)
+          logRun([cm(s.trackCm(run.start)),cm(s.trackCm(marks[1])),cm(s.trackCm(after))+' · '+cm(run.travel/.024/.5)+'/s']);
       }
       message=run.t.toFixed(2)+' s · 위치 '+cm(s.trackCm(after));
       return;
@@ -241,7 +248,7 @@ export async function createMotionApparatus(q, options={}) {
     if (run.stamps.every(t=>t!==null)) {
       const result=s.gateResult(...run.gateX,...run.stamps);
       if (result.seconds>0) {
-        log(0,cm(result.distance));log(1,result.seconds.toFixed(3)+' s');log(2,cm(result.speed)+'/s');
+        logRun([cm(result.distance),result.seconds.toFixed(3)+' s',cm(result.speed)+'/s']);
       }
     }
     message='통과한 광센서 '+run.stamps.filter(t=>t!==null).length+' / 2';
@@ -289,7 +296,7 @@ export async function createMotionApparatus(q, options={}) {
   }
   reset(options.initialValue);
   return {physics,items,carts,gates,cones,rails,step,reset,grab,release,pushCart,chooseHeight,launchBrake,
-    move(p){target=p;},adjustSpeed(i,d){speeds[i]=s.clamp(speeds[i]+d,10,80);},
+    move(p){target=p;},adjustSpeed(i,d){if (race) return; speeds[i]=s.clamp(speeds[i]+d,10,80);},
     toggleSurface(){
       wet=!wet;surface.setFriction(wet ? .12 : .25);
       saved=s.record(q);publish();
@@ -402,6 +409,7 @@ async function mount(canvas,q,options={}) {
   });
   const axle=new THREE.Vector3(0,0,1);
   let frame,previous,acc=0;
+  let lastReading, nextReading=0;
   function animate(now) {
     acc=Math.min(8*STEP,acc+Math.max(0,(now-(previous??now))/1000));previous=now;
     while (acc+1e-12>=STEP) {
@@ -429,6 +437,11 @@ async function mount(canvas,q,options={}) {
     if (state.held) {
       const p=items[state.held].body.translation();
       bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
+    }
+    if (now>=nextReading && state.message!==lastReading) {
+      lastReading=state.message;
+      options.onLiveReading?.(lastReading===guide?'관찰 전':lastReading);
+      nextReading=now+100;
     }
     const lines=[state.message,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));

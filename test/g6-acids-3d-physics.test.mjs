@@ -64,7 +64,7 @@ test('gravity-driven indicator drops spill on the tray and develop the three BTB
     assert.equal(lab.state.spills,1);
     assert.equal(lab.state.puddles.length,1);
     for (const x of lab.centers) move(lab,x,.73,-.2,110);
-    assert.deepEqual(lab.state.saved.entries,samples.map(p=>indicator(p).name+' · pH '+p));
+    assert.deepEqual(lab.state.saved.entries,samples.map(p=>indicator(p).name));
     assert.equal(lab.state.saved.ready,true);
   }));
 
@@ -144,6 +144,37 @@ test('sealed vinegar conserves scale mass through complete dissolution and reset
     assert.ok(lab.items.Chalk0.body.isEnabled());
     near(lab.items.Chalk0.collider.halfExtents().x,.05,.00001);
     assert.deepEqual(lab.state.masses,[150,150]);
+  }));
+
+test('overflow cannot replace a valid BTB color or count as a new observation',()=>
+  experiment('mixing',lab=>{
+    for (const intermediate of [false,true]) {
+      lab.reset();
+      piston(lab,0,.43);
+      if (intermediate) piston(lab,1,.48);
+      piston(lab,1,.43);
+      assert.ok(lab.state.overflow);
+      assert.equal(lab.state.saved.entries[1],'');
+      assert.equal(lab.state.pH,null);
+      lab.rinseBeaker();
+      piston(lab,0,.48);
+      piston(lab,1,.48);
+      const green=lab.state.saved.entries[1];
+      assert.match(green,/20.*20/);
+      assert.doesNotMatch(green,/pH/);
+      piston(lab,1,.43);
+      piston(lab,0,.43);
+      assert.equal(lab.state.saved.entries[1],green);
+    }
+    const old=['산 10 · 염기 0 mL · pH 2.0','산 25 · 염기 25 mL · pH 7.0','산 0 · 염기 5 mL · pH 12.0'];
+    lab.reset({entries:old,ready:true});
+    assert.equal(lab.state.saved.ready,false);
+    assert.deepEqual(lab.state.saved.legacyEntries,old);
+    assert.match(lab.state.saved.entries[0],/10/);
+    piston(lab,0,.58);
+    piston(lab,1,.58);
+    assert.ok(lab.state.saved.ready);
+    assert.deepEqual(lab.state.saved.legacyEntries,old);
   }));
 
 function piston(lab,i,y) {
@@ -282,4 +313,29 @@ test('submerged chalk accelerates downward more slowly than the same piece in ai
     const water=body.linvel().y;
     assert.ok(air<-.7 && water<-.25 && water>air+.15);
     assert.equal(lab.state.chalk[1].grams,2);
+  }));
+
+test('a single drag lifts cleaner and probe over the rim without a keyboard',async()=>{
+  for (const [q,id,x,y] of [['daily-use','Cleaner0',-.68,.22],['acidification','Probe',.74,.4]]) {
+    await experiment(q,lab=>{
+      advance(lab,30);lab.grab(id);move(lab,x,y,-.2,60);
+      near(lab.items[id].body.translation().z,-.2,.02);
+    });
+  }
+});
+
+test('a smaller piece moved from acid to water is not a same-size control',()=>
+  experiment('carbonate',lab=>{
+    deposit(lab,'Chalk0',-.68);advance(lab,120);
+    deposit(lab,'Chalk0',.68);
+    assert.equal(lab.state.saved.entries[1],'');
+    assert.match(lab.state.message,/새 조각/);
+    deposit(lab,'Chalk1',.69,-.12);
+    assert.ok(lab.state.saved.ready);
+    const old='1.2 g · 기포 없음';
+    lab.reset({entries:[lab.state.saved.entries[0],old],ready:true});
+    assert.ok(!lab.state.saved.ready);
+    deposit(lab,'Chalk1',.68);
+    assert.equal(lab.state.saved.previousControl,old);
+    assert.ok(lab.state.saved.ready);
   }));

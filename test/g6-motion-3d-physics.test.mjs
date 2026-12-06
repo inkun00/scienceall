@@ -139,3 +139,22 @@ test('an intermediate release uses the chosen height and keeps the full-height s
     assert.equal(lab.state.saved.entries[2],'');
     assert.equal(lab.state.crash,false);
   }));
+
+test('a second push cannot combine a new start with the previous timed readings',()=>
+  simulate('position-time',lab=>{
+    lab.pushCart();advance(lab,36);
+    const first=lab.state.saved;
+    assert.ok(first.ready);
+    lab.pushCart();advance(lab,18);
+    assert.deepEqual(lab.state.saved,first);
+    advance(lab,15);
+    assert.notEqual(lab.state.saved.entries[0],first.entries[0]);
+  }));
+
+test('a staged car starts at rest even if the learner waits before release',()=>
+  simulate('braking',lab=>{
+    lab.chooseHeight(1);advance(lab,59);lab.launchBrake();
+    near(lab.items.Cart.body.angvel().z,0,1e-5);
+    near(lab.items.Cart.body.linvel().x,0,1e-5);
+    near(lab.items.Cart.body.rotation().z,Math.sin(-Math.atan(.32/.8)/2),1e-5);
+  }));

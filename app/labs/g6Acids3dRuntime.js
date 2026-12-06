@@ -16,7 +16,7 @@ const upright = {x:0, y:0, z:0, w:1};
 const box = (x, y, z) => RAPIER.ColliderDesc.cuboid(x, y, z);
 const cylinder = (radius, height, bottom=0) =>
   RAPIER.ColliderDesc.cylinder(height/2, radius).setTranslation(0, bottom+height/2, 0);
-const overflowWarning = '비커가 넘쳤어요! 비커 헹구기로 비우세요';
+const overflowWarning = '비커가 넘쳤어요 · 기록 중지 · 비커를 헹구세요';
 const neutralWater = '#aedfe8';
 const liquidColor = (name, pH) => {
   if (name === 'BTB') return s.indicator(pH);
@@ -98,7 +98,7 @@ export async function createAcidsApparatus(q, options={}) {
     if (state.saved.entries[index]===value) return;
     const entries = state.saved.entries.slice();
     entries[index]=value;
-    state.saved=s.record(q,{entries});
+    state.saved=s.record(q,{...state.saved,entries});
     publish();
   }
   function release() {
@@ -236,7 +236,7 @@ export async function createAcidsApparatus(q, options={}) {
         const result=liquidColor(drop.indicator,pH);
         state.colors[i]=result.color;
         if (drop.tipPH===null) {
-          log(i,(drop.indicator==='BTB'?'':drop.indicator+' · ')+result.name+' · pH '+s.samples[i]);
+          log(i,(drop.indicator==='BTB'?'':drop.indicator+' · ')+result.name);
           state.message=s.lessons[q][2][i]+' · '+result.name;
         }
       } else if (daily && i>=0 && p.y<=.175) {
@@ -299,15 +299,24 @@ export async function createAcidsApparatus(q, options={}) {
         }
       }
       supported[i]+=result.grams;
-      if (!state.saved.entries[i] && (i===1 || state.acidSeconds[j]>.7))
+      if (!state.saved.entries[i] && (i===1 ? state.acidSeconds[j]===0 : state.acidSeconds[j]>.7))
         log(i,result.grams.toFixed(1)+' g · '+(i?'기포 없음':'CO₂ 발생'));
     }
     state.masses=[150+supported[0]+state.dissolved-state.escapedCO2,150+supported[1]];
     state.message=(state.capped?'풍선에 모인 CO₂ '+state.retainedCO2.toFixed(2):
       '빠져나간 CO₂ '+state.escapedCO2.toFixed(2))+' g';
+    if (!state.saved.entries[1] && state.submerged.some((i,j)=>i===1 && state.acidSeconds[j]>0))
+      state.message='이미 작아진 조각이에요 · 물에는 새 조각을 넣으세요';
   }
 
   function rinseBeaker() {
+    release();
+    for (const i of [0,1]) {
+      const {body,home}=items['Piston'+i];
+      body.setTranslation(home,true);
+      body.setLinvel(zero,true);
+      pistonMarks[i]=0;
+    }
     Object.assign(state,{acidMl:0,baseMl:0,pH:null,temperature:22,overflow:false,
       streams:[0,0],spills:0,puddles:[],message:'비커를 헹궜어요'});
   }
@@ -327,17 +336,19 @@ export async function createAcidsApparatus(q, options={}) {
     const {acidMl,baseMl}=state;
     const reacted=Math.min(acidMl,baseMl)-before;
     state.temperature=22+(state.temperature-22)*Math.exp(-dt/65)+6.5*reacted/25;
-    state.pH=s.mixingPH(acidMl,baseMl);
-    if (state.pH===null) return;
-    const band=s.indicator(state.pH);
-    const observation='산 '+acidMl+' · 염기 '+baseMl+' mL · pH '+state.pH.toFixed(1);
-    log(band.index,observation);
-    state.message=observation;
-    if (acidMl+baseMl>40) {
+    if (state.overflow || acidMl+baseMl>40) {
       if (!state.overflow) spill(point(.28,floorY,.04));
       state.overflow=true;
+      state.pH=null;
       state.message=overflowWarning;
+      return;
     }
+    state.pH=s.mixingPH(acidMl,baseMl);
+    if (state.pH===null) return;
+    const band=s.indicator(state.pH), observation=s.mixingVolumes(acidMl,baseMl);
+    state.message=observation+' · '+band.name;
+    // Skip transient colors that disappear between rendered frames.
+    if (Math.max(...state.streams)<.10) log(band.index,observation);
   }
 
   function dailyStep(dt) {
@@ -390,7 +401,7 @@ export async function createAcidsApparatus(q, options={}) {
       state.fishPhase[i]+=dt*(.15+1.35*result.activity);
       if (state.probeLake===i) {
         state.reading={lake:i,...result};
-        const reading='pH '+result.pH.toFixed(2)+' · 활력 지수 '+Math.round(result.activity*100);
+        const reading='pH '+result.pH.toFixed(2)+' · 모형 활력 '+Math.round(result.activity*100);
         state.message=(i?'오른쪽':'왼쪽')+' · '+reading;
         if (state.exposure[i]===0) {
           readings[i]=reading;
@@ -404,14 +415,20 @@ export async function createAcidsApparatus(q, options={}) {
       }
     }
     if (!state.reading && state.inletActive) state.message=state.inletLake<0 ?
-      '산성수가 실험판에 흘렀어요' : '탐침 끝을 호수에 담가 pH와 물고기 활력을 재세요';
+      '산성수가 실험판에 흘렀어요' : '탐침으로 물의 pH를 살피고 모형 물고기를 비교하세요';
   }
   const chemistry={indicator:indicatorStep,carbonate:carbonateStep,mixing:mixingStep,
     'daily-use':dailyStep,acidification:lakeStep}[q];
   function step(dt=STEP) {
     physics.stepFixed(dt,h=>{
       state.time+=h;
-      if (state.held) physics.pullBodyToward(items[state.held].body,target);
+      if (state.held) {
+        const body=items[state.held].body, p=body.translation();
+        const clearance=daily?.19:lake?.32:0;
+        // Raise the tool before crossing the rim. Lower manual targets still hit it.
+        physics.pullBodyToward(body,clearance && target.y>clearance && p.y<clearance
+          ? point(p.x,target.y,p.z) : target);
+      }
       dropsStep(h);
       chemistry(h);
     });
@@ -480,7 +497,7 @@ async function mount(canvas,q,options={}) {
   const [lessonTitle,,labels]=s.lessons[q];
   const board=bench.createWallBoard(0,1.08,-1.30,2.83,.62);
   const plaque=(text,x,z,w=.56)=>bench.createPlaque(text,'#245363',x,.108,z,w,.095,-.96);
-  const names=q==='acidification'?['왼쪽 호수','오른쪽 호수']:q==='mixing'?['산','혼합 용액','염기']:labels;
+  const names=q==='acidification'?['왼쪽 호수','오른쪽 호수']:q==='mixing'?['산성 용액','BTB','염기성 용액']:labels;
   names.forEach((name,i)=>plaque(name,(i-(names.length-1)/2)*(names.length===3?.9:1.36),
     q==='acidification'?.32:q==='carbonate'?.29:.15));
   if (q==='daily-use') sides.forEach((x,i)=>plaque(i?'모형 주방 세제':'식초',x,.69));
@@ -617,8 +634,8 @@ async function mount(canvas,q,options={}) {
       });
     } else if (q==='mixing') {
       const liquid=liquids[0], h=.355*Math.min(40,state.acidMl+state.baseMl)/40;
-      liquid.visible=state.pH!==null;
-      liquid.material.color.set(state.pH===null?neutralWater:s.indicator(state.pH).color);
+      liquid.visible=h>0;
+      liquid.material.color.set(state.pH===null?'#92999e':s.indicator(state.pH).color);
       liquid.scale.y=h;
       liquid.position.y=.022+h/2;
       streams.forEach((m,i)=>{
@@ -656,6 +673,7 @@ async function mount(canvas,q,options={}) {
       inletStream.position.set(p.x,(top+bottom)/2,p.z);
     }
   }
+  let lastReading, nextReading=0;
   function animate(now) {
     lab.step(Math.max(0,(now-(previous??now))/1000));
     previous=now;
@@ -666,9 +684,14 @@ async function mount(canvas,q,options={}) {
       const p=tools[state.held].position;
       bench.showHand({x:p.x+.06,y:p.y+.12,z:p.z+.05,pose:'grab'});
     }
+    if (now>=nextReading && state.message!==lastReading) {
+      lastReading=state.message;
+      options.onLiveReading?.(lastReading===s.lessons[q][1]?'관찰 전':lastReading);
+      nextReading=now+100;
+    }
     const lines=[state.message,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+labels.length+
       (state.spills || q==='indicator'?' · 실험판에 흘린 횟수 '+state.spills:'')+
-      (q==='mixing'?' · '+state.temperature.toFixed(1)+' °C':'')];
+      (q==='mixing'?' · 비커 40 mL':'')];
     const title=q==='indicator'?'세 용액과 '+state.indicatorName+' 지시약':lessonTitle;
     board([title,...lines].join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);

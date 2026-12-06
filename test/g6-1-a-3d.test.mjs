@@ -111,3 +111,9 @@ test('nine assets, completion records and explicit 3D registry overrides',()=>{
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   });
 });
+
+test('colors from different indicators remain visible but cannot be compared as a set',()=>{
+  const entries=['초록색','노란색','페놀프탈레인 · 분홍색'];
+  assert.deepEqual(s.record('indicator',{entries}),{entries,ready:false});
+  assert.ok(s.record('indicator',{entries:['초록색 · pH 7','노란색','파란색']}).ready);
+});

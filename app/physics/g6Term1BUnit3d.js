@@ -4,7 +4,7 @@ export const lessons = {
   stems: ['줄기의 물 이동 통로 추적', '줄기를 붉은 물에 담근 뒤 돋보기를 줄기 꼭대기로 옮기세요.', ['색소 상승','단면의 물관']],
   leaves: ['잎 있는 가지에서 생긴 물방울', '두 덮개를 각각 뒤쪽 화분에 씌우고 물방울이 맺히는 곳을 찾으세요.', ['잎 있는 가지','잎 없는 가지']],
   'flower-fruit': ['꽃과 열매 단면 비교', '꽃, 덜 익은 열매, 익은 열매를 차례로 관찰대에 올려 단면을 비교하세요.', ['꽃','덜 익은 열매','익은 열매']],
-  'sun-path': ['태양 추적과 그림자 자국', '앞쪽 시간 손잡이를 왼쪽 끝, 가운데, 오른쪽 끝으로 옮겨 그림자를 관찰하세요.', ['아침','정오','저녁']],
+  'sun-path': ['태양 추적과 그림자 자국', '앞쪽 시간 손잡이를 왼쪽 끝, 가운데, 오른쪽 끝으로 옮겨 그림자를 관찰하세요.', ['오전 8시','정오','오후 4시']],
   'star-path': ['북쪽 하늘 별과 북극성 추적', '시간 손잡이를 움직여 처음, 3시간 뒤, 6시간 뒤의 별자리를 비교하세요.', ['처음','3시간 뒤','6시간 뒤']],
   'day-night': ['지구본을 돌려 낮과 밤 찾기', '지구본을 오른쪽으로 돌려 빨간 마을 표식이 빛을 받는 모습을 비교하세요.', ['낮','밤']],
   orbit: ['공전 궤도와 계절 별자리', '지구를 계절별 받침에 놓고 태양 반대쪽으로 뻗은 시선을 따라가세요.', ['봄','여름','가을','겨울']],
@@ -14,6 +14,14 @@ export const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 const radians = degrees => degrees*Math.PI/180;
 export function record(quest,value) {
   const entries=lessons[quest][2].map((_,i)=>typeof value?.entries?.[i]==='string' ? value.entries[i] : '');
+  if (quest==='sun-path') {
+    const old=entries.map(e=>/^(서쪽|동쪽) · |^북쪽 · 14 cm$/.test(e)?e:'');
+    const legacyEntries=value?.legacyEntries ?? (old.some(Boolean)?old:null);
+    if (legacyEntries) {
+      old.forEach((e,i)=>{if(e) entries[i]='';});
+      return {entries,ready:entries.every(Boolean),legacyEntries};
+    }
+  }
   return {entries,ready:entries.every(Boolean)};
 }
 export const clarity = (slide,focus) => Math.exp(-((focus-[.35,.72][slide])**2)/.013);
@@ -23,13 +31,13 @@ export const dropletCount = (leafy,t) => leafy ? Math.floor(32*clamp(t/5,0,1)) :
 export const sections = ['씨방 속 밑씨','자라는 열매 속 어린 씨','익은 열매 속 씨'];
 export const flowerSection = i => sections[i];
 export function sunPath(hour,h=.30) {
-  const t=clamp((hour-8)/8,0,1);
-  const altitude=22+43*Math.sin(Math.PI*t), azimuth=90+180*t;
-  const a=radians(azimuth), b=radians(altitude);
-  const east=Math.sin(a), south=-Math.cos(a);
-  const length=h/Math.tan(b);
-  return {altitude,azimuth,length,x:east*Math.cos(b),y:Math.sin(b),z:south*Math.cos(b),
-    shadowX:-length*east,shadowZ:-length*south};
+  // Local solar time, 37° N, equinox (declination 0°).
+  const H=radians(15*(clamp(hour,8,16)-12)), lat=radians(37);
+  const x=-Math.sin(H), y=Math.cos(lat)*Math.cos(H), z=Math.sin(lat)*Math.cos(H);
+  const altitude=Math.asin(y)*180/Math.PI;
+  const azimuth=(Math.atan2(x,-z)*180/Math.PI+360)%360;
+  const shadowX=-h*x/y,shadowZ=-h*z/y;
+  return {altitude,azimuth,length:Math.hypot(shadowX,shadowZ),x,y,z,shadowX,shadowZ};
 }
 export const starAngle = hours => 15*hours;
 export const illuminance = degrees => Math.max(0,Math.cos(radians(degrees)));

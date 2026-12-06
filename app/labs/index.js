@@ -91,11 +91,12 @@ const g6Term2ALabs={
 };
 
 import * as g6Term1B from './G6Term1BUnit3DLabs.jsx';
-import { lessons as g6Term1BLessons } from '../physics/g6Term1BUnit3d.js';
+import { lessons as g6Term1BLessons, record as g6Term1BRecord } from '../physics/g6Term1BUnit3d.js';
 
 function g6Term1BEntry(quest,Component) {
   const [title,prompt]=g6Term1BLessons[quest];
-  return {title,prompt,mode: '3D',version:'g6-1-b-3d',Component};
+  return {title,prompt,mode: '3D',version:'g6-1-b-3d',Component,
+    ...(quest==='sun-path'?{isReady:saved=>g6Term1BRecord(quest,saved).ready}:{})};
 }
 const g6Term1BLabs={
   'g6-1-plant-structures/cells': g6Term1BEntry('cells',g6Term1B.G6PlantCells3DLab),
@@ -110,11 +111,12 @@ const g6Term1BLabs={
 };
 
 import * as g6Term1A from './G6Term1AUnit3DLabs.jsx';
-import { lessons as g6Term1ALessons } from '../physics/g6Term1AUnit3d.js';
+import { lessons as g6Term1ALessons, record as g6Term1ARecord } from '../physics/g6Term1AUnit3d.js';
 
 function g6Term1AEntry(quest,Component) {
   const [title,prompt]=g6Term1ALessons[quest];
-  return {title,prompt,mode: '3D',version:'g6-1-a-3d',Component};
+  return {title,prompt,mode: '3D',version:'g6-1-a-3d',Component,
+    ...(['mixing','indicator','carbonate'].includes(quest)?{isReady:saved=>g6Term1ARecord(quest,saved).ready}:{})};
 }
 const g6Term1ALabs={
   'g6-1-acids/indicator': g6Term1AEntry('indicator',g6Term1A.G6AcidIndicator3DLab),

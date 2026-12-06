@@ -139,18 +139,19 @@ async function mount(canvas,q,options={}) {
   }
   function log(i,value){
     if(saved.entries[i]===value) return;
-    const entries=saved.entries.slice();entries[i]=value;saved=science.record(q,{entries});
+    const entries=saved.entries.slice();entries[i]=value;saved=science.record(q,{...saved,entries});
     options.onChange?.(saved);
   }
   function landed(id){
     const item=items[id],s=sockets[item.socket];
     return s && Math.abs(item.mesh.position.y-s[1]-s[3])<.009 && Math.abs(item.body.linvel().y)<.04;
   }
-  function release(){
+  function release(cancelled){
     if(!held) return;
     const id=held,item=items[id],p=item.mesh.position;
     held=null;bench.showHand(null);
     if(id===handle) return;
+    if(cancelled){park(id);return;}
     const candidates=q==='orbit'?Object.keys(sockets):[id];
     const slot=candidates.find(key=>{
       const [x,,z]=sockets[key];return Math.hypot(p.x-x,p.z-z)<.31;
@@ -167,7 +168,6 @@ async function mount(canvas,q,options={}) {
     onItemDown(pick){
       held=pick.part;
       const item=items[held];item.socket=null;
-      if(held===handle) engaged=true;
       if(held==='Stem'){park('Lens');elapsed=0;}
       if(q==='leaves'||q==='roots') elapsed=0;
       item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
@@ -176,10 +176,15 @@ async function mount(canvas,q,options={}) {
     },
     onItemMove(ray,e,dx){
       if(!held) return;
+      if(held===handle) engaged=true;
       if(held==='Globe'){setting+=dx/canvas.clientWidth*2;return;}
       if(!ray.ray.intersectPlane(plane,hit)) return;
       hit.add(offset);
-      if(held===handle) setting=science.clamp((hit.x+.78)/1.56,0,1);
+      if(held===handle) {
+        setting=science.clamp((hit.x+.78)/1.56,0,1);
+        const mark=Math.round(setting*2)/2;
+        if(held==='Time' && Math.abs(setting-mark)<.0225) setting=mark;
+      }
       else items[held].mesh.position.set(science.clamp(hit.x,-1.38,1.38),
         held==='Lens'?.86:q==='cells'?.54:.40,science.clamp(hit.z,-1.17,1.17));
     },onItemUp:release,
@@ -232,13 +237,13 @@ async function mount(canvas,q,options={}) {
       shadow.rotation.y=Math.atan2(s.shadowX,s.shadowZ);
       current=hour.toFixed(1)+'시 · 고도 '+s.altitude.toFixed(0)+'° · 그림자 '+(s.length*100).toFixed(0)+' cm';
       const i=Math.round(setting*2);
-      if(engaged && Math.abs(setting*2-i)<.045) log(i,['서','북','동'][i]+'쪽 · '+(s.length*100).toFixed(0)+' cm');
+      if(engaged && Math.abs(setting*2-i)<.045) log(i,['서북서','북','동북동'][i]+'쪽 · '+(s.length*100).toFixed(0)+' cm');
     } else if(q==='star-path'){
       const hours=setting*6,deg=science.starAngle(hours);
       node('Sky').rotation.z=THREE.MathUtils.degToRad(deg);
       current=hours.toFixed(1)+'시간 · 북극성 중심 반시계 방향 '+deg.toFixed(0)+'°';
       const i=Math.round(setting*2);
-      if(engaged && Math.abs(setting*2-i)<.045) log(i,deg.toFixed(0)+'° · 북극성 고정');
+      if(engaged && Math.abs(setting*2-i)<.045) log(i,deg.toFixed(0)+'° · 북극성 위치 거의 일정');
     } else if(q==='day-night'){
       const angle=setting*360,light=science.illuminance(angle);
       node('Globe').rotation.y=THREE.MathUtils.degToRad(angle);
@@ -262,12 +267,18 @@ async function mount(canvas,q,options={}) {
     for(const {body,mesh} of Object.values(items)) if(body.isDynamic()) mesh.position.copy(body.translation());
     observe();
   }
+  let lastReading, nextReading=0;
   function animate(now){
     acc+=Math.min(.075,(now-(previous??now))/1000);previous=now;
     while(acc>=dt){advance();acc-=dt;}
     if(held){
       const p=items[held].mesh.position;
       bench.showHand({x:p.x+.05,y:p.y+.10,z:p.z+.06,pose:'grab'});
+    }
+    if (now>=nextReading && current!==lastReading) {
+      lastReading=current;
+      options.onLiveReading?.(lastReading===guide?'관찰 전':lastReading);
+      nextReading=now+100;
     }
     const lines=[current,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
