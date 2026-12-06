@@ -151,7 +151,7 @@ async function mount(canvas, q, options={}) {
       }
       held=items[pick.part];
       originOrbit=held.onRing?held.mesh.position.clone():null;
-      held.onRing=false;candidate=originSlot=held.slot;
+      candidate=originSlot=held.slot;
       held.slot=-1;
       held.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
       originGap=Number(ajar);dragX=dragY=0;elapsed=0;ajar=false;
@@ -165,6 +165,10 @@ async function mount(canvas, q, options={}) {
         let value=clamp(poleDrag.start+poleDrag.dx*.5,-35,35);
         value=[-23.5,0,23.5].find(n=>Math.abs(value-n)<1.5)??Math.round(value*2)/2;
         tilt(poleDrag.item,value);return;
+      }
+      if(originOrbit&&held?.onRing){
+        dragX+=dx;dragY+=dy;
+        if(Math.hypot(dragX,dragY)<3)return;
       }
       if(held?.id==='Cover' && originSlot===0){
         dragX+=dx;dragY+=dy;
