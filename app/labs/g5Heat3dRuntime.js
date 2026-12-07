@@ -35,7 +35,7 @@ export async function createHeatApparatus(q, options={}) {
     if (state.saved.entries[index]) return;
     const entries = [...state.saved.entries];
     entries[index] = reading;
-    state.saved = s.record(q,{entries});
+    state.saved = s.record(q,{...state.saved,entries});
   }
   function publish() {
     const snapshot={...state.saved,entries:[...state.saved.entries]};
@@ -78,8 +78,6 @@ export async function createHeatApparatus(q, options={}) {
   function reset(saved) {
     release();
     state.saved = s.record(q,saved);
-    if (q==='heat-paths' && saved?.radiationProtocol!==1)
-      state.saved = s.record(q,{entries:state.saved.entries.slice(0,1)});
     for (const part of Object.values(items)) {
       part.body.setTranslation(part.home,true);
       part.body.setLinvel(v(),true);
@@ -140,36 +138,9 @@ function contact({physics,item,state,observe}) {
   // Leave room for the solver's resting gap inside the visible side walls.
   const tank = ()=>box(.239,.20,.229).setTranslation(0,.20,0);
   const hot=item('Hot',-.65,.08,z,tank()), cold=item('Other',.65,.08,z,tank());
-  let spacer;
-  function toggleSpacer() {
-    if (spacer) {
-      physics.world.removeCollider(spacer,true);
-      spacer=null;
-    } else {
-      const a=pos(hot), b=pos(cold);
-      const alongX=Math.abs(a.x-b.x)>=Math.abs(a.z-b.z);
-      const midX=(a.x+b.x)/2, midZ=(a.z+b.z)/2;
-      if (alongX) {
-        const sgn=a.x<=b.x?-1:1;
-        hot.body.setTranslation(physics.clampToBounds(v(midX+sgn*.276,a.y,a.z),.24),true);
-        cold.body.setTranslation(physics.clampToBounds(v(midX-sgn*.276,b.y,b.z),.24),true);
-      } else {
-        const sgn=a.z<=b.z?-1:1;
-        hot.body.setTranslation(physics.clampToBounds(v(a.x,a.y,midZ+sgn*.266),.23),true);
-        cold.body.setTranslation(physics.clampToBounds(v(b.x,b.y,midZ-sgn*.266),.23),true);
-      }
-      const na=pos(hot), nb=pos(cold);
-      spacer=physics.addStaticBox((na.x+nb.x)/2,(na.y+nb.y)/2+.20,(na.z+nb.z)/2,
-        alongX?.03:.25,.20,alongX?.25:.03);
-      hot.body.wakeUp(); cold.body.wakeUp();
-      physics.world.propagateModifiedBodyPositionsToColliders();
-    }
-    state.spacer=spacer;
-  }
+  item('Spacer',0,.28,.44,box(.03,.20,.25));
   return {
-    controls:{toggleSpacer},
     reset() {
-      if (spacer) toggleSpacer();
       state.pair=[60,15];
       state.contactSeconds=0;
       observe(0,state.pair.map(temp).join(' / '));
@@ -383,10 +354,12 @@ function insulation({physics,item,state,observe,warn}) {
   for (let i=1;i<4;i++) lidFaces.push(physics.world.createCollider(box(.225,.014,.095)
     .setRotation({x:0,y:Math.sin(i*Math.PI/8),z:0,w:Math.cos(i*Math.PI/8)}),lid.body));
   // A compound ring can pass around the glass wall and rest on the tray.
+  // Leave room for pointer error beyond the cup corners (radius 0.245 m).
+  const panelRadius=.265;
   function panel(i) {
     const a=i*Math.PI/8;
-    return box(.252*Math.tan(Math.PI/16),.14,.003)
-      .setTranslation(.252*Math.sin(a),.14,.252*Math.cos(a))
+    return box(panelRadius*Math.tan(Math.PI/16),.14,.003)
+      .setTranslation(panelRadius*Math.sin(a),.14,panelRadius*Math.cos(a))
       .setRotation({x:0,y:Math.sin(a/2),z:0,w:Math.cos(a/2)});
   }
   const wrap=item('Wrap',-.58,.083,.49,panel(0));
@@ -400,10 +373,14 @@ function insulation({physics,item,state,observe,warn}) {
   }
   return {
     controls:{vessels,seat,refillHotWater},
-    reset:refillHotWater,
+    reset() {
+      refillHotWater();
+      // A comparison starts when the learner fills both cups after arranging them.
+      trialMode=undefined;
+    },
     advance(dt) {
       const p=pos(wrap), cover=pos(lid);
-      const minutes=dt/1.5;
+      const minutes=trialMode===undefined?0:dt/1.5;
       state.evaporationLoss=[];
       let misplaced=false;
       const modes=[-.65,.65].map((x,i)=>{
@@ -414,7 +391,7 @@ function insulation({physics,item,state,observe,warn}) {
         if ((!lidded && lidDistance<.46 && Math.abs(cover.y-.494)<.04) ||
             (!wrapped && bandDistance<.24 && p.y<.51)) misplaced=true;
         const evaporation=lidded?0:.043;
-        state.evaporationLoss[i]=evaporation*(state.pair[i]-22);
+        state.evaporationLoss[i]=trialMode===undefined?0:evaporation*(state.pair[i]-22);
         state.pair[i]=s.equilibrate(state.pair[i],22,.057*(wrapped?.32:1)+evaporation,minutes);
         return Number(wrapped)+2*Number(lidded);
       });
@@ -422,13 +399,14 @@ function insulation({physics,item,state,observe,warn}) {
       state.wrapped=!!(mode&1);
       state.lidded=!!(mode&2);
       if (trialMode===null) trialMode=mode;
-      if (trialMode!==mode || modes[0] || misplaced) trialMode=-1;
+      if (trialMode!==undefined && (trialMode!==mode || modes[0] || misplaced)) trialMode=-1;
       warn(modes[0]?'기준 컵은 그대로 두세요. 오른쪽 컵에 끼운 뒤 물을 새로 채우세요.':
         misplaced?'띠나 뚜껑을 컵 가운데에 맞춰 끼우고 물을 새로 채우세요.':
+        trialMode===undefined?'두 컵에 뜨거운 물을 새로 채워 비교를 시작하세요.':
         trialMode<0?'조건이 바뀌었어요. 두 컵에 물을 새로 채워 비교하세요.':'');
       state.minutes+=minutes;
       const minutesShown=Math.floor((state.minutes+1e-10)*10)/10;
-      state.reading='모형 '+minutesShown.toFixed(1)+'분 · 기준 '+temp(state.pair[0])+' / 실험 '+temp(state.pair[1]);
+      state.reading=(trialMode===undefined?'급수 대기 · ':'')+'모형 '+minutesShown.toFixed(1)+'분 · 기준 '+temp(state.pair[0])+' / 실험 '+temp(state.pair[1]);
       if (state.minutes>=5-1e-10 && trialMode===mode)
         observe(mode,s.lessons.insulation[2][mode]+' · '+state.reading);
     },
@@ -452,6 +430,11 @@ async function mount(canvas,q,options={}) {
   });
   const node=id=>nodes.get(id);
   bench.scene.add(model);
+  if (q==='contact') {
+    const spacer=mesh(new THREE.BoxGeometry(.06,.40,.50),0xede3ba);
+    spacer.name='Spacer';
+    nodes.set(spacer.name,spacer);
+  }
   for (const id of Object.keys(items)) bench.preparePart(node(id),id,targets,highlights);
   for (const materials of Object.values(highlights)) materials.forEach(m=>bag.track(m));
   function mesh(geometry,color,params) {
@@ -461,10 +444,14 @@ async function mount(canvas,q,options={}) {
   }
   const sphere=bag.track(new THREE.SphereGeometry(1,12,8));
   const wax=lab.beads?.map(()=>mesh(sphere,0xffd447));
-  const tracers=lab.tracers?.map(()=>mesh(sphere,0x439bd4));
+  const tracers=lab.tracers?.map((_,i)=>{
+    const particle=mesh(sphere,0x439bd4);
+    particle.name='WaterTracer'+i;
+    return particle;
+  });
   const steam=q==='insulation'?Array.from({length:20},()=>
     mesh(sphere,0xe6f4fa,{transparent:true,depthWrite:false})):null;
-  const divider=q==='contact'?mesh(new THREE.BoxGeometry(1,1,1),0xede3ba):null;
+
   const shieldPlate=q==='heat-paths'?node('Detail15'):null;
   let lampButton,lampGlow;
   if (q==='heat-paths') {
@@ -553,13 +540,6 @@ async function mount(canvas,q,options={}) {
       column.scale.y=height;
       column.position.y=.052+height/2;
     });
-    if (divider) {
-      divider.visible=!!state.spacer;
-      if (state.spacer) {
-        divider.position.copy(state.spacer.translation());
-        divider.scale.copy(state.spacer.halfExtents()).multiplyScalar(2);
-      }
-    }
     rodColors?.forEach((row,r)=>row.forEach(({base,material},i)=>
       material.color.copy(base).lerp(warm,(state.profiles[r][i]-22)/58)));
     wax?.forEach((m,i)=>{
@@ -617,7 +597,7 @@ async function mount(canvas,q,options={}) {
       carryHeight=height;
       if (drag?.goal) {drag.goal.y=height; lab.move(drag.goal);}
     },
-    toggleSpacer:lab.toggleSpacer,toggleShieldType:lab.toggleShieldType,toggleLamp:lab.toggleLamp,refillHotWater:lab.refillHotWater,
+    toggleShieldType:lab.toggleShieldType,toggleLamp:lab.toggleLamp,refillHotWater:lab.refillHotWater,
     dispose() {cancelAnimationFrame(frame); unbind(); lab.dispose(); bag.dispose(); bench.dispose();},
   };
 }

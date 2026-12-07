@@ -77,16 +77,18 @@ test('contact transfers heat, separation and a solid spacer interrupt exchange',
   const separated=[...state.pair];
   run(lab,1);
   state.pair.forEach((value,i)=>close(value,separated[i],.04));
-  move(lab,.82,.082,.15,.5);
   lab.release();
-  lab.toggleSpacer();
-  run(lab,.75);
+  carry(lab,'Spacer',.94,.29,.15);
+  carry(lab,'Hot',.61,.085,.15,false);
+  move(lab,.82,.082,.15,.75);
   assert.equal(state.touching,false);
-  assert.ok(state.spacer);
+  assert.ok(physics.hasContact(items.Hot.collider,items.Spacer.collider));
   const insulated=[...state.pair];
   run(lab,1);
   state.pair.forEach((value,i)=>close(value,insulated[i],.04));
-  lab.toggleSpacer();
+  move(lab,.2,.082,.15);
+  lab.release();
+  carry(lab,'Spacer',0,.29,.44);
   lab.grab('Hot');
   move(lab,.82,.082,.15,6);
   assert.ok(state.touching && state.saved.ready);
@@ -391,4 +393,25 @@ test('removable sleeve and seated lid reduce independent cooling losses across f
   carry(lab,'Lid',.59,.14,.49);
   assert.equal(state.lidded,false);
   assert.ok(state.evaporationLoss[1]>0 && state.pair[1]<results[3]);
+});
+
+test('cold start and apparatus reset wait for the learner to start a cup trial',async t=>{
+  const lab=await experiment(t,'insulation');
+  run(lab,12);
+  assert.equal(lab.state.minutes,0);
+  assert.deepEqual(lab.state.saved.entries,['','','','']);
+  lab.refillHotWater();
+  run(lab,8);
+  assert.ok(lab.state.saved.entries[0]);
+  lab.reset();
+  run(lab,8);
+  assert.deepEqual(lab.state.pair,[70,70]);
+  assert.equal(lab.state.saved.ready,false);
+  assert.deepEqual(lab.state.saved.entries,['','','','']);
+});
+
+test('the submission gate also rejects radiation records before runtime migration',()=>{
+  const entries=['대류','자동 기록','자동 기록'];
+  assert.equal(record('heat-paths',{entries,ready:true}).ready,false);
+  assert.deepEqual(record('heat-paths',{entries}).entries,['대류','','']);
 });

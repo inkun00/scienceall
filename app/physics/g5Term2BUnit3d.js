@@ -23,6 +23,10 @@ export const resourceNotes={
 };
 export function record(quest,saved) {
   const entries=lessons[quest][2].map((_,i)=>typeof saved?.entries?.[i]==='string' ? saved.entries[i] : '');
+  if (quest==='heat-paths') {
+    if (saved?.radiationProtocol!==1) entries.fill('',1);
+    return {entries,ready:entries.every(Boolean),radiationProtocol:1};
+  }
   if (quest==='conduction') return conductionRecord(saved,entries);
   if (resourceNotes[quest]) return resourceRecord(quest,saved,entries);
   return {entries,ready:entries.every(Boolean)};

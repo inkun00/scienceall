@@ -113,7 +113,7 @@ test('nine GLBs supply the interactive nodes and nine 3D entries override upperL
     const unit=asset.startsWith('heat-')?'heat':'resources';
     assert.ok(index.includes("'g5-2-"+unit+'/'+q+"': g5Term2BEntry('"+q+"'"));
     const entries=s.lessons[q][2].map(()=> '측정값');
-    assert.equal(s.record(q,{entries}).ready,unit==='heat'&&q!=='conduction');
+    assert.equal(s.record(q,{entries,radiationProtocol:1}).ready,unit==='heat'&&q!=='conduction');
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });
