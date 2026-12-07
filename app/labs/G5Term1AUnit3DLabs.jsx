@@ -116,7 +116,8 @@ function Lab({quest,mountName,value,change}) {
     ...(quest==='lens'?[]:['‘돌리기’를 누르고 광원이나 거울을 좌우로 끌어요. PC에서는 기구를 잡은 채 Q/E 또는 Shift+휠로도 돌려요.']),
     ...(quest==='straight'?['‘높이’에서 위아래로 끌면 깊이는 그대로예요. ‘기울기’에서는 손전등의 앞쪽을 올리거나 내려요. PC에서는 Alt+드래그와 Shift+Q/E로도 조절해요.']:[]),
     ...details];
-  return <Matter3DShell {...{value,change,mountName,loadRuntime,logItems}} showLiveReading={strata || 'below'}
+  const save=strata ? change : next=>change(current=>({...next,tools:current?.tools}));
+  return <Matter3DShell {...{value,mountName,loadRuntime,logItems}} change={save} showLiveReading={strata || 'below'}
     resetLabel="기구·기록 초기화"
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={[guide,...(deposition ? depositionGuide : strata ? [] : lightGuide)]}

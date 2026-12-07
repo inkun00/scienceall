@@ -258,3 +258,34 @@ test('a free blocker collides with the box back wall and can be drawn away again
   lab.release();
   assert.ok(position(lab,'Block').z>.3);
 });
+
+test('restoring an aperture keeps its fixed station and its adjustable depth and height',async t=>{
+  const lab=await setup(t,'straight');
+  lab.reset({heights:[.48,.48,.48],poses:{Gate1:point(1.38,.48,.12)}});
+  near(position(lab,'Gate1').x,0);
+  near(position(lab,'Gate1').y,.48);
+  near(position(lab,'Gate1').z,.12);
+  assert.equal(lab.trace().spots[0].id,'Gate1');
+  assert.equal(lab.state.saved.ready,false);
+  drag(lab,'Gate1',point(1.38,.48,0));
+  assert.equal(lab.trace().spots[0].id,'Screen');
+  assert.equal(lab.state.saved.ready,true);
+});
+
+test('reset during a lens pull clears pending credit and allows a fresh focal measurement',async t=>{
+  const lab=await setup(t,'lens');
+  lab.grab('Screen');
+  lab.move(point(.861,.425,0));
+  run(lab);
+  assert.ok(lab.trace().focused);
+  assert.equal(lab.state.saved.ready,false);
+  lab.release();
+  lab.reset();
+  run(lab);
+  near(position(lab,'Screen').x,.36);
+  assert.deepEqual(lab.state.saved.entries,['']);
+  assert.equal(lab.state.saved.ready,false);
+  const retry=drag(lab,'Screen',point(.861,.425,0));
+  near(retry.distance,.84);
+  assert.ok(lab.state.saved.ready);
+});

@@ -382,6 +382,8 @@ export async function createLightApparatus(q,options={}) {
         if (q==='lens' && id==='Screen' && Number.isFinite(saved.distance)) home.x=saved.distance+.021;
       }
       if (p && [p.x,p.y,p.z].every(Number.isFinite)) home.copy(p);
+      // The aperture stands have a fixed rail station, including after reload.
+      if (q==='straight' && id.startsWith('Gate')) home.x=item.home.x;
       if (q==='lens') {
         // Older saves could leave either carriage off the rail or beyond the lens.
         home.set(id==='Screen'?s.clamp(home.x,.086,1.229):s.clamp(home.x,-1.195,-.235),item.home.y,0);
