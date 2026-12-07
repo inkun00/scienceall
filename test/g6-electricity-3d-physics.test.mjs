@@ -255,3 +255,50 @@ test('dragging or cancelling on the contacts cannot earn evidence',async t=>{
   place(lab,'Copper',0,0);
   assert.match(lab.state.saved.entries[0],/78.9/);
 });
+
+test('parallel holder shares the bulb load only when the return lead closes it',async t=>{
+  const lab=await apparatus(t,'series');
+  place(lab,'Cell',-.85,.32);
+  assert.match(lab.state.message,/병렬 연결 · 열린 회로/);
+  near(lab.state.current,0);
+  place(lab,'Bridge',0,0);
+  near(lab.state.voltage,1.5);
+  near(lab.state.current,1.5/18);
+  near(lab.state.lampPower,.125);
+  assert.match(lab.state.message,/전지당 41.7 mA/);
+  assert.deepEqual(lab.state.saved.entries,['','']);
+  lab.flipCell();advance(lab);
+  assert.match(lab.state.message,/역극성 보호/);
+  near(lab.state.current,1.5/18);
+  place(lab,'Bridge',.85,.78);
+  near(lab.state.current,0);
+});
+
+test('an elevated meter cannot collect a reading and reset clears accumulated energy',async t=>{
+  const lab=await apparatus(t,'efficient');
+  place(lab,'Meter',0,.07);
+  assert.ok(lab.state.energyWh>0);
+  lab.grab('Meter');lab.move({x:-.86,y:.75,z:.07});advance(lab);
+  near(lab.state.watts,0);
+  assert.equal(lab.state.saved.entries[0],'');
+  lab.reset();advance(lab);
+  near(lab.state.energyWh,0);
+  assert.equal(lab.state.plugged,true);
+  assert.deepEqual(lab.state.saved.entries,['','','','']);
+});
+
+test('joining, separating and paralleling released samples changes the contact network',async t=>{
+  const lab=await apparatus(t,'conductor');
+  place(lab,'Copper',-.23,0);
+  // The guide accepts the approach height used by the canvas drag.
+  lab.grab('Graphite');lab.move({x:.23,y:.37,z:0});
+  advance(lab,60);lab.release();advance(lab);
+  near(lab.state.current,1.5/(18+1+17),.0001);
+  assert.deepEqual(lab.state.saved.entries,['','','']);
+  place(lab,'Graphite',0,.84);
+  near(lab.state.current,0);
+  place(lab,'Copper',0,-.09);
+  place(lab,'Graphite',0,.09);
+  near(lab.state.current,1.5/(18+17/18),.0001);
+  assert.equal(lab.state.saved.entries[1],'','mixed sample cannot earn a graphite comparison');
+});
