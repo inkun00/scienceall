@@ -22,7 +22,7 @@ function Lab({quest,mountName,value,change}) {
   if (quest==='carbonate') guideItems.push('담긴 만큼 반응해요. 눈금은 컵 속 물질과 모인 기체의 질량 합이에요. 손으로 지지하는 힘과 덮개 무게는 생략했어요.');
   if (quest==='carbonate') guideItems.push('다른 예도 있어요. 염기성인 묽은 수산화 나트륨 용액은 삶은 달걀흰자 속 단백질과 반응해 표면을 물러지게 해요.');
   if (quest==='braking') guideItems.push('노면을 바꾸면 비교 기록을 비워요. 마찰과 제동 거리는 모형 값이고, 운전자가 반응하는 시간은 생략했어요.');
-  if (quest==='braking') guideItems.push('비탈 중간에서도 놓을 수 있어요. 평지 시작부터 차 중심이 멈춘 곳까지 재요. 노면을 비교할 때는 진입 속력도 맞춰요. 젖은 길에서 시험로가 짧다면 마른 길로 돌아가 안전선을 확인하세요.');
+  if (quest==='braking') guideItems.push('차를 비탈 중간으로 끌어 놓으면 그 지점에서 정지한 상태로 출발해요. 평지 시작부터 차 중심이 멈춘 곳까지 재요. 노면을 비교할 때는 진입 속력도 맞춰요. 젖은 길에서 시험로가 짧다면 마른 길로 돌아가 안전선을 확인하세요.');
   if (quest==='position-time') guideItems.push('왼쪽으로 가면 위치 값이 작아져요. 평균 속력은 되튄 길이까지 더한 이동 거리를 0.5초로 나눠요.');
   if (quest==='compare') guideItems.push('각 모터의 목표 속력은 10~80 cm/s예요. 가속 시간이 있고 완주 시간 차가 0.01초보다 작으면 같은 빠르기로 보아요.');
   if (quest==='speed-gates') guideItems.push('문을 궤도 한가운데에서 잠시 멈춘 뒤 놓으세요. 수레가 기둥에 부딪히면 다시 문을 맞춰요.');
@@ -45,7 +45,10 @@ function Lab({quest,mountName,value,change}) {
     if (doses && Number(doses[1])+Number(doses[2])>40)
       logItems.push({label:'이전 기록 · '+labels[i],value:doses[0]+' · 넘쳐서 색 비교에서 제외했어요'});
   });
-  return <Matter3DShell {...{mountName,loadRuntime,value,change}}
+  const save=mountName.startsWith('mountG6Motion')
+    ? next=>change(current=>({...next,tools:current?.tools}))
+    : change;
+  return <Matter3DShell {...{mountName,loadRuntime,value}} change={save}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={guideItems}
     logItems={logItems} showLiveReading="below"

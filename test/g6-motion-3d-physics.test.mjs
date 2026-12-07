@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMotionApparatus } from '../app/labs/g6Motion3dRuntime.js';
+import { Ray, Vector3 } from 'three';
+import { brakeDragPoint, createMotionApparatus } from '../app/labs/g6Motion3dRuntime.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
 
 async function simulate(quest,check) {
@@ -55,6 +56,10 @@ test('solid arches collide, keep their released position, and time an unobstruct
     const [t0,t1]=lab.state.run.stamps;
     assert.ok(t1>t0 && Math.abs(t0/STEP-Math.round(t0/STEP))>.0001);
     assert.ok(lab.state.saved.ready);
+    const [distance,seconds,speed]=lab.state.saved.entries.map(parseFloat);
+    near(distance,Math.abs(lab.state.run.gateX[0]-lab.state.run.gateX[1])/.024,.051);
+    near(seconds,t1-t0,.00051);
+    near(speed,distance/seconds,.15);
     assert.ok(lab.items.Cart.body.translation().x>.55);
     drag(lab,'Cart',1.08,.176,-.2);
     lab.pushCart();advance(lab,125);
@@ -81,6 +86,9 @@ test('solid start bar restrains both motors; lifting releases a race with a phys
     }
     const [a,b]=lab.state.race.finish;
     assert.ok(b>0 && a>b);assert.ok(lab.state.saved.ready);
+    const [da,db]=lab.state.saved.entries[0].match(/[\d.]+/g).map(Number);
+    assert.ok(db>da && da>0);
+    assert.equal(lab.state.saved.entries[2],'B가 더 빠름');
     assert.ok(contact && rebound);
   }));
 
@@ -157,4 +165,78 @@ test('a staged car starts at rest even if the learner waits before release',()=>
     near(lab.items.Cart.body.angvel().z,0,1e-5);
     near(lab.items.Cart.body.linvel().x,0,1e-5);
     near(lab.items.Cart.body.rotation().z,Math.sin(-Math.atan(.32/.8)/2),1e-5);
+  }));
+
+test('braking drag rays recover the chosen lane and track position at the grip height',()=>{
+  const camera=new Vector3(.48,5,6.5), offset=new Vector3(-.07,-.12,.04);
+  for(const [z,h] of [[-.36,.14],[-.04,.32]]) {
+    for(const x of [-1.25,-.78,.40]) {
+      const y=x<-.45 ? .15+h/2-(x+.85)*h/.8+.02*Math.hypot(1,h/.8)+.025 : .195;
+      const origin=new Vector3(x,y,z);
+      const direction=origin.clone().sub(offset).sub(camera).normalize();
+      const target=brakeDragPoint(new Ray(camera,direction),offset);
+      assert.ok(target && target.distanceTo(origin)<1e-6);
+    }
+  }
+});
+
+test('direct ramp release excludes hand clearance and horizontal drag speed',()=>
+  simulate('braking',lab=>{
+    lab.grab('Cart');
+    lab.move({x:-.83,y:.53,z:-.04});advance(lab,100);
+    const body=lab.items.Cart.body;
+    body.setLinvel({x:1,y:0,z:0},true);
+    const before=body.translation();
+    lab.release();
+    near(body.translation().x,before.x,1e-5);
+    near(body.translation().y,.15+.16-(before.x+.85)*.4+.02*Math.hypot(1,.4)+.002,1e-5);
+    near(body.linvel().x,0,1e-6);
+  }));
+
+test('a missed gate and a start between aligned gates cannot combine into a measurement',()=>
+  simulate('speed-gates',lab=>{
+    drag(lab,'Gate0',-.67,.23,-.2);
+    lab.pushCart();advance(lab,160);
+    assert.ok(lab.state.run.invalid && !lab.state.saved.ready);
+    drag(lab,'Gate1',.55,.23,-.2);
+    drag(lab,'Cart',0,.176,-.2);
+    lab.pushCart();advance(lab,160);
+    assert.deepEqual(lab.state.saved.entries,['','','']);
+    assert.ok(lab.state.run.invalid);
+    lab.reset();
+    assert.equal(lab.state.run,null);
+    assert.deepEqual(lab.state.marks,[]);
+  }));
+
+test('average speed includes the return path after a bumper collision',()=>
+  simulate('position-time',lab=>{
+    drag(lab,'Cart',.98,.176,-.2);
+    lab.grab('Cart');lab.release(2.3);
+    const start=lab.items.Cart.body.translation().x;
+    advance(lab,30);
+    const end=lab.items.Cart.body.translation().x;
+    const average=parseFloat(lab.state.saved.entries[2].split(' · ')[1]);
+    near(average,lab.state.run.travel/.024/.5,.051);
+    assert.ok(average>Math.abs(end-start)/.024/.5+1);
+    lab.reset();advance(lab,40);
+    assert.equal(lab.state.saved.ready,false);
+    assert.equal(lab.state.marks.length,0);
+  }));
+
+test('changing pavement during braking invalidates the trial and reset restores dry conditions',()=>
+  simulate('braking',lab=>{
+    drag(lab,'Line',1.28,.19,-.2);
+    lab.launchBrake();advance(lab,15);lab.toggleSurface();
+    advance(lab,360);
+    assert.equal(lab.state.wet,true);
+    assert.deepEqual(lab.state.saved.entries,['','','']);
+    lab.grab('Line');
+    lab.reset();
+    assert.equal(lab.state.held,null);
+    assert.equal(lab.state.wet,false);
+    near(lab.items.Line.body.translation().x,lab.items.Line.home.x,.001);
+    drag(lab,'Line',1.28,.19,-.2);
+    lab.launchBrake();advance(lab,360);
+    assert.ok(lab.state.saved.entries[0]);
+    assert.equal(lab.state.saved.ready,false);
   }));

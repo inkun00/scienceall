@@ -21,6 +21,25 @@ const rubberX = 1.35;
 const rampTop = (r,x) => .15+r.height/2 + (x+.85)*Math.tan(r.angle)+.02/Math.cos(r.angle);
 const cm = x => x.toFixed(1)+' cm';
 
+// For a sloped lane, intersect the pointer ray with the plane followed by
+// the original grip point. Reusing its pickup height shifts both x and z.
+export function brakeDragPoint(ray,offset) {
+  const plane=new THREE.Plane(),hit=new THREE.Vector3();
+  let nearest=null, best=Infinity;
+  for (const ramp of [null,...ramps]) {
+    const slope=ramp ? Math.tan(ramp.angle) : 0;
+    const base=(ramp ? rampTop(ramp,0) : .17)+.025;
+    plane.normal.set(-slope,1,0);
+    plane.constant=offset.y-slope*offset.x-base;
+    if (!ray.intersectPlane(plane,hit)) continue;
+    const p=hit.clone().add(offset);
+    if (ramp ? p.x>=-.45 : p.x<-.45) continue;
+    const distance=ramp ? Math.abs(p.z-ramp.z) : 0;
+    if (distance<best) {best=distance;nearest=p;}
+  }
+  return nearest;
+}
+
 // Shared by the renderer and headless integration tests. Positions use GLB group origins.
 export async function createMotionApparatus(q, options={}) {
   const physics = await createPhysicsBenchWorld({ gravity:-9.81, floorY:.078,
@@ -148,11 +167,18 @@ export async function createMotionApparatus(q, options={}) {
   }
   function launchBrake(repeat=true) {
     if (repeat && !brake && !staged && carts[0].body.translation().x>=-.45) chooseHeight(selectedHeight);
-    if (staged) pose(carts[0],staged,ramps[selectedHeight].angle);
-    const p=carts[0].body.translation();
+    const p=staged ? {...staged} : carts[0].body.translation();
     if (!staged && (p.x>=-.45 || brake)) return;
-    staged=null;physics.pullBodyToward(carts[0].body,null);
     selectedHeight=p.z>-.2?1:0;
+    // Start at rest on the selected incline, excluding hand clearance and drag velocity.
+    const ramp=ramps[selectedHeight];
+    if (Math.abs(p.z-ramp.z)>.145) {
+      message='차를 비탈 위에 놓고 다시 출발하세요';
+      return;
+    }
+    p.y=rampTop(ramp,p.x)+.002;
+    pose(carts[0],p,ramp.angle);
+    staged=null;
     brake={lane:selectedHeight,height:Math.max(0,p.y-.17),stopped:0,bumper:false};
     crash=false;entrySpeed=null;
   }
@@ -356,7 +382,7 @@ async function mount(canvas,q,options={}) {
   const lamps=[],markers=[],springs=[];
   for (const [id,item] of Object.entries(items)) {
     if (id.startsWith('Cone')) {
-      const mesh=new THREE.Group();bench.scene.add(mesh);meshes[id]=mesh;
+      const mesh=new THREE.Group();mesh.name=id;bench.scene.add(mesh);meshes[id]=mesh;
       visual(mesh,new THREE.BoxGeometry(.076,.01,.076),mat('#d54c17'),0,.005,0);
       visual(mesh,new THREE.ConeGeometry(.035,.132,20),mat('#ff782b'),0,.066,0);
       visual(mesh,new THREE.CylinderGeometry(.0138,.0195,.021,20),mat('#fff7e8'),0,.072,0);
@@ -400,6 +426,7 @@ async function mount(canvas,q,options={}) {
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown({part,point},ray,e) {
       apparatus.grab(part);
+      canvas.dataset.pickedItem=part;
       const p=items[part].body.translation();
       offset.copy(p).sub(point);plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0),point);
       drag={part,start:p,screenY:e.clientY,lastX:p.x,time:e.timeStamp,velocity:0,updated:performance.now()};
@@ -411,8 +438,15 @@ async function mount(canvas,q,options={}) {
         const rise=2*(drag.screenY-e.clientY)/Math.max(1,canvas.clientHeight);
         apparatus.move(vec(start.x,s.clamp(start.y+rise,.078,.72),start.z)); return;
       }
-      if (!ray.ray.intersectPlane(plane,hit)) return;
-      hit.add(offset);
+      if (part==='Cart' && q==='braking') {
+        const point=brakeDragPoint(ray.ray,offset);
+        if (!point) return;
+        hit.copy(point);
+      } else {
+        if (part.startsWith('Gate')) plane.constant=offset.y-.23;
+        if (!ray.ray.intersectPlane(plane,hit)) return;
+        hit.add(offset);
+      }
       const x=s.clamp(hit.x,part==='Line'?-.38:q==='braking'?-1.25:-1.2,part==='Line'?1.29:1.20);
       let y=.176,z=start.z;
       if (part.startsWith('Gate')) {
@@ -432,6 +466,7 @@ async function mount(canvas,q,options={}) {
     },
     onItemUp(cancelled) {
       if (drag) apparatus.release(performance.now()-drag.updated<140?drag.velocity:0,cancelled);
+      delete canvas.dataset.pickedItem;
       drag=null;bench.showHand(null);
     },
   });
@@ -481,7 +516,7 @@ async function mount(canvas,q,options={}) {
     pushCart:apparatus.pushCart,toggleSurface:apparatus.toggleSurface,get wet(){return apparatus.state.wet;},
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
-    resetApparatus(){drag=null;bench.showHand(null);apparatus.reset();options.onHint?.(guide);},
+    resetApparatus(){delete canvas.dataset.pickedItem;drag=null;bench.showHand(null);apparatus.reset();options.onHint?.(guide);},
     dispose(){cancelAnimationFrame(frame);unbind();ownedMeshes.forEach(m=>m.removeFromParent());
       resourceBag.dispose();benchPhysics.dispose();bench.dispose([model]);},
   };
