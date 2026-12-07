@@ -12,7 +12,7 @@ const extra={
   'metal-sort':'종이를 넘을 때는 자석을 높이 들고, 바구니 안에서는 낮춰 가장자리에 철 부품을 걸어 보세요.',
   'pole-inspection':'스티커를 자석 위에 놓아 보세요. 붙인 스티커도 다시 집어 옮길 수 있어요.',
   'magnetic-latch':'재료를 높이 들어 손잡이 위 받침에 놓아요. 바람 시험을 다시 누르면 바람이 멈춰요.',
-  'compass-bench':'도구를 눌러 선택해요. 자석은 반 바퀴, 나침반은 45°씩 돌릴 수 있어요.',
+  'compass-bench':'도구를 잡고 Shift를 누른 채 좌우로 끌어 돌려요. 회전 버튼을 누르면 자석은 반 바퀴, 나침반은 45°씩 돌릴 수 있어요.',
   'water-forms':'수증기는 눈에 보이지 않아요. 움직이는 점은 수증기의 이동을 나타낸 모형이에요.',
   'vapor-route':'움직이는 점은 수증기의 이동을 나타내요. 비커 안에서는 끓을 때 기포도 생겨요.',
   'collector-design':'뚜껑을 바꿀 때마다 새 물로 다시 시험해요. 결과가 기록될 때까지 기다려요.',
@@ -20,7 +20,10 @@ const extra={
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const {entries}=record(quest,value);
-  return <Matter3DShell {...{value,change,mountName,loadRuntime}} ariaLabel={title+' 3D 실험대'}
+  const save=mountName.startsWith('mountG4Mag')
+    ? next=>change(current=>({...current,...next}))
+    : change;
+  return <Matter3DShell {...{value,mountName,loadRuntime}} change={save} ariaLabel={title+' 3D 실험대'}
     loadingText="실험 도구를 준비하고 있어요…" defaultHint={guide}
     guideItems={[guide,extra[quest]].filter(Boolean)}
     logItems={Object.entries(labels).map(([id,label])=>({label,value:entries[id]??'관찰 전'}))}

@@ -55,7 +55,7 @@ function setupIron({q, physics, items, add, bar, mark}) {
   }
 
   const bonds = new Map();
-  const touched = new Set();
+  const carried = new Set();
   const placed = new Set();
   function detach(id) {
     placed.delete(id);
@@ -74,11 +74,12 @@ function setupIron({q, physics, items, add, bar, mark}) {
         magnet.addForceAtPoint(force.negate(),tip,true);
       }
       if (physics.hasContact(items.Magnet.collider,collider)) {
-        touched.add(id);
+        // A piece already lying in the basket cannot be collected by touching it afterwards.
+        if (sorting && held==='Magnet' && p.y>.205) carried.add(id);
         const x=localPoint(magnet,p).x;
         if (Math.abs(x)>.12) occupiedEnds.add(Math.sign(x));
       }
-      if (sorting && touched.has(id) && Math.abs(p.x-1)<.255 && Math.abs(p.z-.31)<.17 &&
+      if (sorting && held!==id && carried.has(id) && Math.abs(p.x-1)<.255 && Math.abs(p.z-.31)<.17 &&
           physics.isSupportedOn(items[id],basketFloor))
         mark(id,'자석에 붙은 뒤 바구니에 담겼어요');
     }
@@ -95,14 +96,17 @@ function setupIron({q, physics, items, add, bar, mark}) {
       const joint = RAPIER.JointData.fixed(local,quat(magnet).invert().multiply(quat(body)),vec(),new THREE.Quaternion());
       bonds.set(id,physics.world.createImpulseJoint(joint,magnet,body,true));
     }
+    const markedEnds=new Set();
     for (const id of bonds.keys()) {
       const x=localPoint(magnet,position(items[id].body)).x;
       if (Math.abs(x)>.12 && occupiedEnds.has(Math.sign(x)))
-        mark(x<0?'left':'right','클립이 모인 끝에 스티커를 붙였어요');
+        markedEnds.add(x<0?'left':'right');
     }
+    for (const end of markedEnds)
+      mark(end,'클립이 모인 끝에 스티커를 붙였어요',markedEnds.size===2);
   }
   return {step, grab:detach, release(id,cancelled){if (!cancelled && id.startsWith('Mark')) placed.add(id);},
-    reset(){for (const id of [...bonds.keys()]) detach(id); placed.clear(); touched.clear();}};
+    reset(){for (const id of [...bonds.keys()]) detach(id); placed.clear(); carried.clear();}};
 }
 
 function setupCompass({physics,items,add,bar,mark}) {
@@ -132,8 +136,11 @@ function setupCompass({physics,items,add,bar,mark}) {
       a.addForceAtPoint(force,pa,true);
       b.addForceAtPoint(force.negate(),pb,true);
     }
-    if (radial.length()<.80 && Math.abs(net.dot(radial))>.015)
-      mark(net.dot(radial)>0?'repel':'attract',Math.round(radial.length()*100)+' cm');
+    const distance=radial.length();
+    const facing=distance>0 && [a,b].every(body=>
+      Math.abs(vec(1,0,0).applyQuaternion(quat(body)).dot(radial))>.80*distance);
+    if (facing && distance<.80 && Math.abs(net.dot(radial))>.015)
+      mark(net.dot(radial)>0?'repel':'attract',Math.round(distance*100)+' cm');
     const probe=pointOn(dial,vec(0,.064,0));
     const bars=[a,b].map(body=>({...body.translation(),angle:yaw(body)}));
     const target=compassTarget(probe,bars);
@@ -142,7 +149,13 @@ function setupCompass({physics,items,add,bar,mark}) {
     if (Math.abs(Math.sin(angle/2))>.18 && bars.some(p=>probe.distanceTo(p)<.65))
       mark('turn',Math.round(-angle*180/Math.PI)+'°');
   }
-  return {step, get needle(){return angle-yaw(dial);}, get bearing(){return angle;},
+  function rotateBy(id,radians) {
+    const body=items[id]?.body;
+    if (!body || !Number.isFinite(radians)) return;
+    const origin=turn?.body===body ? turn.goal : yaw(body);
+    turn={body,goal:origin+radians,time:0};
+  }
+  return {step, rotateBy, get needle(){return angle-yaw(dial);}, get bearing(){return angle;},
     action(id,selected){
       if (id!=='rotate') return;
       const body=items[selected].body;
@@ -166,14 +179,14 @@ function setupLatch({physics,add,items,mark}) {
   const door=add('Door',pivot,box(.38,.30,.024).setTranslation(.43,.37,0),.48);
   door.setAngularDamping(1.5);
   world.createCollider(RAPIER.ColliderDesc.ball(.045).setTranslation(handle.x,handle.y,handle.z).setMass(.02),door);
-  world.createCollider(box(ledgeHalf.x,ledgeHalf.y,ledgeHalf.z)
+  const shelf=world.createCollider(box(ledgeHalf.x,ledgeHalf.y,ledgeHalf.z)
     .setTranslation(ledge.x,ledge.y,ledge.z).setMass(.03).setFriction(.85),door);
   const hinge=world.createImpulseJoint(RAPIER.JointData.revolute(vec(),vec(),vec(0,1,0)),frame,door,true);
   hinge.setContactsEnabled(false);
   hinge.setLimits(-1.52,0);
   for (const [i,id] of Object.keys(latchNames).entries())
     add(id,vec((i-1.5)*.54,.12,.45),box(.095,.0325,.065),.055);
-  let wind=false, dwell=0, proven=null, pullingLatch=false;
+  let wind=false, dwell=0, dwellingOn=null, proven=null, pullingLatch=false;
   function step(held,target) {
     const grip=pointOn(door,handle);
     if (held==='Handle') {
@@ -193,16 +206,19 @@ function setupLatch({physics,add,items,mark}) {
       body.addForce(vec(0,0,-gap*strength),true);
       const local=localPoint(door,p);
       if (Math.abs(local.x-ledge.x)<.12 && Math.abs(local.y-ledge.y-.04)<.025 &&
-          Math.abs(local.z-ledge.z)<.055 && held!==id) engaged=id;
+          Math.abs(local.z-ledge.z)<.055 && held!==id &&
+          physics.hasContact(shelf,items[id].collider)) engaged=id;
     }
     if (proven!==engaged) proven=null;
+    if (engaged!==dwellingOn) dwell=0;
+    dwellingOn=engaged;
     dwell=wind && engaged && held!=='Handle' && -yaw(door)<.035 ? dwell+STEP : 0;
     if (dwell>.5) {proven=engaged;mark('wind',latchNames[engaged]+' · 바람에 닫혀 있어요');}
     if (held==='Handle' && pullingLatch && -yaw(door)>.18) mark('pull','손잡이를 당겨 문을 열었어요');
   }
   return {step,hinge, grab(id){pullingLatch=id==='Handle' && Boolean(proven);},
     get wind(){return wind;}, action(id){if(id==='wind') wind=!wind;},
-    reset(){wind=false;dwell=0;proven=null;pullingLatch=false;}};
+    reset(){wind=false;dwell=0;dwellingOn=null;proven=null;pullingLatch=false;}};
 }
 
 export async function createMagnetsApparatus(q,options={}) {
@@ -226,9 +242,11 @@ export async function createMagnetsApparatus(q,options={}) {
     items[id].collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
     return body;
   }
-  function mark(key,value) {
+  function mark(key,value,canFinish=true) {
     if (saved.entries[key]) return;
-    saved=record(q,{entries:{...saved.entries,[key]:value}});
+    const next=record(q,{entries:{...saved.entries,[key]:value}});
+    if (next.ready && !canFinish) return;
+    saved=next;
     publish();
   }
   const sim=setup({q,physics,items,add,bar,mark});
@@ -287,6 +305,7 @@ export async function createMagnetsApparatus(q,options={}) {
   return {physics,items,step,grab,grabAtGripHeight,setHeight,move,release,reset,hinge:sim.hinge,
     lift(amount){if (target && held!=='Handle') move(target.clone().add(vec(0,amount,0)));},
     action(id){sim.action?.(id,selected);},
+    rotateHeld(radians){if (held) sim.rotateBy?.(held,radians);},
     get state(){return {saved,held,needle:sim.needle,bearing:sim.bearing,wind:sim.wind,target:target?.clone()};},
     dispose:physics.dispose};
 }
@@ -330,29 +349,38 @@ async function mount(canvas,q,options={}) {
     const part=id==='Door'?'Handle':id;
     bench.preparePart(node(part),part,targets,highlights);
   }
-  const plane=new THREE.Plane(),hit=vec(),offset=vec();
+  const plane=new THREE.Plane(vec(0,1,0)),hit=vec(),offset=vec();
   let drag=null,frame,previous,acc=0;
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown({part,point}) {
+      canvas.focus({preventScroll:true});
       const p=app.grabAtGripHeight(part);
-      plane.setFromNormalAndCoplanarPoint(vec(0,1,0),point);
       offset.copy(p).sub(point);drag=part;
+      canvas.dataset.pickedItem=part;
     },
-    onItemMove(ray) {
-      if (!drag || !ray.ray.intersectPlane(plane,hit)) return;
-      hit.add(offset);hit.y=app.state.target.y;app.move(hit);
+    onItemMove(ray,event,dx) {
+      if (q==='compass-bench' && event.shiftKey) {app.rotateHeld(dx*.012);return;}
+      if (!drag) return;
+      const height=app.state.target.y;
+      // Keep the picked surface under the cursor even after Q/E changes height.
+      plane.constant=offset.y-height;
+      if (!ray.ray.intersectPlane(plane,hit)) return;
+      hit.add(offset);hit.y=height;app.move(hit);
     },
     onTilt(direction){app.lift(-direction*.06);},
-    onItemUp(cancelled){app.release(cancelled);drag=null;bench.showHand(null);}
+    onItemUp(cancelled){app.release(cancelled);drag=null;delete canvas.dataset.pickedItem;bench.showHand(null);}
   });
+  const fan=q==='magnetic-latch' ? node('Fan') : null;
+  const fanHome=fan?.rotation.z;
   function animate(now) {
     acc=Math.min(8*STEP,acc+(now-(previous??now))/1000);previous=now;
     while (acc+1e-12>=STEP) {app.step();acc-=STEP;}
     for (const [id,mesh] of Object.entries(meshes)) syncMeshFromBody(mesh,app.items[id].body);
     const {needle,bearing,wind,saved,target}=app.state;
     if (needle!==undefined) node('Needle').rotation.y=needle;
-    if (wind) node('Fan').rotation.z=-now*.014;
+    if (wind) fan.rotation.z=-now*.014;
+    bench.scene.userData.dragTarget=target;
     if (target) bench.showHand({x:target.x+.05,y:target.y+.12,z:target.z+.06,pose:'grab'});
     const detail=needle!==undefined?'자침 '+Math.round((-bearing*180/Math.PI%360+360)%360)+'°':
       wind?'바람이 불고 있어요':guide;
@@ -365,7 +393,7 @@ async function mount(canvas,q,options={}) {
   return {action:app.action,setHeight:app.setHeight,
     resetCamera:bench.cameraRig.reset,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
-    resetApparatus(){drag=null;app.reset();bench.showHand(null);options.onHint?.(guide);},
+    resetApparatus(){drag=null;delete canvas.dataset.pickedItem;app.reset();if(fan) fan.rotation.z=fanHome;bench.showHand(null);options.onHint?.(guide);},
     dispose(){cancelAnimationFrame(frame);unbind();app.dispose();bench.dispose([model]);}};
 }
 

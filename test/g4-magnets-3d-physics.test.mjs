@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMagnetsApparatus } from '../app/labs/g4Magnets3dRuntime.js';
 
+import { ironForce, needleTorque } from '../app/physics/g4Term1AUnit3d.js';
+
 const point=(x,y,z)=>({x,y,z});
 const zero=point(0,0,0);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -77,8 +79,11 @@ test('basket floor supports a collected piece and its rim resists a sideways pul
     fixture(app,'Clip',point(1.17,.105,.31));
     advance(app,45);
     assert.ok(app.physics.hasContact(app.items.Magnet.collider,app.items.Clip.collider));
-    // Withdraw the magnet diagonally across the rim.
+    assert.equal(app.state.saved.entries.Clip,undefined,'Contact after depositing is not collection');
     app.grab('Magnet');
+    app.move(point(.99,.42,.31));advance(app,75);
+    assert.ok(position(app,'Clip').y>.205);
+    // Withdraw the magnet diagonally across the rim.
     app.move(point(-.50,.46,.55));
     advance(app,55);
     app.release();
@@ -192,3 +197,77 @@ for (const id of ['Magnet','Plate','Wood','Rubber']) {
     app.action('wind');assert.equal(app.state.wind,false);
   }));
 }
+
+test('field weakens with separation and only accelerates iron samples',()=>{
+  const tip=point(0,0,0);
+  const force=(id,d)=>ironForce(id,.02,point(d,0,0),tip);
+  assert.ok(force('Clip',.15).x < force('Clip',.30).x);
+  assert.ok(force('Screw',.30).x < 0);
+  for (const id of ['Can','Button','Wood']) assert.deepEqual(force(id,.10),zero);
+  assert.ok(needleTorque(0,.4,0)>0);
+  assert.ok(needleTorque(0,-.4,0)<0);
+  assert.ok(needleTorque(.4,.4,.5)<0);
+});
+
+test('unobserved iron resting on the basket floor earns no collection record',()=>
+  simulate('metal-sort',app=>{
+    fixture(app,'Clip',point(1,.12,.31));
+    advance(app,45);
+    assert.equal(app.state.saved.entries.Clip,undefined);
+    assert.equal(app.state.saved.ready,false);
+  }));
+
+test('moving one sticker between occupied ends cannot finish the two-sticker task',()=>
+  simulate('pole-inspection',app=>{
+    app.grab('Magnet');advance(app,30);app.release();advance(app,30);
+    function place(side,id) {
+      // Restore a known horizontal bar and the clips at both ends for each trial.
+      fixture(app,'Magnet',point(0,.118,0));
+      for(const [index,sign] of [-1,1].entries())
+        fixture(app,'Clip'+index,point(sign*.245,.09,0));
+      app.grab(id);
+      fixture(app,id,point(side*.17,.18,0));
+      app.release();advance(app,50);
+    }
+    place(-1,'Mark0');
+    assert.ok(app.state.saved.entries.left);
+    place(1,'Mark0');
+    assert.equal(app.state.saved.ready,false);
+    place(-1,'Mark1');
+    assert.equal(app.state.saved.ready,true);
+    app.reset();
+    assert.equal(app.physics.world.impulseJoints.len(),0);
+    assert.deepEqual(app.state.saved.entries,{});
+  }));
+
+test('turning a held compass changes the housing without earning a pole observation',()=>
+  simulate('compass-bench',app=>{
+    app.grabAtGripHeight('Compass');
+    app.rotateHeld(.8);advance(app,85);
+    assert.ok(yaw(app.items.Compass.body)>.3);
+    assert.deepEqual(app.state.saved.entries,{});
+    app.reset();
+    assert.equal(app.state.bearing,0);
+    assert.equal(yaw(app.items.Compass.body),0);
+  }));
+
+test('pulling the handle before a successful wind test earns no release record',()=>
+  simulate('magnetic-latch',app=>{
+    const p=app.grab('Handle');
+    app.move(point(p.x,p.y,p.z+.6));advance(app,60);
+    assert.ok(-yaw(app.items.Door.body)>.18);
+    assert.deepEqual(app.state.saved.entries,{});
+    app.action('wind');app.reset();
+    assert.equal(app.state.held,null);
+    assert.equal(app.state.wind,false);
+    assert.equal(yaw(app.items.Door.body),0);
+  }));
+
+test('side-by-side bars exert forces without recording a face-to-face pole trial',()=>
+  simulate('compass-bench',app=>{
+    fixture(app,'BarA',point(-.60,.13,.18));
+    fixture(app,'BarB',point(-.60,.13,-.18));
+    advance(app,4);
+    assert.equal(app.state.saved.entries.attract,undefined);
+    assert.equal(app.state.saved.entries.repel,undefined);
+  }));
