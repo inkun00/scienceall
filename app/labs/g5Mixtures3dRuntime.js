@@ -62,7 +62,7 @@ export async function createMixturesApparatus(q,options={}) {
     state.spilledMl+=amount;
     state.puddle={x:p.x,z:p.z};
   }
-  const experiment=build({physics,items,item,cup,lip,over,state,warn,spill});
+  const experiment=build({physics,items,item,cup,lip,over,state,warn,spill,restorePart});
   function release(cancelled=false) {
     experiment.release?.(state.held,cancelled);
     if(state.held) physics.pullBodyToward(items[state.held].body,null);
@@ -74,8 +74,10 @@ export async function createMixturesApparatus(q,options={}) {
     return true;
   }
   function move(point) {
-    if(target && [point?.x,point?.y,point?.z].every(Number.isFinite))
+    if(target && [point?.x,point?.y,point?.z].every(Number.isFinite)) {
       target=physics.clampToBounds(point,.025);
+      if(state.held==='Paper') target.y=items.Paper.home.y;
+    }
   }
   function setTilt(id,radians) {
     if((items[id]?.height || s.meshPitch[id]) && Number.isFinite(radians)) items[id].tilt=clamp(radians,-1.65,1.65);
@@ -100,13 +102,14 @@ export async function createMixturesApparatus(q,options={}) {
     if(q!=='sieve' && q!=='clean-water') state.saved=s.record(q);
     experiment.refill?.(); options.onHint?.(''); publish();
   }
+  function restorePart(part) {
+    part.body.setTranslation(part.home,true);
+    part.body.setRotation({x:0,y:0,z:0,w:1},true);
+    part.body.setLinvel(v(),true); part.body.setAngvel(v(),true); part.tilt=0;
+  }
   function reset(saved) {
-    release(); state.saved=s.record(q,saved);
-    for(const part of Object.values(items)) {
-      part.body.setTranslation(part.home,true);
-      part.body.setRotation({x:0,y:0,z:0,w:1},true);
-      part.body.setLinvel(v(),true); part.body.setAngvel(v(),true); part.tilt=0;
-    }
+    release(true); state.saved=s.record(q,saved);
+    for(const part of Object.values(items)) restorePart(part);
     physics.world.propagateModifiedBodyPositionsToColliders();
     refill();
   }
@@ -191,7 +194,7 @@ function sieve({physics,items,item,cup,lip,state}) {
   return {refill,advance,controls:{grains}};
 }
 
-function magnet({physics,item,state}) {
+function magnet({physics,item,state,restorePart}) {
   const magnet=item('Magnet',0,.15,.49,box(.22,.04,.055),{friction:1.2,mass:.8});
   physics.addHollowVessel(.99,.08,centerZ,.28,.17,.015,20);
   const irons=[],plastics=[];
@@ -206,6 +209,8 @@ function magnet({physics,item,state}) {
   const inside=piece=>aboveBin(pos(piece)) && pos(piece).y>.08 && pos(piece).y<.26;
   let returning=false;
   function refill() {
+    returning=false;
+    for(const piece of [...irons,...plastics]) restorePart(piece);
     state.past=[false,false,false,false];
     state.iron=state.plastic=0;
     for(const piece of irons) Object.assign(piece,{pickup:null,delivered:false,pending:false});
@@ -270,7 +275,8 @@ function magnet({physics,item,state}) {
 
 // The glass and paper cones have an open throat. Individual wall panels leave
 // the space below the outlet accessible to a cup or evaporating dish.
-function funnelWalls(physics,y) {
+function funnelWalls(physics,y,movableItem) {
+  let assembly;
   for(let i=0;i<24;i++) {
     const vertices=[];
     for(const a of [i*Math.PI/12,(i+1)*Math.PI/12]) {
@@ -278,9 +284,15 @@ function funnelWalls(physics,y) {
         for(const r of [radius-.008,radius]) vertices.push(r*Math.cos(a),height,r*Math.sin(a));
       }
     }
-    physics.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(vertices))
-      .setTranslation(0,y,centerZ).setFriction(.65));
+    const wall=RAPIER.ColliderDesc.convexHull(new Float32Array(vertices)).setFriction(.65);
+    if(!movableItem) physics.world.createCollider(wall.setTranslation(0,y,centerZ));
+    else if(assembly) physics.world.createCollider(wall,assembly.body);
+    else {
+      assembly=movableItem('Paper',0,y,centerZ,wall,{lockRotations:true});
+      assembly.body.setEnabledTranslations(false,false,false,true);
+    }
   }
+  return assembly;
 }
 
 // In cup-local coordinates, depth increases toward the low rim. Integrate
@@ -320,7 +332,8 @@ function cupLayer(mesh,part,parent,color) {
   const liquid=mesh(geometry,color,{side:THREE.DoubleSide});
   liquid.frustumCulled=false; parent.add(liquid);
   let previous;
-  return (below,amount)=>{
+  return (below,amount,tint)=>{
+    if(tint) liquid.material.color.copy(tint);
     const {rise,yaw}=cupSlope(part);
     liquid.visible=amount>0 && Number.isFinite(rise);
     if(!liquid.visible) return;
@@ -359,7 +372,7 @@ function layers({physics,items,item,cup,lip,over,state,warn,spill}) {
   valve.body.setEnabledRotations(false,true,false,true);
   const nozzle=v(0,.40,centerZ);
   function setOpening(value) {
-    if(Number.isFinite(value)) state.opening=clamp(value,0,1);
+    if(Number.isFinite(value)) state.opening=value<1e-9?0:value>1-1e-9?1:value;
   }
   function refill() {
     Object.assign(state,{water:60,oil:40,opening:0,mixing:0,spill:{water:0,oil:0},oilInWaterCup:0,cups:[{water:0,oil:0},{water:0,oil:0}]});
@@ -406,14 +419,14 @@ function layers({physics,items,item,cup,lip,over,state,warn,spill}) {
   return {refill,advance,controls:{disturb,setOpening,toggleValve:()=>setOpening(state.opening?0:1)}};
 }
 
-function saltSand({physics,items,cup,lip,over,state,warn}) {
-  funnelWalls(physics,.36);
+function saltSand({physics,items,item,cup,lip,over,state,warn}) {
+  const filter=funnelWalls(physics,.36,item);
   cup('Sample',-.76,centerZ,.20,.26);
   cup('Bottle',-.97,.47,.14,.36);
   const dish=cup('Dish',0,centerZ,.30,.105);
   physics.addStaticBox(.95,.125,centerZ,.325,.045,.295);
   const pad=physics.addStaticBox(.95,.175,centerZ,.25,.030,.25);
-  const outlet=v(0,.36,centerZ);
+  // The filter slides horizontally on its support and stays level.
   function refill() {
     state.mass=Object.fromEntries(['Bottle','Sample','Paper','Dish','bench'].map(id=>[id,saltMass()]));
     state.mass.Bottle.water=50; Object.assign(state.mass.Sample,{saltSolid:8,sand:12});
@@ -438,12 +451,12 @@ function saltSand({physics,items,cup,lip,over,state,warn}) {
     }
   }
   function advance(dt) {
-    const m=state.mass;
+    const m=state.mass, outlet=v().copy(pos(filter));
     for(const id of ['Bottle','Sample','Dish']) {
       const p=lip(id);
       if(!p || total(m[id])<1e-8) continue;
       const receiver=['Sample','Bottle','Dish'].find(key=>key!==id && over(p,key));
-      const paper=p.y>=.78 && near(p,0,centerZ,.275);
+      const paper=p.y>=outlet.y+.42 && near(p,outlet.x,outlet.z,.275);
       const dest=paper?'Paper':receiver??'bench';
       if(dest==='Paper' && m[id].saltSolid>.1) warn('소금이 녹지 않아 거름종이에 같이 남았어요');
       const cosine=up.clone().applyQuaternion(items[id].body.rotation()).y;
@@ -461,7 +474,7 @@ function saltSand({physics,items,cup,lip,over,state,warn}) {
     const dest=over(outlet,'Dish')?'Dish':'bench';
     if(m.Paper.water>0) {
       transfer(m.Paper,m[dest],30,dt,outlet,['water','saltDissolved']);
-      state.stream={from:outlet,to:v(0,dest==='Dish'?pos(dish).y+.04:floorY,centerZ),color:0x68bdda};
+      state.stream={from:outlet,to:v(outlet.x,dest==='Dish'?pos(dish).y+.04:floorY,outlet.z),color:0x68bdda};
     }
     if(state.warning && m.Paper.saltSolid<.005) warn('');
     const filtered=state.saved.entries[0] && m.Paper.sand>=11.995 && state.filteredSalt>=7.995 &&
@@ -477,11 +490,19 @@ function saltSand({physics,items,cup,lip,over,state,warn}) {
     state.saved.entries[2]=filtered && state.evaporated>0 && m.Dish.saltSolid>=7.995 && m.Dish.water===0
       ? '증발한 물 '+fmt(state.evaporated)+' g · 소금 결정 '+fmt(m.Dish.saltSolid)+' g':'';
   }
-  return {refill,advance};
+  return {refill,advance,
+    grab(id){if(id==='Paper') filter.body.setEnabledTranslations(true,false,true,true);},
+    release(id){
+      if(id==='Paper') {
+        filter.body.setLinvel(v(),true);
+        filter.body.setEnabledTranslations(false,false,false,true);
+      }
+    },
+  };
 }
 
 const media={Gravel:{time:1.2,turbidity:65},Sand:{time:2.2,turbidity:33},Cloth:{time:3.4,turbidity:12}};
-function cleanWater({physics,item,cup,lip,state,spill}) {
+function cleanWater({physics,item,cup,lip,over,state,spill}) {
   const column=physics.addHollowVessel(0,.39,centerZ,.29,.45,.014,24);
   physics.world.removeCollider(column.floor,true);
   // A permeable, flat grate supports the lowest cylindrical cartridge.
@@ -493,7 +514,8 @@ function cleanWater({physics,item,cup,lip,state,spill}) {
     physics.world.createCollider(box(.155,.0275,.155).setRotation(octRot).setMass(.09),c.body);
     return c;
   });
-  physics.addHollowVessel(0,.08,centerZ,.22,.26,.012);
+  const beaker=cup('Beaker',0,centerZ,.22,.26);
+  const outlet=v(0,.39,centerZ);
   cup('Mud',1.07,.40,.17,.26);
 
   const names={Gravel:'자갈',Sand:'모래',Cloth:'천'};
@@ -522,7 +544,16 @@ function cleanWater({physics,item,cup,lip,state,spill}) {
       else {spill(poured,p);state.spilledSolute+=.02*poured;}
       state.stream={from:p,to:v(p.x,inside ? .84 : floorY,p.z),color:0x865931};
     }
-    if(state.columnWater<=0) return;
+    const overflow=Math.max(0,state.filtrate-capacity(beaker));
+    if(overflow>0) {
+      spill(overflow,lip('Beaker',0)??pos(beaker));
+      state.filtrate-=overflow; state.dissolved=state.filtrate*.02;
+      state.spilledSolute+=overflow*.02;
+    }
+    if(state.columnWater<=0) {
+      if(overflow>0) updateReading();
+      return;
+    }
     const layers=state.layers;
     const resistance=layers.reduce((n,id)=>n+media[id].time,0)||.35;
     // Model discharge scales with pressure head. Integrating dV/dt=-k(100+V)
@@ -537,16 +568,26 @@ function cleanWater({physics,item,cup,lip,state,spill}) {
     }
     portion.volume+=volume; portion.end+=dt;
     state.columnWater-=volume; state.filterTime+=dt;
-    state.turbidity=(state.turbidity*state.filtrate+turbidity*volume)/(state.filtrate+volume);
-    state.filtrate+=volume; state.dissolved+=volume*.02;
-    state.stream??={from:v(0,.39,centerZ),to:v(0,.20,centerZ),color:0x8ec3c8};
+    const catches=over(outlet,'Beaker');
+    if(catches) {
+      state.turbidity=(state.turbidity*state.filtrate+turbidity*volume)/(state.filtrate+volume);
+      state.filtrate+=volume; state.dissolved+=volume*.02;
+    } else {
+      spill(volume,outlet); state.spilledSolute+=volume*.02;
+    }
+    state.stream??={from:outlet,to:v(outlet.x,catches ? .20 : floorY,outlet.z),color:0x8ec3c8};
+    updateReading();
+    if(state.columnWater===0 && state.mud===0 && state.portions.length===1 && layers.length===1 && state.filtrate>99.99)
+      state.saved.entries[s.filterNames.indexOf(layers[0])]=fmt(state.filtrate)+' mL · '+fmt(state.filterTime)+'초 · '+resultText();
+  }
+  function resultText() {
+    return '원수 100 → 상대 탁도 '+(state.filtrate?Math.round(state.turbidity):'–')+' · 녹은 물질 '+fmt(state.dissolved)+' g';
+  }
+  function updateReading() {
     const history=state.portions.map(p=>
       (p.layers.slice().reverse().map(id=>names[id]).join(' → ')||'층 없음')+' '+fmt(p.volume)+' mL ('+
       fmt(p.start)+'–'+fmt(p.end)+'초)').join(' / ');
-    const result='원수 100 → 상대 탁도 '+Math.round(state.turbidity)+' · 녹은 물질 '+fmt(state.dissolved)+' g';
-    state.reading=history+' · '+result;
-    if(state.columnWater===0 && state.mud===0 && state.portions.length===1 && layers.length===1 && state.filtrate>99.99)
-      state.saved.entries[s.filterNames.indexOf(layers[0])]=fmt(state.filtrate)+' mL · '+fmt(state.filterTime)+'초 · '+result;
+    state.reading=history+' · '+resultText();
   }
   return {refill,advance};
 }
@@ -611,7 +652,7 @@ async function mount(canvas,q,options={}) {
   const dots=Array.from({length:16},()=>mesh(sphere,0x7bcada));
   const puddle=mesh(new THREE.CylinderGeometry(1,1,.005,36),q==='clean-water'?0x936638:0x76bdd5,
     {transparent:true,opacity:.65});
-  let fills,dishSand;
+  let fills,dishSand,fillBeaker,filtrateColor;
   if(q==='salt-sand') {
     dishSand=mesh(new THREE.CylinderGeometry(.25,.25,1,32),0xb78746);
     node('Dish').add(dishSand);
@@ -623,7 +664,12 @@ async function mount(canvas,q,options={}) {
       return [0x54b4de,0xedb343].map(color=>cupLayer(mesh,items[id],node(id),color));
     });
   }
-  if(q==='clean-water') node('Filtrate').material=bag.track(node('Filtrate').material.clone());
+  if(q==='clean-water') {
+    node('Filtrate').visible=false;
+    const beaker=node('Beaker');
+    fillBeaker=cupLayer(mesh,items.Beaker,beaker,0x92d7e8);
+    filtrateColor=new THREE.Color();
+  }
   function level(m,height,bottom=.013) {
     m.visible=height>.00001;
     m.scale.y=Math.max(.00001,height); m.position.y=bottom+height/2;
@@ -660,8 +706,7 @@ async function mount(canvas,q,options={}) {
     }
     if(q==='clean-water') {
       level(node('MudFill'),.19*state.mud/100);
-      level(node('Filtrate'),.18*state.filtrate/100);
-      node('Filtrate').material.color.set(0x92d7e8).lerp(mudColor,state.turbidity/100);
+      fillBeaker(0,state.filtrate,filtrateColor.set(0x92d7e8).lerp(mudColor,state.turbidity/100));
     }
     puddle.visible=!!state.puddle;
     if(puddle.visible) {
@@ -694,8 +739,12 @@ async function mount(canvas,q,options={}) {
   // Raise the carried pieces before reaching the rim, including on one-finger drags.
   const magnetHeight=p=>.235+.29*clamp((.89-Math.hypot(p.x-.99,p.z-centerZ))/.32,0,1);
   function adjust(dx,dy) {
-    if(!drag?.goal || drag.id==='Valve') return;
-    if(dy) {
+    if(!drag?.goal) return;
+    if(drag.id==='Valve') {
+      if(dx) {drag.moved=true;lab.setOpening(state.opening+dx*.012);}
+      return;
+    }
+    if(dy && drag.id!=='Paper') {
       drag.manualHeight=true;
       drag.goal.y=clamp(drag.goal.y-dy*.006,floorY,1.5);
       lab.move(drag.goal);
@@ -730,7 +779,8 @@ async function mount(canvas,q,options={}) {
       else if(part==='Magnet') p.y=magnetHeight(p);
       else if(s.meshPitch[part]) p.y=p.y>.4 && lab.grains.length?p.y+.012:.70;
       else if(media[part]) p.y=.98;
-      else if(part.startsWith('Cup')) p.y=.12;
+      else if(part==='Paper') p.y=items.Paper.home.y;
+      else if(part.startsWith('Cup') || part==='Beaker') p.y=.12;
       else if(part==='Dish') p.y=.24;
       else p.y=.45;
       lab.move(p);
@@ -764,7 +814,7 @@ async function mount(canvas,q,options={}) {
     if(drag && !drag.manualTilt && ['Bottle','Sample','Mud'].includes(drag.id)) {
       const source=items[drag.id],p=pos(source);
       const receivers=drag.id==='Bottle'?[pos(items.Sample)]:q==='sieve'?
-        [pos(items.Coarse),pos(items.Fine)]:[v(0,.78,centerZ)];
+        [pos(items.Coarse),pos(items.Fine)]:[items.Paper?v().copy(pos(items.Paper)).add(v(0,.42,0)):v(0,.78,centerZ)];
       const receiver=receivers.find(r=>p.y>r.y+.17 && Math.abs(p.z-r.z)<.12 &&
         Math.abs(Math.abs(p.x-r.x)-source.height)<.10);
       lab.setTilt(drag.id,receiver ? Math.sign(receiver.x-p.x)*1.25 : 0);

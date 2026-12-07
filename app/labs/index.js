@@ -151,13 +151,12 @@ const g5Term2BLabs={
 };
 
 import * as g5Term2A from './G5Term2AUnit3DLabs.jsx';
-import { lessons as weatherLessons, restore as weatherRecord } from '../physics/g5Weather.js';
-import { lessons as g5Term2ALessons } from '../physics/g5Term2AUnit3d.js';
+import { lessons as g5Term2ALessons, record as g5Term2ARecord } from '../physics/g5Term2AUnit3d.js';
 
 function g5Term2AEntry(quest,Component) {
   const [title,prompt]=g5Term2ALessons[quest];
   return {title,prompt,mode: '3D',version:'g5-2-a-3d',Component,
-    ...(weatherLessons[quest]?{isReady:saved=>weatherRecord(quest,saved).ready}:{})};
+    isReady:saved=>g5Term2ARecord(quest,saved).ready};
 }
 const g5Term2ALabs={
   'g5-2-mixtures/sieve': g5Term2AEntry('sieve',g5Term2A.G5MixSieve3DLab),

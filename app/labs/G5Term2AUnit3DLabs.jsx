@@ -6,16 +6,17 @@ import { lessons, record } from '../physics/g5Term2AUnit3d.js';
 
 const loadRuntime=()=>import('./g5Term2AUnit3dRuntime.js');
 
-const refills={sieve:'시료 다시 담기', layers:'분별 깔때기 다시 채우기',
+const refills={sieve:'시료 다시 담기', 'magnet-sort':'조각 다시 담기', layers:'분별 깔때기 다시 채우기',
   'salt-sand':'처음 혼합물로 다시 채우기', 'clean-water':'흙탕물 다시 채우기'};
 
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const touch=React.useRef(null);
-  const mixtures=!!refills[quest] || quest==='magnet-sort';
+  const mixtures=!!refills[quest];
   const handling='통을 붓는 곳 옆에 대면 자동으로 기울어요. 기구를 잡은 채 다른 손으로 높이·기울기 칸을 밀어 직접 조절해요. 컴퓨터에서는 Alt를 누르고 위아래로 움직이면 높이가 바뀌어요. Q/E 또는 Shift+휠로 통을 기울이거나 꼭지를 조절하세요.';
   const state=record(quest,value);
-  return <Matter3DShell {...{mountName,loadRuntime,value,change}}
+  return <Matter3DShell {...{mountName,loadRuntime,value}}
+    change={mixtures ? next=>change(current=>({...next,tools:current?.tools})) : change}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling]:[guide]}
     activityControls={mixtures?undefined:()=> <div className="weather-note">

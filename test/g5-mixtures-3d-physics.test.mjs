@@ -306,3 +306,76 @@ test('a cancelled magnet drag cannot certify an accidental deposit',trial('magne
   assert.ok(lab.state.iron>0);
   assert.ok(!lab.state.saved.entries.some(Boolean));
 }));
+
+test('a fresh magnet sample restores eight pieces without moving the magnet',trial('magnet-sort',lab=>{
+  place(lab,'Iron0',.99,.45,-.2);
+  place(lab,'Plastic0',.97,.45,-.10);
+  place(lab,'Magnet',.48,.30,.35);
+  assert.equal(lab.state.iron,1); assert.equal(lab.state.plastic,1);
+  const magnet=p(lab,'Magnet');
+  lab.refill();advance(lab,1);
+  close(p(lab,'Magnet').x,magnet.x);
+  for(const id of Object.keys(lab.items).filter(id=>id!=='Magnet')) {
+    close(p(lab,id).x,lab.items[id].home.x); close(p(lab,id).z,lab.items[id].home.z);
+  }
+  assert.equal(lab.state.iron+lab.state.plastic,0);
+  assert.ok(!lab.state.saved.entries.some(Boolean));
+}));
+
+test('paper inlet and outlet move together and survive a refill',trial('salt-sand',lab=>{
+  place(lab,'Paper',.48,.36,.24);
+  pour(lab,'Bottle',-1.10,-.2);
+  pour(lab,'Sample',.21,.24);
+  const s=lab.state;
+  close(s.mass.Paper.sand,12);close(s.mass.bench.saltDissolved,8);
+  close(s.mass.Dish.water,0);assert.ok(!s.saved.entries[1]);conserved(s);
+  lab.refill();close(p(lab,'Paper').x,.48);close(s.mass.Paper.sand,0);
+  lab.reset();close(p(lab,'Paper').x,0);close(p(lab,'Paper').z,-.2);
+}));
+
+test('missing receiving beaker loses water and dissolved solute after the bed',trial('clean-water',lab=>{
+  // Keep the receiver below the suspended column when drawing it sideways.
+  lab.grab('Beaker'); move(lab,-.80,.10,.12); lab.release();advance(lab,.5);
+  place(lab,'Cloth',0,.90,-.2);pour(lab,'Mud',-.28,-.2);advance(lab,6);
+  const s=lab.state;
+  close(s.spilledMl,100);close(s.spilledSolute,2);close(s.filtrate,0);close(s.dissolved,0);
+  assert.ok(!s.saved.entries.some(Boolean));
+  lab.refill();advance(lab,.5);close(s.mud,100);close(s.spilledMl,0);
+  assert.deepEqual(s.layers,['Cloth']);close(p(lab,'Beaker').x,-.80);
+  lab.reset();advance(lab,.5);close(p(lab,'Beaker').x,0);assert.deepEqual(s.layers,[]);
+}));
+
+for(const [q,id] of [['sieve','Coarse'],['clean-water','Cloth']]) {
+  test(q+' refill preserves measured comparisons while full reset clears them',trial(q,lab=>{
+    place(lab,id,0,q==='sieve'?.52:.90,-.2);
+    if(q==='sieve') pour(lab,'Sample',-.23,-.18);
+    else {pour(lab,'Mud',-.28,-.2);advance(lab,6);}
+    const records=[...lab.state.saved.entries];
+    assert.ok(records.some(Boolean));
+    lab.refill(); advance(lab,.5);
+    assert.deepEqual(lab.state.saved.entries,records); close(p(lab,id).x,0);
+    lab.reset();advance(lab,.5);
+    assert.ok(!lab.state.saved.entries.some(Boolean));
+    close(p(lab,id).x,lab.items[id].home.x);
+  }));
+}
+
+test('closing the stopcock in tenths stops even trace contamination',trial('layers',lab=>{
+  for(let i=0;i<3;i++) lab.setOpening(lab.state.opening+.1);
+  for(let i=0;i<3;i++) lab.setOpening(lab.state.opening-.1);
+  assert.equal(lab.state.opening,0);
+  advance(lab,2);
+  assert.equal(lab.state.spilledMl,0);
+  assert.equal(lab.state.water,60);
+}));
+
+test('a tilted filtrate beaker spills solvent and solute together',trial('clean-water',lab=>{
+  place(lab,'Cloth',0,.90,-.2);pour(lab,'Mud',-.28,-.2);advance(lab,6);
+  const s=lab.state,record=s.saved.entries[2];
+  assert.ok(record);
+  lab.grab('Beaker');move(lab,-.80,.10,.12);move(lab,-.80,.60,.12);
+  lab.setTilt('Beaker',1.65);advance(lab,2);
+  close(s.spilledMl,100);close(s.spilledSolute,2);close(s.filtrate,0);close(s.dissolved,0);
+  assert.match(s.reading,/상대 탁도 – · 녹은 물질 0 g/);
+  assert.equal(s.saved.entries[2],record);
+}));
