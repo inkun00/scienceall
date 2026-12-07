@@ -106,6 +106,7 @@ export async function createAcidsApparatus(q, options={}) {
     if (state) state.held=null;
     target=null;
     dwell=0;
+    squeezing=false;
   }
   function reset(initial) {
     release();
@@ -428,8 +429,8 @@ export async function createAcidsApparatus(q, options={}) {
         log(0,readings[1-i]??'');
       }
     }
-    if (!state.reading && state.inletActive) state.message=state.inletLake<0 ?
-      '산성수가 실험판에 흘렀어요' : '탐침으로 물의 pH를 살피고 모형 물고기를 비교하세요';
+    if (!state.reading) state.message=state.inletActive && state.inletLake<0 ?
+      '산성수가 실험판에 흘렀어요' : '탐침을 호수에 담가 pH를 측정하세요';
   }
   const chemistry={indicator:indicatorStep,carbonate:carbonateStep,mixing:mixingStep,
     'daily-use':dailyStep,acidification:lakeStep}[q];
@@ -556,6 +557,7 @@ async function mount(canvas,q,options={}) {
     onItemDown({part,point:p},ray,e) {
       canvas.focus({preventScroll:true});
       lab.grab(part);
+      canvas.dataset.pickedItem=part;
       const home=lab.items[part].body.translation();
       offset.copy(home).sub(p);
       plane.setFromNormalAndCoplanarPoint(up,p);
@@ -586,6 +588,7 @@ async function mount(canvas,q,options={}) {
       lab.move(drag.target);
     },
     onItemUp(cancelled) {
+      delete canvas.dataset.pickedItem;
       if (!cancelled && drag?.id==='Dropper' && !drag.moved) lab.squeezeDropper();
       drag=null;
       lab.release();
@@ -720,7 +723,7 @@ async function mount(canvas,q,options={}) {
     toggleCap:lab.toggleCap,rinseBeaker:lab.rinseBeaker,addLimestone:lab.addLimestone,
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
-    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);},
+    resetApparatus(){delete canvas.dataset.pickedItem;drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);},
     dispose(){cancelAnimationFrame(frame);keys.abort();unbind();effects.removeFromParent();
       bag.dispose();lab.dispose();bench.dispose();},
   };

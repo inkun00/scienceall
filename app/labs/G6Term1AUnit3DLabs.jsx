@@ -45,9 +45,7 @@ function Lab({quest,mountName,value,change}) {
     if (doses && Number(doses[1])+Number(doses[2])>40)
       logItems.push({label:'이전 기록 · '+labels[i],value:doses[0]+' · 넘쳐서 색 비교에서 제외했어요'});
   });
-  const save=mountName.startsWith('mountG6Motion')
-    ? next=>change(current=>({...next,tools:current?.tools}))
-    : change;
+  const save=next=>change(current=>({...next,tools:current?.tools}));
   return <Matter3DShell {...{mountName,loadRuntime,value}} change={save}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={guideItems}

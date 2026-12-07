@@ -339,3 +339,43 @@ test('a smaller piece moved from acid to water is not a same-size control',()=>
     assert.equal(lab.state.saved.previousControl,old);
     assert.ok(lab.state.saved.ready);
   }));
+
+test('a dirty tip changes the sample color without earning a clean comparison',()=>
+  experiment('indicator',lab=>{
+    lift(lab,'Dropper');
+    move(lab,0,.73,-.2);
+    move(lab,0,.24,-.2);
+    assert.equal(lab.state.tipPH,samples[1]);
+    move(lab,-.9,.73,-.2);
+    lab.squeezeDropper();advance(lab,30);
+    assert.equal(lab.state.colors[0],indicator(3.1).color);
+    assert.equal(lab.state.saved.entries[0],'');
+    lab.rinseDropper();lab.squeezeDropper();advance(lab,30);
+    assert.equal(lab.state.saved.entries[0],indicator(samples[0]).name);
+  }));
+
+test('releasing a squeezed dropper stops delivery and reset removes the spill',()=>
+  experiment('indicator',lab=>{
+    lift(lab,'Dropper');lab.setSqueezing(true);
+    lab.release();advance(lab,100);
+    assert.equal(lab.state.spills,1);
+    assert.deepEqual(lab.state.saved.entries,['','','']);
+    lab.reset();advance(lab,100);
+    assert.equal(lab.state.spills+lab.state.puddles.length+lab.state.drops.length,0);
+  }));
+
+test('lifting the probe before any inflow clears the live pH but keeps the control record',()=>
+  experiment('acidification',lab=>{
+    deposit(lab,'Probe',-.68);
+    const control=lab.state.saved.entries[0];
+    assert.match(control,/pH 7\.00/);
+    lift(lab,'Probe');
+    assert.equal(lab.state.reading,null);
+    assert.doesNotMatch(lab.state.message,/pH [\d.]+/);
+    assert.deepEqual(lab.state.saved.entries,[control,'']);
+    assert.equal(lab.state.saved.ready,false);
+    lab.reset();advance(lab,30);
+    assert.deepEqual(lab.state.saved.entries,['','']);
+    assert.deepEqual(lab.state.buffer,[0,0]);
+    assert.equal(lab.state.inletActive,false);
+  }));
