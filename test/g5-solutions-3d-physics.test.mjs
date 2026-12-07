@@ -621,3 +621,49 @@ test('a cup meets the outer glass and the immersed rod meets the inner glass',as
   assert.ok(position(lab,'Rod').x<b.x+.28);
   assert.ok(walls.some(w=>lab.physics.hasContact(lab.items.Rod.collider,w)));
 });
+
+test('a hand supporting the beaker cannot provide a scale reading',async t=>{
+  const lab=await setup(t,'dissolve');
+  assert.equal(lab.state.onScale,true);
+  assert.ok(lab.grab('Beaker0'));
+  // Keep the grab point on the pan. Contact alone is insufficient.
+  run(lab,.6);
+  assert.equal(lab.state.onScale,false);
+  assert.equal(lab.state.scaleGrams,0);
+  assert.equal(lab.state.saved.entries[0],'물 100 g');
+  lab.release();run(lab,1);
+  assert.equal(lab.state.onScale,true);
+  near(lab.state.scaleGrams,100,.01);
+});
+
+for (const q of solutionQuests) test(q+' reset releases the hand and restores a fresh experiment',async t=>{
+  let saved;
+  const lab=await setup(t,q,{onChange:s=>{saved=s;}});
+  const baseline=saved;
+  if (q==='compare') {
+    lift(lab,'Float');move(lab,-.65,.98,-.2);lab.release();run(lab,7);
+    assert.ok(saved.observations[0]);
+    lift(lab,'Float');
+  } else {
+    const id=q==='concentration' || q==='solute-type'?'Salt':'Sugar';
+    pour(lab,id,0,12);
+    assert.ok(lab.state.beakers[0][id.toLowerCase()]>=12-1e-5);
+    if(q==='temperature') lab.setHeat(80);
+    lift(lab,id);
+  }
+  lab.reset();run(lab,.8);
+  assert.equal(lab.state.held,null);
+  assert.equal(solutionReady(q,saved),false);
+  assert.deepEqual(saved.entries,baseline.entries);
+  assert.deepEqual(saved.observations,baseline.observations);
+  assert.deepEqual(saved.beakers,baseline.beakers);
+  assert.deepEqual(saved.cups,baseline.cups);
+  assert.deepEqual(saved.particles,[]);
+  assert.deepEqual(saved.spills,[]);
+  assert.equal(saved.spilledGrams,0);
+  assert.equal(saved.setpoint,20);
+  for(const [id,p] of Object.entries(baseline.poses)) {
+    const after=saved.poses[id];
+    near(Math.hypot(p.x-after.x,p.y-after.y,p.z-after.z),0,.04);
+  }
+});

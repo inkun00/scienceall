@@ -251,7 +251,8 @@ export async function createSolutionsApparatus(q,options={}) {
       if (cup(id)) state.cups[id]=saved?.cups?.[id]??Math.max(0,fullCup-beakers.reduce((n,b)=>n+b[id.toLowerCase()],0));
     }
     if (items.Piston) restoreSyringe(saved);
-    target=null; publishTime=0; serial=0;
+    target=null; stroke=null; publishTime=0; serial=0;
+    temperatureDwell.reset();
     scaleDwell.reset(); floatDwells.forEach(d=>d.reset());
     world.propagateModifiedBodyPositionsToColliders();
     if (items.Rod) state.beakers.forEach(checkStirSample);
@@ -405,7 +406,7 @@ export async function createSolutionsApparatus(q,options={}) {
     const b=state.beakers[0];
     if (platform) {
       const supported=physics.isSupportedOn(items.Beaker0,support);
-      const settled=scaleDwell.update(supported,dt).settled;
+      const settled=scaleDwell.update(supported && state.held!=='Beaker0',dt).settled;
       state.onScale=q==='dissolve' && settled;
       state.scaleGrams=state.onScale?b.water+b.sugar:0;
       state.onHotplate=q==='temperature' && supported;
@@ -620,7 +621,7 @@ async function mount(canvas,q,options={}) {
   if (scale) scale.mesh.position.z=.009;
   if (q==='compare') ['묽은 소금물 · 2 %','진한 소금물 · 24 %'].forEach((text,i)=>
     bench.createPlaque(text,'#27545e',lab.base(i).x,.12,.20,.57,.10,-1));
-  let scaleText='',drag=null,frame,previous;
+  let scaleText='',lastReading='',drag=null,frame,previous;
   const plane=new THREE.Plane(),hit=v();
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
@@ -720,6 +721,10 @@ async function mount(canvas,q,options={}) {
       deliver(state,lab.level(0),now);
       reading='소금 '+b.salt.toFixed(1)+' g · 물 '+b.water.toFixed(1)+' mL · '+pct.toFixed(1)+' %';
     } else reading=state.depth>0?'현재 잠긴 길이 약 '+(100*state.depth).toFixed(1)+' cm':'빨대 비중계를 비커에 넣으세요';
+    if (reading!==lastReading) {
+      lastReading=reading;
+      options.onLiveReading?.(reading);
+    }
     const lines=[reading];
     if (deliver) lines.push('급수 비커 '+state.sourceWater.toFixed(1)+' mL · 주사기 '+state.barrelWater.toFixed(1)+' mL');
     if (state.overflow>0) lines.push(warning);

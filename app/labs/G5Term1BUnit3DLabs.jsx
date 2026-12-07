@@ -78,9 +78,9 @@ function Lab({quest,mountName,value,change}) {
     readings.push({label:'비교 조건',value:notes[quest]?.[status]??comparisonNotes[status]??guide});
   }
   return <Matter3DShell {...{mountName,loadRuntime,value}}
-    change={change}
+    change={next=>change(current=>({...next,tools:current?.tools}))}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={guideItems} showLiveReading={false}
+    defaultHint={guide} guideItems={guideItems} showLiveReading="below"
     logItems={[...readings,...labels.map((label,i)=>{
       const o=value?.observations?.[i];
       const water=quest==='concentration' && o?` · 물 ${o.water.toFixed(1)} g`:'';
