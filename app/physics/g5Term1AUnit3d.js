@@ -1,22 +1,13 @@
+import { geologyRecord, geologyLessons } from './g5StrataGeology.js';
+import { moldSteps, moldRecord, cluesRecord } from './g5Fossil.js';
+export { moldSteps,moldHeights,fossils,fossilClues,fossilConclusions } from './g5Fossil.js';
 import { depositionRecord } from './g5Sediment.js';
 
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const rad = Math.PI / 180;
 export const sediments = ['자갈', '모래', '진흙'];
 export const rockNames = ['이암', '사암', '역암'];
-export const fossils = ['조개 화석', '고사리 화석', '공룡 발자국'];
-export const environments = ['바다나 그 주변', '습한 육지', '발자국이 남을 만큼 무른 땅'];
 const sampleLabels = ['왼쪽 표본','가운데 표본','오른쪽 표본'];
-export const fossilClues = [
-  '부채처럼 퍼진 줄무늬가 있어요. 이 표본은 바다에 사는 조개류의 껍데기로 알려져 있어요.',
-  '가운데 줄기 양쪽으로 작은 잎이 나 있어요. 이 고사리와 비슷한 식물은 물기가 많은 곳에서 잘 자라요.',
-  '세 발가락과 발바닥이 눌린 자국이에요. 공룡이 밟았을 때 땅이 어땠을지 생각해 보세요.',
-];
-export const fossilConclusions = [
-  '이곳이나 주변에 바다가 있었을 수 있어요.',
-  '주변에 고사리가 자라는 습한 땅이 있었을 수 있어요.',
-  '발자국이 찍힐 때 땅이 물렀을 수 있어요.',
-];
 export const boundaries = [.57, .42, .20]; // Top at .76, heights in model metres.
 const colors = ['갈색 / 적갈색', '적갈색 / 모래색', '모래색 / 회색'];
 export const focalLength = .84;
@@ -29,13 +20,6 @@ export const grainDescriptions = ['매우 고운 알갱이','모래 크기의 �
   .map((shape,i)=>shape+' · 약 '+grainSizes[i]+' mm');
 export const grainMatches = (sample,tag) => grainSizes[sample] !== undefined
   && classifyGrain(grainSizes[sample]) === rockNames[tag];
-const grainReading = i => classifyGrain(grainSizes[i])+' · '+grainSizes[i]+' mm';
-export const moldSteps = ['누르기','들어 올리기','덮기'];
-// Metres in the GLB. The shell's underside first touches the clay at y=.285.
-export const moldHeights = {clay:.25, radius:.035, align:.45, press:.26, lift:.37};
-const moldEvidence = ['껍데기를 찰흙 속으로 누름','껍데기의 줄무늬가 자국으로 남음','모래층이 자국을 덮음'];
-export const advanceMold = (stage, action) => stage + Number(stage < 3 && action === moldSteps[stage]);
-export const inferEnvironment = (i, answer) => Number.isInteger(i) && i>=0 && i<3 && environments[i]===answer;
 export function visibility(lampZ, blockZ) {
   if (Math.abs(lampZ-blockZ) <= .175) return '가려짐';
   return Math.abs(lampZ) <= .10 ? '보임' : '빛이 빗나감';
@@ -61,11 +45,10 @@ export const incidentAngle = x => Math.atan2(-x,.54)/rad;
 export const reflectedX = x => .56 * Math.tan(rad*reflectionAngle(incidentAngle(x)));
 
 export const lessons = {
-  deposition: ['수조에 쌓이는 층','컵을 수조 쪽으로 밀어 기울여요. 입구 아래 초록 원을 옆으로 옮기며 부어요. 컵을 당겨 세우거나 놓으면 멈춰요. 흙이 가라앉으면 손으로 밀어 펴고 꾹 눌러요.',[...sediments,'다지기 전후']],
-  layers: ['지층 단면의 경계 찾기','눈높이에서 색이 바뀌는 곳에 빨간 선을 맞추고 자를 놓으세요. 모형의 맨 위에서 선까지의 깊이가 기록돼요.',['첫째 경계','둘째 경계','셋째 경계']],
-  grains: ['퇴적암 감별대','확대경을 각 표본에 놓고 알갱이를 비교하세요. 진흙처럼 고우면 이암, 모래 크기면 사암, 둥근 자갈이 보이면 역암 이름표를 앞 홈에 놓으세요. 크기는 모형의 예시예요.',sampleLabels],
-  mold: ['화석 자국을 남기는 바닥','껍데기를 찰흙 가운데 위로 옮겨 놓으세요. 다시 잡아 아래로 눌렀다 놓고, 위로 들어 올려 놓으세요. 자국을 살펴본 뒤 모래 덮개로 덮으세요.',moldSteps],
-  clues: ['사라진 옛 환경의 증거','붓을 좌우로 쓸어 무늬를 드러내세요. 관찰 기록을 읽고 각 표본에 가장 잘 맞는 옛 환경을 골라 보세요. 다른 화석과 지층도 살펴야 추리를 뒷받침할 수 있어요.',sampleLabels],
+  deposition: ['수조에 쌓이는 층','컵을 수조 쪽으로 밀어 기울여요. 입구 아래 초록 원을 옆으로 옮기며 부어요. 컵을 당겨 세우거나 놓으면 멈춰요. 흙이 가라앉으면 손으로 밀어 펴고 꾹 눌러요.',[...sediments,'다지기 전후','혼합 시료 도착 순서']],
+  mold: ['조개껍데기 석고 본뜨기','껍데기를 찰흙 가운데 놓고 눌렀다가 들어 올려요. 석고 컵을 자국 위로 밀어 기울인 채 채우세요. 굳으면 흰 석고판을 위로 들어 분리해요.',moldSteps,['압입 깊이는 껍데기 아래쪽이 찰흙에 닿은 뒤 내려간 거리예요. 찰흙이 되튀지 않는다고 가정해요.','패인 공간의 부피에 두께 5 mm인 받침판 부피를 더해 필요한 석고 반죽의 양을 계산해요. 컵을 많이 기울일수록 빨리 흘러요.','수업 모형에서는 반죽을 채운 뒤 20분을 200배로 빠르게 보여 줘요. 실제 경화 시간은 석고 종류와 물의 비율, 온도에 따라 달라져요.']],
+  clues: ['지층의 시대와 환경 대조','붓으로 흙을 좌우로 쓸어 표본을 드러내요. 표본을 잡아 앞줄의 알맞은 자료 위에 놓고 시대와 퇴적 환경을 추리하세요.',sampleLabels,['왼쪽 앞에는 식물 조각을 포함한 석탄층, 가운데에는 마른 진흙이 갈라진 건열, 오른쪽에는 다른 지역의 쥐라기 후기 암모나이트 표본이 있어요.','짧은 기간 여러 지역에 살았던 생물은 지층의 시대를 대조하는 표준화석이 될 수 있어요. 특정 환경에 살았던 생물의 시상화석은 당시 환경을 추리하는 단서예요.','한 표본의 생김새만으로 시대나 장소를 확정하기 어려워요. 이 실험에서는 표본의 동정과 함께 발견된 퇴적물 정보를 제공해요.']],
+  ...geologyLessons,
   visibility: ['어두운 상자 속 표본','손전등으로 표본의 눈 쪽 면을 비추세요. 불투명한 판으로 빛길을 막았을 때와 비교하세요.',
     ['눈까지 빛이 닿을 때','불투명판으로 빛길을 막을 때'],[
       '손전등을 상자 뒤쪽으로 조금씩 밀어 노란 빛길을 표본 가운데에 맞춰 보세요. 청록색 화살표는 표본에서 여러 방향으로 반사된 빛 중 눈 쪽으로 가는 한 갈래예요.',
@@ -98,12 +81,15 @@ export const lessons = {
 export const defaults = {
   deposition:depositionRecord(),
   layers:{height:.63,measured:[0,0,0]}, grains:{seen:[false,false,false],tags:[-1,-1,-1]},
-  mold:{stage:0,aligned:0,pressedY:0,liftedY:0}, clues:{dust:[0,0,0]}, visibility:{lamp:.38,block:-.4},
+  mold:moldRecord(), clues:cluesRecord(), visibility:{lamp:.38,block:-.4},
   straight:{heights:[.35,.59,.39]}, reflection:{x:-.23}, refraction:{x:-.23}, lens:{distance:.36},
 };
 
 export function record(quest, saved={}) {
+  if (quest==='mold') return moldRecord(saved || {});
+  if (quest==='clues') return cluesRecord(saved || {});
   if (quest==='deposition') return depositionRecord(saved);
+  if (quest==='layers' || quest==='grains') return geologyRecord(quest,saved);
   const base=defaults[quest], state={};
   for (const [key,initial] of Object.entries(base)) {
     const input=saved?.[key];
@@ -113,41 +99,7 @@ export function record(quest, saved={}) {
     } else state[key]=Number.isFinite(input) ? input : initial;
   }
   state.entries=lessons[quest][2].map((_,i)=>typeof saved?.entries?.[i]==='string' ? saved.entries[i] : '');
-  if (quest==='layers') {
-    state.height=clamp(state.height,.16,surfaceHeight);
-    state.entries=state.measured.map((y,i)=>{
-      // Older saves recorded the nominal boundary with no cursor height.
-      if (!saved?.measured && state.entries[i]===boundaryReading(i)) y=boundaries[i];
-      state.measured[i]=boundaryAt(y)===i ? y : 0;
-      return state.measured[i] ? boundaryReading(i,y) : '';
-    });
-  } else if (quest==='grains') {
-    state.entries=state.tags.map((tag,i)=>{
-      if (!saved?.tags && state.entries[i]===grainReading(i)) tag=i;
-      state.tags[i]=state.seen[i] && grainMatches(i,tag) ? tag : -1;
-      return state.tags[i]>=0 ? grainReading(i) : '';
-    });
-  } else if (quest==='mold') {
-    const {clay,press,lift}=moldHeights;
-    if (!Number.isInteger(state.stage) || state.stage<0 || state.stage>3) state.stage=0;
-    if (saved?.pressedY===undefined && moldSteps.slice(0,state.stage)
-        .every((step,i)=>state.entries[i]===step+' 완료')) {
-      state.pressedY=clay;
-      state.liftedY=lift;
-    }
-    if (state.pressedY<clay || state.pressedY>press) state.stage=0;
-    if (state.stage>=2 && state.liftedY<lift) state.stage=1;
-    if (state.stage===0) state.pressedY=0;
-    if (state.stage<2) state.liftedY=0;
-    state.aligned=Number(state.stage===1 || (state.stage===0 && state.aligned===1));
-    state.entries=moldEvidence.map((e,i)=>state.stage>i ? e : '');
-  } else if (quest==='clues') {
-    state.dust=state.dust.map(d=>clamp(d,0,1));
-    state.entries=state.entries.map((answer,i)=>{
-      if (answer===['얕은 바다','습한 숲'][i]) answer=environments[i];
-      return state.dust[i]===1 && inferEnvironment(i,answer) ? answer : '';
-    });
-  } else if (quest==='refraction') {
+  if (quest==='refraction') {
     state.medium=[0,1,2].includes(saved?.medium)?saved.medium:0;
     state.underwater=saved?.underwater===true;
     // Each trial carries its own material and direction. An old display string

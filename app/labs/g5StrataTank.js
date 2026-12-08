@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { sediments, clamp } from '../physics/g5Term1AUnit3d.js';
 import {
-  advancePour, brushRadius, capacity, cellCenter, cellHeight, cellIndex,
+  advancePour, stirColumn, brushRadius, capacity, cellCenter, cellHeight, cellIndex,
   cupLip, compact, floorY, pourAngle, pourUnit, soilColors, spillY, sweepStride, sweepTo, waterY,
 } from '../physics/g5Sediment.js';
 import { createSurface } from './g5SedimentSurface.js';
@@ -12,7 +12,7 @@ const within=p=>({x:clamp(p.x,-.614,.614),z:clamp(p.z,-.504,.064)});
 const index=p=>cellIndex(p.x,p.z);
 const holdTime=.24;
 
-export function createTank({node,home,move,plaque,effects,options,bench,targets,highlights}) {
+export function createTank({node,home,move,plaque,effects,options,bench,targets,highlights,register}) {
   const renderSoil=createSurface(effects,targets,bench.ownedTex);
   const grainShape=new THREE.IcosahedronGeometry(1,0);
   const matrix=new THREE.Matrix4();
@@ -61,7 +61,19 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
   effects.add(floor);
   targets.push(floor);
 
-  let cup,stroke,heights,maximum,range;
+  const mixer=new THREE.Group();
+  mixer.name='Mixer';
+  mixer.position.set(.99,.12,-.22);
+  const grip=new THREE.MeshStandardMaterial({color:0x237a84});
+  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.46,12),grip);
+  shaft.position.y=.26;
+  const paddle=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.045),grip);
+  paddle.position.y=.055;
+  mixer.add(shaft,paddle);
+  effects.add(mixer);
+  register('Mixer');
+  plaque('혼합 막대',.99,.13,.04,.42);
+  let cup,stroke,stir,heights,maximum,range;
   function setTilt(id,degrees) {
     cup.tilt=clamp(degrees,0,90);
     node(id).rotation.z=-cup.tilt*Math.PI/180;
@@ -101,6 +113,7 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
       const action=!n?'빈 컵':cup.tilt>pourAngle?'붓는 중':'멈춤';
       return (lip.inside?'수조 안':'수조 밖')+' · '+Math.round(cup.tilt)+'° · '+action+' · '+n+'묶음 남음';
     }
+    if (stir) return stir.sampled?'혼합 시료가 가라앉는 중':'세 층이 겹친 곳에서 막대를 좌우로 저으세요';
     if (state.sinking.length) return '이동 중 '+state.sinking.reduce((sum,p)=>sum+p.n,0)+'묶음 · 가장 두꺼운 곳 '+cm(maximum);
     if (!maximum) return '컵을 잡고 수조 쪽으로 밀어 보세요.';
     const action=stroke?.sweeping?'미는 중 · ':stroke?.pressed?'다지는 중 · ':'';
@@ -126,8 +139,12 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
 
   return {
     view,
-    reset() {cup=stroke=heights=null;},
+    reset() {cup=stroke=stir=heights=null;},
     start(state,id,pick) {
+      if (id==='Mixer') {
+        stir={distance:0,sampled:false};
+        return 'horizontal';
+      }
       if (id==='Hand') {
         if (state.sinking.length || !maximum) {
           options.onHint?.('알갱이가 모두 가라앉으면 흙을 밀거나 꾹 눌러 보세요.');
@@ -149,16 +166,33 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
       cup={i,position:node(id).position,tilt:0,credit:0};
       return 'horizontal';
     },
-    drag(state,id,p) {
+    drag(state,id,p,old) {
+      if (id==='Mixer') {
+        p.y=floorY;
+        move(id,p);
+        if (index(p)>=0 && index(old)>=0 && cellHeight(state,index(p))>0) {
+          stir.distance+=Math.hypot(p.x-old.x,p.z-old.z);
+          if (!stir.sampled && stir.distance>=.12 && stirColumn(state,p)) {
+            heights=null;
+            stir.sampled=true;
+          }
+        }
+        return;
+      }
       if (id==='Hand') return dragHand(state,p);
-      p.y=cup.uprightZ!==undefined ? .78 : .08+.70*clamp((.45-p.z)/.21,0,1);
+      p.y=clamp((cup.uprightZ!==undefined ? .78 : .08+.70*clamp((.45-p.z)/.21,0,1))+(cup.heightOffset||0),.08,.96);
       p.x=clamp(p.x,-1.28,1.15);
       move(id,p);
       // Reach even the front row by touch. Passing the back rim spills.
       setTilt(id,((cup.uprightZ??.225)-p.z)*330);
     },
+    height(state,id,delta,p) {
+      if (!cup) return;
+      cup.heightOffset=(cup.heightOffset||0)+delta;
+      cup.position.y=p.y;
+    },
     wheel(id,delta) {
-      if (!cup) return Boolean(stroke);
+      if (!cup) return Boolean(stroke || stir);
       cup.position.y=.78;
       setTilt(id,cup.tilt+Math.sign(delta)*12);
       // Keep the wheel adjustment on lateral drags. Pulling back still rights the cup.
@@ -183,6 +217,13 @@ export function createTank({node,home,move,plaque,effects,options,bench,targets,
       return changed;
     },
     release(state,id,p,cancelled) {
+      if (id==='Mixer') {
+        const sampled=stir.sampled;
+        stir=null;
+        home(id);
+        return sampled?'다시 뜬 혼합 시료에서 무엇이 먼저 바닥에 닿는지 보세요.'
+          :'자갈 → 모래 → 진흙이 겹친 곳에서 막대를 왕복하세요.';
+      }
       if (id==='Hand') {
         const {k,before,range,pressed,moved,sweeping}=stroke;
         stroke=null;

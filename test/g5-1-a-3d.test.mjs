@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as fossil from '../app/physics/g5Fossil.js';
 import * as tank from '../app/physics/g5Sediment.js';
 import * as s from '../app/physics/g5Term1AUnit3d.js';
 
@@ -11,14 +12,13 @@ test('saves derive readiness from observed evidence',()=>{
   for (const quest of ['deposition','layers','grains','mold','clues']) {
     assert.equal(s.record(quest,{ready:true,entries:['x','x','x','x']}).ready,false);
   }
-  assert.equal(s.record('clues',{entries:s.environments}).ready,false);
-  assert.ok(s.record('clues',{dust:[1,1,1],entries:['얕은 바다','습한 숲',s.environments[2]]}).ready);
-  assert.ok(s.record('mold',{stage:3,entries:s.moldSteps.map(x=>x+' 완료')}).ready);
+  assert.equal(s.record('clues',{dust:[1,1,1],entries:['얕은 바다','습한 숲','흔적']}).ready,false);
+  assert.equal(s.record('mold',{stage:3,entries:['누르기 완료','들어 올리기 완료','덮기 완료']}).stage,2);
   assert.equal(s.record('mold',{stage:3,pressedY:.4,liftedY:.5}).stage,0);
   assert.equal(s.record('mold',{stage:3,pressedY:.25,liftedY:.27}).stage,1);
   assert.deepEqual(s.record('grains',{tags:[1,0,2],seen:[true,true,false]}).tags,[-1,-1,-1]);
   const layers=s.record('layers',{measured:[.581,.413,.2]});
-  assert.ok(layers.ready);
+  assert.equal(layers.ready,false); // deformation observations are still missing
   assert.match(layers.entries[0],/17\.9 cm$/);
 });
 test('three internal boundaries measured from the upper surface',()=>{
@@ -33,14 +33,35 @@ test('grain size identifies mudstone, sandstone and conglomerate',()=>{
   assert.equal(s.classifyGrain(1/16),'사암');
   assert.equal(s.classifyGrain(2),'역암');
 });
-test('press, lift and cover form the mold in order',()=>{
-  assert.equal(s.advanceMold(0,'덮기'),0);
-  assert.equal(s.advanceMold(1,'덮기'),1);
-  assert.equal(s.moldSteps.reduce(s.advanceMold,0),3);
+test('a deeper mold takes more plaster and cures only after filling',()=>{
+  const state=s.record('mold',{stage:2,pressedY:.25,liftedY:.45});
+  assert.ok(state.capacity>fossil.castVolume(.26));
+  assert.equal(fossil.advancePlaster(s.record('mold'),1,70,true),false);
+  assert.equal(fossil.advancePlaster(state,1,70,false),false);
+  assert.equal(fossil.advancePlaster(state,1,20,true),false);
+  fossil.advancePlaster(state,1,70,true);
+  assert.ok(state.poured>0 && state.poured<state.capacity);
+  assert.equal(s.record('mold',{...state,cured:360,separated:.5}).ready,false);
+  fossil.advancePlaster(state,100,70,true);
+  assert.equal(state.stage,3);
+  fossil.advancePlaster(state,3,0,false);
+  assert.equal(state.cured,600);
+  assert.equal(s.record('mold',{...state,separated:.5}).ready,false);
+  fossil.advancePlaster(state,3,0,false);
+  assert.equal(state.stage,4);
+  assert.equal(s.record('mold',{...state,separated:.36}).ready,false);
+  assert.ok(s.record('mold',{...state,separated:.45}).ready);
 });
-test('each fossil provides evidence about its environment',()=>{
-  for (let i=0;i<3;i++) for (let j=0;j<3;j++)
-    assert.equal(s.inferEnvironment(i,s.environments[j]),i===j);
+test('only revealed specimens with matching independent evidence count',()=>{
+  const evidence={evidenceVersion:1,dust:[1,1,1],matches:[2,0,1]};
+  assert.ok(s.record('clues',evidence).ready);
+  for(let i=0;i<3;i++) {
+    const dust=[1,1,1],matches=[2,0,1];
+    dust[i]=.99;
+    assert.equal(s.record('clues',{...evidence,dust}).ready,false);
+    matches[i]=(matches[i]+1)%3;
+    assert.equal(s.record('clues',{...evidence,matches}).ready,false);
+  }
 });
 test('sample illumination and occlusion require an aligned lamp',()=>{
   const lit=optics('visibility',{lamp:0,block:.4});

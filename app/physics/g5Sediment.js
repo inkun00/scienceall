@@ -1,8 +1,8 @@
 // Ferguson & Church (2004), eq. 4. Quartz grains in still water at 20 °C.
 // https://geoweb.uwyo.edu/geol5330/FergusonChurch_GrainSettling_JSR04.pdf
-export function settlingSpeed(mm) {
+export function settlingSpeed(mm, {grainDensity=2650,waterDensity=1000}={}) {
   const d = mm / 1000;
-  const rg = 1.65 * 9.81;
+  const rg = Math.max(0,grainDensity/waterDensity-1) * 9.81;
   return rg * d * d / (18e-6 + Math.sqrt(.75 * rg * d ** 3));
 }
 
@@ -17,7 +17,14 @@ const speeds = diameters.map(settlingSpeed);
 // Add the same water velocity to every grain in the classroom animation.
 // This compresses the wait for fines while preserving all speed differences.
 const classroomVelocities = speeds.map(v => v + (classroomSpeed-1)*speeds[2]);
-const waterSpeed = (i,speed) => speed===classroomSpeed ? classroomVelocities[i] : speeds[i]*speed;
+export const sandDensities=[2650,4000]; // kg/m³; the second is a model comparison specimen.
+const denseSandSpeed=settlingSpeed(diameters[1],{grainDensity:sandDensities[1]});
+function waterSpeed(i,speed,sandDensity) {
+  if (i===1 && sandDensity===sandDensities[1]) {
+    return speed===classroomSpeed ? denseSandSpeed+(classroomSpeed-1)*speeds[2] : denseSandSpeed*speed;
+  }
+  return speed===classroomSpeed ? classroomVelocities[i] : speeds[i]*speed;
+}
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 const indices = [0, 1, 2];
@@ -77,14 +84,50 @@ function migrate(state,saved) {
   return fullCups && saved.entries?.[3] ? Infinity : finite(saved.pressBefore,0)*volumeScale;
 }
 
+// Read the bed from the bottom up. Compaction can split a single material band.
+export function gradedColumn(stack) {
+  const bands=stack.filter((layer,i)=>i===0 || layer.i!==stack[i-1].i);
+  return bands.length===3 && bands.every((layer,i)=>layer.i===i);
+}
+
+// Lift a small representative sample into suspension. Removing sediment from
+// the actual bed keeps the solid inventory constant even across save/resume.
+export function stirColumn(state,point) {
+  if (state.sinking.length || state.sortArrival.length) return false;
+  const k=cellIndex(point.x,point.z);
+  if (k<0 || !gradedColumn(state.cells[k])) return false;
+  const near=[k,...neighbors[k].map(n=>n.index)];
+  const amount=i=>near.reduce((sum,j)=>sum+state.cells[j].reduce((n,l)=>n+(l.i===i?l.n:0),0),0);
+  if (indices.some(i=>amount(i)<pourUnit)) return false;
+  for (const i of indices) {
+    let need=pourUnit;
+    for (const j of near) {
+      for (const layer of state.cells[j]) {
+        if (!need || layer.i!==i) continue;
+        const take=Math.min(need,layer.n);
+        layer.height*=1-take/layer.n;
+        layer.n-=take;
+        need-=take;
+      }
+      state.cells[j]=state.cells[j].filter(l=>l.n>0);
+      if (!need) break;
+    }
+    state.sinking.push({i,n:pourUnit,...cellCenter(k),y:waterY,v:0,mixed:true});
+  }
+  state.comparison=null;
+  state.pressBefore=0;
+  return true;
+}
+
 export function depositionRecord(saved={}) {
   saved ??= {};
   const state = {
     speed: speedOptions.includes(saved.speed) ? saved.speed : classroomSpeed,
+    sandDensity:sandDensities.includes(saved.sandDensity)?saved.sandDensity:sandDensities[0],
     elapsed: Math.max(0, finite(saved.elapsed, 0)),
     classroomElapsed: Math.max(0, finite(saved.classroomElapsed, 0)),
     cells: Array.from({length:size},()=>[]), sinking: [], spilled: [0,0,0], spills: [], remaining: [capacity,capacity,capacity],
-    pressBefore: 0, migrated: saved.migrated===true, hand:null, comparison:null,
+    sortArrival: [], pressBefore: 0, migrated: saved.migrated===true, hand:null, comparison:null,
   };
   let before=finite(saved.pressBefore,0);
   if (Array.isArray(saved.cells)) {
@@ -124,7 +167,7 @@ export function depositionRecord(saved={}) {
       const {n=1}=p; // Older particles represented a whole bundle.
       if ((n!==pourUnit && n!==1) || n>state.remaining[p.i]) continue;
       if (key==='sinking' && cellIndex(p.x,p.z)<0) continue;
-      state[key].push({i:p.i,n,x:p.x,y:p.y,z:p.z,v:finite(p.v,0)});
+      state[key].push({i:p.i,n,x:p.x,y:p.y,z:p.z,v:finite(p.v,0),...(p.mixed===true && key==='sinking'?{mixed:true}:{})});
       state.remaining[p.i]-=n;
       if (key==='spills') state.spilled[p.i]+=n;
     }
@@ -137,6 +180,10 @@ export function depositionRecord(saved={}) {
   const digits=state.pressBefore ? Math.max(2,Math.ceil(-Math.log10((before-height)*100))) : 2;
   const cm=h=>(100*h).toFixed(digits)+' cm';
   state.entries.push(state.pressBefore ? cm(before)+' → '+cm(height) : '');
+  if (Array.isArray(saved.sortArrival) && saved.sortArrival.length<=3 &&
+      saved.sortArrival.every((v,i)=>v===i)) state.sortArrival=[...saved.sortArrival];
+  const sorted=state.sortArrival.length===3 && state.cells.some(gradedColumn);
+  state.entries.push(sorted ? '혼합 시료 도착 · 자갈 → 모래 → 진흙' : '');
   state.ready = state.entries.every(Boolean);
   return state;
 }
@@ -171,12 +218,12 @@ function fall(p,dt) {
   p.v += 9.81*dt;
 }
 
-function advanceParticle(p,dt,speed) {
+function advanceParticle(p,dt,speed,sandDensity) {
   const air = airTime(p);
   if (dt<air) {
     fall(p,dt);
   } else {
-    p.y = Math.min(p.y,waterY)-(dt-air)*waterSpeed(p.i,speed);
+    p.y = Math.min(p.y,waterY)-(dt-air)*waterSpeed(p.i,speed,sandDensity);
     p.v = 0;
   }
 }
@@ -243,17 +290,19 @@ export function settle(state,dt,speed=1) {
       const top = floorY+cellHeight(state,cellIndex(p.x,p.z));
       const air = airTime(p);
       firstEntry = Math.min(firstEntry,air);
-      const t = air+Math.max(0,Math.min(waterY,p.y)-top)/waterSpeed(p.i,speed);
+      const t = air+Math.max(0,Math.min(waterY,p.y)-top)/waterSpeed(p.i,speed,state.sandDensity);
       if (t<contact) {contact=t;first=j;}
     });
     const step = Math.min(dt,contact);
-    state.sinking.forEach(p=>advanceParticle(p,step,speed));
+    state.sinking.forEach(p=>advanceParticle(p,step,speed,state.sandDensity));
     // The classroom animation has no single physical time multiplier.
     if (speed===classroomSpeed) state.classroomElapsed+=step;
     else state.elapsed += step + Math.max(0,step-firstEntry)*(speed-1);
     if (contact>dt) break;
     dt -= step;
-    deposit(state,state.sinking.splice(first,1)[0]);
+    const particle=state.sinking.splice(first,1)[0];
+    deposit(state,particle);
+    if (particle.mixed) state.sortArrival.push(particle.i);
   }
   return state.sinking.length<count;
 }

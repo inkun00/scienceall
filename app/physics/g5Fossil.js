@@ -1,0 +1,80 @@
+export const moldHeights={clay:.25,radius:.035,align:.45,press:.26,lift:.37};
+export const moldSteps=['누르기','모형 제거','석고 붓기','경화','분리'];
+export const cureSeconds=1200, cureSpeed=200;
+export const castBase={width:.32,length:.30,z:-.097,thickness:.005};
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+const finite=n=>Number.isFinite(n)?n:0;
+// The GLB shell consists of nine ellipsoidal ribs. Scene distances are metres.
+export function shellDepth(x,z,y) {
+  let depth=0;
+  for(let j=-4;j<=4;j++){
+    const a=j*.18,c=Math.cos(a),s=Math.sin(a),dx=x-.10*s,dz=z+.10*c;
+    const u=(c*dx+s*dz)/.023,v=(-s*dx+c*dz)/.135;
+    depth=Math.max(depth,.035*Math.sqrt(Math.max(0,1-u*u-v*v))-(y-.25));
+  }
+  return depth;
+}
+const volumes=new Map();
+export function castVolume(y) {
+  if(volumes.has(y))return volumes.get(y);
+  const {width,length,z,thickness}=castBase,n=48;
+  let sum=0;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)
+    sum+=shellDepth(((i+.5)/n-.5)*width,z+((j+.5)/n-.5)*length,y);
+  const ml=Math.round(1e6*width*length*(thickness+sum/(n*n)));
+  if(volumes.size>64)volumes.clear();
+  volumes.set(y,ml);
+  return ml;
+}
+export function moldRecord(saved={}) {
+  let y=finite(saved.pressedY),lift=finite(saved.liftedY);
+  if(saved.pressedY===undefined && saved.entries?.[0]==='누르기 완료') {
+    y=.26;
+    if(saved.entries[1]==='들어 올리기 완료')lift=.37;
+  }
+  const pressed=Number.isInteger(saved.stage) && saved.stage>=1 && saved.stage<=5 && y>=.25 && y<=.26;
+  const removed=pressed && lift>=.37 && lift<=.96 && saved.stage>=2;
+  const capacity=pressed ? castVolume(y) : 0;
+  const poured=removed && saved.poured>=0 && saved.poured<=capacity ? finite(saved.poured) : 0;
+  const full=removed && poured===capacity;
+  const cured=full && saved.cured>=0 && saved.cured<=cureSeconds ? finite(saved.cured) : 0;
+  const separated=cured===cureSeconds && finite(saved.separated)>=.40 && saved.separated<=.96 ? saved.separated : 0;
+  const stage=separated?5:cured===cureSeconds?4:full?3:removed?2:pressed?1:0;
+  const entries=[pressed && ((.285-y)*1000).toFixed(1)+' mm 압입',removed && ((lift-y)*100).toFixed(1)+' cm 들어 올림',
+    full && capacity+' mL',cured===cureSeconds && '모형 시간 20분',separated && ((separated-.25)*100).toFixed(1)+' cm 들어 올려 분리'].map(v=>v||'');
+  return {stage,pressedY:pressed?y:0,liftedY:removed?lift:0,aligned:Number(stage===1 || (stage===0 && saved.aligned===1)),capacity,poured,cured,separated,entries,ready:stage===5};
+}
+export function advancePlaster(s,seconds,angle,overImpression) {
+  if(!Number.isFinite(seconds) || seconds<=0)return false;
+  if(s.stage===2 && overImpression && Number.isFinite(angle) && angle>25) {
+    const rate=440*Math.sin((clamp(angle,25,85)-25)*Math.PI/180);
+    s.poured=Math.min(s.capacity,s.poured+rate*seconds);
+    if(s.poured===s.capacity)s.stage=3;
+    return true;
+  }
+  if(s.stage===3) {
+    s.cured=Math.min(cureSeconds,s.cured+seconds*cureSpeed);
+    if(s.cured===cureSeconds)s.stage=4;
+    return true;
+  }
+  return false;
+}
+export const fossils=['페리스핑크테스 암모나이트','고사리 잎 화석','공룡 발자국'];
+export const evidenceCards=['석탄층 · 식물 조각','이암층 · 건열','시대별 표본 · 쥐라기 후기'];
+export const fossilMatches=[2,0,1];
+export const fossilClues=[
+  '돌돌 말린 껍데기의 갈비 무늬가 시대별 표본의 페리스핑크테스와 일치해요. 이 암모나이트는 여러 지역의 쥐라기 후기 지층에서 발견돼요.',
+  '잎맥과 작은 잎이 남았어요. 습지 식물의 잎과 함께 유기물이 많이 쌓인 층을 찾아보세요.',
+  '세 발가락이 눌린 흔적이에요. 물기가 있어 발이 찍혔다가 물이 빠져 갈라질 수 있는 퇴적물을 찾아보세요.',
+];
+export const fossilConclusions=[
+  '표준화석으로 시대 대조 · 두 지층 모두 쥐라기 후기에 쌓였을 가능성이 있어요.',
+  '시상화석으로 환경 대조 · 식물 화석과 석탄층은 주변에 식물이 무성한 습지가 있었음을 뒷받침해요.',
+  '흔적 화석과 퇴적 구조 대조 · 물에 젖었다가 마르는 무른 땅이었을 수 있어요.',
+];
+export function cluesRecord(saved={}) {
+  const dust=fossils.map((_,i)=>i===0 && saved.evidenceVersion!==1 ? 0:clamp(finite(saved.dust?.[i]),0,1));
+  const matches=fossils.map((_,i)=>dust[i]===1 && saved.matches?.[i]===fossilMatches[i]?fossilMatches[i]:-1);
+  const entries=matches.map((m,i)=>m>=0?fossilConclusions[i]:'');
+  return {evidenceVersion:1,dust,matches,entries,ready:entries.every(Boolean)};
+}

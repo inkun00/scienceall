@@ -1,12 +1,13 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import {
-  lessons, record, environments, fossilClues, fossilConclusions, grainDescriptions, rockNames, sediments, lightPath, media,
+  lessons, record, fossils, fossilClues, fossilConclusions, sediments, lightPath, media,
 } from '../physics/g5Term1AUnit3d.js';
-import { capacity, classroomSpeed, speedOptions, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed, soilColors } from '../physics/g5Sediment.js';
+import { capacity, classroomSpeed, sandDensities, speedOptions, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed, soilColors } from '../physics/g5Sediment.js';
 import './g5-strata.css';
 
-const loadRuntime=()=>import('./g5Term1AUnit3dRuntime.js');
+const loadStrata=()=>import('./g5Term1AUnit3dRuntime.js');
+const loadLight=()=>import('./g5Light3dRuntime.js');
 
 const cm=metres=>(100*metres).toFixed(2)+' cm';
 const mudSeconds=(waterY-floorY)/settlingSpeed(diameters[2]);
@@ -17,8 +18,8 @@ function elapsedTime(seconds) {
 const depositionGuide=[
   '컵을 더 기울일수록 흙이 빨리 나와요. 컵을 잡은 채 마우스 휠을 굴려도 기울기를 바꿀 수 있어요. 다음 재료는 아래층을 고르게 편 뒤에 부어 보세요.',
   '흙이 모두 가라앉으면 ‘위에서 보기’를 눌러 보세요. 흙을 톡 짚으면 그곳의 층을 볼 수 있어요. 높은 곳에서 낮은 쪽으로 여러 번 밀어 보세요. 손을 뗀 뒤 한곳을 1초쯤 꾹 누르면 흙이 다져져요.',
-  '세 재료를 조금씩이라도 쌓고 다지면 기록이 완성돼요. 더 부었다면 새로 쌓인 곳을 다시 다져 보세요. ‘시점 초기화’를 누르면 컵까지 모두 보여요.',
-  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 1배에서는 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요. 600배에서는 물속 속도를 모두 600배로 높여요.`,
+  '같은 곳에 자갈, 모래, 진흙을 차례로 부어 세 층을 만들어요. 혼합 막대를 그곳에서 좌우로 저으면 세 재료가 함께 떠올라요. 도착 순서를 관찰한 뒤 흙을 다져요. 더 부었다면 새로 쌓인 곳을 다시 다져 보세요. ‘시점 초기화’를 누르면 컵까지 모두 보여요.',
+  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 1배에서는 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요. 모래를 붓기 전에는 같은 입경의 고밀도 시료로 바꾸어 비교할 수 있어요. 600배에서는 물속 속도를 모두 600배로 높여요.`,
   '‘수업용 빠르게’에서는 세 재료의 물속 속도에 같은 값을 더해요. 자갈, 모래, 진흙 순으로 빠르지만 실제 속도의 비율은 달라져요. 수조 안에서 알갱이가 떨어지는 동안 수업용 관찰 시간과 1배·600배의 모형 시간을 따로 재요.',
   '한곳에 많이 부어 흙이 수면 가까이 쌓이면 새로 들어온 흙이 옆으로 퍼져요. 이 수조의 수면 높이는 일정해요.',
   '흙은 한 묶음을 여덟 등분해서 부어요. 바닥을 작은 칸으로 나누어 쌓인 양과 빈틈으로 두께를 계산해요. 흙이 흘러나오고 퍼지고 다져지는 정도는 수업용 예시예요. 물살, 알갱이의 뭉침, 암석으로 굳는 과정은 다루지 않아요.',
@@ -63,28 +64,18 @@ function SedimentLog({state}) {
       <p>{comparison.kind==='tamp'?'누른':'출발한'} 곳의 두께 {cm(comparison.before)} → {cm(heights[comparison.k])}</p>
       <p>수조 전체 높이 차 {cm(comparison.range)} → {cm(high-low)}</p>
     </div>}
+    <p>혼합 시료 도착 순서 · {state.sortArrival.map(i=>sediments[i]).join(' → ') || '관찰 전'}</p>
     <p>수조 전체 평균 두께 {cm(bedHeight(state))}</p>
     {state.entries[3] && <p>다지기 전 → 후 평균 두께 · {state.entries[3]}</p>}
     <p>뒤집히거나 흐트러지지 않은 지층에서는 아래층일수록 먼저 쌓였어요.</p>
   </div>;
 }
 
-function FossilLog({controls,state,label,i}) {
-  const [retry,setRetry]=React.useState(false);
-  const found=state.dust[i]===1, answer=state.entries[i];
-  return <div className="strata-fossil">
-    {found ? fossilClues[i] : '붓으로 흙을 털어 내세요.'}
-    <select aria-label={label+'의 옛 환경'} disabled={!found || Boolean(answer)} value={answer}
-      onChange={e=>{
-        setRetry(e.target.value!==environments[i]);
-        controls.current?.infer(i,e.target.value);
-      }}>
-      <option value="">옛 환경 고르기</option>
-      {[environments[2],environments[0],environments[1]].map(env=><option key={env}>{env}</option>)}
-    </select>
-    {answer ? <strong>{fossilConclusions[i]}</strong>
-      : found && retry && <span>표본의 단서를 읽고 다시 골라 보세요.</span>}
-  </div>;
+function FossilLog({state,i}) {
+  return <div className="strata-fossil">{state.dust[i]===1 ? <>
+    <strong>{fossils[i]}</strong><p>{fossilClues[i]}</p>
+    {state.matches[i]>=0 ? fossilConclusions[i] : '표본을 알맞은 앞줄 자료 위로 옮기세요.'}
+  </> : '흙을 털어 낸 면적 '+Math.round(state.dust[i]*100)+'%'}</div>;
 }
 
 function LightTools({quest,controls}) {
@@ -102,30 +93,32 @@ function Lab({quest,mountName,value,change}) {
   const state=record(quest,value);
   const deposition=quest==='deposition';
   const strata=mountName.startsWith('mountG5Strata');
+  const loadRuntime=strata ? loadStrata : loadLight;
   const logItems=deposition ? [{label:'수조 관찰 기록',value:<SedimentLog state={state}/>}]
     : labels.map((label,i)=>{
     let result=state.entries[i] || '관찰 전';
-    if (quest==='grains' && state.seen[i]) {
-      result=grainDescriptions[i]+' · '+(state.entries[i] ? rockNames[state.tags[i]] : '이름표를 놓으세요');
-    }
     if (quest==='mold' && i===0 && state.aligned && state.stage===0) result='껍데기를 아래로 누르세요';
-    if (quest==='clues') result=controls=><FossilLog key={state.dust[i]===1} {...{controls,state,label,i}}/>;
+    if (quest==='clues') result=<FossilLog state={state} i={i}/>;
     return {label,value:result};
   });
   const lightGuide=['손가락이나 마우스로 기구를 끌어요. 손을 놓고 기구가 멈추면 기록해요. 두 손가락을 벌리면 확대돼요.',
     ...(quest==='lens'?[]:['‘돌리기’를 누르고 광원이나 거울을 좌우로 끌어요. PC에서는 기구를 잡은 채 Q/E 또는 Shift+휠로도 돌려요.']),
     ...(quest==='straight'?['‘높이’에서 위아래로 끌면 깊이는 그대로예요. ‘기울기’에서는 손전등의 앞쪽을 올리거나 내려요. PC에서는 Alt+드래그와 Shift+Q/E로도 조절해요.']:[]),
     ...details];
-  const save=strata ? change : next=>change(current=>({...next,tools:current?.tools}));
+  const save=next=>change(current=>({...next,tools:current?.tools}));
   return <Matter3DShell {...{value,mountName,loadRuntime,logItems}} change={save} showLiveReading={strata || 'below'}
     resetLabel="기구·기록 초기화"
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={guide} guideItems={[guide,...(deposition ? depositionGuide : strata ? [] : lightGuide)]}
+    defaultHint={guide} guideItems={[guide,...(strata ? [...(deposition ? depositionGuide : details),'기구를 잡은 채 Q/E 또는 Shift+휠로 높이를 조절해요.'] : lightGuide)]}
     toolbar={controls=><div className={strata ? 'story-controls-row strata-toolbar' : 'story-controls-row'}>
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
       {(deposition || !strata) && <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>}
       {!strata && quest!=='lens' && <LightTools key={quest} {...{quest,controls}}/>}
       {deposition && <div className="strata-time" role="group" aria-label="가라앉는 과정 보기">
+        <label>모래 밀도 <select value={state.sandDensity} disabled={state.remaining[1]!==capacity}
+          onChange={e=>controls.current?.setSandDensity(Number(e.target.value))}>
+          {sandDensities.map(d=><option key={d} value={d}>{d} kg/m³</option>)}
+        </select></label>
         <span>{state.speed===classroomSpeed
           ? <>관찰 시간 <b>{elapsedTime(state.classroomElapsed)}</b></>
           : <>모형 시간 <b>{elapsedTime(state.elapsed)}</b></>}</span>
@@ -135,7 +128,7 @@ function Lab({quest,mountName,value,change}) {
       {deposition && <small className="strata-time-note">
         수면에서 빈 바닥까지 진흙은 1배에서 약 {Math.round(mudSeconds/60)}분, 600배에서 {(mudSeconds/600).toFixed(1)}초 걸려요.
         {' '}‘수업용 빠르게’는 진흙을 {classroomSpeed}배로 보여 줘서 {(mudSeconds/classroomSpeed).toFixed(1)}초 걸려요. 자갈과 모래는 움직임이 보이도록 배율을 낮췄어요. 물속에서만 빨라져요.
-        <strong className="strata-gesture">다 가라앉으면 흙이나 손을 잡아요. 낮은 쪽으로 밀어 펴고, 손을 뗐다 꾹 눌러 다져요.</strong>
+        <strong className="strata-gesture">세 층이 겹치면 막대를 저어 혼합 시료를 띄우세요. 다 가라앉으면 흙이나 손을 잡아요. 낮은 쪽으로 밀어 펴고, 손을 뗐다 꾹 눌러 다져요.</strong>
         {state.migrated && <span>예전 기록에는 위치가 없어 재료를 바닥에 나누어 놓았어요. 재료의 양과 순서는 유지하고 평균 두께는 새 모형에 맞춰 ⅛로 바꿨어요. 처음부터 붓고 싶으면 기구·기록을 초기화하세요.</span>}
       </small>}
       {quest==='visibility' && <button type="button" aria-pressed={Boolean(value?.translucent)}

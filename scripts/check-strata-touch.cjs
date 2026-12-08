@@ -46,6 +46,26 @@ function observe() {
           if (ray.intersectObjects(targets, false)[0]?.object.userData.part === id) return { x, y };
         }
       }
+      // Slim handles and the shell ribs may fall between grid points after a pinch.
+      const object=node(id);
+      const triangles=[];
+      object.traverse(mesh=>{
+        if(!mesh.isMesh || mesh.userData.part!==id)return;
+        const geometry=mesh.geometry, vertices=geometry.attributes.position;
+        const count=geometry.index?.count ?? vertices.count;
+        for(let i=0;i<count;i+=3){
+          const point=new THREE.Vector3();
+          for(let j=i;j<i+3;j++)point.add(new THREE.Vector3().fromBufferAttribute(vertices,geometry.index?geometry.index.getX(j):j));
+          triangles.push(mesh.localToWorld(point.multiplyScalar(1/3)));
+        }
+      });
+      triangles.sort((a,b)=>a.distanceToSquared(center)-b.distanceToSquared(center));
+      for(const candidate of triangles){
+        const {x,y}=project(candidate);
+        if(document.elementFromPoint(x,y)!==canvas)continue;
+        ray.setFromCamera({x:(x-rect.left)*2/rect.width-1,y:1-(y-rect.top)*2/rect.height},bench.camera);
+        if(ray.intersectObjects(targets,false)[0]?.object.userData.part===id)return {x,y};
+      }
       throw Error('No touch target for ' + id + ' near ' + JSON.stringify(start));
     },
     aim(point) {
@@ -54,6 +74,16 @@ function observe() {
         : new THREE.Vector3(point[0] - offset.x, -plane.constant, point[1] - offset.z));
     },
   };
+}
+
+// Rapier settles samples over the first frames, including after a reload.
+function sameState(actual,expected,message) {
+  if(!expected.positions)return assert.deepEqual(actual,expected,message);
+  const {positions:observed,...rest}=actual;
+  const {positions,...baseline}=expected;
+  assert.deepEqual(rest,baseline,message);
+  assert.equal(observed.length,positions.length);
+  positions.forEach((p,i)=>assert(Math.hypot(...p.map((v,k)=>observed[i][k]-v))<.008,message+' / sample '+i));
 }
 
 const tests = {
@@ -281,7 +311,7 @@ const tests = {
     assert.deepEqual(await inventory(), swept, 'Cancel undoes compaction');
     await tamp(false);
     const packed = await inventory();
-    assert.equal(packed.ready, true);
+    assert.equal(packed.ready, false, 'An ungraded pile stays incomplete after tamping');
     assert.equal(packed.comparison.kind, 'tamp');
     assert.match(await page.locator('.strata-compare').innerText(), /다지기/);
     assert.match(await page.locator('.strata-inventory ol').innerText(), /진흙/);
@@ -303,6 +333,25 @@ const tests = {
     await button('위에서 보기').tap();
     await tamp(false, true);
     await inventory();
+    await button('시점 초기화').tap();
+    await reset.tap();
+    for(const i of [0,1,2]) {
+      await grab('Cup'+i);
+      await move([-.23,-.22]);
+      await wait(({i,capacity})=>window.strata.state().remaining[i]<=capacity-3,{i,capacity});
+      await end();
+      await wait(()=>!window.strata.state().sinking.length);
+    }
+    await tamp(false,true);
+    assert.equal((await inventory()).ready,false,'Ordered deposition alone lacks a mixed trial');
+    await grab('Mixer');
+    // Pass through the centre cell on each sweep; touchMove does not interpolate.
+    for(let pass=0;pass<4;pass++) for(const x of [-.09,0,.09,0]) await move([x,-.22]);
+    await end();
+    await wait(()=>window.strata.state().sortArrival.length===3 && !window.strata.state().sinking.length);
+    assert.deepEqual((await state()).sortArrival,[0,1,2]);
+    await tamp(false,true);
+    assert.equal((await inventory()).ready,true);
     await speed(1); // The shared reload check must preserve this non-default choice.
   },
 
@@ -323,6 +372,7 @@ const tests = {
       await page.evaluate(() => new Promise(requestAnimationFrame));
     }
     assert.ok((await scale()) / before > 1.1, 'Pinch enlarged the model');
+    await page.getByRole('button',{name:'시점 초기화',exact:true}).tap();
     await drop('Ruler', .57, true);
     assert.deepEqual(await state(), initial);
     await drop('Ruler', .30);
@@ -333,29 +383,51 @@ const tests = {
       assert.ok(Math.abs(s.measured[i] - y) < .004);
       assert.ok(s.entries[i].includes(Number(((.76 - s.measured[i]) * 100).toFixed(1)) + ' cm'));
     }
+    for(const [id,where,field] of [['FoldGrip',[-.80,-.17],'peakFold'],['FaultGrip',.46,'peakFault']]) {
+      const before=await state();
+      await drop(id,where,true);
+      assert.deepEqual(await state(),before);
+      await drop(id,where);
+      assert.ok((await state())[field]>.10);
+    }
   },
 
-  async grains({ drop, state, initial }) {
-    await drop('Tag0', [-.84, .045]);
-    assert.deepEqual(await state(), initial);
-    await drop('Lens', [-.84, -.25], true);
-    assert.deepEqual(await state(), initial);
-    for (const [i, x] of [-.84, 0, .84].entries()) {
+  async grains({ page, grab, move, end, drop, state, initial }) {
+    await drop('Tag0', [-1.02,.08]);
+    sameState(await state(),initial,'Cancelled or rejected action');
+    await drop('Lens', [-1.02,-.25], true);
+    sameState(await state(),initial,'Cancelled or rejected action');
+    for (const [i, x] of [-1.02,-.34,.34].entries()) {
       await drop('Lens', [x, -.25]);
       const seen = await state();
       assert.ok(seen.seen[i]);
       if (!i) {
-        await drop('Tag1', [x, .045]);
-        assert.deepEqual(await state(), seen);
-        await drop('Tag0', [x, .045], true);
-        assert.deepEqual(await state(), seen);
+        await drop('Tag1', [x,.08]);
+        sameState(await state(),seen,'Tag did not change a sample');
+        await drop('Tag0', [x,.08], true);
+        sameState(await state(),seen,'Tag did not change a sample');
       }
-      await drop('Tag' + i, [x, .045]);
+      const rub=async cancel=>{
+        await grab('RubPad');
+        for(const dx of [-.11,.11,-.11,.11]) await move([x+dx,-.25]);
+        await end(cancel);
+      };
+      await rub(true);
+      assert.deepEqual((await state()).rub,seen.rub);
+      await rub(false);
+      assert.ok((await state()).rub[i]>=.10);
+      await drop('Tag' + i, [x,.08]);
       assert.ok((await state()).entries[i].includes(['이암', '사암', '역암'][i]));
     }
+    await drop('Lens',[1.02,-.25]);
+    await drop('Dropper',[1.02,-.25],true);
+    assert.deepEqual((await state()).drops,[0,0,0,0]);
+    await drop('Dropper',[1.02,-.25]);
+    await page.waitForFunction(()=>window.strata.state().entries[3].includes('60 µL'));
+    assert.match((await state()).entries[3],/60 µL/);
   },
 
-  async mold({ drop, state, initial, page }) {
+  async mold({ grab, move, end, drop, state, initial, page }) {
     const dent = () => page.evaluate(() => window.strata.clayDented());
     assert.equal(await dent(), false);
     await drop('Cover', [0, -.20]);
@@ -364,7 +436,7 @@ const tests = {
     assert.deepEqual(await state(), initial);
     await drop('Shell', [0, -.12]);
     assert.ok((await state()).aligned);
-    for (const [stage, id, where] of [[1,'Shell',.23], [2,'Shell',.50], [3,'Cover',[0,-.20]]]) {
+    for (const [stage, id, where] of [[1,'Shell',.25],[2,'Shell',.50]]) {
       const before = await state();
       assert.equal(before.stage, stage - 1);
       await drop(id, where, true);
@@ -374,10 +446,21 @@ const tests = {
       assert.equal((await state()).stage, stage);
       assert.equal(await dent(), true);
     }
+    await grab('Cover');
+    await move([0,-.12]);
+    await page.waitForFunction(()=>window.strata.state().stage>=3);
+    await end();
+    await page.waitForFunction(()=>window.strata.state().stage===4);
+    const cured=await state();
+    assert.equal(cured.poured,cured.capacity);
+    assert.ok(cured.poured>0);
+    await drop('Cast',.52,true);
+    assert.deepEqual(await state(),cured);
+    await drop('Cast',.52);
+    assert.equal((await state()).stage,5);
   },
 
-  async clues({ grab, move, end, state, initial, page }) {
-    const choices = page.locator('.air-scale-lab select');
+  async clues({ grab, move, end, drop, state, initial }) {
     async function sweep(x, cancel) {
       await grab('Brush');
       for (const dx of [-.30,.30,-.30,.30]) await move([x + dx,-.13]);
@@ -385,17 +468,18 @@ const tests = {
     }
     await sweep(-.89, true);
     assert.deepEqual(await state(), initial);
-    const answers = ['바다나 그 주변', '습한 육지', '발자국이 남을 만큼 무른 땅'];
-    for (const [i, x] of [-.89, 0, .89].entries()) {
-      const choice = choices.nth(i);
-      assert.ok(await choice.isDisabled());
+    const cards=[.89,-.89,0], expected=[2,0,1];
+    for (const [i,x] of [-.89,0,.89].entries()) {
       await sweep(x);
-      assert.equal((await state()).dust[i], 1);
-      // Chrome's native option popup is outside the canvas.
-      await choice.selectOption(answers[(i + 1) % 3]);
-      assert.equal((await state()).entries[i], '');
-      await choice.selectOption(answers[i]);
-      assert.equal((await state()).entries[i], answers[i]);
+      const exposed=await state();
+      assert.equal(exposed.dust[i],1);
+      const id='Fossil'+i;
+      await drop(id,[cards[(i+1)%3],.46]);
+      assert.deepEqual(await state(),exposed);
+      await drop(id,[cards[i],.46],true);
+      assert.deepEqual(await state(),exposed);
+      await drop(id,[cards[i],.46]);
+      assert.equal((await state()).matches[i],expected[i]);
     }
   },
 };
@@ -408,6 +492,7 @@ async function check(context, origin, quest) {
     await page.goto(origin + '/#quest/g5-1-strata/' + quest);
     const reset = page.getByRole('button', { name: '기구·기록 초기화', exact: true });
     await reset.waitFor();
+    await page.waitForFunction(()=>Boolean(window.strata));
     const canvas = page.locator('.air-scale-surface canvas');
     const cdp = await context.newCDPSession(page);
     const touch = async (type, point) => {
@@ -437,9 +522,10 @@ async function check(context, origin, quest) {
     assert.equal(complete.ready, true);
     await page.reload();
     await reset.waitFor();
-    assert.deepEqual(await state(), complete, 'Restored after reload');
+    await page.waitForFunction(()=>Boolean(window.strata));
+    sameState(await state(),complete,'Restored after reload');
     await reset.tap();
-    assert.deepEqual(await state(), initial);
+    sameState(await state(),initial,'Apparatus reset');
     assert.deepEqual(errors, []);
     console.log('PASS', quest);
   } finally {

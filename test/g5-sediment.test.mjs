@@ -398,7 +398,7 @@ test('holding compresses local pore space without moving grains or pressing the 
   state.comparison = {kind: 'tamp', k: index(left), before: local, range: rough};
   state.hand = left;
   const saved = resume(state);
-  assert.ok(saved.ready);
+  assert.equal(saved.ready,false); // isolated mud pile never joined the graded column
   assert.deepEqual(saved.comparison, state.comparison);
   assert.deepEqual(saved.hand, left);
   assert.deepEqual(inventory(state), [4, 4, 4]);
@@ -444,7 +444,7 @@ test('many strokes and holds conserve each material through repeated saves', () 
     state = resume(state);
   }
   assert.deepEqual(inventory(state), [60, 60, 60]);
-  assert.ok(state.ready);
+  assert.equal(state.ready,false); // sweeping and packing do not resuspend a mixed sample
 });
 
 test('the same pour and partial tamp at 60 and 120 Hz give the same local heights', () => {
@@ -526,7 +526,7 @@ test('previous grid saves retain exact layers, particles, hand and clocks, with 
     pressBefore: .00024, comparison: {kind: 'tamp', k, before: .05, range: .05},
   };
   const restored = resume(packed);
-  assert.ok(restored.ready);
+  assert.equal(restored.ready,false); // old measurements remain, mixing is unobserved
   for (const key of ['cells', 'speed', 'elapsed', 'pressBefore', 'comparison', 'hand'])
     assert.deepEqual(restored[key], packed[key]);
   assert.deepEqual(resume(restored), restored);
@@ -536,7 +536,7 @@ test('old full-cup and partial saves migrate once and reset starts with an empty
   const full = record('deposition', {
     pressure: 1, entries: ['14 cm', '10.5 cm', '9 cm', '33.5 cm → 23.3 cm'],
   });
-  assert.ok(full.ready);
+  assert.equal(full.ready,false); // migrated measurements do not imply a mixing trial
   assert.deepEqual(inventory(full), [20, 20, 20]);
   assert.deepEqual(full.remaining, [40, 40, 40]);
   for (const stack of full.cells) assert.deepEqual(stack.map(l => l.i), [0, 1, 2]);

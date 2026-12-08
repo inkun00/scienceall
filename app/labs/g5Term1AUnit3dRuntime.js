@@ -4,11 +4,14 @@ import { clamp, lessons, record } from '../physics/g5Term1AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 import { createObservations } from './g5StrataObservations.js';
 import { createTank } from './g5StrataTank.js';
-import { speedOptions } from '../physics/g5Sediment.js';
+import { capacity, sandDensities, speedOptions } from '../physics/g5Sediment.js';
+
+import { createGeology } from './g5StrataGeology.js';
+import { createPhysicsBenchWorld } from './labPhysicsBench3d.js';
 
 const toolsByQuest={
-  deposition:['Cup0','Cup1','Cup2'], layers:['Ruler'],
-  grains:['Lens','Tag0','Tag1','Tag2'], mold:['Shell','Cover'], clues:['Brush'],
+  deposition:['Cup0','Cup1','Cup2'], layers:[],
+  grains:[], mold:['Shell','Cover'], clues:['Brush'],
 };
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
 
@@ -23,10 +26,11 @@ async function mount(canvas,quest,options={}) {
   bench.scene.add(model,effects);
   const node=id=>model.getObjectByName(id) ?? effects.getObjectByName(id);
   const targets=[],highlights={},homes={};
-  for (const id of toolsByQuest[quest]) {
+  function register(id) {
     homes[id]=node(id).position.clone();
     bench.preparePart(node(id),id,targets,highlights);
   }
+  toolsByQuest[quest].forEach(register);
   const [title,guide]=lessons[quest];
   const board=tank ? null : bench.createWallBoard(0,1.03,-1.33,2.55,.48);
   // The short material names need to fill their labels even on a phone.
@@ -50,8 +54,13 @@ async function mount(canvas,quest,options={}) {
   }
   const move=(id,p)=>node(id).position.copy(p);
   const home=id=>move(id,homes[id]);
-  const activity=(quest==='deposition'?createTank:createObservations)(
-    {quest,node,move,home,vec,plaque,options,bench,effects,targets,highlights});
+  const geology=quest==='layers' || quest==='grains';
+  const physics=tank ? null : await createPhysicsBenchWorld({
+    bounds:{xMin:-1.52,xMax:1.52,zMin:-1.05,zMax:.80},
+  });
+  const createActivity=tank ? createTank : geology ? createGeology : createObservations;
+  const activity=createActivity(
+    {quest,node,move,home,vec,plaque,options,bench,effects,targets,highlights,physics,register});
 
   let state,held=null,frame,lastStep,lastSave,dirty=false;
   const target=vec(),hit=vec(),offset=vec(),plane=new THREE.Plane();
@@ -77,7 +86,10 @@ async function mount(canvas,quest,options={}) {
   function tick() {
     const now=performance.now(),dt=(now-lastStep)/1000;
     lastStep=now;
-    if (!document.hidden && activity.step?.(state,dt)) dirty=true;
+    if (!document.hidden) {
+      physics?.stepFixed(dt);
+      if (activity.step?.(state,dt)) dirty=true;
+    }
   }
   function drag(ray) {
     if (!held || !ray.ray.intersectPlane(plane,hit)) return;
@@ -96,6 +108,29 @@ async function mount(canvas,quest,options={}) {
     bench.showHand(null);
     publish(message);
   }
+  function changeHeight(direction) {
+    if (!held || held==='Hand') return;
+    tick();
+    const old=target.clone();
+    target.y=clamp(target.y+direction*.04,.08,.96);
+    if (activity.height) activity.height(state,held,target.y-old.y,target);
+    else activity.drag(state,held,target,old);
+    offset.y+=target.y-old.y;
+    refresh();
+  }
+  function heightKey(e) {
+    if (!held || !['KeyQ','KeyE'].includes(e.code)) return;
+    e.preventDefault();
+    changeHeight(e.code==='KeyE'?1:-1);
+  }
+  function heightWheel(e) {
+    if (!held || !e.shiftKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    changeHeight(-Math.sign(e.deltaY));
+  }
+  window.addEventListener('keydown',heightKey);
+  canvas.addEventListener('wheel',heightWheel,{capture:true,passive:false});
   const handlers={
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick) {
@@ -175,6 +210,11 @@ async function mount(canvas,quest,options={}) {
   frame=requestAnimationFrame(animate);
   return {
     infer(i,answer) {if (!held && activity.infer) publish(activity.infer(state,i,answer));},
+    setSandDensity(density) {
+      if (!tank || held || state.remaining[1]!==capacity || !sandDensities.includes(density)) return;
+      state.sandDensity=density;
+      publish();
+    },
     setSpeed(speed) {
       if (!tank || held==='Hand' || !speedOptions.includes(speed)) return;
       tick();
@@ -193,7 +233,10 @@ async function mount(canvas,quest,options={}) {
       unbind();
       window.removeEventListener('blur',interrupt);
       document.removeEventListener('visibilitychange',visibilityChanged);
+      window.removeEventListener('keydown',heightKey);
+      canvas.removeEventListener('wheel',heightWheel,true);
       activity.dispose?.();
+      physics?.dispose();
       bench.dispose([model,effects]);
     },
   };
