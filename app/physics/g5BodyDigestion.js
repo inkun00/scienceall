@@ -100,7 +100,7 @@ export function step(s,dt){
   return {...s,water:s.water-pour,wet:wet-out,spill:s.spill+(aligned(s)?0:pour),
     spillX:pour&&!aligned(s)?spout(s):s.spillX,catch:s.catch+out,powder:fine(s)*(s.catch+out)/60}
 }
-const f=x=>x.toFixed(1)
+const f=x=>(Math.abs(x)<.05?0:x).toFixed(1)
 export function reading(s){
   return '과자 10 g 중 가루 '+f(fine(s))+' g · 봉지 '+f(10*(1-s.drop))+' / 천 '+f(10*s.drop-s.powder)+' / 통과 '+f(s.powder)+' g · 물컵 '+f(s.water)+' / 천 '+f(s.wet)+' / 그릇 '+f(s.catch)+' / 흘림 '+f(s.spill)+' mL'
 }
