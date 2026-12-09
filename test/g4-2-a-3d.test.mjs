@@ -97,7 +97,8 @@ test('eight registered 3D labs have matching models and require every observatio
   assert.equal(Object.keys(lessons).length,8);
   for(const [quest,{rows}] of Object.entries(lessons)) {
     const unit=quest.startsWith('pond')?'ecosystems':'night-sky';
-    assert.ok(source.includes("'g4-2-"+unit+'/'+quest+"': term2AEntry('"+quest+"'"));
+    const fn=quest.startsWith('pond')?'ecoEntry':'term2AEntry';
+    assert.ok(source.includes("'g4-2-"+unit+'/'+quest+"': "+fn+"('"+quest+"'"));
     const doc=apparatus(quest), nodes=new Map(doc.nodes.map(n=>[n.name,n]));
     const tray=nodes.get('Tray');
     assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);

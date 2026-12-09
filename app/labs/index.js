@@ -236,20 +236,32 @@ const term2BLabs={
 
 import * as term2A from './G4Term2AUnit3DLabs.jsx';
 import { lessons as term2ALessons } from '../physics/g4Term2AUnit3d.js';
+import { ECO_VERSION, ecoLessons, ecoRecord } from '../physics/g4Ecosystem.js';
 
 function term2AEntry(quest,Component) {
   const {title,guide}=term2ALessons[quest];
   return {title,prompt:guide,mode: '3D',version:'g4-2-a-3d',Component};
+}
+function ecoEntry(quest,Component) {
+  const {title,guide}=ecoLessons[quest];
+  return {
+    title,
+    prompt:guide,
+    mode: '3D',
+    version:ECO_VERSION,
+    Component,
+    isReady:saved=>ecoRecord(quest,saved).ready,
+  };
 }
 const term2ALabs={
   'g4-2-night-sky/moon-surface': term2AEntry('moon-surface',term2A.G4SkyMoonSurface3DLab),
   'g4-2-night-sky/moon-calendar': term2AEntry('moon-calendar',term2A.G4SkyMoonCalendar3DLab),
   'g4-2-night-sky/planet-map': term2AEntry('planet-map',term2A.G4SkyPlanetMap3DLab),
   'g4-2-night-sky/polaris-route': term2AEntry('polaris-route',term2A.G4SkyPolaris3DLab),
-  'g4-2-ecosystems/pond-components': term2AEntry('pond-components',term2A.G4EcoComponents3DLab),
-  'g4-2-ecosystems/pond-roles': term2AEntry('pond-roles',term2A.G4EcoRoles3DLab),
-  'g4-2-ecosystems/pond-food-web': term2AEntry('pond-food-web',term2A.G4EcoFoodWeb3DLab),
-  'g4-2-ecosystems/pond-protection': term2AEntry('pond-protection',term2A.G4EcoProtection3DLab),
+  'g4-2-ecosystems/pond-components': ecoEntry('pond-components',term2A.G4EcoComponents3DLab),
+  'g4-2-ecosystems/pond-roles': ecoEntry('pond-roles',term2A.G4EcoRoles3DLab),
+  'g4-2-ecosystems/pond-food-web': ecoEntry('pond-food-web',term2A.G4EcoFoodWeb3DLab),
+  'g4-2-ecosystems/pond-protection': ecoEntry('pond-protection',term2A.G4EcoProtection3DLab),
 };
 
 import * as term1B from './G4Term1BUnit3DLabs.jsx';
