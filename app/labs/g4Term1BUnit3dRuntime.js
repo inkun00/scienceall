@@ -14,6 +14,13 @@ const dynamic=RAPIER.RigidBodyType.Dynamic, fixed=RAPIER.RigidBodyType.Fixed;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=THREE.MathUtils.clamp;
 
+// A display frame may have no 1/120 s physics tick. Show the latest grip
+// immediately, and let Rapier compute its kinematic velocity on the next tick.
+export function trackHeldTool({mesh,body},target){
+  body.setNextKinematicTranslation(target);
+  mesh.position.copy(target);
+}
+
 function setupRiver(lab){
   const can=lab.tool('Can',{height:.88,half:[.134,.12,.13]});
   const tank=lab.node('Reservoir');
@@ -548,6 +555,7 @@ async function mount(canvas,quest,options={}) {
       target.y=clamp(target.y+lift,held.id==='Can'?.76:held.item.home.y,.99);
       if(held.id==='Can')sim.adjust(turn);
       else held.item.mesh.rotation.y+=turn;
+      trackHeldTool(held.item,target);
     }
     return true;
   }
@@ -576,7 +584,7 @@ async function mount(canvas,quest,options={}) {
       if(!held || !ray.ray.intersectPlane(plane,hitPoint))return;
       target.x=clamp(hitPoint.x+offset.x,-1.23,1.23);
       target.z=clamp(hitPoint.z+offset.z,-.53,.60);
-      sim.drag?.(held.id,target,start);
+      trackHeldTool(held.item,target);
     },
     onItemUp(cancelled) {
       if(!held)return;
@@ -603,7 +611,6 @@ async function mount(canvas,quest,options={}) {
   function step() {
     ticks++;
     for(const {body:rb} of bodies){rb.resetForces(true);rb.resetTorques(true);}
-    if(held?.item)held.item.body.setNextKinematicTranslation(target);
     sim.step?.();world.step();
     for(const {mesh,body:rb} of bodies)mesh.position.copy(rb.translation());
   }
@@ -611,7 +618,11 @@ async function mount(canvas,quest,options={}) {
   function animate(now) {
     acc+=Math.min(.08,(now-(previous??now))/1000);previous=now;
     while(acc>=dt){step();acc-=dt;}
-    if(held?.item)bench.showHand({x:target.x+.05,y:target.y+.12,z:target.z+.06,pose:'grab'});
+    if(held){
+      // Fixed dials rotate in place. A movable tool owns its visible grip.
+      const p=held.item?.mesh.position ?? node(held.id).position;
+      bench.showHand({x:p.x+.05,y:p.y+.12,z:p.z+.06,pose:'grab'});
+    }
     bench.renderer.render(bench.scene,bench.camera);
     frame=requestAnimationFrame(animate);
   }
