@@ -1,7 +1,7 @@
 // Pure physics & biomechanics helpers for Grade 3 Term 1 Unit 2 (`g3-1-animals`, 동물의 생활).
 // Keeps exact SI equations internally (via biology-motion.js) while presenting Grade-3-friendly
 // measurements (cm, mm, 초, 장, 개, 힘 눈금 칸) without middle-school Newton (N) units.
-import { clamp, fluidMotion, landMotion, lensScan } from './biology-motion.js';
+import { G, clamp, fluidMotion, landMotion, lensScan } from './biology-motion.js';
 
 export const CLASSIFY_SPECIMENS = {
   dragonfly: {
@@ -155,14 +155,78 @@ export function evaluateLandSample(animalId, elapsedSec) {
   return { id: animalId, t, distanceCm, segGapMm, segments: raw.segments, primaryLabel: `마디 간격 ${segGapMm} mm` };
 }
 
-export function evaluateWaterAirSample(animalId, elapsedSec) {
+export function classifyReady(sorted, inspected) {
+  return Object.values(CLASSIFY_SPECIMENS).every(({id,tray}) => inspected.has(id) && sorted[id] === tray);
+}
+
+export function habitatAt({x,z}, hx = .21, hz = .13) {
+  if (z - hz < -1.07 || z + hz > .39) return null;
+  return ['mountain','ice','desert'].find((_, i) => Math.abs(x - (i-1)*1.5) + hx <= .71) ?? null;
+}
+
+export function sensorTarget(point, animals) {
+  let nearest = null, radius = .35;
+  for (const [id, p] of Object.entries(animals)) {
+    const distance = Math.hypot(point.x - p.x, point.y - p.y);
+    if (distance < radius) { nearest = id; radius = distance; }
+  }
+  return nearest;
+}
+
+// Three hops. The model adjusts horizontal launch speed to land at the same
+// footholds. Vertical impulse sets the time in air and peak height.
+const hops = [
+  { t0: 0, t1: .85, x0: -1.52, x1: -.78, arcH: .34 },
+  { t0: .85, t1: 1.95, x0: -.78, x1: .72, arcH: .66 },
+  { t0: 1.95, t1: 2.85, x0: .72, x1: 1.42, arcH: .32 },
+];
+
+export function rabbitHop(t, effort) {
+  const hop = hops.find(h => t <= h.t1) ?? hops.at(-1);
+  const vy = Math.sqrt(2 * G * hop.arcH) * clamp(effort,.8,1);
+  const flight = 2 * vy / G;
+  const support = (hop.t1 - hop.t0 - flight) / 2;
+  const phase = clamp(t - hop.t0, 0, hop.t1 - hop.t0);
+  const air = clamp(phase - support, 0, flight);
+  const u = phase < support ? .24 * phase / support
+    : phase < support + flight ? .24 + .58 * air / flight
+      : .82 + .18 * (phase - support - flight) / support;
+  const height = air >= flight ? 0 : vy * air - G * air ** 2 / 2;
+  return { x: hop.x0 + (hop.x1 - hop.x0) * air / flight, height, u };
+}
+
+export function moleStroke(t, effort) {
+  const phase = (t * 2.5) % 1;
+  const inPower = phase >= .38;
+  const burst = inPower ? Math.sin((phase - .38) / .62 * Math.PI) : 0;
+  const force = 3 * effort * burst;
+  return { phase, inPower, burst, force, speed: Math.max(0, force - 1.4) / 45 };
+}
+
+export function wormStep(t, k, effort) {
+  const s = Math.sin(6.2 * effort * t + k * .58);
+  const length = 1 + .46 * s;
+  return { length, radius: 1 / Math.sqrt(length), speed: Math.max(0,s) * .008 * Math.PI * effort };
+}
+
+// Hydrostatic restoring force around the equilibrium waterline. At rest the
+// displaced 1.2 L balances weight. A stroke adds a periodic vertical load.
+export function duckHeave(offset, velocity, t, effort, dt) {
+  const displaced = clamp(.0012 - .014 * offset, 0, .003);
+  const restoring = G * (1000 * displaced - 1.2);
+  const stroke = 1.8 * effort ** 2 * Math.sin(14 * effort * t);
+  const next = velocity + (restoring + stroke - 7 * velocity) / 1.2 * dt;
+  return {offset: offset + next * dt, velocity: next};
+}
+
+export function evaluateWaterAirSample(animalId, elapsedSec, effort = 1) {
   const spec = WATER_AIR_ANIMALS[animalId];
   if (!spec) return null;
   const t = clamp(elapsedSec, 0, 2.4);
-  const raw = fluidMotion(spec.index, t, 1.0);
+  const raw = fluidMotion(spec.index, t, clamp(effort, .8, 1));
   // Convert SI thrust/lift to Grade-3 intuitive push marks (0 ~ 10 칸)
   const scaleFactor = animalId === 'butterfly' ? 1400 : 1.8;
-  const pushMarks = Number(clamp(raw.thrust * scaleFactor, 0.4, 9.5).toFixed(1));
+  const pushMarks = Number((raw.thrust * scaleFactor).toFixed(1));
   const speedCmS = Number((raw.velocity * 100).toFixed(1));
   const distCm = Number((raw.x * 100).toFixed(1));
   const riseCm = Number((Math.max(0, raw.rise) * 100).toFixed(1));
@@ -181,6 +245,10 @@ export function evaluateWaterAirSample(animalId, elapsedSec) {
 // Positive slip means the blade moves backward through the water.
 export function paddleForce(areaCm2, slipMs) {
   return .5 * 1000 * areaCm2 / 10000 * slipMs * Math.abs(slipMs);
+}
+
+export function bladeLoad(areaCm2, bladeSpeed, sledSpeed, submerged) {
+  return paddleForce(areaCm2 * clamp(submerged, 0, 1), bladeSpeed - sledSpeed);
 }
 
 export function evaluateSwimGloveTrial(paddleId, gloveAreaCm2 = 250, elapsedSec = 4.0) {

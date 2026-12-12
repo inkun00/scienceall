@@ -58,7 +58,7 @@ function Plant3DShell({
           onChange: (next) => {
             if (!active) return;
             latest.current.value = next;
-            latest.current.change(next);
+            latest.current.change(current => ({ ...next, tools: current?.tools }));
           },
         });
         if (!active || lost) { mounted.dispose(); return; }
@@ -199,7 +199,7 @@ export function PlantLeaves3DLab({ value = {}, change }) {
           </div>
         </div>
       )}
-      defaultHint="돋보기를 잎 위에 놓은 뒤 다이얼을 돌려 같은 곳을 확대하거나 축소해 보세요."
+      defaultHint="네 잎을 하나씩 돋보기로 관찰하고 가장자리에 따라 분류하세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
@@ -225,7 +225,9 @@ export function PlantLeaves3DLab({ value = {}, change }) {
       ]}
       logItems={Object.values(LEAF_SPECIMENS).map((leaf) => ({
         label: leaf.label,
-        val: sorted[leaf.id] === leaf.tray
+        val: !value.inspectedLeaves?.includes(leaf.id)
+          ? '돋보기 관찰 전'
+          : sorted[leaf.id] === leaf.tray
           ? (leaf.serrated ? '톱니 모양 ✓' : '매끈함 ✓')
           : sorted[leaf.id] ? '다시 확인 필요' : '분류 전',
       }))}
@@ -234,7 +236,7 @@ export function PlantLeaves3DLab({ value = {}, change }) {
 }
 
 const fieldWindHints = {
-  off: '바람이 꺼져 있어요. 바람발생기를 옮겨 놓거나 바람을 켜 보세요.',
+  off: '바람이 꺼져 있어요. 바람발생기를 원 안에 놓고 빨간 스위치를 누르세요.',
   moving: '바람발생기가 움직이고 있어요. 두 풍속이 비슷한 곳에 내려놓으세요.',
   weak: '한쪽 또는 양쪽 바람이 너무 약해요. 화단 위 소나무 왼쪽에서 두 줄기 쪽으로 바람을 보내 보세요.',
   uneven: '두 풍속의 차이가 커요. 숫자가 비슷해지도록 바람발생기 위치를 조금씩 바꿔 보세요.',
@@ -258,7 +260,7 @@ export function PlantField3DLab({ value = {}, change }) {
       loadingText="숲가 길 줄기·뿌리 시험대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="화단 위 소나무 왼쪽에 바람발생기를 놓아 보세요. 두 줄기에 닿는 풍속을 비교해요."
+      defaultHint="바람발생기를 소나무 왼쪽의 원에 놓고 기구 위 빨간 스위치를 누르세요."
       extraOptions={{ onWindReadout: setReadout }}
       toolbar={(controlsRef) => (
         <>
@@ -328,6 +330,7 @@ export function PlantPond3DLab({ value = {}, change }) {
         </details>
       )}
       guideItems={[
+        '수조 안의 빈 곳을 좌우로 저어 물살을 만드세요. 부레옥잠과 수련이 어디까지 움직이는지 비교해 보세요.',
         '앞쪽 모형은 벽 위까지 들어 수조 안으로 옮기세요. 안쪽 모형을 다시 들어 올리면 앞쪽으로 꺼낼 수 있어요.',
         '부들·나사말은 바닥 흙에 뿌리내린 모습을 보여 주는 모형이에요. 수련의 긴 잎자루는 수면의 잎과 바닥 뿌리를 이어요.',
         '부레옥잠은 잎이 물 위에 뜨고 뿌리는 물속에 늘어져요. 바닥 흙에는 붙어 있지 않아요.',
@@ -342,6 +345,7 @@ export function PlantPond3DLab({ value = {}, change }) {
 }
 
 export function PlantDesert3DLab({ value = {}, change }) {
+  const [humidity, setHumidity] = useState(value.humidity ?? 35);
   const [scales, setScales] = useState([null, null]);
   const preview = value.desertPreviewDay != null;
   const showMass = (mass) => mass == null ? '비어 있음' : `${mass.toFixed(1)} g`;
@@ -361,13 +365,20 @@ export function PlantDesert3DLab({ value = {}, change }) {
       resetLabel="화분 제자리로"
       toolbar={(controlsRef) => (
         <>
+          <div className="g31-controls" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+            <InstrumentDial label="공기 습도" valueText={humidity+'%'} value={humidity} min={15} max={85}
+              step={5} disabled={observed}
+              onChange={h => { setHumidity(h); controlsRef.current?.setHumidity(h); }} />
+            <strong>습도 {humidity}% · 25 °C</strong>
+            <span>{observed ? '관찰 중에는 습도를 유지해요.' : '화분을 올리기 전에 습도를 정하세요.'}</span>
+          </div>
           <dl className="air-scale-log desert-scale-readout" aria-label="저울 표시">
             <div><dt>왼쪽 저울 · 전체 질량</dt><dd>{showMass(scales[0])}</dd></div>
             <div><dt>오른쪽 저울 · 전체 질량</dt><dd>{showMass(scales[1])}</dd></div>
           </dl>
           <div className="g31-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
             <button type="button" className="button light small"
-              disabled={!observed || (preview && value.days >= 7)} onClick={() => controlsRef.current?.stepDay?.()}>
+              disabled={!observed || !value.canCompare || (preview && value.days >= 7)} onClick={() => controlsRef.current?.stepDay?.()}>
               모형 하루 앞당겨 보기
             </button>
             {preview && <button type="button" className="button light small" onClick={() => controlsRef.current?.backToLive?.()}>
@@ -389,7 +400,7 @@ export function PlantDesert3DLab({ value = {}, change }) {
       )}
       guideItems={[
         '화분을 잡고 저울 가운데로 옮겨 놓으세요. 저울은 화분과 식물의 전체 질량을 보여 줘요. 옆의 유리관은 화분 하나를 올렸을 때 그 모형에 남은 물의 양을 보여 줘요.',
-        '두 모형 모두 처음 물은 100 g이고, 물을 뺀 질량은 300 g으로 같게 정했어요. 온도 25 °C, 습도 35%에서 물을 주지 않는 조건이에요.',
+        '두 모형 모두 처음 물은 100 g이고, 물을 뺀 질량은 300 g으로 같게 정했어요. 온도는 25 °C로 고정하고 설정한 습도에서 물을 주지 않아요. 화분 두 개를 저울에 올려야 날짜를 바꿀 수 있어요.',
         '실시간 관찰은 화면을 닫아도 이어져요. 미리 보기는 모형의 날짜만 바꾸며 실제 시간을 앞당기지 않아요.',
         '수분이 줄어드는 양과 시드는 모습은 모형의 계산 결과예요. 실제 손실 속도는 식물과 환경에 따라 달라요.',
       ]}
@@ -404,7 +415,7 @@ export function PlantDesert3DLab({ value = {}, change }) {
 
 export function PlantDesign3DLab({ value = {}, change }) {
   const records = value.records ?? {};
-  const [measure, setMeasure] = useState({ activeHooks: value.hooks ?? 5, marks: '0.0', peak: 0, detached: false });
+  const [measure, setMeasure] = useState({ activeHooks: value.hooks ?? 0, stretch: 0, marks: '0.0', peak: 0, detached: false });
   return (
     <Plant3DShell
       mountName="mountDesign3D"
@@ -412,15 +423,15 @@ export function PlantDesign3DLab({ value = {}, change }) {
       loadingText="정원 주머니 갈고리 시험대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="빨간 손잡이를 오른쪽으로 당겨 보세요. 앞쪽의 다른 패드를 왼쪽 시험대로 옮기면 갈고리를 바꿀 수 있어요."
+      defaultHint="앞쪽 갈고리 패드를 왼쪽 받침에 끼우고, 파란 천을 그 위로 밀어 붙이세요. 빨간 손잡이를 오른쪽으로 당겨요."
       extraOptions={{ onMeasure: setMeasure }}
       resetLabel="천 다시 붙이기"
       toolbar={(controlsRef) => (
         <>
           <dl className="air-scale-log fastener-live" aria-label="실시간 힘 눈금">
-            <div><dt>장착한 패드</dt><dd>갈고리 {measure.activeHooks}개</dd></div>
-            <div><dt>당기는 힘</dt><dd>{measure.marks}칸</dd></div>
-            <div><dt>천의 상태</dt><dd>{measure.detached ? `떨어짐 · 분리 순간 ${measure.peak}칸` : '붙어 있음'}</dd></div>
+            <div><dt>장착한 패드</dt><dd>{measure.activeHooks ? '갈고리 '+measure.activeHooks+'개' : '장착 전'}</dd></div>
+            <div><dt>당기는 힘</dt><dd>{measure.marks}칸 · 용수철 {measure.stretch.toFixed(1)} mm 늘어남</dd></div>
+            <div><dt>천의 상태</dt><dd>{!measure.activeHooks || (measure.detached && !measure.peak) ? '붙이기 전' : measure.detached ? `떨어짐 · 분리 순간 ${measure.peak}칸` : '붙어 있음'}</dd></div>
           </dl>
           <details className="air-scale-guide">
             <summary>끌기 대신 누르기</summary>
@@ -437,6 +448,7 @@ export function PlantDesign3DLab({ value = {}, change }) {
       )}
       guideItems={[
         '앞쪽 받침대의 교체용 패드를 왼쪽 시험대 테두리 안으로 끌어 놓으세요. 테두리가 초록색일 때 놓으면 장착돼요.',
+        '파란 천을 갈고리 위로 밀어 붙이세요. 천 다시 붙이기를 눌러도 돼요.',
         '빨간 손잡이를 오른쪽으로 당겨 보세요. 키보드로는 실험대에 초점을 맞춘 뒤 좌우 방향키를 누르면 반 칸씩 움직여요.',
         '떨어진 천을 왼쪽으로 밀어 다시 붙일 수 있어요. 분리 순간의 힘은 기록에 남고, 떨어진 뒤에는 당기는 힘이 0으로 돌아와요.',
         '이 모형은 같은 천과 같은 방향에서 갈고리 수만 바꿔요. 힘 눈금은 모형값이며, 실제 잠금장치의 힘은 재료와 당기는 방향에 따라 달라져요.',

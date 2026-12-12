@@ -58,7 +58,7 @@ function Animal3DShell({
           onChange: (next) => {
             if (!active) return;
             latest.current.value = next;
-            latest.current.change(next);
+            latest.current.change(current => ({ ...next, tools: current?.tools }));
           },
         });
         if (!active || lost) { mounted.dispose(); return; }
@@ -216,14 +216,24 @@ export function AnimalClassify3DLab({ value = {}, change }) {
       ]}
       logItems={Object.values(CLASSIFY_SPECIMENS).map((s) => ({
         label: s.label,
-        val: sorted[s.id] === s.tray
+        val: !value.inspected?.[s.id] ? (sorted[s.id] && sorted[s.id] !== s.tray ? '다시 확인 필요' : '돋보기 관찰 전') : sorted[s.id] === s.tray
           ? (s.hasWings ? '날개 있음 ✓' : '날개 없음 ✓')
           : sorted[s.id]
             ? '다시 확인 필요'
-            : '분류 전',
+            : '관찰함 · 분류 전',
       }))}
     />
   );
+}
+
+function EffortDial({ value, controls }) {
+  const percent = Math.round((value.effort ?? 1) * 100);
+  return <label style={{display:'flex', gap:6, alignItems:'center'}}>
+    움직임 세기
+    <InstrumentDial label="다음 측정의 움직임 세기" valueText={percent+'%'} value={percent}
+      min={80} max={100} step={5} onChange={v => controls.current?.setEffort(v/100)} />
+    {percent}%
+  </label>;
 }
 
 export function LandAnimals3DLab({ value = {}, change }) {
@@ -235,9 +245,10 @@ export function LandAnimals3DLab({ value = {}, change }) {
       loadingText="숲길과 땅속 단면 관찰대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="운동 추적기를 끌어 두더지·토끼·지렁이 가까이 놓거나, 동물을 눌러 움직임을 관찰해 보세요. 지렁이 모형은 5배로 확대했어요."
+      defaultHint="운동 추적기를 끌어 두더지·토끼·지렁이 위에 놓고 동물을 눌러 움직임을 관찰해 보세요. 지렁이 모형은 5배로 확대했어요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" aria-label="관찰할 땅 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <EffortDial controls={controlsRef} value={value} />
           {Object.values(LAND_ANIMALS).map((a) => (
             <button
               key={a.id}
@@ -251,12 +262,13 @@ export function LandAnimals3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
+        '추적기를 연결하고 세기를 조절한 뒤 동물을 누르세요. 측정 중 바꾼 세기는 다음 측정에 적용돼요.',
         '앞쪽에 놓인 청록색 운동 추적기를 들어 땅속 두더지, 풀밭 토끼, 지렁이 가까이 대고 놓아 보세요.',
         '두더지의 넓은 앞발 굴착, 토끼의 뒷다리 도약, 지렁이의 마디 움직임을 3D 단면에서 직접 관찰할 수 있어요.',
       ]}
       logItems={Object.values(LAND_ANIMALS).map((a) => ({
         label: a.label,
-        val: records[a.id] ? `${records[a.id].distanceCm} cm · ${a.part}` : '관찰 전',
+        val: records[a.id] ? `${Math.round((records[a.id].effort ?? 1)*100)}% · ${records[a.id].distanceCm} cm · ${records[a.id].primaryLabel}` : '관찰 전',
       }))}
     />
   );
@@ -271,9 +283,10 @@ export function WaterAirAnimals3DLab({ value = {}, change }) {
       loadingText="수면 위·아래 생태 수조를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="유속 센서를 물고기·오리·나비 가까이 가져가 놓거나, 동물을 직접 눌러 지느러미·물갈퀴·날개의 움직임을 관찰해 보세요."
+      defaultHint="유속 센서를 물고기·오리·나비 위에 놓고 동물을 눌러 지느러미·물갈퀴·날개의 움직임을 관찰해 보세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" aria-label="관찰할 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <EffortDial controls={controlsRef} value={value} />
           {Object.values(WATER_AIR_ANIMALS).map((a) => (
             <button
               key={a.id}
@@ -287,12 +300,13 @@ export function WaterAirAnimals3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
+        '센서를 연결하고 세기를 조절한 뒤 동물을 누르세요. 세기가 약하면 나비가 더 올라가지 못해요. 힘 눈금은 나비의 작은 힘을 확대해 보여 줘요.',
         '유속 센서를 마우스로 들어 물속 물고기, 수면 오리, 공중 나비 가까이 가져가 놓아 보세요.',
         '카메라를 회전해 수면 아래에서 오리의 물갈퀴가 물을 미는 모습과 물고기의 꼬리지느러미를 자세히 볼 수 있어요.',
       ]}
       logItems={Object.values(WATER_AIR_ANIMALS).map((a) => ({
         label: a.label,
-        val: records[a.id] ? `힘 ${records[a.id].pushMarks}칸 · ${a.part}` : '관찰 전',
+        val: records[a.id] ? `${Math.round((records[a.id].effort ?? 1)*100)}% · ${records[a.id].distCm} cm · ${a.id === 'butterfly' ? '상승 '+records[a.id].riseCm+' cm' : '힘 '+records[a.id].pushMarks+'칸'}` : '관찰 전',
       }))}
     />
   );
@@ -334,12 +348,6 @@ export function AnimalInvention3DLab({ value = {}, change }) {
       defaultHint="맨손과 물갈퀴 장갑을 직접 끌어 수조 위 빨간 썰매에 끼운 뒤, 썰매 손잡이를 왼쪽으로 당겨 물을 젓는 힘을 비교해 보세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-          <button type="button" className="button light small" onClick={() => controlsRef.current?.selectPaddle?.('bare')}>
-            맨손 장착{records.bare ? ' ✓' : ''}
-          </button>
-          <button type="button" className="button light small" onClick={() => controlsRef.current?.selectPaddle?.('webbed')}>
-            물갈퀴 장갑 장착{records.webbed ? ' ✓' : ''}
-          </button>
           <button type="button" className="button primary small" onClick={() => controlsRef.current?.startStroke?.()}>
             모터 켜기 (1 m/s)
           </button>

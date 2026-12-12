@@ -203,6 +203,9 @@ export function createCargoPushState(saved = {}) {
   const emptyStartForce = Number.isFinite(s.emptyStartForce) ? s.emptyStartForce : null;
   const heavyStartForce = Number.isFinite(s.heavyStartForce) ? s.heavyStartForce : null;
   return {
+    emptySample: finite(s.emptySample,null),
+    heavySample: finite(s.heavySample,null),
+    booksLoaded: s.booksLoaded ?? (heavyStartForce !== null),
     doorAngle,
     drawerExt,
     doorMoved: Boolean(s.doorMoved || doorAngle >= CABINET.doorOpenThreshold),

@@ -327,19 +327,19 @@ const earthSeaUnit3DLabs = {
 const forceUnit3DLabs = {
   'g3-1-force/move': {
     title: '산마루 화물창고 실험대',
-    prompt: '보관함 문을 밀고 서랍을 당긴 뒤, 같은 바닥에서 빈 상자와 책 상자를 직접 출발시켜 보세요.',
+    prompt: '문을 밀고 서랍을 당겨 보세요. 오른쪽 상자에 책을 싣고 두 상자를 움직여 힘을 비교하세요.',
     mode: '3D',
     Component: CargoPushLab,
   },
   'g3-1-force/level': {
     title: '산마루 무게 검사대',
-    prompt: '추를 두 접시에 올려 수평과 기울기를 직접 비교해 보세요.',
+    prompt: '접시를 저울대 양끝에 건 뒤 추를 올려 수평과 기울기를 비교하세요.',
     mode: '3D',
     Component: Balance3DLab,
   },
   'g3-1-force/spring': {
     title: '산마루 용수철저울',
-    prompt: '천 꾸러미와 작은 쇠 꾸러미를 용수철저울 고리에 걸어 눈금을 비교해 보세요.',
+    prompt: '스탠드에 저울을 걸고 천과 쇠 꾸러미를 하나씩 달아 눈금을 비교하세요.',
     mode: '3D',
     Component: Spring3DLab,
   },

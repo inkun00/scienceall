@@ -46,18 +46,23 @@ export function stepBalanceBeam({ angle, omega, torque, dt = 1 / 60 }) {
 // 2. Spring Scale (수상한 두 꾸러미)
 // ---------------------------------------------------------------------------
 export const PARCELS = {
-  cloth: { id: 'cloth', label: '천 꾸러미', extensionCm: 2.0, massKg: 0.4 },
-  iron: { id: 'iron', label: '작은 쇠 꾸러미', extensionCm: 5.0, massKg: 1.0 },
+  cloth: { id: 'cloth', label: '천 꾸러미', massKg: 0.4 },
+  iron: { id: 'iron', label: '작은 쇠 꾸러미', massKg: 1.0 },
 };
 
+// Calibrated to extend 5 cm under 1 kg. Empty hanger is zeroed.
+const GRAVITY = 9.81;
+const SPRING_K = GRAVITY / 0.05;
 export function targetSpringExtension(hungIds) {
-  return hungIds.reduce((sum, id) => sum + (PARCELS[id]?.extensionCm ?? 0), 0);
+  const kg = [...new Set(hungIds)].reduce((sum, id) => sum + (PARCELS[id]?.massKg ?? 0), 0);
+  return Number((100 * kg * GRAVITY / SPRING_K).toFixed(6));
 }
 
 export function stepSpringOscillator({ extensionCm, velocityCm, targetCm, dt = 1 / 60 }) {
-  // Hooke's law damped harmonic oscillator (k/m = 56 s^-2, c/m = 6.2 s^-1)
-  const omega0Sq = 56;
-  const zeta2 = 6.2;
+  // Damped Hooke oscillator. Include a 100 g hanger in inertia only.
+  const mass = 0.1 + targetCm * SPRING_K / (100 * GRAVITY);
+  const omega0Sq = SPRING_K / mass;
+  const zeta2 = 10 / mass;
   const accel = omega0Sq * (targetCm - extensionCm) - zeta2 * velocityCm;
   const nextVel = velocityCm + accel * dt;
   const nextExt = Math.max(0, extensionCm + nextVel * dt);
@@ -89,6 +94,16 @@ export function leverMechanicalAdvantage(fulcrumX) {
   const advantage = dEffort / dLoad;
   const requiredMarks = LEVER_GEOMETRY.lidWeightMarks / advantage;
   return { fulcrumX: fx, dLoad, dEffort, advantage, requiredMarks };
+}
+
+export function leverContact(centerX, angle, pivotX, localGripX) {
+  const tipX = centerX + 1.2 * Math.cos(angle);
+  const gripX = centerX + localGripX * Math.cos(angle);
+  return {
+    inserted: tipX >= 0.86 && tipX < 1.86,
+    effortArm: Math.max(0, pivotX - gripX),
+    loadArm: Math.max(0, Math.min(tipX, 0.88) - pivotX),
+  };
 }
 
 export function stepLeverLift({ lift, velocity, appliedMarks, fulcrumX, assembled, dt = 1 / 60 }) {
@@ -125,6 +140,17 @@ export function rampGravityMarks(rampId) {
   const spec = RAMP_SPECS[rampId] ?? RAMP_SPECS.steep;
   const sinTheta = spec.heightM / spec.lengthM;
   return { sinTheta, minMarks: RAMP_CART_WEIGHT_MARKS * sinTheta, spec };
+}
+
+export function rampPose(id) {
+  const { spec, sinTheta } = rampGravityMarks(id);
+  const angleZ = Math.asin(sinTheta);
+  // The contact surface, not the centreline, joins the floor and dock.
+  return {
+    x: 1.43 - spec.lengthM * Math.cos(angleZ) / 2 + 0.035 * sinTheta,
+    y: spec.heightM / 2 - 0.035 * Math.cos(angleZ),
+    z: 0, angleZ, seated: true,
+  };
 }
 
 export function stepRampCart({ rampId, positionM, velocityM, pushMarks = 0, dt = 1 / 60 }) {

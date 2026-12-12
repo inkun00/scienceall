@@ -69,6 +69,15 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   let state = createCargoPushState(initialState);
   const physics = createWarehousePhysics(state.emptyPose, state.heavyPose);
 
+  const bundleRest = {x:-.59,y:.3,z:.61};
+  const bundleStop = physics.world.createCollider(RAPIER.ColliderDesc.cuboid(.34,.3,.34)
+    .setTranslation(bundleRest.x,bundleRest.y,bundleRest.z));
+  function syncBooks() {
+    bundleStop.setEnabled(!state.booksLoaded);
+    physics.heavy.collider(0).setMass(state.booksLoaded ? CRATES.heavy.mass : CRATES.empty.mass);
+    physics.heavy.recomputeMassPropertiesFromColliders();
+  }
+  syncBooks();
   let doorAngle = state.doorAngle;
   let doorOmega = 0;
   let drawerExt = state.drawerExt;
@@ -194,7 +203,19 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
 
-    const { part, point } = picked;
+    let { part, point } = picked;
+    if (part === 'books' && state.booksLoaded) part = 'heavy';
+    if (part === 'books') {
+      held = {part,id:event.pointerId,target:{...bundleRest}};
+      setHandMode('grab');
+      onHint?.('책 묶음을 오른쪽 책 상자 위로 옮겨 놓으세요.');
+      return;
+    }
+    if (part === 'heavy' && !state.booksLoaded) {
+      canvas.releasePointerCapture(event.pointerId);
+      onHint?.('먼저 앞쪽 책 묶음을 오른쪽 책 상자에 실어 보세요.');
+      return;
+    }
     if (part === 'empty' || part === 'heavy') {
       const origin = bodyPos(part);
       const floorHit = intersectFloor(origin.y) ?? point;
@@ -204,7 +225,6 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
         startPose: { ...origin },
         grabOffset: { x: floorHit.x - origin.x, z: floorHit.z - origin.z },
         target: { x: origin.x, z: origin.z },
-        peakForce: 0,
       };
       setHandMode('grab');
     } else if (part === 'door') {
@@ -257,6 +277,16 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       return;
     }
 
+    if (held.part === 'books') {
+      const hit = intersectFloor(.47);
+      if (hit) {
+        const bin = bodyPos('heavy');
+        held.above = Math.abs(hit.x-bin.x)<.46 && Math.abs(hit.z-bin.z)<.53;
+        held.target = {x:held.above ? bin.x : clamp(hit.x,-2.52,2.52),
+          y:1.02,z:held.above ? bin.z : clamp(hit.z,-1,1)};
+      }
+      return;
+    }
     if (held.part === 'empty' || held.part === 'heavy') {
       const hitPt = intersectFloor(CRATES[held.part].halfSize.y);
       if (!hitPt) return;
@@ -287,6 +317,13 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     if (!held || (event && held.id !== event.pointerId)) return;
     if (event && canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
+    }
+    if (held.part === 'books') {
+      if (held.above && event?.type === 'pointerup') {
+        state.booksLoaded = true;
+        syncBooks();
+        onHint?.('책을 실었어요. 두 상자를 같은 바닥에서 움직여 보세요.');
+      } else onHint?.('오른쪽 책 상자 안에 들어가도록 다시 옮겨 보세요.');
     }
     held = null;
     activeForceArrow = null;
@@ -321,6 +358,13 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       dirty = true;
       return;
     }
+    if (key === '5' && !held) {
+      state.booksLoaded = true;
+      syncBooks();
+      onHint?.('책 상자에 책을 실었어요.');
+      publish(true);
+      return;
+    }
     if (key === '3' || key === '4') {
       kbTarget = key === '3' ? 'empty' : 'heavy';
       onHint?.(`${CRATES[kbTarget].label}를 선택했어요. 방향키로 밀거나 당겨 보세요.`);
@@ -328,22 +372,14 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     }
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
     if (!dir) return;
-    const spec = CRATES[kbTarget];
-    const body = physics[kbTarget];
-    const impulseSpeed = kbTarget === 'empty' ? 1.25 : 0.65;
-    const fBreak = staticFrictionLimit(spec.mass) + 0.8;
-    body.setLinvel({ x: dir[0] * impulseSpeed, y: 0, z: dir[1] * impulseSpeed }, true);
-    if (kbTarget === 'empty' && state.emptyStartForce === null) {
-      state = { ...state, emptyStartForce: Number(fBreak.toFixed(1)) };
-    } else if (kbTarget === 'heavy' && state.heavyStartForce === null) {
-      state = { ...state, heavyStartForce: Number(fBreak.toFixed(1)) };
+    if (kbTarget === 'heavy' && !state.booksLoaded) {
+      onHint?.('5번 키로 책을 먼저 실으세요.');
+      return;
     }
-    boardTarget = spec.label;
-    boardForce = fBreak;
-    boardStatus = '출발함! 바닥을 미끄러지는 중';
-    boardMoving = true;
-    dirty = true;
-    publish(true);
+    if (held && !held.keyboard) return;
+    const pos = bodyPos(kbTarget);
+    held = {part:kbTarget,keyboard:true,remaining:30,startPose:pos,
+      target:{x:pos.x+dir[0]*1.4,z:pos.z+dir[1]*1.4}};
   }
 
   function stepPhysics() {
@@ -355,6 +391,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       boardStatus = doorAngle >= CABINET.doorOpenThreshold ? '안쪽으로 열림!' : '손바닥으로 안쪽으로 미는 중';
       boardMoving = Math.abs(doorOmega) > 0.04;
     }
+    if (held?.keyboard && --held.remaining<=0) release();
     const nextDoor = stepDoorHinge({ angle: doorAngle, omega: doorOmega, appliedTorque: doorTorque, dt: STEP });
     if (Math.abs(nextDoor.angle - doorAngle) > 1e-4) dirty = true;
     doorAngle = nextDoor.angle;
@@ -398,11 +435,10 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
         fx = vec.fx;
         fz = vec.fz;
         fMag = vec.magnitude;
-        held.peakForce = Math.max(held.peakForce, fMag);
       }
 
       const result = stepCrateMotion({
-        mass: spec.mass,
+        mass: part==='heavy' && !state.booksLoaded ? CRATES.empty.mass : spec.mass,
         vx: vel.x,
         vz: vel.z,
         fx,
@@ -410,6 +446,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
         dt: STEP,
       });
 
+      if (result.brokeStatic && held?.part===part) held.breakForce ??= fMag;
       body.setLinvel({ x: result.vx, y: vel.y, z: result.vz }, true);
 
       if (held?.part === part) {
@@ -433,8 +470,10 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
           broke: result.moving,
         };
 
-        if (displaced >= SLIDE_RECORD_DISTANCE) {
-          const recordedForce = Number(Math.max(fLimit + 0.2, Math.min(held.peakForce, fLimit + 4.5)).toFixed(1));
+        if (displaced >= SLIDE_RECORD_DISTANCE && held.breakForce) {
+          // Record the static limit as an estimate and the first actual sample separately.
+          const recordedForce = fLimit;
+          state[part+'Sample'] ??= held.breakForce;
           const marks = forceToMarks(recordedForce).toFixed(1);
           if (part === 'empty' && state.emptyStartForce === null) {
             state = { ...state, emptyStartForce: recordedForce };
@@ -535,6 +574,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     view.render({
       doorAngle,
       drawerExt,
+      bookPose: held?.part==='books' ? held.target : state.booksLoaded ? bodyPos('heavy') : bundleRest,
       empty: bodyPos('empty'),
       heavy: bodyPos('heavy'),
       forceArrow: activeForceArrow,

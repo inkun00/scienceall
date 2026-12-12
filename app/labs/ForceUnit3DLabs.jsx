@@ -56,7 +56,7 @@ function Force3DShell({
           onChange: (next) => {
             if (!active) return;
             latest.current.value = next;
-            latest.current.change(next);
+            latest.current.change(current => ({ ...next, tools: current?.tools }));
           },
         });
         if (!active || lost) { mounted.dispose(); return; }
@@ -144,6 +144,7 @@ export function Balance3DLab({ value = {}, change }) {
       change={change}
       defaultHint="황동 추를 잡아 왼쪽과 오른쪽 접시에 올려 수평, 왼쪽 기울기, 오른쪽 기울기를 모두 관찰해 보세요."
       guideItems={[
+        '접시의 고리를 각각 저울대 끝에 걸어요. 키보드는 좌우 방향키로 접시를 걸고 1, 2, 3으로 추를 옮겨요.',
         '책상 위의 추(1눈금, 2눈금, 1눈금)를 잡아 양팔저울 접시 위로 끌어 놓으세요.',
         '양쪽 접시에 모두 추를 올린 상태에서 수평일 때, 왼쪽이 내려갈 때, 오른쪽이 내려갈 때 3가지를 모두 확인해요.',
       ]}
@@ -158,7 +159,9 @@ export function Balance3DLab({ value = {}, change }) {
 
 export function Spring3DLab({ value = {}, change, toolIds = [] }) {
   const selected = value.selected ?? [];
-  const both = selected.includes(0) && selected.includes(1);
+  const lengths = value.springReadings ?? {};
+  const measured = (i) => selected.includes(i) && Number.isFinite(lengths[i]);
+  const both = measured(0) && measured(1);
   return (
     <Force3DShell
       mountName="mountSpring3D"
@@ -166,15 +169,16 @@ export function Spring3DLab({ value = {}, change, toolIds = [] }) {
       loadingText="산마루 용수철저울을 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="큰 천 꾸러미와 작은 쇠 꾸러미를 각각 용수철저울 고리에 걸어 늘어난 길이를 비교해 보세요."
+      defaultHint="누워 있는 저울을 스탠드에 걸고 두 꾸러미를 하나씩 달아 보세요."
       guideItems={[
+        '저울 몸통을 잡아 왼쪽 스탠드 끝에 걸어요. 키보드는 3으로 저울을 걸고 1, 2로 꾸러미를 걸거나 빼요.',
         '천 꾸러미와 작은 쇠 꾸러미를 잡아 용수철저울 고리에 하나씩 걸어 보세요.',
         '두 꾸러미를 함께 걸어 늘어난 길이가 합쳐지는지도 시험해 볼 수 있어요.',
       ]}
       logItems={[
-        { label: '천 꾸러미', val: selected.includes(0) ? '2.0 cm' : '미측정' },
-        { label: '작은 쇠 꾸러미', val: selected.includes(1) ? '5.0 cm' : '미측정' },
-        ...(both && toolIds.includes('balance') ? [{ label: '눈금 차이', val: '3.0 cm' }] : []),
+        { label: '천 꾸러미', val: measured(0) ? `${lengths[0].toFixed(1)} cm` : '미측정' },
+        { label: '작은 쇠 꾸러미', val: measured(1) ? `${lengths[1].toFixed(1)} cm` : '미측정' },
+        ...(both && toolIds.includes('balance') ? [{ label: '눈금 차이', val: `${(lengths[1]-lengths[0]).toFixed(1)} cm` }] : []),
       ]}
     />
   );
@@ -198,6 +202,7 @@ export function Lever3DLab({ value = {}, change }) {
         { label: '받침대 놓기', val: value.leverSupport ? '완료' : '준비 전' },
         { label: '막대 끼우기', val: value.leverBeam ? '완료' : '준비 전' },
         { label: '뚜껑 들어 올리기', val: value.ready ? '성공' : '시도 전' },
+        ...(value.leverReading ? [{ label: '처음 들렸을 때 각도', val: `${value.leverReading.degrees}°` }] : []),
       ]}
     />
   );
@@ -224,11 +229,12 @@ export function Ramp3DLab({ value = {}, change }) {
       guideItems={[
         '바닥에 놓인 짧은 경사판(2 m)과 긴 경사판(5 m)을 직접 3D에서 끌어 출입문에 연결하거나 옮길 수 있어요.',
         '화물 수레를 잡고 출입문 쪽으로 밀어 올려 보세요. 중간에 손을 놓으면 중력으로 굴러 내려와 바닥을 계속 구르거나 넘어질 수 있어요.',
-        '수레가 넘어지면 수레를 다시 잡거나 위쪽 [수레 바로 세우기]를 눌러 세울 수 있어요.',
+        '판을 바꿀 때는 수레 바로 세우기로 출발점에 되돌리세요. 두 판의 높이는 같아요.',
+        '아래로 끄는 힘은 중력 중 경사면을 따라 작용하는 성분이에요. 손으로 민 최대 힘은 얼마나 빨리 미는지에 따라서도 달라져요.',
       ]}
       logItems={[
-        { label: '가파른 길 (2 m)', val: checks.steep ? `${checks.steep}칸으로 도착` : '미도착' },
-        { label: '완만한 길 (5 m)', val: checks.long ? `${checks.long}칸으로 도착` : '미도착' },
+        { label: '가파른 길 (2 m) · 아래로 5칸', val: checks.steep ? `최대 ${checks.steep}칸으로 도착` : '미도착' },
+        { label: '완만한 길 (5 m) · 아래로 2칸', val: checks.long ? `최대 ${checks.long}칸으로 도착` : '미도착' },
       ]}
     />
   );

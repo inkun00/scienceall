@@ -54,7 +54,7 @@ function LifeCycles3DShell({
           onChange: (next) => {
             if (!active) return;
             latest.current.value = next;
-            latest.current.change(next);
+            latest.current.change(current => ({ ...next, tools: current?.tools }));
           },
         });
         if (!active || lost) { mounted.dispose(); return; }
@@ -138,7 +138,7 @@ export function Butterfly3DLab({ value = {}, change }) {
   const stageIdx = value.stageIndex ?? 0;
   const running = Boolean(value.running);
   const dates = Array.isArray(value.dates) ? value.dates : [0];
-  const observed = Array.isArray(value.observedStages) ? value.observedStages : [0];
+  const observed = Array.isArray(value.observedStages) ? value.observedStages : [];
 
   return (
     <LifeCycles3DShell
@@ -147,7 +147,7 @@ export function Butterfly3DLab({ value = {}, change }) {
       loadingText="3D 배추흰나비 사육장을 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="사육 온도를 정하고 관찰 시작 버튼을 눌러 알 → 애벌레 → 번데기 → 어른벌레 변화를 기록해 보세요."
+      defaultHint="돋보기를 사육장에 붙이고 온도계 눈금을 끌어 사육 온도를 맞추세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
@@ -155,7 +155,7 @@ export function Butterfly3DLab({ value = {}, change }) {
             className="button primary small"
             onClick={() => controlsRef.current?.toggleRun?.()}
           >
-            {running ? '잠시 멈춤' : days > 0 && stageIdx < 3 ? '이어서 관찰' : '관찰 시작'}
+            {running ? '잠시 멈춤' : stageIdx === 3 ? '다시 관찰' : days > 0 ? '이어서 관찰' : '관찰 시작'}
           </button>
           <label className="story-slider-row" style={{ margin: 0, flex: '1 1 200px' }}>
             <span>사육 온도</span>
@@ -184,9 +184,9 @@ export function Butterfly3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '관찰 시작을 누르면 사육 온도에 맞춰 배추흰나비가 알 → 애벌레 → 번데기 → 어른벌레로 자라요.',
+        '돋보기를 사육장 앞에 붙이고 관찰 시작을 누르면 사육 온도에 맞춰 배추흰나비가 알 → 애벌레 → 번데기 → 어른벌레로 자라요.',
         '사육 온도를 높이거나 낮추면 온도계 눈금이 움직이고 자라는 기간이 달라져요.',
-        '앞쪽 3D 돋보기를 들어 사육장 가까이 대면 현재 단계를 자세히 관찰할 수 있어요.',
+        '단계 이름을 순서대로 누르면 다음 단계가 시작되는 날로 건너뛰어요. 지난 단계로 돌아가면 그 뒤 날짜를 다시 계산해요.',
       ]}
       logItems={[
         { label: '사육 온도', value: `${tempC} °C` },
@@ -201,7 +201,7 @@ export function Butterfly3DLab({ value = {}, change }) {
   );
 }
 
-// 2. 두 개의 시작 사진 (g3-1-life-cycles/animals)
+// 2. 세 동물의 시작 사진 (g3-1-life-cycles/animals)
 export function NurseryAnimals3DLab({ value = {}, change }) {
   const activeAnimal = value.activeAnimal ?? 0;
   const daysByAnimal = Array.isArray(value.daysByAnimal) ? value.daysByAnimal : [0, 0, 0];
@@ -217,7 +217,7 @@ export function NurseryAnimals3DLab({ value = {}, change }) {
       loadingText="3D 동물 보육실을 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="관찰경을 병아리·강아지·개구리 칸 위로 옮기거나 동물을 골라 자라는 모습을 관찰하고 분류해 보세요."
+      defaultHint="관찰경을 병아리·강아지·개구리 칸 위로 차례대로 옮겨 자라는 모습을 관찰하고 분류해 보세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {NURSERY_ANIMALS.map((a, idx) => (
@@ -233,10 +233,9 @@ export function NurseryAnimals3DLab({ value = {}, change }) {
           <button
             type="button"
             className="button primary small"
-            disabled={running}
             onClick={() => controlsRef.current?.startObserve?.()}
           >
-            {running ? '관찰 중...' : `${currentMeta.name} 자람 관찰`}
+            {running ? '잠시 멈춤' : `${currentMeta.name} 자람 관찰`}
           </button>
           <button
             type="button"
@@ -259,7 +258,7 @@ export function NurseryAnimals3DLab({ value = {}, change }) {
         '각 동물이 처음에 알에서 나오는지, 어미 몸에서 새끼로 태어나는지 확인한 뒤 알맞은 분류 버튼을 누르세요.',
       ]}
       logItems={[
-        { label: '선택한 동물', value: `${currentMeta.name} (${Math.round(daysByAnimal[activeAnimal] ?? 0)}일째)` },
+        { label: '선택한 동물', value: `${currentMeta.name} (${Math.floor(daysByAnimal[activeAnimal] ?? 0)}일째)` },
         { label: '현재 모습', value: value.stageName ?? '관찰 준비' },
         { label: '분류 완료', value: `${doneCount} / 3종` },
         ...(Array.isArray(value.history) && value.history.length
@@ -268,6 +267,18 @@ export function NurseryAnimals3DLab({ value = {}, change }) {
       ]}
     />
   );
+}
+
+function SampleControls({value,controlsRef}) {
+  return ['왼쪽','오른쪽'].map((name,i) => (
+    <button
+      type="button" key={name}
+      disabled={!value.doses?.[i]}
+      onClick={() => controlsRef.current?.refresh(i)}
+    >
+      {name} {value.placed?.[i] ? '물 '+value.doses[i]+'/2 · 새 시료' : '설치 전'}
+    </button>
+  ));
 }
 
 // 3. 젖은 접시, 마른 접시 (g3-1-life-cycles/seeds)
@@ -288,20 +299,7 @@ export function SeedsGermination3DLab({ value = {}, change }) {
       defaultHint="스포이트로 한쪽 접시 솜만 촉촉하게 적신 뒤 발아 관찰을 시작해 물이 싹 트기에 미치는 영향을 비교해 보세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            type="button"
-            aria-pressed={leftWet}
-            onClick={() => controlsRef.current?.toggleDish?.('left')}
-          >
-            왼쪽 접시: {leftWet ? '촉촉함' : '마름'}
-          </button>
-          <button
-            type="button"
-            aria-pressed={rightWet}
-            onClick={() => controlsRef.current?.toggleDish?.('right')}
-          >
-            오른쪽 접시: {rightWet ? '촉촉함' : '마름'}
-          </button>
+          <SampleControls value={value} controlsRef={controlsRef} />
           <button
             type="button"
             aria-pressed={tempC === 22}
@@ -312,23 +310,22 @@ export function SeedsGermination3DLab({ value = {}, change }) {
           <button
             type="button"
             className="button primary small"
-            disabled={running}
             onClick={() => controlsRef.current?.startObserve?.()}
           >
-            {running ? '싹 트는 중...' : '7일 발아 관찰'}
+            {running ? '잠시 멈춤' : '7일 발아 관찰'}
           </button>
         </div>
       )}
       guideItems={[
-        '앞쪽 3D 스포이트를 들어 왼쪽이나 오른쪽 접시 위로 옮기면 솜이 촉촉하게 젖어요.',
+        '콩 5알을 올린 솜 두 장을 각각 같은 쪽 유리 접시에 놓아요. 스포이트를 끌어 초록색 고리가 보일 때 놓으면 물 한 방울이 떨어져요.',
         '물의 영향을 공정하게 비교하려면 온도는 22 °C로 같게 두고 한쪽 접시만 촉촉하게 설정하세요.',
         '7일 발아 관찰을 누르면 조건이 맞은 콩 씨에서 하얀 어린 뿌리와 초록 새싹이 자라요.',
       ]}
       logItems={[
         { label: '관찰 기간', value: `${days}일 / 7일` },
         { label: '실험 온도', value: `${tempC} °C` },
-        { label: '왼쪽 접시 싹틈', value: `${value.leftSprouted ?? 0} / 5알 (${leftWet ? '촉촉함' : '마름'})` },
-        { label: '오른쪽 접시 싹틈', value: `${value.rightSprouted ?? 0} / 5알 (${rightWet ? '촉촉함' : '마름'})` },
+        { label: '왼쪽 접시 싹틈', value: `${value.leftSprouted ?? 0} / 5알 (${leftWet ? '촉촉함' : value.doses?.[0] ? '조금 젖음' : '마름'})` },
+        { label: '오른쪽 접시 싹틈', value: `${value.rightSprouted ?? 0} / 5알 (${rightWet ? '촉촉함' : value.doses?.[1] ? '조금 젖음' : '마름'})` },
       ]}
     />
   );
@@ -338,7 +335,7 @@ export function SeedsGermination3DLab({ value = {}, change }) {
 export function PlantGrowth3DLab({ value = {}, change }) {
   const leftWatered = Boolean(value.leftWatered);
   const rightWatered = Boolean(value.rightWatered);
-  const rightShaded = value.rightShaded ?? true;
+  const rightShaded = value.rightShaded ?? false;
   const days = value.days ?? 0;
   const running = Boolean(value.running);
 
@@ -352,12 +349,7 @@ export function PlantGrowth3DLab({ value = {}, change }) {
       defaultHint="물뿌리개로 두 화분에 똑같이 물을 주고 차광 상자로 햇빛만 다르게 하여 7일 동안 자람을 비교해 보세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            type="button"
-            onClick={() => controlsRef.current?.waterBoth?.()}
-          >
-            두 화분에 같은 물 주기 {leftWatered && rightWatered ? '✓' : ''}
-          </button>
+          <SampleControls value={value} controlsRef={controlsRef} />
           <button
             type="button"
             aria-pressed={rightShaded}
@@ -368,22 +360,21 @@ export function PlantGrowth3DLab({ value = {}, change }) {
           <button
             type="button"
             className="button primary small"
-            disabled={running}
             onClick={() => controlsRef.current?.startObserve?.()}
           >
-            {running ? '자라는 중...' : '7일 자람 관찰'}
+            {running ? '잠시 멈춤' : '7일 자람 관찰'}
           </button>
         </div>
       )}
       guideItems={[
-        '3D 물뿌리개를 들어 왼쪽·오른쪽 화분 위로 옮겨 두 화분에 똑같이 물을 주세요.',
-        '오른쪽 검은 차광 상자를 클릭하면 덮거나 들어 올려 햇빛 조건을 바꿀 수 있어요.',
+        '먼저 화분을 같은 쪽 받침 위로 옮기세요. 물뿌리개를 흙으로 끌어 초록색 고리가 보일 때 놓으세요. 두 화분에 두 번씩 물을 주세요.',
+        '검은 차광 상자를 아래로 끌어 오른쪽만 가리세요. 물이나 빛을 바꾸면 첫날부터 다시 비교해요.',
         '화분 옆 3D 자(cm)와 잎 색깔을 비교해 햇빛이 어린 식물의 자람에 주는 영향을 확인해 보세요.',
       ]}
       logItems={[
         { label: '관찰 기간', value: `${days}일 / 7일 (22 °C)` },
-        { label: '햇빛 화분 키', value: `${value.leftCm ?? 3.0} cm (${leftWatered ? '물 줌' : '물 안 줌'})` },
-        { label: '오른쪽 화분 키', value: `${value.rightCm ?? 3.0} cm (${rightShaded ? '차광' : '햇빛'})` },
+        { label: '햇빛 화분 키', value: `${value.leftCm ?? 3.0} cm (${leftWatered ? '물 줌' : value.doses?.[0] ? '물 부족' : '물 안 줌'})` },
+        { label: '오른쪽 화분 키', value: `${value.rightCm ?? 3.0} cm (${rightShaded ? '차광' : '햇빛'} · ${rightWatered ? '물 줌' : value.doses?.[1] ? '물 부족' : '물 안 줌'})` },
       ]}
     />
   );
@@ -401,7 +392,7 @@ export function PlantSeasons3DLab({ value = {}, change }) {
       loadingText="3D 사계절 온실을 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="2년 사계절 자동 관찰을 눌러 한해살이 콩과 여러해살이 나무가 겨울을 어떻게 건너는지 비교해 보세요."
+      defaultHint="기록계를 두 화단에 한 번씩 대고 한해살이 콩과 여러해살이 나무가 겨울을 어떻게 건너는지 비교해 보세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
@@ -409,7 +400,7 @@ export function PlantSeasons3DLab({ value = {}, change }) {
             className="button primary small"
             onClick={() => controlsRef.current?.toggleRun?.()}
           >
-            {running ? '잠시 멈춤' : days >= 725 ? '다시 2년 관찰' : '2년 사계절 관찰'}
+            {running ? '잠시 멈춤' : days >= 730 ? '다시 2년 관찰' : '2년 사계절 관찰'}
           </button>
           <label className="story-slider-row" style={{ margin: 0, flex: '1 1 220px' }}>
             <span>온실 날짜</span>
@@ -426,11 +417,12 @@ export function PlantSeasons3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '2년 사계절 관찰을 누르거나 날짜 슬라이더를 옮겨 1년째와 2년째의 변화를 비교해 보세요.',
+        '기록계를 두 화단에 한 번씩 대세요. 2년 사계절 관찰을 누르거나 해를 좌우로 끌어 1년째와 2년째의 변화를 비교해 보세요.',
         '앞쪽 3D 온실 기록계를 콩 화단이나 나무 화단 위로 옮기면 각 식물의 계절 기록을 확인할 수 있어요.',
         '씨를 다시 뿌리지 않았을 때 2년째 봄에 다시 자라는 식물이 어느 쪽인지 살펴보세요.',
       ]}
       logItems={[
+        { label: '설치한 센서', value: (value.sensors?.length || 0) + ' / 2개' },
         { label: '온실 달력', value: value.calendar ?? '1년째 봄' },
         { label: '기온 / 낮 길이', value: `${value.temperatureC ?? 12.0} °C · ${value.daylightHours ?? 12.0}시간` },
         { label: '콩 (한해살이)', value: `${value.beanCm ?? 0} cm${value.beanFruit ? ' · 열매 맺힘' : ''}` },

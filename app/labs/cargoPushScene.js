@@ -1,3 +1,4 @@
+import { finishSpecimens } from './g3SurfaceFinishes.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -93,7 +94,7 @@ export async function createCargoPushScene(canvas) {
   const { camera } = cameraRig;
 
   const targets = [];
-  const partMeshes = { door: [], drawer: [], empty: [], heavy: [] };
+  const partMeshes = { door: [], drawer: [], empty: [], heavy: [], books: [] };
   const resources = new Set();
   const textures = new Set();
 
@@ -218,6 +219,7 @@ export async function createCargoPushScene(canvas) {
     loader.loadAsync('/models/g3-force-hand.glb'),
   ]);
   const glbRoot = gltf.scene;
+  finishSpecimens(glbRoot, map => textures.add(map));
   const handRoot = handGltf.scene;
   const handPush = handRoot.getObjectByName('HandPush');
   const handPull = handRoot.getObjectByName('HandPull');
@@ -236,6 +238,26 @@ export async function createCargoPushScene(canvas) {
   const emptyCrate = glbRoot.getObjectByName('EmptyCrate');
   const heavyCrate = glbRoot.getObjectByName('HeavyCrate');
 
+  // Twelve separate volumes, strapped together so the pupil can lift them as one load.
+  const books = group(scene);
+  books.name = 'BookBundle';
+  for (const child of [...heavyCrate.children]) {
+    if (/^(Book|Pages)_/.test(child.name)) {
+      books.add(child);
+      if (child.name.startsWith('Pages_')) child.position.y += .006;
+    }
+  }
+  const webbing = material('#a26632',0,.88);
+  for (const x of [-.19,.19]) {
+    for (const z of [-.34,.34]) box(books,.055,.59,.015,x,0,z,webbing);
+    for (const y of [-.29,.29]) box(books,.055,.015,.69,x,y,0,webbing);
+  }
+  const rivet = material('#c5b495',.55,.37);
+  for (const bin of [heavyCrate,emptyCrate]) {
+    for (const x of [-.39,.39]) for (const y of [-.21,0,.21]) {
+      cylinder(bin,.017,.017,.014,x,y,.434,rivet).rotation.x = PI/2;
+    }
+  }
   // Enable shadows and clone per-part materials so hover/grab highlight stays isolated
   function registerInteractive(node, part) {
     if (!node) return;
@@ -266,6 +288,7 @@ export async function createCargoPushScene(canvas) {
   registerInteractive(drawerSlide, 'drawer');
   registerInteractive(emptyCrate, 'empty');
   registerInteractive(heavyCrate, 'heavy');
+  registerInteractive(books, 'books');
 
   // Place Blender assemblies into warehouse coordinates
   cabNode.position.set(CABINET.x, 0, CABINET.z);
@@ -352,6 +375,8 @@ export async function createCargoPushScene(canvas) {
   observer.observe(canvas);
 
   function render(frame) {
+    const b = frame.bookPose;
+    books.position.set(b.x,b.y,b.z);
     doorHinge.rotation.y = frame.doorAngle;
     drawerSlide.position.z = drawerBaseZ + frame.drawerExt;
 
@@ -410,7 +435,7 @@ export async function createCargoPushScene(canvas) {
   function dispose() {
     cameraRig.dispose();
     observer.disconnect();
-    for (const r of [glbRoot, handRoot]) {
+    for (const r of [glbRoot, handRoot, books, emptyCrate, heavyCrate, cabNode]) {
       r.traverse((node) => {
         if (node.geometry) node.geometry.dispose();
         if (node.material) {

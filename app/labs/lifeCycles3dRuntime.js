@@ -1,3 +1,4 @@
+import { finishSpecimens } from './g3SurfaceFinishes.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 4 (`g3-1-life-cycles`, 생물의 한살이).
 // Uses verified createLabCameraRig(canvas, envelope, ...) framing, Blender 3D hand contact,
 // Rapier 3D rigid-body physics for draggable instruments, and Grade 3 appropriate units (°C, 일, cm, 알, 시간).
@@ -6,14 +7,15 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import {
+  advanceTerrarium, canClassify, findBed, fallHeight, seasonRecordsReady,
   BUTTERFLY_STAGES,
   NURSERY_ANIMALS,
-  evaluateButterflyTerrarium,
   evaluateGreenhouseSeasons,
   evaluateGrowthChamber,
   evaluateNurseryAnimal,
   evaluateSeedDishes,
 } from '../physics/lifeCycles3d.js';
+import { refineSpecimens } from './lifeCyclesDetails.js';
 import { createLabCameraRig } from './labCamera3d.js';
 import { applyHandCursor } from './handCursor3d.js';
 
@@ -71,26 +73,6 @@ function syncMeshToBody(mesh, body) {
   mesh.quaternion.set(q.x, q.y, q.z, q.w);
 }
 
-function pullBodyToward(body, target, gain = 18, maxSpeed = 6.0) {
-  const p = body.translation();
-  let vx = (target.x - p.x) * gain;
-  let vy = (target.y - p.y) * gain;
-  let vz = (target.z - p.z) * gain;
-  const spd = Math.hypot(vx, vy, vz);
-  if (spd > maxSpeed) {
-    const s = maxSpeed / spd;
-    vx *= s; vy *= s; vz *= s;
-  }
-  body.setLinvel({ x: vx, y: vy, z: vz }, true);
-}
-
-function dampBodyUpright(body, targetYaw = 0) {
-  const q = body.rotation();
-  const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w), 'YXZ');
-  const dyaw = Math.atan2(Math.sin(targetYaw - euler.y), Math.cos(targetYaw - euler.y));
-  body.setAngvel({ x: -euler.x * 10, y: dyaw * 8, z: -euler.z * 10 }, true);
-}
-
 function addTableBounds(world, halfW = 3.2, halfD = 1.6) {
   world.createCollider(RAPIER.ColliderDesc.cuboid(halfW + 1.0, 0.12, halfD + 1.0).setTranslation(0, -0.12, 0).setFriction(0.68).setRestitution(0.10));
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 2.5, halfD + 1.0).setTranslation(-halfW, 2.2, 0));
@@ -122,7 +104,7 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
   const key = new THREE.DirectionalLight('#fff8ea', 1.68);
   key.position.set(4.5, 7.2, 5.5);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 22;
   key.shadow.camera.left = -5.5;
@@ -150,6 +132,9 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
     new THREE.PlaneGeometry(13.0, 5.5),
     new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.85, metalness: 0.02 }),
   );
+  // Keep the grout behind the specimens low contrast.
+  wall.material.emissive.setHex(0x586570);
+  wall.material.emissiveIntensity = .75;
   wall.position.set(0, 2.2, -1.95);
   wall.receiveShadow = true;
   scene.add(wall);
@@ -220,17 +205,20 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
     tex.colorSpace = THREE.SRGBColorSpace;
     ownedTex.push(tex);
 
+    let previous;
     function draw(label, color) {
+      if (previous === label + color) return;
+      previous = label + color;
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, 320, 88);
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 6;
       ctx.strokeRect(5, 5, 310, 78);
       ctx.fillStyle = '#ffffff';
-      ctx.font = label.length > 8 ? 'bold 26px "Malgun Gothic", sans-serif' : 'bold 34px "Malgun Gothic", sans-serif';
+      ctx.font = label.length > 8 ? 'bold 26px "Malgun Gothic", sans-serif' : 'bold 38px "Malgun Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, 160, 45);
+      ctx.fillText(label, 160, 45, 295);
       tex.needsUpdate = true;
     }
     draw(text, bg);
@@ -300,7 +288,7 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
     renderer.dispose();
   }
 
-  return { renderer, scene, camera, cameraRig, createWallBoard, createPlaque, preparePart, setHighlights, showHand, dispose };
+  return { renderer, scene, camera, cameraRig, ownedTex, createWallBoard, createPlaque, preparePart, setHighlights, showHand, dispose };
 }
 
 function bindPointerController(canvas, cameraRig, targets, handlers) {
@@ -322,7 +310,10 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
     ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(ndc, cameraRig.camera);
-    const hits = raycaster.intersectObjects(targets, false);
+    const hits = raycaster.intersectObjects(targets, false).filter(hit => {
+      for (let n = hit.object; n; n = n.parent) if (!n.visible) return false;
+      return true;
+    });
     if (!hits.length) return null;
     return { part: hits[0].object.userData.part, point: hits[0].point.clone(), hit: hits[0] };
   }
@@ -388,7 +379,10 @@ function bindPointerController(canvas, cameraRig, targets, handlers) {
 
   function onUp(e) {
     if (e.pointerId !== activeId) return;
-    if (mode === 'item') handlers.onItemUp?.();
+    if (mode === 'item') {
+      if (e.type === 'pointerup') onMove(e);
+      handlers.onItemUp?.(e.type !== 'pointerup');
+    }
     activeId = null;
     mode = null;
     if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
@@ -428,150 +422,251 @@ function drawWallBoardText(ctx, w, h, title, lines, accent = '#2e6f57') {
   ctx.fillStyle = '#10241d';
   ctx.font = 'bold 34px "Malgun Gothic", sans-serif';
   ctx.fillText(title, 30, 58);
-  ctx.font = 'bold 25px "Malgun Gothic", sans-serif';
+  ctx.font = 'bold 31px "Malgun Gothic", sans-serif';
   ctx.fillStyle = '#1b3a30';
   lines.forEach((line, idx) => {
-    ctx.fillText(line, 30, 110 + idx * 44);
+    ctx.fillText(line, 30, 110 + idx * 44, w - 60);
   });
 }
 
-// ============================================================================
-// 1. g3-1-life-cycles/butterfly — 나비 사육장 3D 실험대
-// ============================================================================
-export async function mountButterfly3D(canvas, options = {}) {
+
+// All pointer targets are projected onto the actual receiving surface. The
+// instrument tip is constrained above this point until the pointer is released.
+const V = (x,y,z) => new THREE.Vector3(x,y,z);
+const sides = ['왼쪽', '오른쪽'];
+const brass = '#be8f46';
+
+async function setup(canvas, options, name, height, tilt) {
   await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.35, 0, -0.75), new THREE.Vector3(1.35, 1.95, 0.85));
-  const room = await createObservatoryRoom(canvas, envelope, {
-    direction: new THREE.Vector3(0.25, 3.2, 6.8),
-    fov: 34,
-    padding: 1.08,
+  const room = await createObservatoryRoom(canvas, new THREE.Box3(V(-1.4,0,-0.55), V(1.4,height,0.96)), {
+    direction: V(0,tilt,7), padding: 1.04,
   });
-
-  const gltf = await loader.loadAsync('/models/g3-life-butterfly.glb');
-  const root = gltf.scene;
+  const root = (await loader.loadAsync('/models/g3-life-' + name + '.glb')).scene;
   room.scene.add(root);
-
-  const terrarium = root.getObjectByName('Terrarium');
-  const stageEggs = root.getObjectByName('StageEggs');
-  const stageLarva = root.getObjectByName('StageLarva');
-  const stagePupa = root.getObjectByName('StagePupa');
-  const stageButterfly = root.getObjectByName('StageButterfly');
-  const wingL = root.getObjectByName('BfWingPivot_L');
-  const wingR = root.getObjectByName('BfWingPivot_R');
-  const mercury = root.getObjectByName('MercuryColumn');
-  const magnifier = root.getObjectByName('Magnifier');
-
-  const larvaSegs = Array.from({ length: 8 }, (_, i) => root.getObjectByName(`LarvaSeg_${i}`));
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(magnifier, 'magnifier', targets, partMap);
-
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  addTableBounds(world, 2.2, 1.2);
-  // Static collider for terrarium base so dropped magnifier collides realistically
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.68, 0.52, 0.46).setTranslation(-0.12, 0.52, -0.05));
-
-  const magHome = new THREE.Vector3(0.72, 0.05, 0.44);
-  const magBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(magHome.x, magHome.y, magHome.z).setLinearDamping(3.4).setAngularDamping(5.0),
-  );
-  world.createCollider(RAPIER.ColliderDesc.cylinder(0.032, 0.14).setFriction(0.65).setRestitution(0.1), magBody);
-
-  const paintBoard = room.createWallBoard(0, 1.44, -1.86, 3.0, 0.72);
-
-  const init = options.initialValue || {};
-  let tempC = clamp(Number(init.tempC ?? 20), 15, 25);
-  let days = clamp(Number(init.days ?? 0), 0, 56);
-  let running = false;
-  let speedDaysPerSec = Number(init.speed ?? 4);
-  let observedStages = new Set(Array.isArray(init.observedStages) ? init.observedStages : [0]);
-  let draggingMag = false;
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
-  const dragTarget = new THREE.Vector3();
-
-  function emitState(force = false) {
-    const ev = evaluateButterflyTerrarium(days, tempC);
-    observedStages.add(ev.stageIndex);
-    const list = [...observedStages].sort((a, b) => a - b);
-    const ready = list.length >= 4 || ev.completed;
-    options.onChange?.({
-      tempC,
-      days: Number(ev.days.toFixed(1)),
-      speed: speedDaysPerSec,
-      stageIndex: ev.stageIndex,
-      stageName: ev.stage.label,
-      observedStages: list,
-      dates: ev.dates.map((d) => Number(d.toFixed(1))),
-      running,
-      ready,
-    });
-    if (force) options.onHint?.(`${ev.stage.label} 단계(${ev.days.toFixed(1)}일째): ${ev.stage.summary}`);
+  finishSpecimens(root, map => room.ownedTex.push(map));
+  const get = id => root.getObjectByName(id);
+  refineSpecimens(name, get);
+  const targets = [], partMap = {};
+  const world = new RAPIER.World({x:0, y:-9.81, z:0});
+  addTableBounds(world, 2.4, 1.55);
+  const hint = text => options.onHint?.(text);
+  const paint = room.createWallBoard(-0.33, height - (name==='seeds' ? 0.69 : 0.54), -1.84, 2.95, 0.65);
+  const board = (title, a, b) => paint(title + a + b, (ctx,w,h) => drawWallBoardText(ctx,w,h,title,[a,b]));
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.073,0.087,36),
+    new THREE.MeshBasicMaterial({color:brass, side:THREE.DoubleSide, depthTest:false}));
+  halo.renderOrder = 8;
+  halo.visible = false;
+  root.add(halo);
+  const parts = {};
+  let active, raf, unbind, preview, lastTime = performance.now(), accum = 0;
+  const aim = V(0,0,0);
+  function tool(id, home, radius, halfHeight) {
+    const mesh = get(id);
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setLinearDamping(1.5));
+    world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight,radius).setFriction(0.7).setRestitution(0.08),body);
+    const rotation = mesh.quaternion.clone();
+    function place(pos, euler) {
+      body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+      body.setTranslation(pos,true);
+      body.setRotation(euler ? new THREE.Quaternion().setFromEuler(euler) : rotation,true);
+      syncMeshToBody(mesh,body);
+    }
+    function park() {
+      place(home);
+      body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+      body.setLinvel({x:0,y:0,z:0},true);
+    }
+    park();
+    return {place,park,mesh,step:()=>syncMeshToBody(mesh,body)};
   }
 
-  const unbind = bindPointerController(canvas, room.cameraRig, targets, {
-    onHandMode: options.onHandMode,
-    onHover(part) {
-      room.setHighlights(partMap, part);
-      if (part === 'magnifier') options.onHint?.('돋보기를 들어 사육장 가까이 대면 지금 자라는 단계를 살펴볼 수 있어요.');
-    },
-    onItemDown(picked) {
-      if (picked.part === 'magnifier') {
-        draggingMag = true;
-        magBody.wakeUp();
-        room.setHighlights(partMap, 'magnifier');
-        return { mode: 'item', cursor: 'grab' };
-      }
-      return { mode: 'orbit', cursor: 'orbit' };
-    },
-    onItemMove(raycaster) {
-      if (!draggingMag) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -0.95, 1.05);
-        dragTarget.z = clamp(dragTarget.z, -0.45, 0.72);
-        dragTarget.y = 0.48;
-      }
-    },
-    onItemUp() {
-      draggingMag = false;
-      room.showHand(null);
-    },
-  });
+  // Render a second view of the actual specimen, without enlarging the model.
+  function loupe(subject, instrument) {
+    const target = new THREE.WebGLRenderTarget(280,280);
+    const camera = new THREE.PerspectiveCamera(30,1,0.01,5);
+    const rim = new THREE.Mesh(new THREE.CircleGeometry(0.098,64),new THREE.MeshBasicMaterial({color:brass,depthTest:false}));
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.091,64),new THREE.MeshBasicMaterial({map:target.texture,depthTest:false,toneMapped:false}));
+    rim.renderOrder = 9;
+    lens.renderOrder = 10;
+    rim.add(lens);
+    rim.position.set(-0.36,0.018,-1);
+    room.camera.add(rim);
+    room.scene.add(room.camera);
+    preview = {
+      draw() {
+        rim.visible = false;
+        const focus = subject();
+        if (!focus || active) return;
+        const [center, width] = focus;
+        camera.position.copy(center).addScaledVector(V(0.2,0.91,1).normalize(), width / 0.536);
+        camera.lookAt(center);
+        const frame = ['TopFront','TopLeft','TopRight','TopScreen'].map(get).filter(Boolean);
+        frame.forEach(n=>{n.visible=false;});
+        instrument.visible = false;
+        room.renderer.setRenderTarget(target);
+        room.renderer.render(room.scene,camera);
+        room.renderer.setRenderTarget(null);
+        frame.forEach(n=>{n.visible=true;});
+        instrument.visible = true;
+        rim.visible = true;
+      },
+      dispose() {
+        target.dispose();
+        for (const n of [rim,lens]) {n.material.dispose(); n.geometry.dispose();}
+      },
+    };
+  }
 
-  let raf = 0;
-  let lastNow = performance.now();
-  let accum = 0;
-  let clockAnim = 0;
-  let saveTimer = 0;
-  const baseBfPos = stageButterfly ? stageButterfly.position.clone() : new THREE.Vector3(0.08, 0.68, 0.02);
-
-  function animate(now) {
+  function bind(objects, instrument, frame) {
+    room.preparePart(root,null,targets,partMap);
+    for (const [id,spec] of Object.entries(objects)) {
+      parts[id] = spec;
+      room.preparePart(get(id),id,targets,partMap);
+    }
+    unbind = bindPointerController(canvas,room.cameraRig,targets,{
+      onHandMode: options.onHandMode,
+      onHover(id) {
+        room.setHighlights(partMap,id);
+        if (id) hint(parts[id].tip);
+      },
+      onItemDown({part}) {
+        active = parts[part];
+        active.start?.();
+        halo.visible = false;
+        return {mode:'item',cursor:'grab'};
+      },
+      onItemMove({ray}) {
+        if (!active) return;
+        const {y,z} = active;
+        const plane = z == null ? new THREE.Plane(V(0,1,0),-y) : new THREE.Plane(V(0,0,1),-z);
+        if (!ray.intersectPlane(plane,aim)) {halo.visible = false; return;}
+        aim.clamp(V(-2,-0.3,-1.4),V(2,2.2,1.5));
+        const valid = active.hit(aim);
+        halo.position.copy(aim);
+        halo.rotation.x = z == null ? -PI/2 : 0;
+        halo.visible = true;
+        halo.material.color.set(valid >= 0 ? '#22d591' : '#ed844c');
+        active.move(aim);
+        room.showHand({pose:'grab',x:aim.x+0.09,y:aim.y+(z == null ? 0.45 : 0.14),z:aim.z+0.16,pitch:-0.45});
+      },
+      onItemUp(cancelled) {
+        const part = active;
+        active = null;
+        room.showHand(null);
+        const valid = !cancelled && halo.visible;
+        halo.visible = false;
+        part?.release(valid ? part.hit(aim) : -1, aim.clone());
+      },
+    });
+    function animate(now) {
+      raf = requestAnimationFrame(animate);
+      const dt = Math.max(0,Math.min(0.1,(now-lastTime)/1000));
+      lastTime = now;
+      accum += dt;
+      while (accum >= STEP) { world.step(); accum -= STEP; }
+      instrument.step();
+      frame(dt, now/1000);
+      preview?.draw();
+      room.renderer.render(room.scene, room.camera);
+    }
     raf = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
-    lastNow = now;
-    clockAnim += dt;
+  }
+  function controls(api) {
+    return {
+      ...api,
+      resetApparatus() {
+        active = null;
+        halo.visible = false;
+        room.showHand(null);
+        api.resetApparatus();
+      },
+      resetCamera: () => room.cameraRig.reset(),
+      dispose() {
+        cancelAnimationFrame(raf);
+        unbind();
+        preview?.dispose();
+        world.free();
+        room.dispose([root]);
+      },
+    };
+  }
+  return {root,get,tool,bind,controls,hint,board,loupe,plaque:room.createPlaque};
+}
 
-    const ev = evaluateButterflyTerrarium(days, tempC);
-    if (running) {
-      days = clamp(days + dt * speedDaysPerSec, 0, ev.totalDays);
-      saveTimer += dt;
-      if (days >= ev.totalDays - 1e-4) {
+
+export async function mountButterfly3D(canvas, options = {}) {
+  const {get,tool,bind,controls,hint,board,loupe} = await setup(canvas, options, 'butterfly', 1.83, 3.2);
+  const stages = ['StageEggs','StageLarva','StagePupa','StageButterfly'].map(get);
+  const [,stageLarva,stagePupa,stageButterfly] = stages;
+  const stageEggs = stages[0];
+  const wingL = get('BfWingPivot_L'), wingR = get('BfWingPivot_R');
+  const larvaSegs = Array.from({length:8}, (_,i)=>get('LarvaSeg_'+i));
+  const baseBfPos = stageButterfly.position.clone();
+  const mag = tool('Magnifier',V(0.78,0.03,0.48),0.14,0.009);
+  const init = options.initialValue || {};
+  let tempC = init.tempC ?? 20;
+  let attached = !!init.attached, running = false, saveTimer = 0;
+  let cur = advanceTerrarium(init.development || {},0,tempC);
+  const observed = new Set(init.observedStages || []);
+  function dock() {
+    mag.place(V(-0.45,0.67,0.46), new THREE.Euler(PI/2,0,0));
+    attached = true;
+    observed.add(cur.stageIndex);
+  }
+  if (attached) dock();
+  function emit(msg) {
+    options.onChange?.({
+      attached, tempC, days:+cur.days.toFixed(1), stageIndex:cur.stageIndex, stageName:cur.stage.label,
+      development:{days:cur.days,degreeDays:cur.degreeDays,dates:cur.dates},
+      observedStages:[...observed], dates:cur.dates.map(d=>+d.toFixed(1)), running,
+      ready:observed.size===4,
+    });
+    if (msg) hint(msg);
+  }
+  const needLens = '먼저 돋보기를 사육장 앞 유리에 붙여 주세요.';
+  function setTemperature(t) {
+    tempC = clamp(Math.round(t),15,25);
+    cur = advanceTerrarium(cur,0,tempC);
+    emit('지금부터 '+tempC+' °C에서 자라요. 앞서 기록한 날짜는 그대로예요.');
+  }
+  function advance(amount) {
+    cur = advanceTerrarium(cur,amount,tempC);
+    observed.add(cur.stageIndex);
+  }
+  loupe(()=>{
+    if (!attached) return;
+    const center = stages[cur.stageIndex].getWorldPosition(V(0,0,0));
+    center.y += cur.stageIndex===0 ? 0.024 : 0;
+    return [center,[0.22,0.38,0.35,0.66][cur.stageIndex]];
+  },mag.mesh);
+  bind({
+    Magnifier:{
+      tip:needLens, z:0.41,
+      hit:p=>Math.abs(p.x+0.12)<0.63 && p.y>0.1 && p.y<1.04 ? 0 : -1,
+      move:p=>mag.place(p,new THREE.Euler(PI/2,0,0)),
+      release(hit) {
         running = false;
-        emitState(true);
-      } else if (saveTimer >= 0.25) {
+        if (hit<0) {mag.park(); attached=false; emit(needLens); return;}
+        dock();
+        emit('돋보기를 고정했어요. 온도계의 눈금을 끌고 관찰을 시작해 보세요.');
+      },
+    },
+    ThermometerStand:{
+      z:-0.045,tip:'온도계에서 빨간 기둥을 위아래로 끌어 보세요.',
+      hit:()=>0, move:p=>setTemperature(15+(p.y-0.22)/0.0475),release:()=>{},
+    },
+  },mag,(dt,clockAnim)=>{
+    if (running) {
+      const before = cur.stageIndex;
+      advance(dt*4);
+      saveTimer += dt;
+      if (cur.completed) running = false;
+      if (before !== cur.stageIndex || saveTimer>=0.24) {
+        emit(before!==cur.stageIndex ? cur.stage.summary : '');
         saveTimer = 0;
-        emitState(false);
       }
     }
-
-    const cur = evaluateButterflyTerrarium(days, tempC);
-    observedStages.add(cur.stageIndex);
-
-    // Update thermometer mercury height (15°C..25°C -> 0.28..0.95)
-    if (mercury) {
-      mercury.scale.y = 0.28 + ((tempC - 15) / 10) * 0.67;
-    }
-
+    get('MercuryColumn').scale.y = (0.06 + (tempC-15)*0.0475)/0.56;
     // Show active life-cycle stage & biomechanical motion
     if (stageEggs) stageEggs.visible = cur.stageIndex === 0;
     if (stageLarva) {
@@ -608,1164 +703,460 @@ export async function mountButterfly3D(canvas, options = {}) {
       }
     }
 
-    if (draggingMag) {
-      pullBodyToward(magBody, dragTarget, 16, 5.2);
-      dampBodyUpright(magBody, 0);
-      const mp = magBody.translation();
-      room.showHand({ pose: 'grab', x: mp.x + 0.04, y: mp.y + 0.09, z: mp.z + 0.22, pitch: -0.35, yaw: 0.15 });
-      if (mp.x < 0.48 && mp.z < 0.36) {
-        options.onHint?.(`돋보기 관찰 · ${cur.stage.label} (${cur.days.toFixed(1)}일째): ${cur.stage.summary}`);
-      }
-    } else {
-      dampBodyUpright(magBody, 0);
-    }
 
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
-    }
-    if (magnifier) syncMeshToBody(magnifier, magBody);
-
-    const dateLine = cur.dates.map((d, i) => `${BUTTERFLY_STAGES[i].label} ${d.toFixed(1)}일`).join(' → ');
-    paintBoard(
-      `${cur.stageIndex}|${cur.days.toFixed(1)}|${tempC}|${observedStages.size}`,
-      (ctx, w, h) => {
-        drawWallBoardText(
-          ctx,
-          w,
-          h,
-          `배추흰나비 사육장 · ${tempC} °C · ${cur.days.toFixed(1)}일째`,
-          [
-            `현재 모습: ${cur.stage.label} (${observedStages.size}/4 단계 관찰)`,
-            dateLine || '관찰 시작 버튼을 눌러 한살이를 기록해 보세요.',
-          ],
-          '#2e6f57',
-        );
-      },
-    );
-
-    room.renderer.render(room.scene, room.camera);
-  }
-
-  emitState(false);
-  raf = requestAnimationFrame(animate);
-
-  return {
-    setTemperature(nextTemp) {
-      tempC = clamp(Number(nextTemp), 15, 25);
-      days = clamp(days, 0, evaluateButterflyTerrarium(0, tempC).totalDays);
-      emitState(true);
-    },
-    setSpeed(nextSpeed) {
-      speedDaysPerSec = clamp(Number(nextSpeed), 1, 12);
-      emitState(false);
-    },
+    board(`배추흰나비 · ${tempC} °C · ${cur.days.toFixed(1)}일째`,
+      cur.stage.summary, attached ? '돋보기 관찰  '+observed.size+' / 4단계' : needLens);
+  });
+  emit(needLens);
+  return controls({
+    setTemperature,
     toggleRun() {
-      const ev = evaluateButterflyTerrarium(days, tempC);
-      if (days >= ev.totalDays - 0.05) days = 0;
+      if (!attached) return hint(needLens);
+      if (cur.completed) cur = advanceTerrarium({},0,tempC);
       running = !running;
-      emitState(true);
+      emit(running ? '자라는 모습을 돋보기로 살펴보세요.' : '관찰을 멈췄어요.');
     },
-    jumpStage(stageIdx) {
+    jumpStage(idx) {
+      if (!attached) return hint(needLens);
+      if (idx > cur.stageIndex+1) return hint('한 단계씩 순서대로 관찰해 주세요.');
       running = false;
-      const thresholds = [0, 42, 182, 280];
-      const rate = Math.max(1, tempC - 10);
-      days = thresholds[clamp(stageIdx, 0, 3)] / rate;
-      emitState(true);
+      if (idx <= cur.stageIndex) {
+        const dates = cur.dates.slice(0,idx+1);
+        cur = advanceTerrarium({days:dates.at(-1),degreeDays:[0,40,180,280][idx],dates},0,tempC);
+      } else advance(([0,40,180,280][idx]-cur.degreeDays)/(tempC-10)+1e-10);
+      emit(cur.stage.summary);
     },
     resetApparatus() {
-      running = false;
-      days = 0;
-      observedStages = new Set([0]);
-      magBody.setTranslation(magHome, true);
-      magBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      magBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      emitState(true);
+      running = attached = false;
+      tempC = 20;
+      cur = advanceTerrarium({},0,tempC);
+      observed.clear();
+      mag.park();
+      emit(needLens);
     },
-    resetCamera() { room.cameraRig.reset(); },
-    dispose() {
-      cancelAnimationFrame(raf);
-      unbind();
-      world.free();
-      room.dispose([root]);
-    },
-  };
+  });
 }
 
-// ============================================================================
-// 2. g3-1-life-cycles/animals — 사계절 관찰소 보육실 3D
-// ============================================================================
-export async function mountNursery3D(canvas, options = {}) {
-  await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.45, 0, -0.75), new THREE.Vector3(1.45, 1.85, 0.95));
-  const room = await createObservatoryRoom(canvas, envelope, {
-    direction: new THREE.Vector3(0.0, 3.6, 7.2),
-    fov: 34,
-    padding: 1.08,
-  });
-
-  const gltf = await loader.loadAsync('/models/g3-life-animals.glb');
-  const root = gltf.scene;
-  room.scene.add(root);
-
-  const chickStages = [0, 1, 2].map((i) => root.getObjectByName(`Chick_Stage${i}`));
-  const puppyStages = [0, 1, 2].map((i) => root.getObjectByName(`Puppy_Stage${i}`));
-  const frogStages = [0, 1, 2, 3].map((i) => root.getObjectByName(`Frog_Stage${i}`));
-  const pupTail = root.getObjectByName('PupTailPivot');
-  const tadTail1 = root.getObjectByName('TadTail1');
-  const tadTail2 = root.getObjectByName('TadTail2');
-  const scope = root.getObjectByName('NurseryScope');
-
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(scope, 'scope', targets, partMap);
-
-  // Bay labels on front tray edge
-  room.createPlaque('병아리', '#c68924', -0.81, 0.11, 0.49, 0.56, 0.14, -0.25);
-  room.createPlaque('강아지', '#a55c42', 0.0, 0.11, 0.49, 0.56, 0.14, -0.25);
-  room.createPlaque('개구리', '#2d7b63', 0.81, 0.11, 0.49, 0.56, 0.14, -0.25);
-
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  addTableBounds(world, 2.4, 1.3);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(1.22, 0.03, 0.44).setTranslation(0, 0.03, -0.04));
-
-  const scopeHome = new THREE.Vector3(0.0, 0.05, 0.68);
-  const scopeBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(scopeHome.x, scopeHome.y, scopeHome.z).setLinearDamping(3.5).setAngularDamping(5.0),
-  );
-  world.createCollider(RAPIER.ColliderDesc.cylinder(0.03, 0.13).setFriction(0.65).setRestitution(0.1), scopeBody);
-
-  const paintBoard = room.createWallBoard(0, 1.32, -1.86, 3.1, 0.72);
-
+export async function mountNursery3D(canvas,options={}) {
+  const {get,tool,bind,controls,hint,board,loupe,plaque} = await setup(canvas,options,'animals',1.63,3.7);
+  const centers = [-0.81,0,0.81];
+  const stages = ['Chick','Puppy','Frog'].map((id,i)=>Array.from({length:i===2 ? 4 : 3},(_,j)=>get(id+'_Stage'+j)));
+  const scope = tool('NurseryScope',V(0,0.02,0.63),0.14,0.009);
   const init = options.initialValue || {};
-  let activeAnimal = clamp(Number(init.activeAnimal ?? 0), 0, 2);
-  let daysByAnimal = Array.isArray(init.daysByAnimal) && init.daysByAnimal.length === 3 ? [...init.daysByAnimal] : [0, 0, 0];
-  let classified = { ...(init.classified || {}) };
-  let running = false;
-  let draggingScope = false;
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.36);
-  const dragTarget = new THREE.Vector3();
-
-  function emitState(hintMsg) {
-    const ev = evaluateNurseryAnimal(activeAnimal, daysByAnimal[activeAnimal]);
-    const doneCount = NURSERY_ANIMALS.filter((a, idx) => classified[a.id] === a.birthType && daysByAnimal[idx] >= a.endDays - 1).length;
+  let index = init.activeAnimal ?? 0, days = [...(init.daysByAnimal || [0,0,0])];
+  let classified = {...init.classified}, running = false, mounted = init.mounted ?? -1, saveTimer = 0;
+  NURSERY_ANIMALS.forEach((m,i)=>plaque(m.name,['#b87914','#a55c42','#2d7b63'][i],centers[i],0.1,0.425,0.55,0.14,-0.42));
+  const current = ()=>evaluateNurseryAnimal(index,days[index]);
+  const needScope = '앞쪽 관찰경을 동물이 있는 칸으로 끌어 놓으세요.';
+  function dock(i) {
+    mounted = index = i;
+    scope.place(V(centers[i]-0.12,0.58,-0.19), new THREE.Euler(0.45,0,0));
+  }
+  if (mounted>=0) dock(mounted);
+  function emit(msg) {
+    const cur = current();
+    const doneCount = NURSERY_ANIMALS.filter((a,i)=>canClassify(i,days[i],classified[a.id])).length;
     options.onChange?.({
-      activeAnimal,
-      daysByAnimal: daysByAnimal.map((d) => Number(d.toFixed(1))),
-      classified: { ...classified },
-      stageName: ev.stageName,
-      history: ev.history,
-      running,
-      doneCount,
-      ready: doneCount === 3,
+      activeAnimal:index, mounted, daysByAnimal:[...days], classified:{...classified},
+      running, doneCount, stageName:cur.stageName, history:cur.history, ready:doneCount===3,
     });
-    if (hintMsg) options.onHint?.(hintMsg);
+    if (msg) hint(msg);
   }
-
-  const unbind = bindPointerController(canvas, room.cameraRig, targets, {
-    onHandMode: options.onHandMode,
-    onHover(part) {
-      room.setHighlights(partMap, part);
-      if (part === 'scope') options.onHint?.('관찰경을 병아리·강아지·개구리 칸 위로 옮기면 그 동물의 성장을 관찰해요.');
-    },
-    onItemDown(picked) {
-      if (picked.part === 'scope') {
-        draggingScope = true;
-        scopeBody.wakeUp();
-        return { mode: 'item', cursor: 'grab' };
-      }
-      return { mode: 'orbit', cursor: 'orbit' };
-    },
-    onItemMove(raycaster) {
-      if (!draggingScope) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -1.15, 1.15);
-        dragTarget.z = clamp(dragTarget.z, -0.35, 0.78);
-        dragTarget.y = 0.38;
-      }
-    },
-    onItemUp() {
-      if (draggingScope) {
-        const p = scopeBody.translation();
-        if (p.z < 0.42) {
-          const pickedIdx = p.x < -0.38 ? 0 : p.x > 0.38 ? 2 : 1;
-          activeAnimal = pickedIdx;
-          if (daysByAnimal[activeAnimal] >= NURSERY_ANIMALS[activeAnimal].endDays - 0.5) {
-            daysByAnimal[activeAnimal] = 0;
-          }
-          running = true;
-          emitState(`${NURSERY_ANIMALS[activeAnimal].name} 관찰을 시작했어요!`);
-        }
-      }
-      draggingScope = false;
-      room.showHand(null);
-    },
-  });
-
-  let raf = 0;
-  let lastNow = performance.now();
-  let accum = 0;
-  let animT = 0;
-  let saveTimer = 0;
-
-  function animate(now) {
-    raf = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
-    lastNow = now;
-    animT += dt;
-
-    const meta = NURSERY_ANIMALS[activeAnimal];
-    if (running) {
-      const rate = meta.endDays / 5.5;
-      daysByAnimal[activeAnimal] = clamp(daysByAnimal[activeAnimal] + dt * rate, 0, meta.endDays);
-      saveTimer += dt;
-      if (daysByAnimal[activeAnimal] >= meta.endDays - 1e-4) {
-        running = false;
-        emitState(`${meta.name}의 자람 관찰을 마쳤어요! 아래에서 태어나는 방법을 골라 보세요.`);
-      } else if (saveTimer >= 0.25) {
-        saveTimer = 0;
-        emitState();
-      }
+  function startObserve() {
+    if (mounted!==index) return hint(needScope);
+    if (current().completed) {
+      days[index] = 0;
+      delete classified[current().id];
     }
-
-    const evs = [0, 1, 2].map((i) => evaluateNurseryAnimal(i, daysByAnimal[i]));
-    chickStages.forEach((n, s) => {
-      if (!n) return;
-      n.visible = evs[0].stage === s;
-      if (n.visible) n.position.y = (s === 2 ? 0.14 : 0.105) + Math.abs(Math.sin(animT * (s === 2 ? 4.5 : 2.2))) * (s === 2 ? 0.025 : 0.008);
-    });
-    puppyStages.forEach((n, s) => {
-      if (!n) return;
-      n.visible = evs[1].stage === s;
-      if (n.visible && s === 2 && pupTail) pupTail.rotation.z = Math.sin(animT * 9.0) * 0.42;
-    });
-    frogStages.forEach((n, s) => {
-      if (!n) return;
-      n.visible = evs[2].stage === s;
-      if (n.visible) {
-        if (s === 1 && tadTail1) tadTail1.rotation.y = Math.sin(animT * 8.0) * 0.45;
-        if (s === 2 && tadTail2) tadTail2.rotation.y = Math.sin(animT * 7.0) * 0.35;
-        if (s === 3) n.position.y = 0.295 + Math.max(0, Math.sin(animT * 3.5)) * 0.045;
-      }
-    });
-
-    if (draggingScope) {
-      pullBodyToward(scopeBody, dragTarget, 16, 5.2);
-      dampBodyUpright(scopeBody, 0);
-      const sp = scopeBody.translation();
-      room.showHand({ pose: 'grab', x: sp.x + 0.04, y: sp.y + 0.09, z: sp.z + 0.20, pitch: -0.35, yaw: 0.15 });
-    } else {
-      dampBodyUpright(scopeBody, 0);
-    }
-
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
-    }
-    if (scope) syncMeshToBody(scope, scopeBody);
-
-    const cur = evs[activeAnimal];
-    const doneCount = NURSERY_ANIMALS.filter((a, idx) => classified[a.id] === a.birthType && daysByAnimal[idx] >= a.endDays - 1).length;
-    paintBoard(
-      `${activeAnimal}|${cur.stage}|${Math.round(cur.days)}|${doneCount}`,
-      (ctx, w, h) => {
-        drawWallBoardText(
-          ctx,
-          w,
-          h,
-          `사계절 관찰소 보육실 (${doneCount}/3 분류 완료)`,
-          [
-            `관찰 중: ${cur.animalName} · ${Math.round(cur.days)}일째 (${cur.stageName})`,
-            `변화: ${cur.history.join(' → ')}`,
-          ],
-          '#2d7b63',
-        );
+    running = !running;
+    emit(running ? current().animalName+'의 자람을 관찰하고 있어요.' : '관찰을 잠시 멈췄어요.');
+  }
+  loupe(()=>{
+    if (mounted<0) return;
+    const stage = evaluateNurseryAnimal(mounted,days[mounted]).stage;
+    const center = stages[mounted][stage].getWorldPosition(V(0,0,0));
+    center.y += mounted===2 ? 0.02 : 0.085;
+    return [center, mounted===2 ? 0.43 : 0.64];
+  },scope.mesh);
+  bind({
+    NurseryScope:{
+      y:0.22,tip:needScope,
+      hit:p=>findBed(p,centers,0.37,-0.04),
+      move:p=>scope.place(V(p.x,0.57,p.z)),
+      release(i) {
+        running=false;
+        if (i<0) {scope.park(); mounted=-1; emit(needScope); return;}
+        dock(i);
+        if (!current().completed) startObserve();
+        else emit('태어나는 방법을 골라 주세요.');
       },
-    );
-
-    room.renderer.render(room.scene, room.camera);
-  }
-
-  emitState();
-  raf = requestAnimationFrame(animate);
-
-  return {
-    selectAnimal(idx) {
-      activeAnimal = clamp(Number(idx), 0, 2);
-      running = false;
-      emitState(`${NURSERY_ANIMALS[activeAnimal].name} 보육 칸을 선택했어요. 관찰 시작을 눌러 자람을 살펴보세요.`);
     },
-    startObserve() {
-      const meta = NURSERY_ANIMALS[activeAnimal];
-      if (daysByAnimal[activeAnimal] >= meta.endDays - 0.5) daysByAnimal[activeAnimal] = 0;
-      running = true;
-      emitState(`${meta.name}의 성장 과정을 관찰 중이에요...`);
+  },scope,(dt,t)=>{
+    if (running) {
+      const {endDays} = current();
+      days[index] = Math.min(endDays,days[index]+dt*endDays/5.5);
+      saveTimer += dt;
+      if (days[index]===endDays) {running=false; emit('관찰을 마쳤어요. 태어나는 방법을 골라 주세요.');}
+      else if (saveTimer>0.24) {saveTimer=0; emit();}
+    }
+    stages.forEach((group,i)=>{
+      const {stage} = evaluateNurseryAnimal(i,days[i]);
+      group.forEach((obj,j)=>{obj.visible = stage===j;});
+    });
+    get('PupTailPivot').rotation.z = Math.sin(t*9)*0.42;
+    get('TadTail1').rotation.y = Math.sin(t*8)*0.45;
+    get('TadTail2').rotation.y = Math.sin(t*7)*0.35;
+    const cur = current();
+    board('동물 보육실 · '+cur.animalName+' · '+Math.floor(cur.days)+'일째',cur.stageName,
+      mounted===index ? '관찰경으로 본 모습 · '+(cur.stage+1)+'단계' : needScope);
+  });
+  emit(needScope);
+  return controls({
+    startObserve,
+    selectAnimal(i) {
+      running=false;
+      index=i;
+      emit(mounted!==index ? needScope : current().stageName);
     },
     classifyActive(choice) {
-      const meta = NURSERY_ANIMALS[activeAnimal];
-      if (choice === meta.birthType) {
-        classified[meta.id] = choice;
-        if (daysByAnimal[activeAnimal] < meta.endDays - 1) daysByAnimal[activeAnimal] = meta.endDays;
-        emitState(`맞아요! ${meta.name}는 '${meta.birthLabel}'로 한살이를 시작해요.`);
+      if (mounted!==index) return hint(needScope);
+      if (!current().completed) return hint('자람을 끝까지 관찰한 다음에 골라 주세요.');
+      if (!canClassify(index,days[index],choice)) return hint('처음 태어나는 모습을 다시 생각해 보세요.');
+      classified[current().id]=choice;
+      emit('맞아요! '+current().animalName+' · '+NURSERY_ANIMALS[index].birthLabel);
+    },
+    resetApparatus() {
+      index=0; mounted=-1; days=[0,0,0]; classified={}; running=false;
+      scope.park();
+      emit(needScope);
+    },
+  });
+}
+
+
+export const mountSeeds3D = (canvas,options={}) => wetBench(canvas, options, true);
+export const mountGrowth3D = (canvas,options={}) => wetBench(canvas, options, false);
+
+async function wetBench(canvas,options,seeds) {
+  const {root,get,tool,bind,controls,hint,board,plaque} = await setup(canvas,options,seeds?'seeds':'growth',seeds?1.53:1.92,seeds?4.6:3.4);
+  const init = options.initialValue || {};
+  let placed = [...(init.placed || [false,false])];
+  let doses = [...(init.doses || [0,0])];
+  let tempC = init.tempC ?? 22, rightShaded = init.rightShaded ?? false;
+  let days = init.elapsedDays ?? init.days ?? 0, running=false, flight=null, timer=0;
+  const vessel = seeds?'WaterDropper':'WateringCan';
+  const water = tool(vessel,seeds?V(0,0.025,0.7):V(0,0.12,0.65),seeds?0.05:0.11,seeds?0.006:0.095);
+  const item = seeds?'콩 씨를 담은 솜':'화분';
+  const sampleIds = seeds?['SeedPadLeft','SeedPadRight']:['Pot_Sun','Pot_Dark'];
+  const centers = seeds?[-0.44,0.44]:[-0.52,0.52];
+  const centerZ = seeds?-0.04:-0.05;
+  const bedHeight = seeds?0.084:0.29;
+  const beds = centers.map(x=>V(x,seeds?0.05:0.056,centerZ));
+  const home = centers.map(x=>V(Math.sign(x)*(seeds?0.93:1.31),0,seeds?0.65:0.22));
+  const needSetup = seeds?'앞쪽의 솜 두 장을 각각 같은 쪽 유리 접시에 놓으세요.':'양쪽 화분을 같은 쪽의 둥근 받침 위로 옮기세요.';
+  const needWater = seeds?'스포이트 끝을 한쪽 솜에 맞춰 두 번 물을 떨어뜨리세요.':'두 화분에 물을 두 번씩 주고 오른쪽에 차광 상자를 내리세요.';
+  const names = ['Left','Right'];
+  const labels = centers.map(x=>plaque('준비','#875932',x,0.115,0.45,0.63,0.15,-0.45));
+  const samples = sampleIds.map((id,i)=>{
+    const sample = seeds?new THREE.Group():get(id);
+    if (seeds) {
+      sample.name=id;
+      root.add(sample);
+      sample.add(get('Pad_'+names[i]));
+      for (let j=0;j<5;j++) sample.add(get('Bean_'+names[i]+'_'+j));
+      home[i].y=-0.016;
+    }
+    sample.position.copy(placed[i]?beds[i]:home[i]);
+    return sample;
+  });
+  const surfaces = seeds?names.map(n=>get('Pad_'+n)):['Sun','Dark'].map(n=>get('PotSoil_'+n));
+  surfaces.forEach(mesh=>{mesh.material=mesh.material.clone();});
+  const hood = get('ShadeHood');
+  const hoodTop = 0.74;
+  if (hood) hood.position.y = rightShaded ? 0.04 : hoodTop;
+  let lifting = false;
+  const drop = new THREE.Mesh(new THREE.SphereGeometry(seeds?0.028:0.035,14,12),
+    new THREE.MeshStandardMaterial({color:'#1f9fe4',roughness:0.08,transparent:true,opacity:0.92}));
+  drop.visible=false;
+  root.add(drop);
+  const aimHeight = seeds?0.4:0.6;
+  const angle = seeds?new THREE.Euler(-PI/2,0,0):new THREE.Euler(0,0,1.03);
+  const tip = (seeds ? V(0,0.04,-0.208) : V(-0.264,0.108,0)).applyEuler(angle);
+
+  function read() {
+    return (seeds?evaluateSeedDishes:evaluateGrowthChamber)({
+      leftDose:doses[0],rightDose:doses[1],tempC,rightShaded,days,
+    });
+  }
+  function emit(msg) {
+    const ev = read();
+    options.onChange?.({
+      doses:[...doses],placed:[...placed],tempC,elapsedDays:days,days:+days.toFixed(1),running,rightShaded,
+      leftWet:ev.leftWet,rightWet:ev.rightWet,leftSprouted:ev.left?.sproutedCount,rightSprouted:ev.right?.sproutedCount,
+      isFairWaterTest:ev.isFairWaterTest,leftWatered:ev.leftWatered,rightWatered:ev.rightWatered,
+      leftCm:ev.leftCm && +ev.leftCm.toFixed(1),rightCm:ev.rightCm && +ev.rightCm.toFixed(1),isFairLightTest:ev.isFairLightTest,
+      ready:placed.every(Boolean) && ev.completed,
+    });
+    if (msg) hint(msg);
+  }
+  function restart(msg) {
+    running=false;
+    days=0;
+    emit(msg);
+  }
+  function cancelFlight() {
+    flight=null;
+    drop.visible=false;
+    water.park();
+  }
+  function refresh(side) {
+    cancelFlight();
+    doses[side]=0;
+    restart(sides[side]+(seeds?'에 새 마른 솜과 씨를 놓았어요.':' 화분의 흙과 모종을 바꿨어요.'));
+  }
+  function setShade(on) {
+    if (!placed[1] && on) {hint(needSetup); return;}
+    if (flight && flight.side===1) {hint('물이 흙에 닿을 때까지 기다려 주세요.'); return;}
+    if (on===rightShaded) return;
+    rightShaded=on;
+    restart(on?'오른쪽 화분에 차광 상자를 내렸어요.':'차광 상자를 올렸어요. 두 화분이 모두 빛을 받아요.');
+  }
+  function setTemp(t) {
+    tempC=t;
+    restart('두 접시를 '+t+' °C로 맞춰 첫날부터 비교해요.');
+  }
+  const parts = {};
+  samples.forEach((sample,i)=>{
+    parts[sample.name] = {
+      tip:needSetup, y:seeds?0.08:0.18,
+      hit:p=>findBed(p,centers,seeds?0.31:0.28,centerZ)===i ? i : -1,
+      move(p) {
+        if (!placed[i]) sample.position.set(p.x,0.18,p.z);
+      },
+      release(hit) {
+        if (placed[i]) return hint(needWater);
+        placed[i]=hit===i;
+        sample.position.copy(placed[i]?beds[i]:home[i]);
+        emit(!placed[i] ? needSetup : placed.every(Boolean) ? needWater : sides[1-i]+' '+item+'도 옮겨 주세요.');
+      },
+    };
+  });
+  parts[vessel] = {
+    tip:needWater,y:bedHeight,
+    hit:p=>findBed(p,centers,seeds?0.31:0.19,centerZ),
+    move(p) {
+      if (!flight) water.place(V(p.x,aimHeight,p.z).sub(tip),angle);
+    },
+    release(i,p) {
+      if (flight) return;
+      if (i<0 || !placed[i] || (rightShaded && i===1) || doses[i]>=2) {
+        water.park();
+        if (i<0) return hint('물이 밖으로 떨어졌어요. 초록색 고리가 보이는 곳에 놓으세요.');
+        if (!placed[i]) return hint(needSetup);
+        if (rightShaded && i===1) return hint('먼저 차광 상자를 들어 올려 주세요.');
+        return hint('이미 충분히 젖었어요. 새 시료로 바꾸면 다시 물을 줄 수 있어요.');
+      }
+      running=false;
+      flight={side:i,t:0};
+      drop.position.set(p.x,aimHeight,p.z);
+      drop.visible=true;
+    },
+  };
+  if (seeds) {
+    parts.SeedThermometer = {
+      z:-0.08,tip:'온도계의 위쪽이나 아래쪽을 눌러 온도를 바꾸세요.',
+      hit:p=>p.y>0.3?22:5,move:()=>{},release:t=>{if(t>=0) setTemp(t);},
+    };
+  } else {
+    parts.ShadeHood = {
+      z:0.18,tip:'차광 상자를 끌어 올리거나 아래로 내리세요.',
+      start:()=>{lifting=true;}, hit:p=>p.y<1.18?1:0,
+      move:p=>{hood.position.y=clamp(p.y-0.88,0.04,hoodTop);},
+      release:i=>{lifting=false; if(i>=0) setShade(i===1);},
+    };
+  }
+
+  bind(parts,water,(dt)=>{
+    if (flight) {
+      flight.t+=dt;
+      drop.position.y=fallHeight(aimHeight,flight.t);
+      if (drop.position.y<=bedHeight) {
+        const i=flight.side;
+        doses[i]++;
+        cancelFlight();
+        restart(sides[i]+'에 물이 닿았어요. '+doses[i]+' / 2회 · '+(doses[i]<2?'한 번 더 물을 주세요.':seeds?'마른 쪽과 비교해 보세요.':needWater));
+      }
+    }
+    if (running) {
+      days=Math.min(7,days+dt*1.4);
+      timer+=dt;
+      if (days===7) {
+        running=false;
+        const ev=read();
+        emit(ev.completed
+          ? seeds?'촉촉한 쪽 5알, 마른 쪽 0알이 싹텄어요.':'7일째 두 화분의 줄기 길이와 잎 색을 비교하세요.'
+          : seeds && !ev.warmEnough?'5 °C에서는 7일 동안 싹이 트지 않았어요. 22 °C에서 다시 비교하세요.':needWater);
+      } else if (timer>=0.24) {timer=0; emit();}
+    }
+    const ev=read();
+    surfaces.forEach((mesh,i)=>{
+      const wet=doses[i]/2;
+      mesh.material.color.set(seeds?'#f8f5ec':'#805334').lerp(new THREE.Color(seeds?'#74bed6':'#382519'),wet);
+      mesh.material.roughness=0.9-0.48*wet;
+      labels[i].update(placed[i]?sides[i]+' · 물 '+doses[i]+'/2':sides[i]+' · 준비',wet?'#226381':'#865534');
+      if (seeds) {
+        const side=names[i];
+        const growth = i ? ev.right : ev.left;
+        growth.perSeed.forEach((g,j)=>{
+          const suffix = side+'_'+j;
+          const sprout = get('Sprout_'+suffix);
+          sprout.visible=g>=0.35;
+          sprout.scale.setScalar(Math.max(0.01,g));
+          for (const part of sprout.children) {
+            if (!part.name.startsWith('Root')) part.visible=!part.name.startsWith('Radicle') && g>=0.52;
+          }
+          get('BeanBody_'+suffix).scale.setScalar(1+wet*0.16*Math.min(1,days/2));
+        });
+        get('SeedMercury').scale.y=tempC===22?0.82:0.24;
       } else {
-        emitState(`${meta.name}의 첫 단계 모습을 다시 살펴보세요!`);
+        const suffix = i?'Dark':'Sun';
+        const cm = i?ev.rightCm:ev.leftCm;
+        const stem = get('Stem_'+suffix), crown = get('Crown_'+suffix);
+        stem.scale.y=cm*0.036/0.30;
+        crown.position.y=cm*0.036;
+        crown.scale.setScalar(0.72+(cm-3)*0.065);
+        crown.rotation.z=-(1-wet)*days*0.08;
+        const leaves = get('Leaf_'+suffix+'_0').material;
+        leaves.color.set('#55922d').lerp(new THREE.Color('#d8c366'),(i && rightShaded ? 1:1-wet)*days/7);
       }
-    },
-    resetApparatus() {
-      running = false;
-      daysByAnimal = [0, 0, 0];
-      classified = {};
-      activeAnimal = 0;
-      scopeBody.setTranslation(scopeHome, true);
-      scopeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      emitState('보육실 기록을 처음으로 되돌렸어요.');
-    },
-    resetCamera() { room.cameraRig.reset(); },
-    dispose() {
-      cancelAnimationFrame(raf);
-      unbind();
-      world.free();
-      room.dispose([root]);
-    },
-  };
-}
-
-// ============================================================================
-// 3. g3-1-life-cycles/seeds — 젖은 접시, 마른 접시 3D 발아 실험대
-// ============================================================================
-export async function mountSeeds3D(canvas, options = {}) {
-  await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.35, 0, -0.75), new THREE.Vector3(1.35, 1.75, 0.90));
-  const room = await createObservatoryRoom(canvas, envelope, {
-    direction: new THREE.Vector3(0.08, 3.8, 6.4),
-    fov: 34,
-    padding: 1.08,
+    });
+    if (hood && !lifting) hood.position.y+=((rightShaded?0.04:hoodTop)-hood.position.y)*Math.min(1,dt*12);
+    const row = seeds ? '싹튼 씨    왼쪽 '+ev.left.sproutedCount+'알    오른쪽 '+ev.right.sproutedCount+'알'
+      : '줄기    왼쪽 '+ev.leftCm.toFixed(1)+' cm    오른쪽 '+ev.rightCm.toFixed(1)+' cm';
+    board((seeds?'콩 씨 발아':'빛과 자람')+' · '+tempC+' °C · '+days.toFixed(1)+'일째',
+      placed.every(Boolean)?row:needSetup, '물 준 횟수    왼쪽 '+doses[0]+'회    오른쪽 '+doses[1]+'회');
   });
-
-  const gltf = await loader.loadAsync('/models/g3-life-seeds.glb');
-  const root = gltf.scene;
-  room.scene.add(root);
-
-  const padLeft = root.getObjectByName('Pad_Left');
-  const padRight = root.getObjectByName('Pad_Right');
-  const dropper = root.getObjectByName('WaterDropper');
-  const seedMercury = root.getObjectByName('SeedMercury');
-
-  const sproutsLeft = Array.from({ length: 5 }, (_, i) => root.getObjectByName(`Sprout_Left_${i}`));
-  const sproutsRight = Array.from({ length: 5 }, (_, i) => root.getObjectByName(`Sprout_Right_${i}`));
-  const beansLeft = Array.from({ length: 5 }, (_, i) => root.getObjectByName(`BeanBody_Left_${i}`));
-  const beansRight = Array.from({ length: 5 }, (_, i) => root.getObjectByName(`BeanBody_Right_${i}`));
-
-  // Clone pad materials so we can toggle wet/dry colors independently
-  if (padLeft?.material) padLeft.material = padLeft.material.clone();
-  if (padRight?.material) padRight.material = padRight.material.clone();
-
-  // Animated 3D water drop mesh when squeezing dropper
-  const dropMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.022, 12, 10),
-    new THREE.MeshStandardMaterial({ color: '#39a7eb', roughness: 0.12, transparent: true, opacity: 0.85 }),
-  );
-  dropMesh.visible = false;
-  room.scene.add(dropMesh);
-
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(dropper, 'dropper', targets, partMap);
-
-  const plaqueLeft = room.createPlaque('왼쪽 접시 (마름)', '#996d47', -0.44, 0.13, 0.45, 0.68, 0.14, -0.25);
-  const plaqueRight = room.createPlaque('오른쪽 접시 (마름)', '#996d47', 0.44, 0.13, 0.45, 0.68, 0.14, -0.25);
-
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  addTableBounds(world, 2.2, 1.2);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.94, 0.025, 0.49).setTranslation(0, 0.025, -0.04));
-
-  const dropHome = new THREE.Vector3(0.0, 0.06, 0.70);
-  const dropYaw = -PI / 2 + 0.15;
-  const dropQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dropYaw);
-  const dropBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(dropHome.x, dropHome.y, dropHome.z)
-      .setRotation({ x: dropQ.x, y: dropQ.y, z: dropQ.z, w: dropQ.w })
-      .setLinearDamping(3.8)
-      .setAngularDamping(5.2),
-  );
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.055, 0.045, 0.18).setFriction(0.65).setRestitution(0.08), dropBody);
-
-  const paintBoard = room.createWallBoard(0, 1.24, -1.86, 3.05, 0.72);
-
-  const init = options.initialValue || {};
-  let leftWet = Boolean(init.leftWet ?? false);
-  let rightWet = Boolean(init.rightWet ?? false);
-  let tempC = Number(init.tempC ?? 22);
-  let days = clamp(Number(init.days ?? 0), 0, 7);
-  let running = false;
-  let draggingDropper = false;
-  let dropAnim = 0;
-  let dropTargetX = -0.44;
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.36);
-  const dragTarget = new THREE.Vector3();
-
-  function emitState(hintMsg) {
-    const ev = evaluateSeedDishes({ leftWet, rightWet, tempC, days });
-    options.onChange?.({
-      leftWet,
-      rightWet,
-      tempC,
-      days: Number(ev.days.toFixed(1)),
-      leftSprouted: ev.left.sproutedCount,
-      rightSprouted: ev.right.sproutedCount,
-      isFairWaterTest: ev.isFairWaterTest,
-      running,
-      ready: ev.completed,
-    });
-    if (hintMsg) options.onHint?.(hintMsg);
-  }
-
-  function applyWetVisuals() {
-    if (padLeft?.material) {
-      padLeft.material.color.set(leftWet ? '#7cb6d1' : '#f3efe5');
-      padLeft.material.roughness = leftWet ? 0.28 : 0.88;
-    }
-    if (padRight?.material) {
-      padRight.material.color.set(rightWet ? '#7cb6d1' : '#f3efe5');
-      padRight.material.roughness = rightWet ? 0.28 : 0.88;
-    }
-    plaqueLeft.update(leftWet ? '왼쪽 접시 (촉촉함)' : '왼쪽 접시 (마름)', leftWet ? '#2c779c' : '#996d47');
-    plaqueRight.update(rightWet ? '오른쪽 접시 (촉촉함)' : '오른쪽 접시 (마름)', rightWet ? '#2c779c' : '#996d47');
-  }
-
-  const unbind = bindPointerController(canvas, room.cameraRig, targets, {
-    onHandMode: options.onHandMode,
-    onHover(part) {
-      room.setHighlights(partMap, part);
-      if (part === 'dropper') options.onHint?.('스포이트를 잡아 접시 위로 옮겨 놓으면 솜에 물을 적실 수 있어요.');
-    },
-    onItemDown(picked) {
-      if (picked.part === 'dropper') {
-        draggingDropper = true;
-        dropBody.wakeUp();
-        return { mode: 'item', cursor: 'grab' };
-      }
-      return { mode: 'orbit', cursor: 'orbit' };
-    },
-    onItemMove(raycaster) {
-      if (!draggingDropper) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -0.95, 0.95);
-        dragTarget.z = clamp(dragTarget.z, -0.35, 0.78);
-        dragTarget.y = 0.36;
-      }
-    },
-    onItemUp() {
-      if (draggingDropper) {
-        const p = dropBody.translation();
-        if (p.z < 0.34) {
-          if (p.x < 0) {
-            leftWet = true;
-            dropTargetX = -0.44;
-            dropAnim = 0.65;
-            days = 0;
-            running = false;
-            emitState('왼쪽 접시 솜을 촉촉하게 적셨어요! 이제 한쪽만 촉촉한지 확인하고 발아 관찰을 시작해 보세요.');
-          } else {
-            rightWet = true;
-            dropTargetX = 0.44;
-            dropAnim = 0.65;
-            days = 0;
-            running = false;
-            emitState('오른쪽 접시 솜을 촉촉하게 적셨어요! 물의 영향을 보려면 한쪽은 마른 채로 두어야 해요.');
-          }
-        }
-      }
-      draggingDropper = false;
-      room.showHand(null);
-    },
-  });
-
-  let raf = 0;
-  let lastNow = performance.now();
-  let accum = 0;
-  let saveTimer = 0;
-
-  function animate(now) {
-    raf = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
-    lastNow = now;
-
-    if (running) {
-      days = clamp(days + dt * 1.4, 0, 7);
-      saveTimer += dt;
-      if (days >= 7 - 1e-4) {
-        running = false;
-        const ev = evaluateSeedDishes({ leftWet, rightWet, tempC, days });
-        const msg = ev.isFairWaterTest
-          ? `7일 관찰 완료! 촉촉한 접시 ${Math.max(ev.left.sproutedCount, ev.right.sproutedCount)}알 싹틈, 마른 접시 0알!`
-          : !ev.warmEnough
-            ? '온도가 너무 낮아 두 접시 모두 싹이 트지 않았어요. 온도를 22 °C로 맞춰 비교해 보세요!'
-            : '두 접시의 물 조건이 같아 물의 영향을 비교하기 어려워요. 한쪽만 촉촉하게 설정해 보세요!';
-        emitState(msg);
-      } else if (saveTimer >= 0.25) {
-        saveTimer = 0;
-        emitState();
-      }
-    }
-
-    applyWetVisuals();
-    const ev = evaluateSeedDishes({ leftWet, rightWet, tempC, days });
-
-    // Update 3D seed swelling and sprouts
-    sproutsLeft.forEach((sp, i) => {
-      const g = ev.left.perSeed[i];
-      if (sp) {
-        sp.visible = g > 0.02;
-        sp.scale.setScalar(Math.max(0.001, g));
-      }
-      if (beansLeft[i]) beansLeft[i].scale.setScalar(1 + (leftWet ? 0.16 * Math.min(1, days / 2) : 0));
-    });
-    sproutsRight.forEach((sp, i) => {
-      const g = ev.right.perSeed[i];
-      if (sp) {
-        sp.visible = g > 0.02;
-        sp.scale.setScalar(Math.max(0.001, g));
-      }
-      if (beansRight[i]) beansRight[i].scale.setScalar(1 + (rightWet ? 0.16 * Math.min(1, days / 2) : 0));
-    });
-
-    if (seedMercury) seedMercury.scale.y = tempC >= 18 ? 0.78 : 0.26;
-
-    // Falling water drop effect
-    if (dropAnim > 0) {
-      dropAnim = Math.max(0, dropAnim - dt);
-      dropMesh.visible = true;
-      const frac = 1 - dropAnim / 0.65;
-      dropMesh.position.set(dropTargetX, 0.34 - frac * 0.26, -0.04);
-    } else {
-      dropMesh.visible = false;
-    }
-
-    if (draggingDropper) {
-      pullBodyToward(dropBody, dragTarget, 16, 5.0);
-      dampBodyUpright(dropBody, dropYaw);
-      const dp = dropBody.translation();
-      room.showHand({ pose: 'grab', x: dp.x - 0.14, y: dp.y + 0.08, z: dp.z + 0.12, pitch: -0.35, yaw: 0.25 });
-    } else {
-      dampBodyUpright(dropBody, dropYaw);
-    }
-
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
-    }
-    if (dropper) syncMeshToBody(dropper, dropBody);
-
-    paintBoard(
-      `${leftWet}|${rightWet}|${tempC}|${days.toFixed(1)}`,
-      (ctx, w, h) => {
-        drawWallBoardText(
-          ctx,
-          w,
-          h,
-          `콩 씨 발아 비교 실험대 · ${tempC} °C · ${days.toFixed(1)}일째`,
-          [
-            `왼쪽(${leftWet ? '촉촉함' : '마름'}): ${ev.left.sproutedCount} / 5알   |   오른쪽(${rightWet ? '촉촉함' : '마름'}): ${ev.right.sproutedCount} / 5알`,
-            ev.isFairWaterTest ? '물 조건만 다르게 설계했어요!' : '스포이트로 한쪽 접시만 촉촉하게 적셔 비교해 보세요.',
-          ],
-          ev.isFairWaterTest ? '#2c779c' : '#8a623c',
-        );
-      },
-    );
-
-    room.renderer.render(room.scene, room.camera);
-  }
-
-  emitState();
-  raf = requestAnimationFrame(animate);
-
-  return {
-    toggleDish(side) {
-      if (side === 'left') leftWet = !leftWet;
-      else rightWet = !rightWet;
-      days = 0;
-      running = false;
-      emitState(`${side === 'left' ? '왼쪽' : '오른쪽'} 접시 솜을 ${((side === 'left' ? leftWet : rightWet) ? '촉촉하게' : '마르게')} 바꿨어요.`);
-    },
-    setTemp(nextTemp) {
-      tempC = Number(nextTemp);
-      days = 0;
-      running = false;
-      emitState(`실험실 온도를 ${tempC} °C로 맞췄어요.`);
-    },
+  emit(placed.every(Boolean)?needWater:needSetup);
+  return controls({
+    refresh,setTemp,toggleShade:()=>setShade(!rightShaded),
     startObserve() {
-      if (days >= 6.95) days = 0;
-      running = true;
-      emitState('7일 동안 콩 씨가 싹 트는 모습을 관찰해요!');
+      if (flight) return hint('물이 닿은 뒤 시작해 주세요.');
+      if (!placed.every(Boolean)) return hint(needSetup);
+      if (days>=7) days=0;
+      running=!running;
+      emit(running?'두 시료가 7일 동안 어떻게 변하는지 비교해 보세요.':'관찰을 잠시 멈췄어요.');
     },
     resetApparatus() {
-      running = false;
-      leftWet = false;
-      rightWet = false;
-      tempC = 22;
-      days = 0;
-      dropBody.setTranslation(dropHome, true);
-      dropBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      emitState('두 접시를 처음 상태(마른 솜)로 되돌렸어요.');
+      cancelFlight();
+      placed=[false,false]; doses=[0,0]; tempC=22; rightShaded=lifting=false;
+      samples.forEach((sample,i)=>sample.position.copy(home[i]));
+      restart(needSetup);
     },
-    resetCamera() { room.cameraRig.reset(); },
-    dispose() {
-      cancelAnimationFrame(raf);
-      unbind();
-      world.free();
-      room.dispose([root, dropMesh]);
-    },
-  };
+  });
 }
 
-// ============================================================================
-// 4. g3-1-life-cycles/growth — 싹이 난 뒤의 화분: 빛·물 생장실 3D
-// ============================================================================
-export async function mountGrowth3D(canvas, options = {}) {
-  await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.35, 0, -0.75), new THREE.Vector3(1.35, 1.95, 0.90));
-  const room = await createObservatoryRoom(canvas, envelope, {
-    direction: new THREE.Vector3(0.0, 3.2, 7.2),
-    fov: 34,
-    padding: 1.08,
+
+export async function mountSeasons3D(canvas,options={}) {
+  const {root,get,tool,bind,controls,hint,board,plaque} = await setup(canvas,options,'seasons',1.93,3.4);
+  const init=options.initialValue || {};
+  let days=init.elapsedDays ?? init.days ?? 0, running=false, timer=0;
+  const sensors=new Set(init.sensors || []);
+  const ids=['bean','tree'], names=['콩','나무'], centers=[-0.52,0.5];
+  const logger=tool('SeasonLogger',V(0,0.07,0.69),0.095,0.06);
+  const needSensors='기록계를 두 화단의 흙에 한 번씩 대서 센서를 꽂으세요.';
+  const labels=centers.map(x=>plaque('준비','#4e8a3c',x,0.14,0.49,0.79,0.16,-0.42));
+  const probes=ids.map((id,i)=>{
+    const probe=new THREE.Group();
+    probe.name='Probe_'+id;
+    probe.position.set(centers[i]-0.17,0.12,0.12);
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.009,0.009,0.17,10),
+      new THREE.MeshStandardMaterial({color:'#708886',metalness:0.5}));
+    stem.position.y=0.085;
+    const led=new THREE.Mesh(new THREE.SphereGeometry(0.03),new THREE.MeshStandardMaterial({color:'#32e5a3',emissive:'#129f5e'}));
+    led.position.y=0.17;
+    probe.add(stem,led);
+    root.add(probe);
+    return probe;
   });
-
-  const gltf = await loader.loadAsync('/models/g3-life-growth.glb');
-  const root = gltf.scene;
-  room.scene.add(root);
-
-  const stemSun = root.getObjectByName('Stem_Sun');
-  const crownSun = root.getObjectByName('Crown_Sun');
-  const stemDark = root.getObjectByName('Stem_Dark');
-  const crownDark = root.getObjectByName('Crown_Dark');
-  const soilSun = root.getObjectByName('PotSoil_Sun');
-  const soilDark = root.getObjectByName('PotSoil_Dark');
-  const shadeHood = root.getObjectByName('ShadeHood');
-  const can = root.getObjectByName('WateringCan');
-
-  if (soilSun?.material) soilSun.material = soilSun.material.clone();
-  if (soilDark?.material) soilDark.material = soilDark.material.clone();
-
-  // Warm spotlight under sun lamp
-  const sunLight = new THREE.PointLight('#ffe79c', 2.0, 2.8);
-  sunLight.position.set(-0.52, 0.98, 0.05);
-  room.scene.add(sunLight);
-
-  // Watering stream droplets
-  const pourDrops = new THREE.Group();
-  for (let i = 0; i < 6; i++) {
-    const d = new THREE.Mesh(
-      new THREE.SphereGeometry(0.015, 10, 8),
-      new THREE.MeshStandardMaterial({ color: '#45b2f0', roughness: 0.15 }),
-    );
-    d.position.set((i % 3 - 1) * 0.03, -i * 0.045, (i % 2 - 0.5) * 0.025);
-    pourDrops.add(d);
-  }
-  pourDrops.visible = false;
-  room.scene.add(pourDrops);
-
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(can, 'can', targets, partMap);
-  room.preparePart(shadeHood, 'hood', targets, partMap);
-
-  const pLeft = room.createPlaque('햇빛 화분 (마름)', '#9c6c3b', -0.56, 0.12, 0.43, 0.66, 0.14, -0.25);
-  const pRight = room.createPlaque('오른쪽 화분 (마름)', '#9c6c3b', 0.56, 0.12, 0.43, 0.66, 0.14, -0.25);
-
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  addTableBounds(world, 2.3, 1.3);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(1.05, 0.02, 0.48).setTranslation(0, 0.02, -0.04));
-
-  const canHome = new THREE.Vector3(0.0, 0.14, 0.68);
-  const canBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(canHome.x, canHome.y, canHome.z).setLinearDamping(3.8).setAngularDamping(5.4),
-  );
-  world.createCollider(RAPIER.ColliderDesc.cylinder(0.095, 0.11).setFriction(0.68).setRestitution(0.08), canBody);
-
-  const paintBoard = room.createWallBoard(0, 1.48, -1.86, 3.05, 0.72);
-
-  const init = options.initialValue || {};
-  let leftWatered = Boolean(init.leftWatered ?? false);
-  let rightWatered = Boolean(init.rightWatered ?? false);
-  let rightShaded = Boolean(init.rightShaded ?? true);
-  let days = clamp(Number(init.days ?? 0), 0, 7);
-  let running = false;
-  let draggingCan = false;
-  let pourAnim = 0;
-  let pourX = -0.52;
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.52);
-  const dragTarget = new THREE.Vector3();
-
-  function emitState(hintMsg) {
-    const ev = evaluateGrowthChamber({ leftWatered, rightWatered, rightShaded, days });
-    options.onChange?.({
-      leftWatered,
-      rightWatered,
-      rightShaded,
-      days: Number(ev.days.toFixed(1)),
-      leftCm: Number(ev.leftCm.toFixed(1)),
-      rightCm: Number(ev.rightCm.toFixed(1)),
-      isFairLightTest: ev.isFairLightTest,
-      running,
-      ready: ev.completed,
+  function emit(msg) {
+    const ev=evaluateGreenhouseSeasons(days);
+    ids.forEach((id,i)=>{
+      probes[i].visible=sensors.has(id);
+      labels[i].update(names[i]+' · '+(sensors.has(id)?'기록 중':'센서 자리'),sensors.has(id)?'#176b49':'#845534');
     });
-    if (hintMsg) options.onHint?.(hintMsg);
-  }
-
-  const unbind = bindPointerController(canvas, room.cameraRig, targets, {
-    onHandMode: options.onHandMode,
-    onHover(part) {
-      room.setHighlights(partMap, part);
-      if (part === 'can') options.onHint?.('물뿌리개를 들어 두 화분 위에 올려 똑같이 물을 주세요.');
-      else if (part === 'hood') options.onHint?.('차광 상자를 눌러 햇빛을 가리거나 열어 볼 수 있어요.');
-    },
-    onItemDown(picked) {
-      if (picked.part === 'can') {
-        draggingCan = true;
-        canBody.wakeUp();
-        return { mode: 'item', cursor: 'grab' };
-      }
-      if (picked.part === 'hood') {
-        rightShaded = !rightShaded;
-        days = 0;
-        running = false;
-        emitState(rightShaded ? '오른쪽 화분에 차광 상자를 덮어 햇빛을 가렸어요.' : '차광 상자를 들어 올려 두 화분 모두 햇빛을 받게 했어요.');
-        return { mode: 'item', cursor: 'grab' };
-      }
-      return { mode: 'orbit', cursor: 'orbit' };
-    },
-    onItemMove(raycaster) {
-      if (!draggingCan) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -1.05, 1.05);
-        dragTarget.z = clamp(dragTarget.z, -0.35, 0.78);
-        dragTarget.y = 0.56;
-      }
-    },
-    onItemUp() {
-      if (draggingCan) {
-        const p = canBody.translation();
-        if (p.z < 0.34) {
-          if (p.x < 0) {
-            leftWatered = true;
-            pourX = -0.52;
-            pourAnim = 0.75;
-            emitState(rightWatered ? '두 화분에 똑같이 물을 주었어요! 이제 7일 자람 관찰을 시작해 보세요.' : '햇빛 화분에 물을 주었어요! 오른쪽 화분에도 똑같이 물을 주세요.');
-          } else {
-            rightWatered = true;
-            pourX = 0.52;
-            pourAnim = 0.75;
-            emitState(leftWatered ? '두 화분에 똑같이 물을 주었어요! 이제 7일 자람 관찰을 시작해 보세요.' : '오른쪽 화분에 물을 주었어요! 왼쪽 햇빛 화분에도 똑같이 물을 주세요.');
-          }
-        }
-      }
-      draggingCan = false;
-      room.showHand(null);
-    },
-  });
-
-  let raf = 0;
-  let lastNow = performance.now();
-  let accum = 0;
-  let saveTimer = 0;
-  let hoodY = rightShaded ? 0.04 : 0.78;
-
-  function animate(now) {
-    raf = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
-    lastNow = now;
-
-    if (running) {
-      days = clamp(days + dt * 1.4, 0, 7);
-      saveTimer += dt;
-      if (days >= 7 - 1e-4) {
-        running = false;
-        const ev = evaluateGrowthChamber({ leftWatered, rightWatered, rightShaded, days });
-        emitState(
-          ev.isFairLightTest
-            ? `7일 관찰 완료! 햇빛 화분 ${ev.leftCm.toFixed(1)} cm vs 차광 화분 ${ev.rightCm.toFixed(1)} cm로 큰 차이가 났어요!`
-            : '두 화분에 물을 똑같이 주고 오른쪽만 차광 상자로 가려 햇빛의 영향을 비교해 보세요.',
-        );
-      } else if (saveTimer >= 0.25) {
-        saveTimer = 0;
-        emitState();
-      }
-    }
-
-    const ev = evaluateGrowthChamber({ leftWatered, rightWatered, rightShaded, days });
-
-    // Scale 3D seedlings accurately to cm rulers (1 cm = 0.036 m; base stem = 0.30 m)
-    const leftH = ev.leftCm * 0.036;
-    const rightH = ev.rightCm * 0.036;
-    if (stemSun) stemSun.scale.y = clamp(leftH / 0.30, 0.30, 1.95);
-    if (crownSun) {
-      crownSun.position.y = leftH;
-      const leafS = 0.65 + clamp((ev.leftCm - 3) / 11, 0, 1) * 0.65;
-      crownSun.scale.setScalar(leafS);
-    }
-    if (stemDark) stemDark.scale.y = clamp(rightH / 0.30, 0.30, 1.95);
-    if (crownDark) {
-      crownDark.position.y = rightH;
-      const leafS = 0.62 + clamp((ev.rightCm - 3) / 11, 0, 1) * 0.40;
-      crownDark.scale.setScalar(leafS);
-    }
-
-    if (soilSun?.material) soilSun.material.color.set(leftWatered ? '#3f2818' : '#74563a');
-    if (soilDark?.material) soilDark.material.color.set(rightWatered ? '#3f2818' : '#74563a');
-
-    pLeft.update(leftWatered ? '햇빛 화분 (물 줌)' : '햇빛 화분 (마름)', leftWatered ? '#2f7a4b' : '#9c6c3b');
-    pRight.update(
-      `${rightShaded ? '차광' : '햇빛'} 화분 (${rightWatered ? '물 줌' : '마름'})`,
-      rightWatered ? '#3a5f78' : '#9c6c3b',
-    );
-
-    // Smoothly lift/lower shade hood
-    const targetHoodY = rightShaded ? 0.04 : 0.78;
-    hoodY += (targetHoodY - hoodY) * Math.min(1, dt * 8);
-    if (shadeHood) shadeHood.position.y = hoodY;
-
-    if (pourAnim > 0) {
-      pourAnim = Math.max(0, pourAnim - dt);
-      pourDrops.visible = true;
-      const f = 1 - pourAnim / 0.75;
-      pourDrops.position.set(pourX, 0.62 - f * 0.25, -0.04);
-    } else {
-      pourDrops.visible = false;
-    }
-
-    if (draggingCan) {
-      pullBodyToward(canBody, dragTarget, 16, 5.0);
-      dampBodyUpright(canBody, 0);
-      const cp = canBody.translation();
-      room.showHand({ pose: 'grab', x: cp.x + 0.14, y: cp.y + 0.07, z: cp.z + 0.08, pitch: -0.25, yaw: -0.2 });
-    } else {
-      dampBodyUpright(canBody, 0);
-    }
-
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
-    }
-    if (can) syncMeshToBody(can, canBody);
-
-    paintBoard(
-      `${leftWatered}|${rightWatered}|${rightShaded}|${days.toFixed(1)}`,
-      (ctx, w, h) => {
-        drawWallBoardText(
-          ctx,
-          w,
-          h,
-          `빛·물 생장실 · 22 °C · ${days.toFixed(1)}일째`,
-          [
-            `햇빛: ${ev.leftCm.toFixed(1)} cm (${leftWatered ? '물 줌' : '마름'})  |  오른쪽: ${ev.rightCm.toFixed(1)} cm (${rightShaded ? '차광' : '햇빛'})`,
-            ev.isFairLightTest ? '물·온도는 같고 햇빛만 다르게 준비했어요!' : '물뿌리개로 두 화분에 똑같이 물을 주세요.',
-          ],
-          ev.isFairLightTest ? '#2f7a4b' : '#8a623c',
-        );
-      },
-    );
-
-    room.renderer.render(room.scene, room.camera);
-  }
-
-  emitState();
-  raf = requestAnimationFrame(animate);
-
-  return {
-    waterBoth() {
-      leftWatered = true;
-      rightWatered = true;
-      pourX = 0.0;
-      pourAnim = 0.6;
-      emitState('두 화분에 같은 양의 물을 주었어요!');
-    },
-    toggleShade() {
-      rightShaded = !rightShaded;
-      days = 0;
-      running = false;
-      emitState(rightShaded ? '차광 상자를 덮었어요.' : '차광 상자를 열었어요.');
-    },
-    startObserve() {
-      if (days >= 6.95) days = 0;
-      running = true;
-      emitState('일주일 동안 두 화분의 자람을 비교 관찰해요!');
-    },
-    resetApparatus() {
-      running = false;
-      leftWatered = false;
-      rightWatered = false;
-      rightShaded = true;
-      days = 0;
-      canBody.setTranslation(canHome, true);
-      canBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      emitState('생장실을 처음 상태로 되돌렸어요.');
-    },
-    resetCamera() { room.cameraRig.reset(); },
-    dispose() {
-      cancelAnimationFrame(raf);
-      unbind();
-      world.free();
-      room.dispose([root, sunLight, pourDrops]);
-    },
-  };
-}
-
-// ============================================================================
-// 5. g3-1-life-cycles/plant-cycles — 계절을 건너는 식물: 사계절 온실 3D
-// ============================================================================
-export async function mountSeasons3D(canvas, options = {}) {
-  await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.45, 0, -0.75), new THREE.Vector3(1.45, 1.95, 0.92));
-  const room = await createObservatoryRoom(canvas, envelope, {
-    direction: new THREE.Vector3(0.0, 3.2, 7.4),
-    fov: 34,
-    padding: 1.08,
-  });
-
-  const gltf = await loader.loadAsync('/models/g3-life-seasons.glb');
-  const root = gltf.scene;
-  room.scene.add(root);
-
-  const ghGround = root.getObjectByName('GhGround');
-  const ghSnow = root.getObjectByName('GhSnowCap');
-  const sunOrb = root.getObjectByName('SunOrb');
-  const beanMesh = root.getObjectByName('BeanPlantMesh');
-  const beanFlowers = root.getObjectByName('BeanFlowers');
-  const beanPods = root.getObjectByName('BeanPods');
-  const treeCanopy = root.getObjectByName('TreeCanopyGroup');
-  const treeBlossoms = root.getObjectByName('TreeBlossoms');
-  const treeFruits = root.getObjectByName('TreeFruits');
-  const logger = root.getObjectByName('SeasonLogger');
-
-  if (ghGround?.material) ghGround.material = ghGround.material.clone();
-  const canopyMats = [];
-  treeCanopy?.traverse((c) => {
-    if (c.isMesh && c.material) {
-      c.material = c.material.clone();
-      canopyMats.push(c.material);
-    }
-  });
-
-  const targets = [];
-  const partMap = {};
-  room.preparePart(root, null, targets, partMap);
-  room.preparePart(logger, 'logger', targets, partMap);
-
-  room.createPlaque('콩 (한해살이)', '#4e8a3c', -0.52, 0.14, 0.49, 0.72, 0.14, -0.25);
-  room.createPlaque('나무 (여러해살이)', '#2f6e52', 0.50, 0.14, 0.49, 0.76, 0.14, -0.25);
-
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  addTableBounds(world, 2.3, 1.3);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(1.08, 0.04, 0.51).setTranslation(0, 0.04, -0.05));
-
-  const logHome = new THREE.Vector3(0.0, 0.065, 0.62);
-  const logBody = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic().setTranslation(logHome.x, logHome.y, logHome.z).setLinearDamping(3.6).setAngularDamping(5.0),
-  );
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.095, 0.06, 0.065).setFriction(0.68).setRestitution(0.08), logBody);
-
-  const paintBoard = room.createWallBoard(0, 1.48, -1.86, 3.1, 0.72);
-
-  const init = options.initialValue || {};
-  let days = clamp(Number(init.days ?? 0), 0, 730);
-  let running = false;
-  let focusPlant = init.focusPlant || 'both';
-  let draggingLogger = false;
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.34);
-  const dragTarget = new THREE.Vector3();
-
-  function emitState(hintMsg) {
-    const ev = evaluateGreenhouseSeasons(days);
     options.onChange?.({
-      days: Math.round(ev.days),
-      year: ev.year,
-      seasonName: ev.seasonName,
-      calendar: ev.calendar,
-      temperatureC: Number(ev.temperatureC.toFixed(1)),
-      daylightHours: Number(ev.daylightHours.toFixed(1)),
-      beanCm: Number(ev.beanCm.toFixed(1)),
-      treeCm: Number(ev.treeCm.toFixed(1)),
-      beanFruit: ev.beanFruit,
-      treeFruit: ev.treeFruit,
-      focusPlant,
-      running,
-      ready: ev.completed,
+      elapsedDays:days,days:Math.round(days),year:ev.year,seasonName:ev.seasonName,calendar:ev.calendar,
+      temperatureC:+ev.temperatureC.toFixed(1),daylightHours:+ev.daylightHours.toFixed(1),
+      beanCm:+ev.beanCm.toFixed(1),treeCm:+ev.treeCm.toFixed(1),
+      beanFruit:ev.beanFruit,treeFruit:ev.treeFruit,sensors:[...sensors],running,
+      ready:seasonRecordsReady(days,[...sensors]),
     });
-    if (hintMsg) options.onHint?.(hintMsg);
+    if (msg) hint(msg);
   }
-
-  const unbind = bindPointerController(canvas, room.cameraRig, targets, {
-    onHandMode: options.onHandMode,
-    onHover(part) {
-      room.setHighlights(partMap, part);
-      if (part === 'logger') options.onHint?.('온실 기록계를 콩이나 나무 화단 위로 옮겨 두 해의 변화를 확인해 보세요.');
-    },
-    onItemDown(picked) {
-      if (picked.part === 'logger') {
-        draggingLogger = true;
-        logBody.wakeUp();
-        return { mode: 'item', cursor: 'grab' };
-      }
-      return { mode: 'orbit', cursor: 'orbit' };
-    },
-    onItemMove(raycaster) {
-      if (!draggingLogger) return;
-      if (raycaster.ray.intersectPlane(dragPlane, dragTarget)) {
-        dragTarget.x = clamp(dragTarget.x, -0.95, 0.95);
-        dragTarget.z = clamp(dragTarget.z, -0.30, 0.78);
-        dragTarget.y = 0.34;
-      }
-    },
-    onItemUp() {
-      if (draggingLogger) {
-        const p = logBody.translation();
-        if (p.z < 0.38) {
-          focusPlant = p.x < 0 ? 'bean' : 'tree';
-          const ev = evaluateGreenhouseSeasons(days);
-          emitState(
-            focusPlant === 'bean'
-              ? `콩 기록 (${ev.calendar}): ${ev.beanAlive ? `키 ${ev.beanCm.toFixed(1)} cm로 자라고 있어요.` : '1년째 겨울에 한살이를 마치고 2년째엔 새로 나지 않아요.'}`
-              : `나무 기록 (${ev.calendar}): 키 ${ev.treeCm.toFixed(1)} cm · 겨울을 견디고 해마다 다시 잎과 꽃을 피워요.`,
-          );
-        }
-      }
-      draggingLogger = false;
-      room.showHand(null);
-    },
-  });
-
-  const SEASON_GROUND_COLORS = ['#74b457', '#428f3d', '#c4863c', '#d5e0e6'];
-  const SEASON_CANOPY_COLORS = ['#6ac258', '#2f7f38', '#d46c28', '#8b7b6b'];
-
-  let raf = 0;
-  let lastNow = performance.now();
-  let accum = 0;
-  let saveTimer = 0;
-
-  function animate(now) {
-    raf = requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
-    lastNow = now;
-
-    if (running) {
-      days = clamp(days + dt * 55, 0, 730);
-      saveTimer += dt;
-      if (days >= 730 - 1e-4) {
-        running = false;
-        emitState('두 해(8계절) 관찰 완료! 콩은 한 해에 한살이를 마치고, 나무는 겨울을 지나 2년째 봄에 다시 꽃과 잎을 피웠어요!');
-      } else if (saveTimer >= 0.25) {
-        saveTimer = 0;
-        emitState();
-      }
-    }
-
-    const ev = evaluateGreenhouseSeasons(days);
-
-    // Sun orb arc across sky reflecting daylight length
-    if (sunOrb) {
-      const ang = (ev.dayOfYear / 365) * 2 * PI;
-      sunOrb.position.set(Math.sin(ang) * 0.78, 1.15 + Math.sin(ang - PI / 3) * 0.16, -0.36);
-    }
-    if (ghGround?.material) ghGround.material.color.set(SEASON_GROUND_COLORS[ev.seasonIndex]);
-    if (ghSnow) ghSnow.visible = ev.snowAmount > 0.5;
-
-    // Annual Bean (grows in Year 1 only; disappears after Year 1 winter)
-    if (beanMesh) {
-      beanMesh.visible = ev.beanAlive && ev.beanCm > 0.5;
-      if (beanMesh.visible) {
-        const s = clamp(ev.beanCm / 60, 0.08, 1.08);
-        beanMesh.scale.set(s, s, s);
-      }
-    }
-    if (beanFlowers) beanFlowers.visible = ev.beanFlowering;
-    if (beanPods) beanPods.visible = ev.beanFruit;
-
-    // Perennial Tree (revives in Year 2!)
-    if (treeCanopy) {
-      treeCanopy.visible = ev.treeFoliage > 0.05;
-      if (treeCanopy.visible) {
-        const cs = 0.55 + ev.treeFoliage * 0.52 + (ev.year === 2 ? 0.08 : 0);
-        treeCanopy.scale.setScalar(cs);
-        const col = SEASON_CANOPY_COLORS[ev.seasonIndex];
-        canopyMats.forEach((m) => m.color.set(col));
-      }
-    }
-    if (treeBlossoms) treeBlossoms.visible = ev.treeBlossom;
-    if (treeFruits) treeFruits.visible = ev.treeFruit;
-
-    if (draggingLogger) {
-      pullBodyToward(logBody, dragTarget, 16, 5.0);
-      dampBodyUpright(logBody, 0);
-      const lp = logBody.translation();
-      room.showHand({ pose: 'grab', x: lp.x + 0.02, y: lp.y + 0.11, z: lp.z + 0.09, pitch: -0.3, yaw: 0.0 });
-    } else {
-      dampBodyUpright(logBody, 0);
-    }
-
-    accum += dt;
-    while (accum >= STEP) {
-      world.step();
-      accum -= STEP;
-    }
-    if (logger) syncMeshToBody(logger, logBody);
-
-    paintBoard(
-      `${ev.year}|${ev.seasonIndex}|${Math.round(ev.days / 5)}`,
-      (ctx, w, h) => {
-        drawWallBoardText(
-          ctx,
-          w,
-          h,
-          `사계절 온실 달력 · ${ev.calendar} (${ev.temperatureC.toFixed(1)} °C)`,
-          [
-            `콩(한해살이): ${ev.beanAlive ? `${ev.beanCm.toFixed(1)} cm${ev.beanFruit ? ' · 열매 맺힘' : ''}` : '한살이 마침 (0 cm)'}`,
-            `나무(여러해살이): ${ev.treeCm.toFixed(1)} cm${ev.treeBlossom ? ' · 봄꽃 핌' : ev.treeFruit ? ' · 열매 맺힘' : ev.snowAmount ? ' · 겨울나기' : ' · 잎 무성'}`,
-          ],
-          ev.year === 2 ? '#2f6e52' : '#4e8a3c',
-        );
+  function setDays(next) {
+    if (sensors.size<2) return hint(needSensors);
+    running=false;
+    days=clamp(next,0,730);
+    emit(days===730?'콩은 한 해를 살고 나무는 겨울을 지나 다시 자랐어요.':evaluateGreenhouseSeasons(days).calendar);
+  }
+  const canopy=get('TreeCanopyGroup');
+  const palette=['#7fb449','#307138','#d27827','#8b7b6b'];
+  const materials=new Set();
+  canopy.traverse(c=>{if(c.material) materials.add(c.material);});
+  bind({
+    SeasonLogger:{
+      y:0.13,tip:needSensors,
+      hit:p=>findBed(p,centers,0.34,-0.05),
+      move:p=>logger.place(V(p.x,0.29,p.z)),
+      release(i) {
+        logger.park();
+        if (i<0) return hint(needSensors);
+        sensors.add(ids[i]);
+        emit(sensors.size===2?'두 센서를 꽂았어요. 해를 좌우로 끌어 날짜를 바꿔 보세요.':names[1-i]+'에도 센서를 꽂아 주세요.');
       },
-    );
-
-    room.renderer.render(room.scene, room.camera);
-  }
-
-  emitState();
-  raf = requestAnimationFrame(animate);
-
-  return {
-    setDays(nextDays) {
-      running = false;
-      days = clamp(Number(nextDays), 0, 730);
-      emitState();
     },
+    SunOrb:{
+      z:-0.36,tip:'해를 왼쪽에서 오른쪽으로 끌면 두 해가 지나가요.',
+      hit:p=>Math.round(730*clamp((p.x+0.86)/1.72,0,1)),
+      move:p=>setDays(Math.round(730*clamp((p.x+0.86)/1.72,0,1))),release:()=>{},
+    },
+  },logger,dt=>{
+    if (running) {
+      days=Math.min(730,days+dt*55);
+      timer+=dt;
+      if (days===730) setDays(730);
+      else if(timer>=0.24) {timer=0; emit();}
+    }
+    const ev=evaluateGreenhouseSeasons(days);
+    get('SunOrb').position.set(-0.86+1.72*days/730,1.27+0.034*(ev.daylightHours-12),-0.36);
+    get('GhGround').material.color.set(['#81a956','#50833c','#b98648','#d5e0e6'][ev.seasonIndex]);
+    get('GhSnowCap').visible=ev.snowAmount>0;
+    get('BeanSeedMarker').visible=ev.beanAlive && ev.beanCm<1;
+    get('BeanPlantMesh').visible=ev.beanAlive && ev.beanCm>=1;
+    get('BeanPlantMesh').scale.setScalar(Math.max(0.06,ev.beanCm/60));
+    get('BeanFlowers').visible=ev.beanFlowering;
+    get('BeanPods').visible=ev.beanFruit;
+    get('PerennialTree').scale.y=0.81*ev.treeCm/80;
+    canopy.visible=ev.treeFoliage>0;
+    canopy.scale.setScalar(0.72+0.28*ev.treeFoliage);
+    materials.forEach(m=>m.color.set(palette[ev.seasonIndex]));
+    get('TreeBlossoms').visible=ev.treeBlossom;
+    get('TreeFruits').visible=ev.treeFruit;
+    board(ev.calendar+' · '+ev.temperatureC.toFixed(1)+' °C',
+      '콩    '+(ev.beanAlive?ev.beanCm.toFixed(1)+' cm'+(ev.beanFruit?' · 열매':''):'한살이를 마침'),
+      '나무    '+ev.treeCm.toFixed(1)+' cm'+(ev.treeBlossom?' · 봄꽃':ev.treeFruit?' · 열매':ev.snowAmount?' · 겨울나기':''));
+  });
+  emit(needSensors);
+  return controls({
+    setDays,
     toggleRun() {
-      if (days >= 728) days = 0;
-      running = !running;
-      emitState(running ? '두 해 동안의 사계절 변화를 자동으로 관찰해요!' : '관찰을 잠시 멈췄어요.');
+      if (sensors.size<2) return hint(needSensors);
+      if (days===730) days=0;
+      running=!running;
+      emit(running?'두 해 동안 꽃과 열매가 언제 생기는지 살펴보세요.':'관찰을 멈췄어요.');
     },
     resetApparatus() {
-      running = false;
-      days = 0;
-      focusPlant = 'both';
-      logBody.setTranslation(logHome, true);
-      logBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      emitState('온실 달력을 1년째 봄(0일)으로 되돌렸어요.');
+      running=false; days=0; sensors.clear(); logger.park(); emit(needSensors);
     },
-    resetCamera() { room.cameraRig.reset(); },
-    dispose() {
-      cancelAnimationFrame(raf);
-      unbind();
-      world.free();
-      room.dispose([root]);
-    },
-  };
+  });
 }

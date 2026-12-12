@@ -102,9 +102,16 @@ export function leafPhotoPosition({ id, magnification, offsetX, offsetY }) {
   return `${at(offsetX)} ${at(offsetY)}`;
 }
 
+export function leafInTray(p, speed, halfWidth = .14, halfLength = .19) {
+  if (speed > .1 || p.y < .052 || p.y > .14 || Math.abs(p.z + .42) + halfLength > .465) return null;
+  if (Math.abs(p.x + 1.02) + halfWidth <= .69) return 'smooth';
+  if (Math.abs(p.x - 1.02) + halfWidth <= .69) return 'teeth';
+  return null;
+}
+
 // Approximate round jet. Direction is the unit vector normal to the fan.
-export function windAtStem(speed, fan, direction, x) {
-  const dx = x - fan.x, dy = .89 - fan.y, dz = -fan.z;
+export function windAtStem(speed, fan, direction, x, probeY = .89) {
+  const dx = x - fan.x, dy = probeY - fan.y, dz = -fan.z;
   const along = dx * direction.x + dy * direction.y + dz * direction.z;
   if (along <= 0) return 0;
   const radius = .2 + .1 * along;
@@ -161,6 +168,11 @@ export function pondLift(id, y, mass) {
   return { submerged, lift: 1000 * 9.81 * displaced };
 }
 
+// Horizontal drag uses relative velocity. A rooted lily also has a restoring force.
+export function pondCurrentForce(current, velocity, drag, rootOffset) {
+  return drag * (current - velocity) - 8 * rootOffset;
+}
+
 export function evaluatePondBuoyancy(plantId, elapsedSec = 6) {
   const spec = POND_PLANTS[plantId];
   if (!spec) return null;
@@ -182,7 +194,12 @@ export function desertObservationClock(nowMs, startedAt, previewDay = null) {
 
 export function desertScaleUnderPot(position, speed, upright, scaleCenters) {
   if (speed > .10 || upright < .96 || Math.abs(position.y - DESERT_SCALE_TOP) > .025) return -1;
-  return scaleCenters.findIndex((x) => Math.abs(position.x - x) <= .395 && Math.abs(position.z) <= .345);
+  // Keep the entire pot base (radius .20) on the .80 x .70 pan.
+  return scaleCenters.findIndex((x) => Math.abs(position.x - x) <= .20 && Math.abs(position.z) <= .15);
+}
+
+export function desertCanCompare([left, right]) {
+  return (left === 0 && right === 1) || (left === 1 && right === 0);
 }
 
 export function desertScaleReadings(placements, waterGrams) {
@@ -195,11 +212,12 @@ export function desertScaleReadings(placements, waterGrams) {
   });
 }
 
-export function evaluateDesertWater(dayCount) {
+export function evaluateDesertWater(dayCount, relativeHumidity = 35) {
   const days = clamp(dayCount, 0, 7);
   const t = days * DAY;
-  const cactus = storedWater(0, t, 35);
-  const broad = storedWater(1, t, 35);
+  const humidity = clamp(relativeHumidity, 0, 100);
+  const cactus = storedWater(0, t, humidity);
+  const broad = storedWater(1, t, humidity);
   return {
     days: Number(days.toFixed(1)),
     cactusWaterG: Number(cactus.water.toFixed(1)),
@@ -221,7 +239,8 @@ export function fastenerPadFits(x, z) {
 }
 
 export function evaluateFastenerPull(hookCount, pullMarks) {
-  const hooks = hookCount >= 10 ? 15 : 5;
+  const hooks = [5, 15].includes(hookCount) ? hookCount : 0;
+  pullMarks = hooks ? Math.max(0, pullMarks) : 0;
   // SI limit = hooks * 0.16 N (5 hooks -> 0.8 N ≈ 2.0 칸, 15 hooks -> 2.4 N ≈ 6.0 칸)
   const limitMarks = Number(((hooks * 0.16) / 0.4).toFixed(1));
   const sim = fastener(hooks, pullMarks * 0.4, 1.0);
@@ -229,7 +248,7 @@ export function evaluateFastenerPull(hookCount, pullMarks) {
     hooks,
     pullMarks: Number(pullMarks.toFixed(1)),
     limitMarks,
-    detached: sim.detached,
-    extensionCm: Number((sim.extension * 1000).toFixed(1)),
+    detached: hooks > 0 && sim.detached,
+    extensionCm: Number((sim.extension * 100).toFixed(3)),
   };
 }
