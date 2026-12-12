@@ -35,7 +35,7 @@ test('humid temperate forest conditions support fungal growth',()=>{
 test('slides resolve at distinct focus settings and magnifications',()=>{
   assert.equal(microscope('Algae',.32).sharp,true);
   assert.equal(microscope('Ciliate',.32).sharp,false);
-  assert.deepEqual(microscope('Ciliate',.72),{clarity:1,sharp:true,magnification:100});
+  assert.deepEqual(microscope('Ciliate',.72,10),{clarity:1,sharp:true,magnification:100});
 });
 test('bacteria blocks match fermentation, decomposition and hygiene',()=>{
   for(const [id,zone] of [['Ferment','Food'],['Decay','Soil'],['Wash','Sink']])assert.ok(matches('bacteria-cards',id,zone));

@@ -3,8 +3,9 @@ import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, labelsFor, record } from '../physics/g4Term2AUnit3d.js';
 import { ecoLessons, ecoLabelsFor, ecoRecord } from '../physics/g4Ecosystem.js';
 
-function Lab({ quest, mountName, value, change }) {
-  const { title, guide } = lessons[quest];
+function Lab({ quest, mountName, value, change, onCompare }) {
+  const {title}=lessons[quest];
+  const guide=quest==='planet-map'?'칸은 거리 순서만 나타내요. 우주에서 거리를 따로 기록해요.':lessons[quest].guide;
   const { entries } = record(quest, value);
   const fields = useRef(null);
   const keepToolsChange = useCallback(
@@ -67,7 +68,7 @@ function Lab({ quest, mountName, value, change }) {
             </form>
           )}
           {quest === 'planet-map' && (
-            <button type="button" onClick={() => controls.current?.action('compare')}>
+            <button type="button" onClick={onCompare}>
               지구·목성 지름 재기
             </button>
           )}

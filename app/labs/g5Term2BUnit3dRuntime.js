@@ -104,8 +104,7 @@ async function mount(canvas,q,options={}) {
     setPosition(id,tools[id].home);
   }
   function switchLights() {
-    if(held || ids.some(id=>slot(id)<0)) {options.onHint?.('두 소켓에 전구를 하나씩 끼운 뒤 전원을 켜세요.');return;}
-    if(trial.seconds===3600) trial.seconds=0;
+    if(trial.seconds===3600){trial.seconds=0;trial.lampTime=[0,0];}
     trial.power=!trial.power;
     options.onHint?.('');
   }
@@ -138,7 +137,6 @@ async function mount(canvas,q,options={}) {
       }
     }
     ticks=0;
-    if(q==='efficient-home') trial.power=false;
     if(q==='resource-stocks') science.generate(trial,slot(id),0);
   }
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
@@ -235,22 +233,23 @@ async function mount(canvas,q,options={}) {
       }
       case 'efficient-home': {
         const connected=ids.every(id=>slot(id)>=0);
-        science.lightTime(trial,connected,6);
+        science.lightTime(trial,ids.map(id=>slot(id)>=0),6);
         const {seconds,power}=trial;
         button.material.color.set(power?'#41d585':'#dc5140');
         const lamps=ids.map((id,i)=>{
-          const m=science.lighting(!i,seconds);
-          node(id+'Globe').material.color.set(power?'#fff4c4':i===0?'#e2edf1':'#dbac71');
-          node(id+'Globe').material.emissive.set(power?'#ffcb66':'#000000');
+          const on=power && slot(id)>=0;
+          const m=science.lighting(!i,trial.lampTime?.[i]??0);
+          node(id+'Globe').material.color.set(on?'#fff4c4':i===0?'#e2edf1':'#dbac71');
+          node(id+'Globe').material.emissive.set(on?'#ffcb66':'#000000');
           node(id+'Globe').material.emissiveIntensity=.55;
           if(seconds===3600) observe(i,science.lampEntry(!i));
-          return (power?m.watts:0)+' W · '+m.wh.toFixed(1)+' Wh';
+          return (on?m.watts:0)+' W · '+m.wh.toFixed(1)+' Wh';
         });
         meters.forEach((meter,i)=>{
           const label=lamps[ids.findIndex(id=>slot(id)===i)]??'빈 소켓';
           if(meter.last!==label) {meter.last=label;meter.update(label,'#245363');}
         });
-        const status=power?'각 800 lm':seconds===3600?'측정 끝':connected?'전원 꺼짐':'두 전구를 끼우세요';
+        const status=power?(connected?'각 800 lm':ids.some(id=>slot(id)>=0)?'한 전구 800 lm':'전원 켜짐 · 빈 소켓'):seconds===3600?'측정 끝':'전원 꺼짐';
         current=status+' · 함께 켠 시간 '+(seconds/60).toFixed(1)+'분';
         details='LED '+lamps[0]+' · 백열 '+lamps[1];break;
       }
@@ -282,7 +281,7 @@ async function mount(canvas,q,options={}) {
     (q==='resource-stocks' && slot('Plug')>=0 && trial.seconds<600) ||
     (q==='renewable-site' && atRest(ids[1])) ||
     (q==='reuse' && trial.old+trial.made<10 && ids.some(id=>slot(id)>=0)) ||
-    (q==='efficient-home' && trial.power && trial.seconds<3600),
+    (q==='efficient-home' && trial.power && ids.some(id=>slot(id)>=0) && trial.seconds<3600),
     ()=>{previous=undefined;},{
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,

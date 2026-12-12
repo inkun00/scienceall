@@ -18,7 +18,7 @@ export const lessons = {
     {boil:'끓는 물 위',dry:'마르는 천 위'}],
   'condensation-trail': ['컵 바깥의 물방울','얼음을 왼쪽 컵에 넣고 탐침 끝을 컵과 오른쪽 수조 바깥 벽에 각각 대요.',
     {cold:'찬 컵 바깥',warm:'따뜻한 수조 바깥'}],
-  'collector-design': ['물방울 수집기','받는 컵을 오른쪽 금색 고리 안에 놓고 접시 위 두 받침에 뚜껑을 하나씩 올려요. 주황 손잡이를 오른쪽 끝까지 밀어요.',
+  'collector-design': ['물방울 수집기','컵은 금색 고리, 뚜껑은 두 받침에 놓아요. 먼저 켜 둬도 두 도구가 제자리에 있어야 수집돼요.',
     {Flat:'평평한 뚜껑',Hole:'구멍 뚫린 뚜껑',Slope:'기울어진 뚜껑'}],
 };
 
@@ -115,6 +115,21 @@ export function waterProbe(quest,probe,yaw,targets) {
 
 // The rack stands above the receiver, not underneath it.
 export const receiverFits=(p)=>radial(p,{x:.31,z:-.21})<.076;
+// Resolve the open space below the lid separately from its top face.
+// A receiver underneath may slide out sideways. It cannot cross the lid vertically.
+export function receiverHeight(from,to,cup,lid){
+  const margin=.004;
+  const low=lid.position.y-lid.bottom-cup.top-margin;
+  const high=lid.position.y+lid.top+cup.bottom+margin;
+  const inside=p=>radial(p,lid.position)<lid.radius+cup.radius-.015;
+  if(!inside(to))return to.y;
+  if(inside(from)){
+    if(from.y<=low+1e-5)return Math.min(to.y,low);
+    if(from.y>=high-1e-5)return Math.max(to.y,high);
+  }
+  return to.y<=low?to.y:Math.max(to.y,high);
+}
+
 export function lidsOverlap(a,yaw,b,otherYaw){
   const delta={x:b.x-a.x,z:b.z-a.z};
   // Four separating axes in the worktop plane, matching the Rapier cuboids.

@@ -58,9 +58,9 @@ function PlacementControls({quest,state,act}) {
     {rows.map(([id,label])=><div className="story-controls-row" key={id}>
       {state.gas && <button type="button" onClick={()=>act({type:'probe',id})}>{label} 옆에 탐침 대기</button>}
       <label>{label}
-        <select value={state.entries[id]??''} disabled={Boolean(state.entries[id]) || (state.gas && !state.measured[id])}
+        <select value={state.entries[id]??''} disabled={(!sea && Boolean(state.entries[id])) || (state.gas && !state.measured[id])}
           onChange={e=>act({type:'place',id,zone:e.target.value})}>
-          <option value="" disabled>놓을 곳 고르기</option>
+          <option value="" disabled={!sea||!state.entries[id]}>{sea&&state.entries[id]?'깃발 꺼내기':'놓을 곳 고르기'}</option>
           {Object.entries(zones).map(([zone,title])=><option key={zone} value={zone}>{title}</option>)}
         </select>
       </label>

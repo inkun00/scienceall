@@ -1,3 +1,5 @@
+import {orbitEvidence} from './solarSystem.js';
+
 export const lunarPeriod=29.5;
 export function moonPhase(age) {
   const angle=2*Math.PI*((age%lunarPeriod+lunarPeriod)%lunarPeriod)/lunarPeriod;
@@ -33,7 +35,7 @@ export const lessons={
     ]
   },
   'planet-map': {
-    title:'태양계 궤도 모형', guide:'행성을 태양에서 가까운 순서에 맞게 놓아요. 지구와 목성이 놓이면 지름을 비교해요.',
+    title:'태양계 궤도 모형', guide:'여덟 행성의 거리를 기록하고 지구와 목성의 지름을 비교해요.',
     rows:[
       ['Mercury','수성','Orbit1','1번'],
       ['Venus','금성','Orbit2','2번'],
@@ -95,8 +97,6 @@ export const planets=lessons['planet-map'].rows.map(([id])=>id);
 export function accepts(quest,id,zone,entries={}) {
   const rows=lessons[quest].rows;
   if (!rows.some(([key,,target])=>key===id && zone===target)) return false;
-  if (quest==='moon-surface') return Boolean(entries['Inspect'+zone]);
-  if (id==='NorthPin') return Boolean(entries.SunBlock && entries.VenusBlock);
   if (quest==='pond-food-web') {
     const stage=rows.findIndex(row=>row[0]===id);
     if(stage<4) return stage===0 || Boolean(entries[rows[stage-1][0]]);
@@ -117,5 +117,5 @@ export function record(quest,saved) {
   const labels=labelsFor(quest);
   const entries=Object.fromEntries(Object.keys(labels).filter(id=>
     typeof saved?.entries?.[id]==='string' && saved.entries[id].trim()).map(id=>[id,saved.entries[id]]));
-  return {entries,ready:Object.keys(entries).length===Object.keys(labels).length};
+  return {entries,ready:quest==='planet-map'?orbitEvidence(entries):Object.keys(entries).length===Object.keys(labels).length};
 }

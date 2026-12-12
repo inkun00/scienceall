@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import { lessons, record, phaseFor, vaporTrial, condensed, collectorTrial, liquidHeight,
-  waterBenchY, radial, alignedLid, thermalStage, initialEnthalpy, waterProbe, receiverFits, lidsOverlap } from '../physics/g4Term1AUnit3d.js';
+  waterBenchY, radial, alignedLid, thermalStage, initialEnthalpy, waterProbe, receiverFits, receiverHeight, lidsOverlap } from '../physics/g4Term1AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 import { finishWaterTools } from './g4WaterTools.js';
 
@@ -131,11 +131,12 @@ async function mount(canvas,quest,options={}) {
   const inHand=id=>held?.id===id || falling?.item.id===id;
   const assembled=()=>lids.find(id=>at(id,'rack'));
   const freeTrial=()=>({elapsed:0,captured:0,phase:{},running:false});
-  function resetTrial(){
+  function resetTrial(power=false){
     apparatus.trial=freeTrial();
     wave=0;
     contact.visible=false;
-    apparatus.drive=0;
+    apparatus.drive=power?1:0;
+    apparatus.trial.running=!!(power && assembled() && at('Cup','receiver'));
     for(const drop of fallingDrops){drop.body.setEnabled(false);drop.mesh.visible=false;}
   }
   function publish() {
@@ -236,7 +237,7 @@ async function mount(canvas,quest,options={}) {
       if(id==='Cup'){
         if(receiverFits(p))site='receiver';
         if(radial(p,pos('Dish'))<.431 || (p.z<-.315 && Math.abs(p.x)<.43))blocked=true;
-        if(assembled() && p.z<.10 && Math.abs(p.x)<.49)blocked=true;
+        if(site!=='receiver' && assembled() && p.z<.10 && Math.abs(p.x)<.49)blocked=true;
       } else if(alignedLid(p,yaw)){
         site='rack';level=.54;
         if(assembled() && assembled()!==id)blocked=true;
@@ -244,6 +245,7 @@ async function mount(canvas,quest,options={}) {
     }
     for(const other of items.values()) {
       if(other===item || id==='Probe')continue;
+      if(site==='receiver' && other.site==='rack')continue;
       if(site==='rack' && other.id==='Cup' && other.site==='receiver')continue;
       if(lids.includes(id)&&lids.includes(other.id)){
         if(lidsOverlap(p,yaw,other.mesh.position,other.mesh.rotation.y))blocked=true;
@@ -252,8 +254,7 @@ async function mount(canvas,quest,options={}) {
     if(knob && radial(p,knob.position)<radius+.11)blocked=true;
     const lowEnough=foot>=level-.004 && foot<=level+.109;
     const ready=site==='ice'?foot>=.51 && foot<=.65:lowEnough;
-    const missingCup=site==='rack'&&!at('Cup','receiver');
-    return {site,level,blocked,ready,missingCup,valid:ready&&!blocked&&!missingCup};
+    return {site,level,blocked,ready,valid:ready&&!blocked};
   }
   function probeTarget() {
     return waterProbe(quest,pos('Probe'),node('Probe').rotation.y,vapor?{
@@ -280,6 +281,7 @@ async function mount(canvas,quest,options={}) {
       for(const other of items.values()){
         if(lids.includes(item.id)&&lids.includes(other.id)&&
           !lidsOverlap(p,yaw,other.mesh.position,other.mesh.rotation.y))continue;
+        if(item.id==='Cup' && other.site==='rack')continue;
         if(item!==other)aboveTool(other.mesh.position,other.radius,other.mesh.position.y+other.top);
       }
       if(freeze)aboveTool(pos('Reference'),.145,.59);
@@ -289,6 +291,10 @@ async function mount(canvas,quest,options={}) {
       }
       if(collect) {
         aboveTool(pos('Dish'),.30,.20);
+        const cover=items.get(assembled());
+        if(item.id==='Cup' && cover){
+          p.y=receiverHeight(item.mesh.position,p,item,{...cover,position:cover.mesh.position});
+        }
         if(item.id!=='Cup' && Math.abs(p.x)<.34+item.radius && p.z<-.08+item.radius)
           p.y=Math.max(p.y,.54+item.bottom+.004);
       }
@@ -307,12 +313,12 @@ async function mount(canvas,quest,options={}) {
       }
     }
     move(item,p,yaw);
-    const {ready,site,blocked,level,missingCup,valid}=landing(item,p,yaw);
+    const {ready,site,blocked,level,valid}=landing(item,p,yaw);
     shadow.visible=item.id!=='Probe';
     shadow.scale.setScalar(item.radius/.15);
     shadow.position.set(p.x,level+.006,p.z);
     shadow.material.color.set(valid && site?'#51f8ae':'#efb447');
-    if(item.id!=='Probe')live(missingCup?'먼저 금색 고리에 받는 컵을 놓아요.':blocked?'다른 도구와 겹쳐요. 빈 곳으로 옮겨요.':
+    if(item.id!=='Probe')live(blocked?'다른 도구와 겹쳐요. 빈 곳으로 옮겨요.':
       site && ready?'초록색 고리 · 놓을 수 있어요.':
         site?'높이가 맞지 않아요. Q로 들고 E로 낮춰요.':'받침 가운데에 맞추세요.');
   }
@@ -339,7 +345,6 @@ async function mount(canvas,quest,options={}) {
       else hint('표본 속 물의 상태를 생각해 받침 중앙에 낮게 내려놓아요.');
     }
     if(freeze) {
-      if(!at(id,'scale'))apparatus.drive=0;
       hint(!at(id,'scale')?'접시 중앙에 실린더를 낮게 내려놓아요.':
         apparatus.tared?(apparatus.energy<=0||state.entries.ice&&!state.entries.thaw?
           '얼음의 무게와 눈금을 읽고 주황 손잡이를 오른쪽으로 밀어 녹여요.':
@@ -347,17 +352,16 @@ async function mount(canvas,quest,options={}) {
           '실린더를 다시 내려놓고 빈 저울의 노란 영점 단추를 눌러요.');
     }
     if(vapor) {
-      if(!at(id,'heater'))apparatus.drive=0;
-      hint(at(id,'heater')?'주황 손잡이를 오른쪽 끝으로 밀어 가열해요.':'열판 가운데에 비커를 놓아요.');
+      hint(at(id,'heater')?(apparatus.drive?'비커의 물이 데워지고 있어요.':'주황 손잡이를 오른쪽 끝으로 밀어 가열해요.'):'열판 가운데에 비커를 놓아요.');
     }
     if(dew) {
       apparatus.bathAge=0;
       hint(at(id,'ice')?'물방울이 맺히면 양쪽 용기 바깥 벽에 탐침 끝을 대요.':'왼쪽 컵 입구 위에서 얼음을 놓아요.');
     }
     if(changedRig) {
-      resetTrial();
-      hint(!at('Cup','receiver')?'먼저 금색 고리에 받는 컵을 놓아요.':
-        !assembled()?'뚜껑을 양쪽 받침에 올려요.':'주황 손잡이를 오른쪽 끝으로 밀어 6초 동안 물을 모아요.');
+      resetTrial(apparatus.drive===1);
+      hint(!at('Cup','receiver')?'금색 고리에 받는 컵을 놓아요.':
+        !assembled()?'뚜껑을 양쪽 받침에 올려요.':apparatus.trial.running?'수집을 시작했어요.':'주황 손잡이를 오른쪽 끝으로 밀어 6초 동안 물을 모아요.');
     }
     if(collect&&!changedRig)hint(apparatus.trial.running?'뚜껑을 옮겼어요. 설치한 장치의 시험은 계속돼요.':'사용하지 않는 뚜껑을 옮겼어요.');
     switchValue(apparatus.drive);
@@ -365,25 +369,24 @@ async function mount(canvas,quest,options={}) {
   }
   function drive(value){
     if(freeze){
-      if(!apparatus.tared || !at('Sample','scale') || !state.entries.water){
-        hint('빈 저울의 노란 단추를 누르고 실린더를 올려 처음 무게를 재요.');
-        return;
-      }
       apparatus.drive=Math.abs(value)<.12?0:value;
+      if(!at('Sample','scale')||!apparatus.tared){
+        hint('온도 조절은 받침 위에서 작동해요. 무게를 기록하려면 빈 저울에서 영점을 맞춰요.');
+        publish();return;
+      }
       hint(value<0?'얼음이 될 때까지 온도와 눈금을 살펴보세요.':'얼음이 녹으면서 눈금이 어떻게 바뀌나요?');
     }
     if(vapor) {
-      if(!at('Beaker','heater')){hint('먼저 비커를 열판에 올려요.');return;}
       apparatus.drive=value<.08?0:value;
+      if(!at('Beaker','heater')&&apparatus.drive){
+        hint('열판 전원이 켜졌어요. 비커를 올리면 물이 데워져요.');publish();return;
+      }
       hint(value>0?'기포가 생기면 탐지기의 주황색 끝을 입구 바로 위에 잠시 대요.':'열판의 전원을 껐어요.');
     }
     if(collect) {
-      if(!at('Cup','receiver') || !assembled()){hint('받는 컵과 뚜껑을 먼저 설치해요.');return;}
-      resetTrial();
-      if(value>.74){
-        apparatus.drive=1;apparatus.trial.running=true;
-        hint('컵과 뚜껑을 그대로 두고 물방울을 관찰해요.');
-      } else hint('주황 손잡이를 오른쪽 끝까지 밀면 새 물로 시험해요.');
+      resetTrial(value>.74);
+      hint(apparatus.trial.running?'컵과 뚜껑을 그대로 두고 물방울을 관찰해요.':
+        apparatus.drive?'전원이 켜졌어요. 받는 컵과 뚜껑이 제자리에 오면 수집을 시작해요.':'주황 손잡이를 오른쪽 끝까지 밀면 새 물로 시험해요.');
     }
     publish();
   }
@@ -422,10 +425,10 @@ async function mount(canvas,quest,options={}) {
       return;
     }
     const p=item.mesh.position;
-    const {site,blocked,level,ready,missingCup,valid}=landing(item,p,item.mesh.rotation.y);
+    const {site,blocked,level,ready,valid}=landing(item,p,item.mesh.rotation.y);
     if(blocked || (site&&!valid)){
       move(item,start,angle);
-      hint(missingCup?'먼저 금색 고리에 받는 컵을 놓아요.':blocked?'다른 도구를 먼저 치우거나 빈 자리에 놓아요.':
+      hint(blocked?'다른 도구를 먼저 치우거나 빈 자리에 놓아요.':
         !ready?'높이가 맞지 않아요. 초록색 고리가 보일 때 놓아요.':'먼저 금색 고리에 컵을 놓아요.');
       return;
     }
@@ -492,7 +495,7 @@ async function mount(canvas,quest,options={}) {
   function freezeStep(){
     const {tared,drive,energy}=apparatus;
     const onPan=at('Sample','scale') && !inHand('Sample');
-    const phase=thermalStage(energy,onPan && tared && held?.id!=='Switch'?drive:0,dt);
+    const phase=thermalStage(energy,onPan && held?.id!=='Switch'?drive:0,dt);
     apparatus.energy=phase.energy;
     const fill=node('SampleFill'), p=pos('Sample');
     const mass=items.get('Sample').body.collider(0).mass()*1000;
@@ -515,8 +518,11 @@ async function mount(canvas,quest,options={}) {
     display.update(reading,tared?'#16533f':'#905522');
     live('모형 저울 '+reading+' · '+phase.temperature.toFixed(1)+' °C · 얼음 '+phase.ice.toFixed(0)+'% · '+amount);
     if(onPan && tared && !held){
-      if(phase.ice===100 && state.entries.water)mark('ice',reading+' · '+amount);
-      if(phase.ice===0)mark(state.entries.ice?'thaw':'water',reading+' · '+amount);
+      if(phase.ice===100)mark('ice',reading+' · '+amount);
+      if(phase.ice===0){
+        mark('water',reading+' · '+amount);
+        if(state.entries.ice)mark('thaw',reading+' · '+amount);
+      }
     }
   }
   const iceTint=new THREE.Color('#d4f4ff');
@@ -569,7 +575,7 @@ async function mount(canvas,quest,options={}) {
   function collectorStep(){
     const t=apparatus.trial,lid=assembled(),cup=pos('Cup');
     const fill=node('CupFill'),pool=node('DishFill');
-    const paused=held && (held.id===lid || held.id==='Cup' || held.id==='Switch');
+    const paused=held?.id==='Switch'||inHand('Cup')||(lid&&inHand(lid));
     const running=t.running && !paused && lid && at('Cup','receiver');
     plume(cloud,pos('Dish'),.1,!!running);
     if(running && t.elapsed<6) {
@@ -630,7 +636,7 @@ async function mount(canvas,quest,options={}) {
     });
     if(ticks%18===0 && !held){
       display.update(t.captured.toFixed(2)+' mL','#285260');
-      live('모형 수집량 '+t.captured.toFixed(2)+' mL · '+t.elapsed.toFixed(1)+' / 6초');
+      live((apparatus.drive&&!t.running?'전원 켜짐 · 수집 대기 · ':'')+'모형 수집량 '+t.captured.toFixed(2)+' mL · '+t.elapsed.toFixed(1)+' / 6초');
     }
     if(running && t.elapsed>=6 && !fallingDrops.some(d=>d.body.isEnabled())){
       t.running=false;apparatus.drive=0;switchValue(0);

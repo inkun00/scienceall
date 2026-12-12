@@ -56,7 +56,7 @@ test('village emissions and uptake require a probe reading before classification
 test('connected coastal sites flood at their elevation and pins preserve observed order',()=>{
   for (const [cm,expected] of [[0,[]],[3,['Walk']],[6,['Walk']],[7,['Walk','House']],[12,Object.keys(elevations)]])
     assert.deepEqual(floodedSites(cm),expected);
-  assert.ok(!accepts('rising-sea','Second','House',{level:12}));
+  assert.ok(accepts('rising-sea','Second','House',{level:12}));
   assert.ok(!accepts('rising-sea','Second','House',{level:6,entries:{First:'Walk'}}));
   assert.ok(accepts('rising-sea','Second','House',{level:7,entries:{First:'Walk'}}));
   assert.deepEqual(record('rising-sea',{level:14,entries:{First:'Walk'}}).entries,{});

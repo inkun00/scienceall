@@ -1,3 +1,5 @@
+import {createFieldPainter} from './g4Optics.js';
+import {optics,opticalField,samples as specimens} from '../physics/microscope.js';
 import { plantDetails } from './fieldBotany.js';
 import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
@@ -24,33 +26,7 @@ function drawSection(ctx,w,h,q,i,sharpness,zoom=false) {
   function oval(x,y,rx,ry,color) {
     ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
   }
-  if(q==='cells') {
-    // Centre on the same pair of guard cells, preserving focus at both scales.
-    ctx.translate(w/2,h/2);
-    const magnification=zoom?2.9:1.85;
-    ctx.scale(magnification,magnification);
-    ctx.translate(-380,-164);
-    for(let row=-1;row<5;row++) for(let col=-1;col<6;col++) {
-      const x=col*155+(row%2)*75,y=row*66;
-      ctx.lineWidth=5;ctx.strokeStyle=i?'#769458':'#946e84';
-      ctx.beginPath();ctx.roundRect(x,y,154,65,17);ctx.stroke();
-      if(!i) oval(x+36,y+27,10,7,'#714062');
-      else if((row+col)%2===0) {
-        for(const sign of [-1,1]){
-          ctx.save();ctx.translate(x+70,y+32);ctx.scale(sign,1);
-          ctx.fillStyle='#92c660';ctx.strokeStyle='#48722e';ctx.lineWidth=1.4;
-          ctx.beginPath();ctx.moveTo(1,-22);
-          ctx.bezierCurveTo(31,-27,31,27,1,22);
-          ctx.bezierCurveTo(-5,20,14,0,1,-18);
-          ctx.closePath();ctx.fill();ctx.stroke();
-          for(const [cx,cy] of [[8,-16],[14,-9],[13,1],[16,9],[8,16]])
-            oval(cx,cy,3.2,2.8,'#235924');
-          ctx.restore();
-        }
-        oval(x+70,y+32,3.5,16,'#405336');
-      }
-    }
-  } else {
+  {
     const stem=q==='stems';
     const radius=stem?96:72+15*i;
     oval(w/2,h/2,radius*1.65,radius,stem?'#83ae69':['#709555','#86ab58','#dd6045'][i]);
@@ -113,7 +89,16 @@ async function mount(canvas,q,options={}) {
   const board=bench.createWallBoard(0,1.61,-1.48,2.85,.50);
   const screen=['cells','stems','flower-fruit'].includes(q)
     ? bench.createWallBoard(0,q==='cells'?.98:1.02,q==='cells'?-.41:-.66,q==='cells'?.81:1.0,.39):null;
-  let detailCanvas,section;
+  const paint=q==='cells'?createFieldPainter():null;
+  let detailCanvas,section,notify,config=optics(),lastField;
+  function scopeField(){
+    return opticalField(ids.find(landed),{...config,focus:setting});
+  }
+  function storeScope(field){
+    const apparatus={...config,focus:field.focus,slide:field.id};
+    saved={...saved,apparatus};
+    options.onChange?.(saved);
+  }
   function updateSection(i,sharpness=1){
     const key=i+'|'+Math.round(100*sharpness);
     if(section?.key===key)return;
@@ -129,8 +114,6 @@ async function mount(canvas,q,options={}) {
     detailCanvas.hidden=!ready;
     if(ready)drawSection(detailCanvas.getContext('2d'),detailCanvas.width,detailCanvas.height,q,i,sharpness,true);
     const description=!ready?(q==='stems'?'색소가 올라오면 줄기 끝에 확대경을 놓으세요.':'표본을 관찰대에 올려 보세요.')
-      :q==='cells'?(sharpness<=.90?'초점 손잡이를 움직여 그림을 선명하게 맞춰요.':
-        i?'잎 표피 · 기공 양쪽 공변세포 속에 초록색 엽록체가 보여요.':'양파 표피 · 세포벽 안에 보라색 핵이 보여요.')
       :q==='stems'?'줄기 단면 · 붉게 물든 물관이 둘레를 따라 놓여 있어요.'
       :science.flowerSection(i);
     detailCanvas.setAttribute('aria-label',description);
@@ -183,11 +166,25 @@ async function mount(canvas,q,options={}) {
     held=null;elapsed=0;setting=0;engaged=false;current=guide;
     times=[0,0];notice='';
     saved=science.record(q,value);Object.keys(items).forEach(park);
+    if(q==='cells'){
+      const apparatus=value?.apparatus;
+      config=optics(apparatus);setting=config.focus;lastField=null;
+      const id=apparatus?.slide;
+      if(ids.includes(id)){
+        const [x,y,z,h]=sockets[id],item=items[id],p=vec(x,y+h,z);
+        item.mesh.position.copy(p);item.socket=id;
+        item.body.setTranslation(p,true);item.body.setNextKinematicTranslation(p);
+        item.body.setLinvel(vec(),true);
+      }
+      saved.apparatus={...config,slide:ids.includes(id)?id:null};
+    }
+    if(q==='roots'||q==='leaves')times=saved.entries.map(e=>e?5:0);
     bench.showHand(null);bench.setHighlights(highlights,null);options.onChange?.(saved);
   }
   function log(i,value){
     if((held && held===handle) || saved.entries[i]===value) return;
-    const entries=saved.entries.slice();entries[i]=value;saved=science.record(q,{...saved,entries});
+    const entries=saved.entries.slice();entries[i]=value;
+    saved={...saved,...science.record(q,{...saved,entries})};
     options.onChange?.(saved);
   }
   function landed(id){
@@ -270,19 +267,27 @@ async function mount(canvas,q,options={}) {
   function observe(){
     if(handle && handle!=='Globe') items[handle].mesh.position.x=1.56*setting-.78;
     current=guide;
-    if(q==='cells'||q==='flower-fruit'){
-      const i=ids.findIndex(landed),sharp=i>=0&&q==='cells'?science.clarity(i,setting):1;
-      updateSection(i,sharp);
-      if(i>=0){
-        if(q==='cells'){
-          current=labels[i]+' · 선명도 '+Math.round(100*sharp)+'%';
-          if(sharp>.90) log(i,i?'기공과 공변세포의 엽록체':'세포벽과 핵');
-        } else {
-          current=science.flowerSection(i);
-          if(i===0||saved.entries[i-1]) log(i,current);
-          else current+=' · 먼저 앞 단계의 단면을 관찰하세요.';
-        }
+    if(q==='cells'){
+      const field=scopeField();
+      const key=[field.id,setting,field.objective,field.x,field.y,field.light].join('|');
+      if(key!==lastField){
+        lastField=key;
+        screen(key,(ctx,w,h)=>paint(ctx,w,h,field));notify?.(field);
       }
+      if(!held){
+        const old=saved.apparatus;
+        if(old.slide!==field.id||old.focus!==setting||old.light!==config.light||
+           old.objective!==config.objective||old.x!==config.x||old.y!==config.y)storeScope(field);
+      }
+      if(field.id){
+        const i=ids.indexOf(field.id);
+        current=labels[i]+' · '+field.magnification+'× · '+(field.visible?'선명도 '+Math.round(100*field.clarity)+'%':'재물대 위치와 조명을 확인해요');
+        if(!held && field.sharp)log(i,field.magnification+'× · '+specimens[field.id].feature);
+      }
+    } else if(q==='flower-fruit'){
+      const i=ids.findIndex(landed);
+      updateSection(i);
+      if(i>=0){current=science.flowerSection(i);log(i,current);}
     } else if(q==='roots'||q==='leaves'){
       ids.forEach((id,i)=>{times[i]=science.contactTime(times[i],landed(id),dt);});
       elapsed=Math.min(...times);
@@ -298,7 +303,9 @@ async function mount(canvas,q,options={}) {
         current='왼쪽 '+count+'방울 · 오른쪽 0방울';
       }
       current+=' · '+times.map(t=>t.toFixed(1)+'초').join(' / ');
-      if(elapsed===5) ids.forEach((_,i)=>log(i,q==='roots'?Math.round(levels[i])+' mL':science.dropletCount(!i,elapsed)+'방울'));
+      ids.forEach((_,i)=>{
+        if(times[i]===5)log(i,q==='roots'?Math.round(levels[i])+' mL':science.dropletCount(!i,times[i])+'방울');
+      });
     } else if(q==='stems'){
       elapsed=science.contactTime(elapsed,landed('Stem'),dt);
       const height=science.capillaryHeight(elapsed);
@@ -375,6 +382,8 @@ async function mount(canvas,q,options={}) {
     (q==='stems' && landed('Stem') && elapsed<5) ||
     (['roots','leaves'].includes(q) && ids.some((id,i)=>landed(id) && times[i]<5)),
     ()=>{previous=undefined;},{
+    connectScope(cb){notify=cb;notify?.(scopeField());},
+    setScope(delta){config=optics({...config,focus:setting,...delta});setting=config.focus;notice='';observe();},
     connectSection(el){detailCanvas=el;paintDetail();},
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.93,targetWorld:{x:0,y:.59,z:0}});},
     resetCamera:bench.cameraRig.reset,resetApparatus(){reset();options.onHint?.(guide);},

@@ -180,8 +180,14 @@ async function mount(canvas,quest,options={}) {
     const sample=probeSample;
     if(id==='Probe') {probeSample=null;liveReading('');}
     if (cancelled || !pointerValid) {
-      place(item,item.home,Fixed);
+      place(item,state.entries[id]?landing(id,state.entries[id]):item.home,Fixed);
       return;
+    }
+    if(quest==='rising-sea' && state.entries[id]){
+      const entries={...state.entries};
+      delete entries[id];
+      state=record(quest,{...state,entries});
+      publish('깃발을 다시 놓아요.');
     }
     if (id==='Probe') {
       const site=probeSite();
@@ -277,7 +283,7 @@ async function mount(canvas,quest,options={}) {
         coastalDrag=result?.mode!=='orbit';
         return result;
       }
-      if (state.entries[pick.part] || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
+      if ((quest!=='rising-sea' && state.entries[pick.part]) || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
       held=items.get(pick.part);
       heldPointer=e.pointerId;
       pointerValid=true;

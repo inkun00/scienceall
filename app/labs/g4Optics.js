@@ -2,12 +2,14 @@
 // movement are exaggerated to show structures on a small classroom monitor.
 // Morphology references: Nikon MicroscopyU galleries, Spirogyra Algae,
 // Paramecium Conjugation and Paramecium (Protozoan) Videos.
-const W=1024,H=520,TAU=Math.PI*2;
+import {sampleRadius,strandAngle,strandPitch,swimmerPose,tissueCell} from '../physics/microscope.js';
+const TAU=Math.PI*2;
 const {sin,cos,abs,pow}=Math;
 
-function layer(w=W,h=H) {
+function layer(w,h,scale) {
   const canvas=document.createElement('canvas');
-  canvas.width=w;canvas.height=h;
+  canvas.width=w*scale;canvas.height=h*scale;
+  canvas.getContext('2d').scale(scale,scale);
   return canvas.getContext('2d');
 }
 function generator(seed) {
@@ -38,56 +40,22 @@ function granule(c,x,y,r,tint) {
   dot(c,x,y,r,tint);
   dot(c,x-r*.25,y-r*.28,r*.49,'#f0fbce8a',r*.34,-.4);
 }
-function background() {
-  const c=layer(),rand=generator(921);
-  c.fillStyle=stops(c.createRadialGradient(430,218,32,495,266,632),
-    '#c6cdc3','#b9c4bb','#a1b2ac','#8b989d');
-  c.fillRect(0,0,W,H);
-  // Fine suspended debris and soft out-of-plane droplets.
-  for(let i=0;i<350;i++){
-    const x=rand()*W,y=rand()*H,r=pow(rand(),6)*18+.8;
-    const g=c.createRadialGradient(x,y,r*.1,x,y,r);
-    g.addColorStop(0,'#efefcd25');g.addColorStop(.44,'#d3cda00a');
-    g.addColorStop(.62,'#58687934');g.addColorStop(.77,'#fff8c82e');g.addColorStop(1,'#98949000');
-    dot(c,x,y,r,g);
-    if(i%14===0) {
-      for(let j=0;j<7;j++)granule(c,x+rand()*12,y+rand()*11,.5+rand()*2,'#44504872');
-    }
-  }
-  return c.canvas;
-}
-function lens() {
-  const c=layer(),rand=generator(13);
-  const pixels=c.createImageData(W,H);
-  for(let i=0;i<pixels.data.length;i+=4) {
-    const light=rand()>.46?255:0;
-    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=light;
-    pixels.data[i+3]=rand()*11;
-  }
-  c.putImageData(pixels,0,0);
-  // The camera sensor crops the illuminated field at the top and bottom.
-  const g=c.createRadialGradient(512,260,100,512,260,561);
-  for(const [n,color] of [[0,'#ffead405'],[.65,'#0a27340a'],[.89,'#0c1b2c38'],
-    [.96,'#10182768'],[.981,'#181929a8'],[.992,'#263c4bbe'],[1,'#091317']]) g.addColorStop(n,color);
-  c.fillStyle=g;c.fillRect(0,0,W,H);
-  return c.canvas;
-}
 // A single cylindrical filament. Render each cell's far turn, cytoplasm
 // and near turn separately, so ribbons have both foreshortening and depth.
-function filament(seed,radius) {
-  const rand=generator(seed),c=layer(1390,Math.ceil(radius*2+144));
+function filament(seed,radius,scale) {
+  const rand=generator(seed),c=layer(1390,246,scale);
   const R=radius,step=R*1.76;
-  c.translate(0,c.canvas.height/2);c.lineCap='round';
+  c.translate(0,123);c.lineCap='round';
   const wall=new Path2D();
   for(const sign of [-1,1]) {
-    wall.moveTo(0,sign*R);wall.lineTo(c.canvas.width,sign*R);
+    wall.moveTo(0,sign*R);wall.lineTo(1390,sign*R);
   }
   membrane(c,wall,.85);
   c.fillStyle=stops(c.createLinearGradient(0,-R,0,R),
     '#374b42be','#b7d6858c','#deecb451','#daeaa732','#b4cc8060','#7fa45097','#1a37477d');
-  c.fillRect(0,-R,c.canvas.width,2*R);
+  c.fillRect(0,-R,1390,2*R);
   let x=-R;
-  while(x<c.canvas.width){
+  while(x<1390){
     const length=R*(4.6+rand()*1.15),end=x+length;
     const side=new Path2D();side.moveTo(x,-R+1);side.quadraticCurveTo(x+3,0,x,R-1);
     membrane(c,side,.59);
@@ -148,9 +116,9 @@ function filament(seed,radius) {
     c.restore();x=end;
   }
   for(const sign of [-1,1]) {
-    c.fillStyle='#eefcb38a';c.fillRect(0,sign*(R-4),c.canvas.width,1.5);
+    c.fillStyle='#eefcb38a';c.fillRect(0,sign*(R-4),1390,1.5);
     for(let j=0;j<740;j++){
-      const x=rand()*c.canvas.width;
+      const x=rand()*1390;
       dot(c,x,sign*(R-4+rand()*6),rand()*2+.3,rand()>.6?'#1b364c73':'#c9e59150');
     }
   }
@@ -162,8 +130,8 @@ function contour(t) {
   const x=cos(t),y=sin(t);
   return [203*x,73*y*(1+.17*x-.09*cos(2*t))+10*sin(2.9*x)-5*x];
 }
-function ciliate() {
-  const c=layer(548,306),rand=generator(139);
+function ciliate(scale) {
+  const c=layer(548,306,scale),rand=generator(139);
   c.translate(274,153);
   const edge=new Path2D(),hairs=[];
   for(let i=0;i<295;i++) {
@@ -259,80 +227,85 @@ function movingParts(c,hairs,time) {
       '#f9f7de','#c1d4ce','#838e97','#344853'),size*.91);
   }
 }
-// Blur reusable layers only on focus changes. Combining fine and coarse
-// image pyramids keeps the focus rack smooth without per-frame convolutions.
-function focalLayer(source) {
-  const levels=[source];
-  return function draw(c,x,y,scale,angle,blur,opacity=1){
-    const level=Math.min(5,Math.log2(1+blur));
-    const index=Math.floor(level),weight=level-index;
-    const w=source.width,h=source.height;
-    c.save();c.translate(x,y);c.rotate(angle);c.scale(scale,scale);
-    c.imageSmoothingQuality='medium';
-    for(let i=index;i<=Math.ceil(level);i++) {
-      if(!levels[i]){
-        const factor=Math.max(1,2**(i-1));
-        const reduced=layer(Math.round(w/factor),Math.round(h/factor));
-        reduced.filter='blur(1.25px)';
-        reduced.drawImage(source,0,0,reduced.canvas.width,reduced.canvas.height);
-        levels[i]=reduced.canvas;
+
+// Illustrative tissue coordinates are in micrometres. Cull rows outside
+// the current field and draw cell walls and organelles at the output density.
+function epidermis(c,{id,x,y,width}){
+  const leaf=id==='Slide1',{dx,dy}=tissueCell(leaf,0,0);
+  const r=width/2;
+  for(let row=Math.floor((y-r)/dy)-1;row<=Math.ceil((y+r)/dy)+1;row++){
+    for(let col=Math.floor((x-r)/dx)-1;col<=Math.ceil((x+r)/dx)+1;col++){
+      const {u,v,nx,ny,pore}=tissueCell(leaf,row,col);
+      if(Math.hypot(u-x,v-y)>r+dx)continue;
+      const rand=generator((row+190)*10241+col+140);
+      c.save();c.translate(u,v);
+      const wall=new Path2D();
+      wall.roundRect(-dx*.5,-dy*.5,dx,dy,leaf?18:11);
+      c.fillStyle=leaf?'#d1df995c':'#f1d0d79b';c.fill(wall);
+      trace(c,wall,3,leaf?'#637f54':'#a67b93');
+      trace(c,wall,1.1,'#ffffe9b0');
+      if(!leaf){
+        dot(c,nx,ny,15,'#b680a875',11);
+        dot(c,nx,ny,11,'#855288ad',9);
+        dot(c,nx+3,ny-1,3.5,'#583263');
+      }else if(pore){
+        dot(c,0,0,4.6,'#3f482b',16);
+        for(const sign of [-1,1]){
+          c.save();c.scale(sign,1);
+          const cell=new Path2D('M1 -22 C28 -24 28 24 1 22 C-4 19 12 1 1 -18Z');
+          c.fillStyle='#a4cc68';c.fill(cell);trace(c,cell,1.5,'#4c7944');
+          for(const [cx,cy] of [[7,-16],[13,-9],[11,0],[14,8],[8,15]])dot(c,cx,cy,2.6,'#376a34',2);
+          c.restore();
+        }
       }
-      c.globalAlpha=opacity*(i===index?1-weight:weight);
-      c.drawImage(levels[i],-w/2,-h/2,w,h);
-    }
-    c.restore();
-  };
-}
-export function createMicroscopeField(canvas) {
-  canvas.width=W;canvas.height=H;
-  const c=canvas.getContext('2d'),light=background(),glass=lens();
-  let algae,swimmer,hairs,priorSlide,priorFocus,priorFrame;
-  return (slide,focus,time)=>{
-    const moving=slide==='Ciliate',green=slide==='Algae';
-    time=Number.isFinite(time)?Math.max(0,time):0;
-    const frame=moving?Math.floor(time*20):0;
-    focus=Number.isFinite(focus)?Math.max(0,Math.min(1,focus)):0;
-    if(priorSlide===slide && priorFocus===focus && priorFrame===frame)return;
-    priorSlide=slide;priorFocus=focus;priorFrame=frame;
-    const miss=focus-(moving ? .72 : .32);
-    const blur=.16+pow(abs(miss),1.55)*110;
-    c.drawImage(light,0,0);
-    if(green) {
-      if(!algae) algae=[focalLayer(filament(177,51)),focalLayer(filament(305,41))];
-      const [main,strand]=algae;
-      strand(c,490,102,1.08,.51,2.4+abs(miss+.08)*38,.72);
-      strand(c,510,493,.93,-.35,1.1+abs(miss-.06)*47,.74);
-      main(c,512,251,1,-.31,blur);
-    } else if(moving) {
-      if(!swimmer){
-        const cell=ciliate();
-        swimmer=focalLayer(cell.body);hairs=cell.hairs;
-      }
-      const a=time*.44;
-      swimmer(c,967-115*sin(a*.61),489+57*cos(a*.61),.75,Math.atan2(-57*sin(a*.61),-115*cos(a*.61)),3+abs(miss-.1)*42,.64);
-      swimmer(c,93+88*sin(a*.8),38+83*cos(a*.8),.62,-a*.8,2+abs(miss+.08)*44,.71);
-      const x=512+202*sin(a),y=253+87*cos(a)+6*sin(5*a);
-      const turn=Math.atan2(-87*sin(a)+30*cos(5*a),202*cos(a));
-      c.save();c.translate(x,y);c.rotate(turn);
-      swimmer(c,0,0,1,0,blur);
-      if(blur<3){
-        c.globalAlpha=(1-blur/3)**2;
-        movingParts(c,hairs,time);
-      }
+      if(width<2000)for(let n=0;n<20;n++)dot(c,(rand()-.5)*dx,(rand()-.5)*dy,rand()*1.45,'#5e62332b');
       c.restore();
     }
-    c.drawImage(glass,0,0);
+  }
+}
+
+export function createFieldPainter(){
+  let density,swimmer,strand;
+  return function paint(c,w,h,field,time=0){
+    const {id,x,y,width,light,clarity}=field;
+    const d=Math.min(w,h), px=d/width;
     c.save();
-    c.font='bold 29px "Malgun Gothic",sans-serif';
-    c.textBaseline='middle';c.fillStyle='#08181fe0';
-    if(green||moving){
-      c.fillRect(0,0,288,61);
-      c.fillStyle='#eaf7f3';
-      c.fillText((green?'40':'100')+'× · 관찰 모형',35,31);
-    }else{
-      c.textAlign='center';c.font='bold 38px "Malgun Gothic",sans-serif';
-      c.fillText('프레파라트를 올려요',W/2,H/2);
+    c.fillStyle='#08151d';c.fillRect(0,0,w,h);
+    c.translate(w/2,h/2);
+    c.beginPath();c.arc(0,0,d/2,0,TAU);c.clip();
+    const shade=c.createRadialGradient(0,0,d*.22,0,0,d*.5);
+    c.fillStyle=stops(shade,'#fffae6','#e0e9d9','#cedbca','#99adad');
+    c.fillRect(-d/2,-d/2,d,d);
+    if(id){
+      c.save();
+      c.scale(px,px);c.translate(-x,-y);
+      c.beginPath();c.arc(0,0,sampleRadius,0,TAU);c.clip();
+      // Cache generated tiles at or above the requested physical pixel density.
+      const scale=Math.max(1,Math.ceil(px/2));
+      if(density!==scale){density=scale;swimmer=strand=null;}
+      if(id==='Algae'){
+        strand??=filament(177,51,density);
+        c.rotate(strandAngle);
+        for(let i=-6;i<=6;i++)for(let j=-4;j<=4;j++)
+          c.drawImage(strand,j*695-347.5,i*strandPitch-61.5,695,123);
+      }else if(id==='Ciliate'){
+        swimmer??=ciliate(density);
+        for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+          const [u,v,heading]=swimmerPose(i,j,time);
+          if(Math.hypot(u-x,v-y)>width/2+132)continue;
+          c.save();c.translate(u,v);c.rotate(heading);c.scale(.5,.5);
+          c.drawImage(swimmer.body,-274,-153,548,306);
+          if(width<2000)movingParts(c,swimmer.hairs,time);
+          c.restore();
+        }
+      }else epidermis(c,field);
+      c.restore();
+      if(clarity<.9){
+        c.fillStyle='rgba(220,231,213,'+(.81*(1-clarity))+')';
+        c.fillRect(-d/2,-d/2,d,d);
+      }
     }
+    c.fillStyle='rgba(0,6,14,'+(1-light)+')';c.fillRect(-d/2,-d/2,d,d);
     c.restore();
   };
 }

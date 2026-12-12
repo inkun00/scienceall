@@ -1,4 +1,5 @@
 import React from 'react';
+import {Microscope} from './Microscope.jsx';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record } from '../physics/g6Term1BUnit3d.js';
 
@@ -32,6 +33,7 @@ function SectionView({controls}){
 }
 
 function Lab({quest,mountName,value,change}) {
+  const opener=React.useRef(null);
   const [title,guide,labels]=lessons[quest];
   const {entries,legacyEntries}=record(quest,value);
   const logItems=labels.map((label,i)=>({label,value:entries[i]||'관찰 전'}));
@@ -42,9 +44,10 @@ function Lab({quest,mountName,value,change}) {
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={[guide,notes[quest]]}
     logItems={logItems} showLiveReading="below"
-    activityControls={['cells','stems','flower-fruit'].includes(quest)
+    activityControls={quest==='cells'?controls=><Microscope controls={controls} opener={opener}/>:['stems','flower-fruit'].includes(quest)
       ? controls=><SectionView controls={controls}/> : undefined}
     toolbar={controls=><div className="story-controls-row">
+      {quest==='cells'&&<button type="button" onClick={()=>opener.current?.()}>접안렌즈 보기</button>}
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
     </div>}/>;
 }

@@ -3,7 +3,7 @@ import {ArrowLeft, ArrowRight, BookOpen, Compass, Maximize, Minimize, Minus, Plu
 import {recordedPoint} from './fieldSites.js';
 import './fieldTrip.css';
 
-function Survey({site,point,record,proceed}) {
+function Survey({site,point,record,proceed,started}) {
   const canvas=useRef(null), pins=useRef([]), api=useRef(null);
   const onRecord=useRef(record);
   onRecord.current=record;
@@ -100,26 +100,33 @@ function Survey({site,point,record,proceed}) {
           '화면 속 관찰 대상을 직접 짚어 수첩에 담아요.':point?'다른 지점을 탐사하거나 실험을 이어 가요.':
           '화면을 끌어 둘러보고, 번호를 눌러 이동해요.')}</span>
       </div>
-      {point && (!chosen||captured) && focus!==-2 && <button className="field-proceed" type="button" onClick={proceed}>
-        비교 실험 <ArrowRight size={16}/>
-      </button>}
+      <button className="field-proceed" type="button" onClick={proceed}>
+        {site.id.endsWith('/planet-map')?'우주로 출발':started?'실험 이어가기':point?'비교 실험':'실험 먼저'} <ArrowRight size={16}/>
+      </button>
     </footer>
   </section>;
 }
 
 export function FieldTrip({site,value,change,children}) {
   const point=recordedPoint(site,value);
-  const [visiting,visit]=useState(!point);
+  const [visiting,visit]=useState(!point && !value?.fieldStarted);
+  const [started,begin]=useState(!visiting);
+  function proceed(){
+    if(!started)change(current=>({...current,fieldStarted:true}));
+    begin(true);visit(false);
+  }
   function record(p){
     change(current=>({...current,fieldObservation:{site:site.id,subject:p.subject}}));
   }
-  if(visiting||!point){
-    return <Survey site={site} point={point} record={record} proceed={()=>visit(false)}/>;
-  }
-  return <div className="field-lens" data-field-site={site.type}>
-    {children(<div className="field-breadcrumb">
-      <button type="button" onClick={()=>visit(true)}><ArrowLeft size={14}/> 현장 복귀</button>
-      <span>비교 모형 · {point.label}</span>
-    </div>)}
-  </div>;
+  // Keep the actual tools in place during a visit. A run reset remounts both.
+  return <>
+    {visiting&&<Survey {...{site,point,record,proceed,started}}/>}
+    {started&&<div className="field-lens" data-field-site={site.type} hidden={visiting}
+      style={visiting?{display:'none'}:undefined}>
+      {children(<div className="field-breadcrumb">
+        <button type="button" onClick={()=>visit(true)}><ArrowLeft size={14}/> 현장 복귀</button>
+        <span>{point?'관찰 수첩 · '+point.label:'현장 단서는 나중에 기록해도 돼요'}</span>
+      </div>)}
+    </div>}
+  </>;
 }

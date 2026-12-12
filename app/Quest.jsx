@@ -169,7 +169,8 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
           <Choices item={item} choice={draft.choice} choose={(choice) => setDraft({ choice })} />
           {stage !== 'practice' && <label className="reason-field"><span>그렇게 생각한 이유</span><textarea required maxLength={450} value={draft.reason} placeholder={visualLab?.evidenceActivity ? '어떤 자료를 보고 골랐는지 적어 봐요.' : '실험에서 본 것과 고른 이유를 적어 봐요.'} onChange={(event) => setDraft({ reason: event.target.value })} /></label>}
           {activityReady && !pending && stage === 'question' && <p className="evidence-ready"><Icon name="check" size={16}/> 실험 성공! 관찰한 결과로 선택한 답을 설명하세요.</p>}
-          {!activityReady && <p className="quiet-text">관찰을 끝낸 뒤 답을 보낼 수 있어요.</p>}
+          {!activityReady && <p className="quiet-text">{stage==='question'&&!fieldReady(visualLab?.site,activityState)&&activityState?.ready?
+            '실험 기록을 모았어요. 현장 복귀를 눌러 관찰 단서도 수첩에 담아요.':'관찰을 끝낸 뒤 답을 보낼 수 있어요.'}</p>}
           <button type="submit" className="button primary" disabled={!activityReady || !Number.isInteger(draft.choice) || stage !== 'practice' && !draft.reason.trim()}>
             {stage === 'practice' ? '추가 퀘스트 확인' : demo ? '예제 답 확인' : apiReady ? '내 설명 확인' : '답 저장'} <Icon name="right" size={18} />
           </button>

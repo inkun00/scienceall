@@ -25,7 +25,7 @@ function focusVisibleStage(panel) {
   }
   function mark() {
     frame = 0;
-    const stage = panel.querySelector(cameraStages + ', ' + boardStages);
+    const stage = panel.querySelector('.cosmos') ? null : panel.querySelector(cameraStages + ', ' + boardStages);
     const companion = stage?.closest('.observation-pair')?.querySelector(
       '[data-observation-view] :is(.g3-stage, .grade4-eyepiece, .grade4-lunar-view)');
     if (stage === primary && companion === secondary) return;
@@ -326,7 +326,7 @@ export function Workbench({ className, style, label, heading, headingClassName, 
     }
     toggle.current.focus({ preventScroll: true });
     function escape(event) {
-      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); restore(); }
+      if (event.key === 'Escape' && !event.defaultPrevented && !node.querySelector('dialog[open]')) { event.preventDefault(); restore(); }
     }
     document.addEventListener('keydown', escape);
     return () => {

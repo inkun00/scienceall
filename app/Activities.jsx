@@ -1,3 +1,4 @@
+import { SolarLab } from './labs/SolarLab.jsx';
 import { FieldTrip } from './labs/FieldTrip.jsx';
 import React, { useState } from 'react';
 import { GasLab } from './GasLab.jsx';
@@ -135,13 +136,15 @@ export function Activity({ activity, unitId, lab, value = {}, change, toolIds })
     '--lab-art-mountain': "url('/art/habitats/mountain.webp')",
     '--lab-art-ice': "url('/art/habitats/ice.webp')",
   });
+  const instrument=<Control {...{activity,value,change,toolIds}}/>;
+  const space=/\/(planet-map|polaris-route|day-night|orbit|axis-tilt|sun-path|solar-shadow|daylength|heating-angle)$/.test(lab?.site?.id);
   const experiment = fieldLink => <Workbench className={`picture-workbench${lab?.version === 'gas-pilot' ? ' gas-pilot-workbench' : ''}`} style={art}
     expandable={Boolean(visual)} evidenceActivity={lab?.evidenceActivity} value={value} change={change} label={lab?.title ?? '관찰대'} headingClassName="picture-workbench-heading"
     heading={<div className="workbench-heading-content">
       {fieldLink ?? <span className="workbench-label"><Icon name={visual ? 'lab' : 'box'} size={16} /> {lab?.title ?? (visual ? '관찰대' : '카드 퍼즐')}</span>}
       <h3>{lab?.prompt ?? activity.prompt ?? '자석의 두 극을 각각 마주 대 보세요.'}</h3>
     </div>}>
-    <Control {...{ activity, value, change, toolIds }} />
+    {space?<SolarLab id={lab.site.id} {...{value,change}}>{instrument}</SolarLab>:instrument}
     {!lab && value.checked && <p className={`feedback inline ${value.ready ? 'good' : ''}`} role="status">{value.ready ? '관찰을 마쳤어요. 알아낸 것을 기록해요.' : '한 가지씩 다시 살펴봐요. 어떤 항목에서 순서나 연결이 달라졌나요?'}</p>}
   </Workbench>;
   return lab?.site?.points

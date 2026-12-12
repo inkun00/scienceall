@@ -62,7 +62,7 @@ test('each completed box consumes one available item or two wood units, in eithe
   }
 });
 
-test('only simultaneous powered service accumulates, disconnecting pauses both meters',()=>{
+test('only simultaneous powered service accumulates, removing one bulb keeps the other powered',()=>{
   const t=s.resourceTrial();
   s.lightTime(t,true,900);
   assert.equal(t.seconds,0);
@@ -70,8 +70,10 @@ test('only simultaneous powered service accumulates, disconnecting pauses both m
   s.lightTime(t,true,1200);
   s.lightTime(t,false,3600);
   assert.equal(t.seconds,1200);
-  assert.ok(!t.power);
-  t.power=true;
+  assert.ok(t.power);
+  s.lightTime(t,[true,false],300);
+  assert.deepEqual(t.lampTime,[1500,1200]);
+  assert.equal(t.seconds,1200);
   s.lightTime(t,true,3000);
   assert.equal(t.seconds,3600);
   assert.ok(!t.power);

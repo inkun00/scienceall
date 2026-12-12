@@ -727,3 +727,58 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 | g6-2-combustion | air-impact | material-change, oxygen-cover, products |
 | g6-2-electricity | — | closed-loop, conductor, series, electromagnet, efficient |
 | g6-2-careers | heat-survey, rain-design, job-tools, career-plan | — |
+
+## 2026-12-13 · 현미경, 실험 순서와 태양계 우주 탐사
+
+기준본 2a32800. [대상과 비교 자료](superpowers/plans/2026-12-13-microscope-freedom.md). 새 자유도 검사관은 .codex/agents/freedom-inspector.toml에 지정했다. 검사마다 독립 검증, Labster, 자유도, 총괄의 판정을 모았다.
+
+| 검사본 | 판정과 조치 |
+|---|---|
+| 38f341b0 | 사전 미충족. 실험대의 행성은 같은 간격, 현미경은 고정 배율, 79개 실험은 현장 단서 선행. 나비, 핀, 전구, 열매에서 안내 순서에 따른 차단을 재현했다. |
+| 9ebf09ae | 1차. 과학 검증은 JPL 수치·8개 역순 기록 통과. Labster는 안쪽 지도에서 해왕성 화면 이탈, 자유도는 지름 버튼 즉시 기록과 깃발 키보드 회수 불가, 총괄은 왕복 시점 초기화와 순서 기록 대체로 미충족. 941개 통과. |
+| 7bf0a9df | 2차. 외행성 선택 시 전체 지도, 작은 천체 위치 표시, 지름 대조 후 별도 기록, 모형과 거리 근거 분리, 중단·복귀, 키보드 깃발 제거 통과. 과학·Labster는 빈 시야에서 해캄 기록, 자유도는 미조립 수집기 전원 거부로 미충족. 총괄은 우주 회귀 통과. 149개 진입 통과. 자동 검사 945/946, Vite 시간 초과 한 건은 해당 파일 재실행 6/6. |
+| a238b1f3 | 3차. 과학·Labster·총괄의 현미경 시야와 기록 검사 통과. 전원부터 켜는 수집기는 대기하지만 경사판을 먼저 놓으면 컵의 높이가 0.774로 강제된다는 과학·자유도 미충족. 947개 통과. |
+| 5e764c8813e13220b83df79a03676c8007476ad3 | 4차. 받침 위 뚜껑과 아래 공간을 분리하고 높이 관통·측면 진입 회귀 검사 추가. 과학 검증과 Labster가 이전 실패 동작에서 컵 옆면 삽입, 취소 후 원위치, 재시도와 경사판 0.45 mL 기록을 확인했다. 자유도 검사관이 컵과 뚜껑 순서를 바꿔서도 동일한 수집 결과를 확인했다. 총괄은 단일 증거 제출 불가와 세 뚜껑 제출 가능을 확인했다. 검사 범위 모두 충족. |
+
+### 직접 확인
+
+- 지름 비교와 거리 계산은 공통 km 단위를 쓴다. 정사영 화면에서 지구 23.24 px, 목성 254.97 px, 약 10.97배. 최종 9개 천체를 하나씩 열어 2K 지도 로드와 지구 대비 지름을 확인했다. 궤도 지도상 기준일 지구 0.98331 AU, 해왕성 30.11730 AU가 표시 거리와 일치했다. 태양계 8개 역순 거리 기록, 지름 우선, 모형 왕복, 현장 복귀 후 제출, 재접속, 초기화 검사. 총괄이 체험 100 XP와 재접속 중복 방지 확인. 북극성·자전·공전·계절 활동에서는 별도의 원래 과제를 유지한다.
+- 4학년 해캄·짚신벌레와 6학년 양파·잎 표피의 시야 폭 4500/1800/450 µm, 1.5배 화면에서 687 CSS 픽셀에 1031픽셀 렌더, 2배 모바일에서 319에 638. 저조도·빈 재물대·초점 이탈·재물대 이동·초점 재조절, 복귀와 초기화 확인. 해캄 400배의 빈 가장자리 (0, 2428) 및 (−986, 2299) µm를 기록하지 않고 중앙에서만 증거를 얻었다.
+- 3학년 나비 어른벌레부터 28일째, 돋보기 없이 0/4 유지. 4학년 수조의 수위와 셋째 깃발, 달 충돌구 핀, 가열과 냉각 선행, 수집기 전원→경사판→컵과 전원→컵→경사판. 5학년 한 LED 9W와 두 전구 동시 비교 시간 별도. 6학년 익은 열매부터 세 단면, 한쪽 뿌리 99mL 먼저, 나중에 64mL 비교.
+- 최종 npm run build, node --test --test-concurrency=2 950건과 git diff --cached --check 확인. 브라우저 149개 활동별 실험 진입, 초기 제출 잠금과 가로 넘침 확인. 아래 목록은 진입 결과이며 모든 도구의 조합을 뜻하지 않는다. 실제 기기 대신 Chrome 모바일 화면·터치 에뮬레이션에서 현미경 핀치 400배와 우주 거리 조절을 확인했다. 고정 궤도 모형은 현재 관측 위치가 아니며 현미경은 합성 표본이다.
+- 로컬 검증 자료는 .superpowers/sdd/2026-12-12-fluid/ 안의 m4routes.log, testfieldM4.log, w4sim.log, edgeCheck.log, directTouch.log, so3.log, bodiesFinal.log에 있다.
+
+| 단원 | 확인 수 | 활동 |
+|---|---:|---|
+| g3-1-force | 5 | move, level, spring, lever, ramp |
+| g3-1-animals | 5 | classify, land, water-air, habitats, invention |
+| g3-1-plants | 5 | leaves, field, pond, desert, design |
+| g3-1-life-cycles | 5 | butterfly, animals, seeds, growth, plant-cycles |
+| g3-2-matter | 5 | materials, properties, solid-liquid, air, design |
+| g3-2-earth-sea | 6 | surface, area, salt, coast, tides, mudflat |
+| g3-2-sound | 5 | vibrate, volume, pitch, medium, noise |
+| g3-2-health | 4 | infection, community-impact, routes, habits |
+| g4-1-magnets | 4 | metal-sort, pole-inspection, compass-bench, magnetic-latch |
+| g4-1-water-states | 5 | water-forms, freezing-measurement, vapor-route, condensation-trail, collector-design |
+| g4-1-land-change | 4 | river-trail, volcano-model, rock-samples, ground-alert |
+| g4-1-small-living-things | 5 | fungi-cabinet, pond-slide, bacteria-cards, microbe-impacts, science-exhibit |
+| g4-2-night-sky | 4 | moon-surface, moon-calendar, planet-map, polaris-route |
+| g4-2-ecosystems | 4 | pond-components, pond-roles, pond-food-web, pond-protection |
+| g4-2-gases | 5 | weigh-air, temperature, pressure, gas-uses, air-powered-device |
+| g4-2-climate-change | 5 | climate-records, human-activities, rising-sea, climate-impacts, climate-plan |
+| g5-1-strata | 5 | deposition, layers, grains, mold, clues |
+| g5-1-light | 5 | visibility, straight, reflection, refraction, lens |
+| g5-1-solutions | 5 | dissolve, solute-type, temperature, concentration, compare |
+| g5-1-human-body | 5 | muscles, digestion, breathing, circulation, excretion |
+| g5-2-mixtures | 5 | sieve, magnet-sort, layers, salt-sand, clean-water |
+| g5-2-weather | 4 | station, dew-fog-cloud, sea-breeze, pressure-map |
+| g5-2-heat | 5 | thermometer, contact, conduction, heat-paths, insulation |
+| g5-2-resources | 4 | resource-stocks, renewable-site, reuse, efficient-home |
+| g6-1-acids | 5 | indicator, carbonate, mixing, daily-use, acidification |
+| g6-1-motion | 4 | position-time, speed-gates, compare, braking |
+| g6-1-plant-structures | 5 | cells, roots, stems, leaves, flower-fruit |
+| g6-1-earth-motion | 4 | sun-path, star-path, day-night, orbit |
+| g6-2-seasons | 4 | solar-shadow, daylength, heating-angle, axis-tilt |
+| g6-2-combustion | 4 | material-change, oxygen-cover, products, air-impact |
+| g6-2-electricity | 5 | closed-loop, conductor, series, electromagnet, efficient |
+| g6-2-careers | 4 | heat-survey, rain-design, job-tools, career-plan |

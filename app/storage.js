@@ -51,6 +51,8 @@ export function updateExperiment(current, sourceRunId, update) {
   if (sourceRunId !== current?.experimentRunId) return current;
   let next = typeof update === 'function' ? update(current) : update;
   // Instruments can replace their record. The field note belongs to the same run.
+  if(current?.fieldStarted && next && !next.fieldStarted &&
+      (!next.experimentRunId || next.experimentRunId===sourceRunId))next={...next,fieldStarted:true};
   if (current?.fieldObservation && next && !next.fieldObservation &&
       (!next.experimentRunId || next.experimentRunId === sourceRunId)) {
     next = { ...next, fieldObservation:current.fieldObservation };

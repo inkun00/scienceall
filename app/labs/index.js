@@ -98,7 +98,7 @@ import { lessons as g6Term1BLessons, record as g6Term1BRecord } from '../physics
 function g6Term1BEntry(quest,Component) {
   const [title,prompt]=g6Term1BLessons[quest];
   return {title,prompt,mode: '3D',version:'g6-1-b-3d',Component,
-    ...(quest==='sun-path'?{isReady:saved=>g6Term1BRecord(quest,saved).ready}:{})};
+    isReady:saved=>g6Term1BRecord(quest,saved).ready};
 }
 const g6Term1BLabs={
   'g6-1-plant-structures/cells': g6Term1BEntry('cells',g6Term1B.G6PlantCells3DLab),
@@ -237,12 +237,12 @@ const term2BLabs={
 };
 
 import * as term2A from './G4Term2AUnit3DLabs.jsx';
-import { lessons as term2ALessons } from '../physics/g4Term2AUnit3d.js';
+import { lessons as term2ALessons,record as skyRecord } from '../physics/g4Term2AUnit3d.js';
 import { ECO_VERSION, ecoLessons, ecoRecord } from '../physics/g4Ecosystem.js';
 
 function term2AEntry(quest,Component) {
   const {title,guide}=term2ALessons[quest];
-  return {title,prompt:guide,mode: '3D',version:'g4-2-a-3d',Component};
+  return {title,prompt:guide,mode: '3D',version:'g4-2-a-3d',Component,isReady:saved=>skyRecord(quest,saved).ready};
 }
 function ecoEntry(quest,Component) {
   const {title,guide}=ecoLessons[quest];
@@ -267,10 +267,11 @@ const term2ALabs={
 };
 
 import * as term1B from './G4Term1BUnit3DLabs.jsx';
-import { lessons as term1BLessons } from '../physics/g4Term1BUnit3d.js';
+import { lessons as term1BLessons,record as labRecord1B } from '../physics/g4Term1BUnit3d.js';
 
 const term1BEntry = (quest, Component) => ({
   title:term1BLessons[quest][0], prompt:term1BLessons[quest][1], mode: '3D', version:'g4-1-b-3d', Component,
+  isReady:saved=>labRecord1B(quest,saved).ready,
 });
 const term1BLabs = {
   'g4-1-land-change/river-trail': term1BEntry('river-trail',term1B.G4LandRiver3DLab),

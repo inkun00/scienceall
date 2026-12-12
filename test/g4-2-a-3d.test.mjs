@@ -10,7 +10,7 @@ test('surface relief distinguishes craters from dark plains',()=>{
   assert.equal(lunarFeature({rim:true,darkPlain:true}),'Crater');
   assert.equal(lunarFeature({darkPlain:true}),'Mare');
   assert.equal(lunarFeature({}),'Highland');
-  assert.ok(!accepts('moon-surface','DarkPin','Mare'));
+  assert.ok(accepts('moon-surface','DarkPin','Mare'));
   assert.ok(accepts('moon-surface','DarkPin','Mare',{InspectMare:'관찰'}));
 });
 test('moon phases repeat after 29.5 days with opposite half moons',()=>{
@@ -25,10 +25,10 @@ test('planet distance order and diameter scale',()=>{
   planets.forEach((id,i)=>assert.ok(accepts('planet-map',id,'Orbit'+(i+1))));
   assert.ok(Math.abs(diameterRatio-11)<.1);
 });
-test('pointer stars extend outward five spacings after classification',()=>{
+test('pointer stars extend outward five spacings independent of classification',()=>{
   const p=extendPointers({x:0,z:1},{x:1,z:2});
   assert.deepEqual(p,{x:6,z:7,angle:Math.PI/4});
-  assert.ok(!accepts('polaris-route','NorthPin','North',{SunBlock:'별'}));
+  assert.ok(accepts('polaris-route','NorthPin','North',{SunBlock:'별'}));
   assert.ok(accepts('polaris-route','NorthPin','North',{SunBlock:'별',VenusBlock:'행성'}));
 });
 test('pond water and stones are abiotic, grass and frogs are living',()=>{
@@ -105,6 +105,11 @@ test('eight registered 3D labs have matching models and require every observatio
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     for(const [id,,zone] of rows) assert.ok(nodes.has(id) && nodes.has(zone));
     const entries=Object.fromEntries(Object.keys(labelsFor(quest)).map(id=>[id,'완료']));
+    if(quest==='planet-map'){
+      assert.equal(record(quest,{entries}).ready,false);
+      rows.forEach(([id,,,zone])=>{entries[id]=zone;});
+      entries.Compare='목성의 지름은 지구의 약 11배';
+    }
     assert.ok(record(quest,{entries}).ready);
     for(const id of Object.keys(entries)) assert.ok(!record(quest,{entries:{...entries,[id]:null},ready:true}).ready);
   }

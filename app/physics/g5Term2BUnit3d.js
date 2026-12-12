@@ -19,7 +19,7 @@ export const resourceNotes={
   'resource-stocks':'실험 1초는 모형 2분이에요. 연료 1 g으로 전기 10,000 J을 얻는다고 가정해요. 연료는 이 시간 안에 새로 생기지 않아요. 햇빛은 저장된 양이 아니라 낮에 들어오는 빛이에요. 중간에 끊으면 다음 비교는 0분부터 시작하고 누적 발전량은 남아요.',
   'renewable-site':'햇빛을 전기로 바꾸는 판의 넓이는 0.4 m², 효율은 18%예요. 그늘과 방향에 따라 판에 닿는 빛이 달라져요. 풍력은 이 모형에서 풍속의 세제곱에 비례해요. 낮과 밤의 풍속은 예시예요. 실제 위치를 정하려면 여러 날 조사해야 해요.',
   reuse:'멀쩡한 상자를 그대로 다시 쓰는 것은 재사용이에요. 재활용은 물건을 원료로 가공해 다시 쓰는 방법도 포함해요. 주문마다 목재 20단위와 상자 6개로 시작해요. 새 상자 한 개에 목재 2단위를 써요. 제작 시간과 비용은 비교하지 않아요.',
-  'efficient-home':'실험 1초는 모형 12분이에요. 전구가 내는 빛의 양(광속)을 각각 800 lm으로 정했어요. 소비 전력(W)에 켠 시간(h)을 곱하면 전력량(Wh)이 나와요. 전구를 빼면 두 전구가 함께 꺼져요. 실제 제품마다 값이 달라요.',
+  'efficient-home':'실험 1초는 모형 12분이에요. 전구가 내는 빛의 양(광속)을 각각 800 lm으로 정했어요. 소비 전력(W)에 켠 시간(h)을 곱하면 전력량(Wh)이 나와요. 전원은 그대로 두고 한 전구씩 끼워도 돼요. 누적 전력량과 두 전구를 함께 켠 1시간의 비교 기록은 달라요. 실제 제품마다 값이 달라요.',
 };
 export function record(quest,saved) {
   const entries=lessons[quest][2].map((_,i)=>typeof saved?.entries?.[i]==='string' ? saved.entries[i] : '');
@@ -142,8 +142,12 @@ export function boxEntry({old,made}) {
   return '재사용 '+old+'개 + 새 상자 '+made+'개 · 목재 '+2*made+'단위';
 }
 export function lightTime(t,connected,seconds) {
-  if(!connected) t.power=false;
-  if(t.power) t.seconds=Math.min(3600,t.seconds+Math.max(0,seconds));
+  const slots=Array.isArray(connected)?connected:[connected,connected];
+  if(!t.power)return;
+  const step=Math.max(0,Math.min(3600-t.seconds,seconds));
+  t.lampTime??=[0,0];
+  slots.forEach((installed,i)=>{if(installed)t.lampTime[i]+=step;});
+  if(slots.every(Boolean))t.seconds+=step;
   if(t.seconds===3600) t.power=false;
 }
 export function lampEntry(led) {

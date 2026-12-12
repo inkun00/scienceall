@@ -32,7 +32,7 @@ export const lessons={
   },
   'human-activities':gasLesson,
   'rising-sea':{
-    model:'rising-sea', title:'해안 마을 침수 수조', guide:'육지 얼음 두 개를 하나씩 받침에 놓고 전등을 켜요. 물이 닿은 곳에 낮은 곳부터 깃발을 꽂아요.',
+    model:'rising-sea', title:'해안 마을 침수 수조', guide:'육지 얼음 두 개를 하나씩 받침에 놓고 전등을 켜요. 물이 닿은 곳에 맞는 깃발을 꽂아요.',
     zones:{Walk:'해안 산책로',House:'주택',Hall:'언덕 마을회관'},
     rows:[['First','첫째 깃발','Walk'],['Second','둘째 깃발','House'],['Third','셋째 깃발','Hall']]
   },
@@ -45,8 +45,7 @@ export function accepts(quest,id,zone,{entries={},measured={},level=0}={}) {
   if (index<0 || rows[index][2]!==zone) return false;
   if (quest==='climate-plan') return planAccepts(id,entries);
   if (quest==='human-activities') return measured[id]===true;
-  if (quest==='rising-sea') return floodedSites(level).includes(zone) &&
-    rows.slice(0,index).every(([key,,site])=>entries[key]===site);
+  if (quest==='rising-sea') return floodedSites(level).includes(zone);
   return true;
 }
 
@@ -87,7 +86,9 @@ export function climateAction(quest,state,action) {
   const {type,id,zone}=action;
   let next=state;
   if (type==='place') {
-    if (!state.entries[id] && accepts(quest,id,zone,state))
+    if (state.coastal && state.entries[id] && zone===''){
+      const entries={...state.entries};delete entries[id];next={...state,entries};
+    } else if (!state.entries[id] && accepts(quest,id,zone,state))
       next={...state,entries:{...state.entries,[id]:zone}};
   } else if (state.changes && type==='change')
     next={...state,changes:{...state.changes,[id]:action.delta}};

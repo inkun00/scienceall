@@ -4,7 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import { lessons, record, labelsFor, accepts, planets, lunarFeature, moonPhase,
-  extendPointers, diameterRatio, protectionScore } from '../physics/g4Term2AUnit3d.js';
+  extendPointers, protectionScore } from '../physics/g4Term2AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 
 const dt=1/120;
@@ -85,7 +85,7 @@ async function mount(canvas,quest,options={}) {
       }
       branch.traverse(m=>{if(m.isMesh){m.material.emissive.setHex(0xffbb44);m.material.emissiveIntensity=state.ready?.75:0;}});
     }
-    if(quest==='planet-map') node('Comparison').visible=Boolean(state.entries.Earth && state.entries.Jupiter);
+    if(quest==='planet-map') node('Comparison').visible=Boolean(state.entries.Compare || (state.entries.Earth && state.entries.Jupiter));
   }
   function publish(message) {
     loop.invalidate();
@@ -146,7 +146,7 @@ async function mount(canvas,quest,options={}) {
     onHover:id=>{bench.setHighlights(highlights,id);visuals();loop.invalidate();},
     onItemDown(pick,ray) {
       loop.invalidate();
-      if(state.entries[pick.part] || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
+      if(falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
       held=items.get(pick.part);
       held.startPosition=held.mesh.position.clone();
       plane.constant=-pick.point.y;
@@ -168,7 +168,15 @@ async function mount(canvas,quest,options={}) {
         if(cancelled) {
           const p=held.startPosition;
           move(held,p,fixed);
-        } else release(held,target);
+        } else {
+          if(state.entries[held.id]){
+            const entries={...state.entries};
+            delete entries[held.id];
+            state=record(quest,{entries});
+            publish('위치를 다시 정해요.');
+          }
+          release(held,target);
+        }
       }
       held=null;bench.showHand(null);
     }
@@ -209,10 +217,6 @@ async function mount(canvas,quest,options={}) {
       if(id==='age') setAge(Number(value));
       if(id==='date') date=value;
       if(id==='time') time=value;
-      if(id==='compare') {
-        if(state.entries.Earth && state.entries.Jupiter) mark('Compare','목성의 지름은 지구의 약 '+Math.round(diameterRatio)+'배');
-        else hint('먼저 지구와 목성을 궤도에 놓아요.');
-      }
     },
     resetCamera:bench.cameraRig.reset,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.31,z:0}});},

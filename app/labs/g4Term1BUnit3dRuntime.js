@@ -1,4 +1,5 @@
-import {createMicroscopeField} from './g4Optics.js';
+import {createFieldPainter} from './g4Optics.js';
+import {optics,opticalField,samples as specimens} from '../physics/microscope.js';
 import { streamFlow, streamGrains, streamSurface } from './g4StreamSurface.js';
 import { dressExhibit } from './g4ExhibitDetails.js';
 import * as THREE from 'three';
@@ -6,7 +7,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import { lessons,record,pieces,stations,matches,samples,bedHeight,grainAcceleration,
-  streamJet,inFocus,fitsSlide,fitsSlot,sedimentStage,eruption,shake,fungalGrowth,microscope } from '../physics/g4Term1BUnit3d.js';
+  streamJet,inFocus,fitsSlide,fitsSlot,sedimentStage,eruption,shake,fungalGrowth } from '../physics/g4Term1BUnit3d.js';
 import { createMatterWorkshop,bindPointerController,drawBoard } from './matterUnit3dRuntime.js';
 
 const dt=1/120, zero={x:0,y:0,z:0};
@@ -184,27 +185,37 @@ function setupPond(lab){
   }
   // Draw the live microscope field directly on the apparatus screen.
   const surface=document.createElement('canvas');
-  const field=createMicroscopeField(surface);
+  surface.width=768;surface.height=392;
+  const paint=createFieldPainter(),ctx=surface.getContext('2d');
   const texture=new THREE.CanvasTexture(surface);
   texture.colorSpace=THREE.SRGBColorSpace;
   const panel=new THREE.Mesh(new THREE.PlaneGeometry(.92,.47),new THREE.MeshBasicMaterial({map:texture}));
   lab.node('Screen').parent.add(panel);panel.position.set(-.87,.55,-.333);
   const dial=lab.node('Dial');
   lab.pick('Dial');lab.plaque('초점',.75,.16,-.20,.33);
-  let slide,focus=0,frame=-1;
+  let slide,focus=0,frame=-1,config=optics(),notify,lastVisible;
   function tune(value){
-    focus=clamp(value,0,1);dial.rotation.y=2.2-focus*4.4;
-    lab.setDial(focus);lab.inspect({slide,focus});
-    lab.hint(slide?'초점 '+Math.round(focus*100)+' · '+(microscope(slide,focus).sharp?'또렷해요':'상을 선명하게 맞춰요'):'프레파라트를 먼저 재물대에 올려요.');
+    config=optics({...config,focus:value});
+    focus=config.focus;dial.rotation.y=2.2-focus*4.4;
+    lab.setDial(focus);lab.inspect({slide,...config});
+    lab.hint(slide?'접안렌즈를 열어 배율을 바꾸고 초점을 맞춰요.':'프레파라트를 재물대 위에 올려요.');
     draw();
   }
-  function draw(){
-    const {sharp}=microscope(slide,focus);
-    field(slide,focus,lab.time());texture.needsUpdate=true;
-    lab.read(slide?'관찰 모형 · 초점 '+Math.round(focus*100)+' · '+(sharp?'상이 선명해요. 관찰창을 가까이 보세요.':'금색 손잡이를 천천히 돌려요.'):'프레파라트를 올린 뒤 초점을 맞춰요.');
-    if(sharp && !lab.holding('Dial'))lab.mark(slide,slide==='Algae'?'40× · 초록색 세포가 실처럼 이어져요':'100× · 타원형 한 세포가 헤엄쳐요');
+  function draw(motion=false){
+    const now=performance.now()/1000;
+    const field=opticalField(slide,config,now);
+    paint(ctx,surface.width,surface.height,field,now);
+    texture.needsUpdate=true;
+    if(motion&&lastVisible===field.visible)return;
+    lastVisible=field.visible;
+    notify?.(field);
+    lab.read(slide?field.magnification+'× · 초점 '+(focus*100).toFixed(1)+' · '+
+      (field.sharp?'상이 선명해요.':!field.visible?'재물대 위치와 조명을 확인해요.':'금색 손잡이를 돌리거나 미동으로 맞춰요.'):'프레파라트를 올린 뒤 초점을 맞춰요.');
+    if(field.sharp&&!lab.holding('Dial'))lab.mark(slide,field.magnification+'× · '+specimens[slide].feature);
   }
   return {
+    connectScope(cb){notify=cb;notify?.(opticalField(slide,config,performance.now()/1000));},
+    setScope(delta){config=optics({...config,...delta});tune(config.focus);},
     down(id){if(id===slide){slide=null;draw();}},
     cancel(id,saved){if(ids.includes(id))slide=saved.slide;tune(saved.focus??0);},
     release(id){
@@ -221,12 +232,12 @@ function setupPond(lab){
     adjust(delta){tune(focus+delta/4.4);},
     step(){
       const f=Math.floor(lab.time()*15);
-      if(slide==='Ciliate'&&frame!==f){frame=f;draw();}
+      if(slide==='Ciliate'&&frame!==f){frame=f;draw(true);}
     },
     reset(saved){
       slide=ids.includes(saved?.slide)?saved.slide:null;
       if(slide)lab.put(slide,{x:stage.x,y:stage.y+.016,z:stage.z});
-      tune(Number(saved?.focus)||0);
+      config=optics(saved);tune(config.focus);
     },
     dispose(){panel.removeFromParent();panel.geometry.dispose();panel.material.dispose();texture.dispose();}
   };
@@ -235,7 +246,7 @@ function setupPond(lab){
 function setupSorting(lab,quest){
   const rocks=quest==='rock-samples', fungi=quest==='fungi-cabinet', volcano=quest==='volcano-model';
   const ids=Object.keys(pieces[quest]), zones=Object.keys(stations[quest]);
-  const inspected=new Set(), falling=new Set();
+  const inspected=new Set(), falling=new Set(), waiting=new Set();
   let burst=null,strength=0,examined=null,growth=0,doughAge=0;
   const quake=quest==='ground-alert';
   let plate,book,pressure=0,observed=false;
@@ -336,6 +347,7 @@ function setupSorting(lab,quest){
     const traits=samples[id];
     lab.read('최근 관찰 · '+(rocks?'표본 '+id+' · '+(traits[0]<.4?'어두운 바탕':'밝은 바탕')+' · 알갱이 약 '+traits[1]+' mm':id==='Cap'?'갓 아랫면 확대 · 대에서 가장자리로 주름이 뻗어 있어요.':'빵 표면에 솜털처럼 얽힌 균사가 보여요.'));
     lab.inspect({inspected:[...inspected]});
+    if(waiting.has(id))settle(id);
     lab.hint(rocks?(traits[0]<.4?'어두운 바탕':'밝은 바탕')+' · 알갱이 약 '+traits[1]+' mm':
       id==='Cap'?'렌즈를 조금 옮겨 긴 주름 사이에 짧은 주름이 있는지 살펴봐요.':'빵 표면에 솜털 같은 균사가 퍼져 있어요.');
   }
@@ -350,7 +362,9 @@ function setupSorting(lab,quest){
   }
   function animateBurst(){
     const age=(lab.time()-burst)*pressure,{volume,runout}=eruption(age,2.8-1.8*pressure);
-    if(age>.32&&!observed&&!lab.holding('Dial')){observed=true;lab.inspect({observed});lab.hint('흘러내리는 용암과 솟아오르는 재·기체를 보세요.');}
+    if(age>.32&&!observed&&!lab.holding('Dial')){observed=true;lab.inspect({observed});
+      for(const id of [...waiting])if(!lab.holding(id))settle(id);
+      lab.hint('흘러내리는 용암과 솟아오르는 재·기체를 보세요.');}
     plume.forEach((m,i)=>{
       const t=(age*.74+i/54)%1;
       m.visible=i/54<=volume;
@@ -367,6 +381,12 @@ function setupSorting(lab,quest){
   function settle(id){
     const zone=pieces[quest][id][1];
     lab.put(id,destination(id));
+    if(((rocks || fungi) && id!=='Damp' && !inspected.has(id)) || (volcano && !observed)){
+      waiting.add(id);lab.inspect({waiting:[...waiting]});
+      lab.hint(volcano?'표지를 놓았어요. 분출을 관찰하면 기록돼요.':'표본을 놓았어요. 이 자리에서 돋보기로 살펴보면 기록돼요.');
+      return;
+    }
+    if(waiting.delete(id))lab.inspect({waiting:[...waiting]});
     const evidence={
       Decay:'낙엽을 작은 물질로 분해해요',Ferment:'세균이 우유를 발효시켜요',Wash:'씻어서 손의 세균을 줄여요',
       Milk:'세균이 우유의 성질을 바꿔요',Plankton:'작은 생물이 물고기의 먹이가 돼요',Yeast:'효모가 만든 기체로 반죽이 부풀어요',
@@ -394,12 +414,10 @@ function setupSorting(lab,quest){
       if(!ids.includes(id))return;
       const p=lab.node(id).position;
       const returning=lab.seen(id);
+      if(waiting.delete(id))lab.inspect({waiting:[...waiting]});
       lab.unmark(id);
       const zone=zones.find(k=>fitsSlot(p,lab.node(k).position));
       if(!matches(quest,id,zone)){lab.home(id);lab.hint(returning&&!zone?'표본을 꺼냈어요. 다른 칸에 다시 놓을 수 있어요.':zone?pieces[quest][id][0]+' 표지는 '+stations[quest][zone]+' 칸과 맞지 않아요. 다른 칸의 특징을 비교해요.':'칸의 중앙에서 높이를 낮추고 놓아요.');return;}
-      if(((rocks || fungi) && id!=='Damp' && !inspected.has(id)) || (volcano && !observed)){
-        lab.home(id);lab.hint(volcano?'손잡이를 돌려 분출을 먼저 관찰해요.':'먼저 돋보기를 표본 위에 놓아요.');return;
-      }
       if(quest==='ground-alert'&&((id==='Cover'&&strength<=.17)||(id==='Leave'&&(strength>0||!lab.seen('vibration'))))){
         lab.home(id);lab.hint(id==='Cover'?'진동을 키워 흔들릴 때의 행동을 찾아요.':'교실을 흔든 뒤 손잡이를 끝까지 되돌리고 대피해요.');return;
       }
@@ -440,7 +458,7 @@ function setupSorting(lab,quest){
         plate.setTranslation(home,true);plate.setNextKinematicTranslation(home);
         lab.home(book.id);lab.node('Classroom').position.x=0;
       }
-      burst=null;strength=0;growth=0;doughAge=0;falling.clear();inspected.clear();examined=null;
+      burst=null;strength=0;growth=0;doughAge=0;falling.clear();inspected.clear();waiting.clear();examined=null;
       plume.forEach(m=>m.visible=false);
       magnifier?.show(null);
       if(rocks||fungi)lab.read('돋보기를 표본 위에 놓아 관찰해요.');
@@ -453,6 +471,9 @@ function setupSorting(lab,quest){
         if(Array.isArray(saved?.inspected)&&saved.inspected.includes(id))inspected.add(id);
         lab.node(id).scale.setScalar(1);
         if(lab.seen(id)){inspected.add(id);lab.put(id,destination(id));}
+        else if(Array.isArray(saved?.waiting)&&saved.waiting.includes(id)){
+          waiting.add(id);lab.put(id,destination(id));
+        }
       }
     },
     dispose(){magnifier?.dispose();plume.forEach(m=>m.material.dispose());}
@@ -628,6 +649,7 @@ async function mount(canvas,quest,options={}) {
   }
   reset(options.initialValue);frame=requestAnimationFrame(animate);
   return {
+    connectScope:cb=>sim.connectScope?.(cb),setScope:delta=>sim.setScope?.(delta),
     action:(id,value)=>sim.action?.(id,value),resetCamera:bench.cameraRig.reset,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:quest==='river-trail'?1.04:1.36,distanceRatio:.78,targetWorld:{x:0,y:.34,z:0}});},
     resetApparatus(){reset();options.onReset?.();hint(guide);},

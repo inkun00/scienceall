@@ -184,9 +184,9 @@ export function Butterfly3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '돋보기를 사육장 앞에 붙이고 관찰 시작을 누르면 사육 온도에 맞춰 배추흰나비가 알 → 애벌레 → 번데기 → 어른벌레로 자라요.',
+        '돋보기를 사육장 앞에 붙이지 않아도 관찰 시작을 누르면 사육 온도에 맞춰 배추흰나비가 알 → 애벌레 → 번데기 → 어른벌레로 자라요.',
         '사육 온도를 높이거나 낮추면 온도계 눈금이 움직이고 자라는 기간이 달라져요.',
-        '단계 이름을 순서대로 누르면 다음 단계가 시작되는 날로 건너뛰어요. 지난 단계로 돌아가면 그 뒤 날짜를 다시 계산해요.',
+        '원하는 단계로 바로 이동할 수 있어요. 돋보기를 붙이면 그 단계가 기록돼요. 지난 단계로 돌아가면 그 뒤 날짜를 다시 계산해요.',
       ]}
       logItems={[
         { label: '사육 온도', value: `${tempC} °C` },
@@ -217,7 +217,7 @@ export function NurseryAnimals3DLab({ value = {}, change }) {
       loadingText="3D 동물 보육실을 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="관찰경을 병아리·강아지·개구리 칸 위로 차례대로 옮겨 자라는 모습을 관찰하고 분류해 보세요."
+      defaultHint="관찰경을 병아리·강아지·개구리 칸 위로 자유롭게 옮겨 자라는 모습을 관찰하고 분류해 보세요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {NURSERY_ANIMALS.map((a, idx) => (

@@ -632,7 +632,7 @@ export async function mountButterfly3D(canvas, options = {}) {
     });
     if (msg) hint(msg);
   }
-  const needLens = '먼저 돋보기를 사육장 앞 유리에 붙여 주세요.';
+  const needLens = '날짜는 자유롭게 바꿔요. 관찰 기록은 돋보기를 붙이면 남아요.';
   function setTemperature(t) {
     tempC = clamp(Math.round(t),15,25);
     cur = advanceTerrarium(cur,0,tempC);
@@ -640,7 +640,7 @@ export async function mountButterfly3D(canvas, options = {}) {
   }
   function advance(amount) {
     cur = advanceTerrarium(cur,amount,tempC);
-    observed.add(cur.stageIndex);
+    if(attached)observed.add(cur.stageIndex);
   }
   loupe(()=>{
     if (!attached) return;
@@ -720,20 +720,19 @@ export async function mountButterfly3D(canvas, options = {}) {
   return controls({
     setTemperature,
     toggleRun() {
-      if (!attached) return hint(needLens);
       if (cur.completed) cur = advanceTerrarium({},0,tempC);
       running = !running;
       emit(running ? '자라는 모습을 돋보기로 살펴보세요.' : '관찰을 멈췄어요.');
     },
     jumpStage(idx) {
-      if (!attached) return hint(needLens);
-      if (idx > cur.stageIndex+1) return hint('한 단계씩 순서대로 관찰해 주세요.');
+      if(!Number.isInteger(idx)||idx<0||idx>3)return;
       running = false;
       if (idx <= cur.stageIndex) {
         const dates = cur.dates.slice(0,idx+1);
         cur = advanceTerrarium({days:dates.at(-1),degreeDays:[0,40,180,280][idx],dates},0,tempC);
       } else advance(([0,40,180,280][idx]-cur.degreeDays)/(tempC-10)+1e-10);
-      emit(cur.stage.summary);
+      if(attached)observed.add(cur.stageIndex);
+      emit(attached?cur.stage.summary:needLens);
     },
     resetApparatus() {
       running = attached = false;
@@ -772,7 +771,6 @@ export async function mountNursery3D(canvas,options={}) {
     if (msg) hint(msg);
   }
   function startObserve() {
-    if (mounted!==index) return hint(needScope);
     if (current().completed) {
       days[index] = 0;
       delete classified[current().id];

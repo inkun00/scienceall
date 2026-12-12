@@ -15,9 +15,10 @@ export const classifyRock = (light,grain) => light<.4 && grain<1 ? 'Basalt'
 export const samples={ A:[.23,.3], B:[.71,3], C:[.64,2], D:[.19,.5] };
 export const shake=(time,strength)=>.072*clamp01(strength)*Math.sin(time*28);
 export const fungalGrowth=(humidity,temp)=>clamp01((humidity-40)/50)*clamp01(1-Math.abs(temp-22)/22);
-export function microscope(id,focus) {
-  const clarity=clamp01(1-Math.abs(focus-({Algae:.32,Ciliate:.72}[id]))*3)||0;
-  return {clarity, sharp:clarity>=.85, magnification:id==='Ciliate'?100:40};
+import {opticalField} from './microscope.js';
+export function microscope(id,focus,objective=4) {
+  const {clarity,sharp,magnification}=opticalField(id,{focus,objective});
+  return {clarity,sharp,magnification};
 }
 export const stations={
   'volcano-model':{Lava:'용암 흐름',Ash:'화산재',Gas:'화산 기체'},
