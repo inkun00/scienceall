@@ -2309,7 +2309,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
   room.scene.add(narrowSurface);
   room.owned.push(narrowSurface);
 
-  // Curved parabolic 3D pouring water stream (rebuilt smoothly along true ballistic curve!)
+  // Reuse the same indexed surface for all 15 ballistic samples.
   const streamMat = new THREE.MeshStandardMaterial({
     color: '#46bcf7',
     roughness: 0.06,
@@ -2317,7 +2317,12 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     transparent: true,
     opacity: 0.86,
   });
-  const streamMesh = new THREE.Mesh(new THREE.BufferGeometry(), streamMat);
+  const streamGeometry = new THREE.CylinderGeometry(1,1,1,10,14,true);
+  const streamPositions = streamGeometry.attributes.position;
+  const streamMesh = new THREE.Mesh(streamGeometry, streamMat);
+  streamMesh.name='Flow:Transfer';
+  streamMesh.frustumCulled=false;
+  let spillZ=-.02;
   streamMesh.visible = false;
   room.scene.add(streamMesh);
   room.owned.push(streamMesh);
@@ -2633,7 +2638,8 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
           lip: { x: 200 + traj.impactX * 220, y: 186 },
         };
         water = advanceTransferPour(water, pose, dt);
-        activePour = { ...traj, flowNorm };
+          activePour = { ...traj, flowNorm };
+          if(!traj.hitsTarget)spillZ=traj.lipZ;
 
         emitTick += dt;
         if (emitTick > 0.2) {
@@ -2730,11 +2736,19 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
 
     // Render curved parabolic 3D pouring water stream + splash ring!
     if (activePour && activePour.points.length >= 2) {
-      const vecs = activePour.points.map((p) => new THREE.Vector3(p.x, p.y, p.z));
-      const curve = new THREE.CatmullRomCurve3(vecs);
-      const radius = 0.008 + activePour.flowNorm * 0.009;
-      streamMesh.geometry.dispose();
-      streamMesh.geometry = new THREE.TubeGeometry(curve, 16, radius, 10, false);
+      const samples=activePour.points;
+      const radius=.008+activePour.flowNorm*.009;
+      for(let j=0;j<samples.length;j++){
+        const p=samples[j],a=samples[Math.max(0,j-1)],b=samples[Math.min(samples.length-1,j+1)];
+        const angle=Math.atan2(b.x-a.x,a.y-b.y);
+        const r=radius*(1-.33*j/(samples.length-1))*(1+.11*Math.sin(j-now*.03));
+        for(let k=0;k<=10;k++){
+          const phi=k*PI/5, side=r*Math.sin(phi);
+          streamPositions.setXYZ(j*11+k,p.x+side*Math.cos(angle),p.y+side*Math.sin(angle),p.z+r*Math.cos(phi));
+        }
+      }
+      streamPositions.needsUpdate=true;
+      streamGeometry.computeVertexNormals();
       streamMesh.visible = true;
       splashRing.visible = true;
       const pulse = 0.75 + 0.35 * Math.sin(now * 0.025);
@@ -2745,10 +2759,10 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       splashRing.visible = false;
     }
 
-    if (water.spilled > 1.0) {
+    if (water.spilled > 1e-6) {
       puddleMesh.visible = true;
       const sx = clamp((water.spillX - 200) / 220, -0.78, 0.78);
-      puddleMesh.position.set(sx, 0.039, -0.02);
+      puddleMesh.position.set(sx, 0.039, spillZ);
       const rScale = clamp(0.4 + Math.sqrt(water.spilled / 60), 0.4, 2.2);
       puddleMesh.scale.set(rScale, 1, rScale * 0.75);
     } else {

@@ -1,3 +1,4 @@
+import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -24,7 +25,7 @@ export async function createMixturesApparatus(q,options={}) {
   if (!build) throw new RangeError('Unknown mixtures quest '+q);
   const physics = await createPhysicsBenchWorld({gravity:-9.81,floorY,bounds});
   const items = {};
-  const state = {saved:s.record(q,options.initialValue),held:null};
+  const state = {saved:s.record(q,options.initialValue),held:null,streams:[],grainFlows:[]};
   let target=null, signature;
   function item(id,x,y,z,shape,params={}) {
     const part=physics.addDynamicBody({x,y,z,shape,mass:.22,restitution:0,...params});
@@ -98,7 +99,7 @@ export async function createMixturesApparatus(q,options={}) {
     signature=key;
   }
   function refill() {
-    state.warning=''; state.spilledMl=0; state.puddle=null; state.stream=null;
+    state.warning=''; state.spilledMl=0; state.puddle=null; state.streams.length=0; state.grainFlows.length=0;
     if(q!=='sieve' && q!=='clean-water') state.saved=s.record(q);
     experiment.refill?.(); options.onHint?.(''); publish();
   }
@@ -114,7 +115,7 @@ export async function createMixturesApparatus(q,options={}) {
     refill();
   }
   function step(dt=STEP) {
-    physics.stepFixed(dt,seconds=>{drive(); state.stream=null; experiment.advance(seconds);});
+    physics.stepFixed(dt,seconds=>{drive(); state.streams.length=0; state.grainFlows.length=0; experiment.advance(seconds);});
     publish(); return state;
   }
   reset(options.initialValue);
@@ -320,7 +321,7 @@ function capacity(part) {
 
 // Horizontal interfaces for the two measured volumes, in the same tilted
 // cylinder as the overflow calculation. Each chord has two ends at each level.
-function cupLayer(mesh,part,parent,color) {
+function cupLayer(mesh,part,parent,color,surfaces) {
   const geometry=new THREE.BufferGeometry(), indices=[];
   const vertices=new THREE.Float32BufferAttribute(new Float32Array(33*4*3),3);
   geometry.setAttribute('position',vertices);
@@ -339,7 +340,10 @@ function cupLayer(mesh,part,parent,color) {
     if(!liquid.visible) return;
     liquid.rotation.y=yaw;
     const key=[rise,below,amount].map(n=>n.toFixed(5)).join();
-    if(previous===key) return;
+    if(previous===key){
+      surfaces[part.id]=pos(part).y+liquid.userData.surface;
+      return;
+    }
     previous=key;
     function depth(volume) {
       if(!volume) return 0;
@@ -351,6 +355,10 @@ function cupLayer(mesh,part,parent,color) {
       return high;
     }
     const bottom=depth(below),top=depth(below+amount),r=part.radius-.012;
+    // At u=1 the liquid reaches its deepest chord on the downslope side.
+    const vertical=up.clone().applyQuaternion(part.body.rotation()).y;
+    liquid.userData.surface=(cupBase+top-rise)*vertical;
+    surfaces[part.id]=pos(part).y+liquid.userData.surface;
     const start=rise?Math.max(-1,1-top/rise):-1;
     for(let i=0;i<=32;i++) {
       const u=start+(1-start)*i/32, z=r*Math.sqrt(Math.max(0,1-u*u));
@@ -388,7 +396,7 @@ function layers({physics,items,item,cup,lip,over,state,warn,spill}) {
       const water=Math.min(flow-oil,state.water);
       state.water-=water; state.oil-=oil;
       const i=['Cup0','Cup1'].findIndex(id=>over(nozzle,id));
-      state.stream={from:nozzle,to:v(0,i<0?floorY:.20,centerZ),color:water?0x42b8df:0xf2b636};
+      state.streams.push({from:nozzle,receiver:i<0?null:'Cup'+i,color:water?0x42b8df:0xf2b636});
       const dest=i<0?state.spill:state.cups[i];
       dest.water+=water; dest.oil+=oil;
       if(i<0) spill(water+oil,nozzle);
@@ -403,14 +411,15 @@ function layers({physics,items,item,cup,lip,over,state,warn,spill}) {
       if(excess) {
         const edge=lip(part.id,0)??pos(part);
         spill(oil+water,edge);
-        state.stream={from:edge,to:v(edge.x,floorY,edge.z),color:oil?0xf2b636:0x42b8df};
+        state.streams.push({from:edge,color:oil?0xf2b636:0x42b8df});
       }
       state.saved.entries[i]=c.water>=48 && c.oil===0 || c.oil>=28 && c.water===0
         ? liquidReading(c) : '';
     });
     state.oilInWaterCup=state.cups[0].oil;
     warn(state.cups.some(c=>c.oil>0 && c.water>0)?'기름이 섞였어요! 경계면에서 꼭지를 닫으세요'
-      : state.stream?.to.y===floorY?(state.stream.from===nozzle?'컵이 없어 쟁반에 흘렸어요':'컵에서 넘쳐 쟁반에 흘렸어요'):'');
+      : state.streams.some(flow=>!flow.receiver && flow.from===nozzle)?'컵이 없어 쟁반에 흘렸어요'
+      : state.streams.some(flow=>!flow.receiver)?'컵에서 넘쳐 쟁반에 흘렸어요':'');
   }
   function disturb(amount) {
     if(state.water && state.oil && Number.isFinite(amount))
@@ -428,6 +437,7 @@ function saltSand({physics,items,item,cup,lip,over,state,warn}) {
   const pad=physics.addStaticBox(.95,.175,centerZ,.25,.030,.25);
   // The filter slides horizontally on its support and stays level.
   function refill() {
+    state.sediment=null;
     state.mass=Object.fromEntries(['Bottle','Sample','Paper','Dish','bench'].map(id=>[id,saltMass()]));
     state.mass.Bottle.water=50; Object.assign(state.mass.Sample,{saltSolid:8,sand:12});
     Object.assign(state,{filteredSalt:0,filteredWater:0,evaporated:0,temperature:20,onHeater:false,steaming:false});
@@ -439,7 +449,10 @@ function saltSand({physics,items,item,cup,lip,over,state,warn}) {
     for(const k of keys) {
       const amount=from[k]*fraction;
       from[k]-=amount; to[k]+=amount;
-      if(to===state.mass.bench && amount) state.puddle={x:p.x,z:p.z};
+      if(to===state.mass.bench && amount) {
+        if(k==='water')state.puddle={x:p.x,z:p.z};
+        if(k==='sand'||k==='saltSolid')state.sediment={x:p.x,z:p.z};
+      }
       if(to===state.mass.Dish && from===state.mass.Paper && state.saved.entries[0]) {
         if(k==='saltDissolved') state.filteredSalt+=amount;
         if(k==='water') state.filteredWater+=amount;
@@ -460,9 +473,11 @@ function saltSand({physics,items,item,cup,lip,over,state,warn}) {
       const dest=paper?'Paper':receiver??'bench';
       if(dest==='Paper' && m[id].saltSolid>.1) warn('소금이 녹지 않아 거름종이에 같이 남았어요');
       const cosine=up.clone().applyQuaternion(items[id].body.rotation()).y;
+      const {water,saltSolid,sand}=m[id];
+      if(water>0)state.streams.push({from:p,receiver:dest,color:0x8bbec5});
+      if(sand+saltSolid>1e-8)
+        state.grainFlows.push({from:p,receiver:dest,saltFraction:saltSolid/(sand+saltSolid)});
       transfer(m[id],m[dest],48*clamp((.77-cosine)/.45,0,1),dt,p);
-      const bottom=paper ? .78 : receiver ? pos(items[receiver]).y+items[receiver].height : floorY;
-      state.stream={from:p,to:v(p.x,bottom,p.z),color:0x8bbec5};
     }
     for(const mix of [m.Sample,m.Bottle,m.Paper,m.Dish]) {
       const gap=Math.min(mix.saltSolid,Math.max(0,.36*mix.water-mix.saltDissolved));
@@ -474,7 +489,7 @@ function saltSand({physics,items,item,cup,lip,over,state,warn}) {
     const dest=over(outlet,'Dish')?'Dish':'bench';
     if(m.Paper.water>0) {
       transfer(m.Paper,m[dest],30,dt,outlet,['water','saltDissolved']);
-      state.stream={from:outlet,to:v(outlet.x,dest==='Dish'?pos(dish).y+.04:floorY,outlet.z),color:0x68bdda};
+      state.streams.push({from:outlet,receiver:dest,color:0x53bfeb});
     }
     if(state.warning && m.Paper.saltSolid<.005) warn('');
     const filtered=state.saved.entries[0] && m.Paper.sand>=11.995 && state.filteredSalt>=7.995 &&
@@ -542,11 +557,13 @@ function cleanWater({physics,item,cup,lip,over,state,spill}) {
       const inside=p.y>=.84 && near(p,0,centerZ,.27);
       if(inside) state.columnWater+=poured;
       else {spill(poured,p);state.spilledSolute+=.02*poured;}
-      state.stream={from:p,to:v(p.x,inside ? .84 : floorY,p.z),color:0x865931};
+      state.streams.push({from:p,receiver:inside?'Column':null,color:0x865931});
     }
     const overflow=Math.max(0,state.filtrate-capacity(beaker));
     if(overflow>0) {
-      spill(overflow,lip('Beaker',0)??pos(beaker));
+      const edge=lip('Beaker',0)??pos(beaker);
+      spill(overflow,edge);
+      state.streams.push({from:edge,color:0x8ec3c8});
       state.filtrate-=overflow; state.dissolved=state.filtrate*.02;
       state.spilledSolute+=overflow*.02;
     }
@@ -575,7 +592,7 @@ function cleanWater({physics,item,cup,lip,over,state,spill}) {
     } else {
       spill(volume,outlet); state.spilledSolute+=volume*.02;
     }
-    state.stream??={from:outlet,to:v(outlet.x,catches ? .20 : floorY,outlet.z),color:0x8ec3c8};
+    state.streams.push({from:outlet,receiver:catches?'Beaker':null,color:0x8ec3c8});
     updateReading();
     if(state.columnWater===0 && state.mud===0 && state.portions.length===1 && layers.length===1 && state.filtrate>99.99)
       state.saved.entries[s.filterNames.indexOf(layers[0])]=fmt(state.filtrate)+' mL · '+fmt(state.filterTime)+'초 · '+resultText();
@@ -621,6 +638,57 @@ function measurements(q,s) {
     '\n모형 배수 시간 · 마시지 마세요';
 }
 
+
+// Salt and sand can fall without any water (including after evaporation).
+// Use one instanced batch for both moving grains and the pile on the tray.
+function saltGrains(effects,bag,surface) {
+  const grains=bag.track(new THREE.InstancedMesh(
+    bag.track(new THREE.IcosahedronGeometry(1,0)),
+    bag.track(new THREE.MeshStandardMaterial({roughness:.82})),128));
+  grains.name='SaltAndSand';
+  grains.frustumCulled=false;
+  effects.add(grains);
+  const pose=new THREE.Object3D(), color=new THREE.Color();
+  return (state,seconds)=>{
+    let n=0;
+    function grain(i,x,y,z,r,saltFraction) {
+      pose.position.set(x,y,z);
+      pose.scale.set(r,r*.82,r*.94);
+      pose.rotation.set(i*.83,i*1.7,i*.19);
+      pose.updateMatrix();
+      grains.setMatrixAt(n,pose.matrix);
+      grains.setColorAt(n++,color.set((i*.618)%1<saltFraction?0xfff8e7:0xc9934c));
+    }
+    for(const flow of state.grainFlows){
+      const {from,saltFraction}=flow;
+      const height=from.y-surface(flow);
+      if(height<=0)continue;
+      const duration=Math.sqrt(2*height/9.81);
+      for(let i=0;i<20;i++){
+        const t=(seconds/duration+i/20)%1, r=.022*(.55+t);
+        grain(i,from.x+r*Math.sin(i*3.7),from.y-height*t*t,from.z+r*Math.cos(i*5.1),.009,saltFraction);
+      }
+    }
+    const spot=state.sediment;
+    if(spot){
+      const {sand,saltSolid}=state.mass.bench;
+      const amount=sand+saltSolid;
+      const count=Math.min(64,Math.ceil(3*amount));
+      for(let i=0;i<count;i++){
+        const d=Math.sqrt(i/count),r=d*.14*Math.cbrt(amount/20);
+        grain(i,spot.x+r*Math.cos(i*2.4),floorY+.009+.026*(1-d),
+          spot.z+r*Math.sin(i*2.4),.016,saltSolid/amount);
+      }
+    }
+    grains.count=n;
+    grains.visible=n>0;
+    if(n){
+      grains.instanceMatrix.needsUpdate=true;
+      grains.instanceColor.needsUpdate=true;
+    }
+  };
+}
+
 async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-mix-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.55,0,-1.40),v(1.55,1.35,.88)),
@@ -649,7 +717,29 @@ async function mount(canvas,q,options={}) {
     const m=mesh(sphere,i<8?0xd7b879:0x657066);
     m.scale.setScalar(s.grainRadii[Math.floor(i/4)]); return m;
   }):[];
-  const dots=Array.from({length:16},()=>mesh(sphere,0x7bcada));
+  const dots=q==='salt-sand'?Array.from({length:16},()=>mesh(sphere,0x7bcada)):[];
+  // A pour, an outlet and a spill can all be active in the same physics step.
+  const jets=[];
+  function surface({receiver:id,from}) {
+    if(!id || id==='bench')return floorY;
+    if(id==='Column')return state.layers.reduce((y,key)=>Math.max(y,pos(items[key]).y+.0275),.405);
+    const base=pos(items[id]);
+    if(id==='Paper'){
+      const radius=Math.hypot(from.x-base.x,from.z-base.z);
+      return base.y+Math.max(.292+.036*(state.mass.Paper.sand+state.mass.Paper.saltSolid)/12,
+        .092+.328*(radius-.029)/.261);
+    }
+    if(state.mass){
+      const m=state.mass[id];
+      const h=id==='Dish'?.023*m.sand/12+.067*m.water/50:id==='Bottle'?.28*m.water/50:
+        .10*(m.sand+m.saltSolid)/20+.13*m.water/50;
+      return base.y+cupBase+h;
+    }
+    // Use the rendered top chord, including cup tilt and both liquid layers.
+    return surfaces[id]??base.y+cupBase;
+  }
+  const surfaces={};
+  const drawGrains=q==='salt-sand'?saltGrains(effects,bag,surface):null;
   const puddle=mesh(new THREE.CylinderGeometry(1,1,.005,36),q==='clean-water'?0x936638:0x76bdd5,
     {transparent:true,opacity:.65});
   let fills,dishSand,fillBeaker,filtrateColor;
@@ -661,13 +751,13 @@ async function mount(canvas,q,options={}) {
     fills=[0,1].map(i=>{
       const id='Cup'+i;
       node('Catch'+i).visible=false;
-      return [0x54b4de,0xedb343].map(color=>cupLayer(mesh,items[id],node(id),color));
+      return [0x54b4de,0xedb343].map(color=>cupLayer(mesh,items[id],node(id),color,surfaces));
     });
   }
   if(q==='clean-water') {
     node('Filtrate').visible=false;
     const beaker=node('Beaker');
-    fillBeaker=cupLayer(mesh,items.Beaker,beaker,0x92d7e8);
+    fillBeaker=cupLayer(mesh,items.Beaker,beaker,0x92d7e8,surfaces);
     filtrateColor=new THREE.Color();
   }
   function level(m,height,bottom=.013) {
@@ -675,6 +765,7 @@ async function mount(canvas,q,options={}) {
     m.scale.y=Math.max(.00001,height); m.position.y=bottom+height/2;
   }
   function visuals(t) {
+    surfaces.Cup0=surfaces.Cup1=surfaces.Beaker=null;
     for(const [id,part] of Object.entries(items)) syncMeshFromBody(node(id),part.body);
     if(q==='sieve') {
       grainMeshes.forEach((mesh,i)=>{
@@ -708,25 +799,29 @@ async function mount(canvas,q,options={}) {
       level(node('MudFill'),.19*state.mud/100);
       fillBeaker(0,state.filtrate,filtrateColor.set(0x92d7e8).lerp(mudColor,state.turbidity/100));
     }
+    drawGrains?.(state,t);
     puddle.visible=!!state.puddle;
     if(puddle.visible) {
-      const radius=Math.min(.34,.035+.028*Math.sqrt(state.mass?total(state.mass.bench):state.spilledMl));
+      const radius=Math.min(.34,.035+.028*Math.sqrt(state.mass?state.mass.bench.water:state.spilledMl));
       puddle.scale.set(radius,1,radius*.72);
       puddle.position.set(clamp(state.puddle.x,bounds.xMin+radius,bounds.xMax-radius),floorY+.003,
         clamp(state.puddle.z,bounds.zMin+radius,bounds.zMax-radius));
     }
     dots.forEach((m,i)=>{
-      const steam=state.steaming && (!state.stream || i%2===0);
-      m.visible=!!(steam || state.stream);
-      if(!m.visible) return;
-      const f=(t*(steam ? .8 : 2)+i/dots.length)%1;
-      if(steam) {
-        m.position.copy(pos(items.Dish)).add(v(.08*Math.sin(i*2+f),.10+.38*f,.07*Math.cos(i)));
-        m.material.color.set(0xe9f4f3); m.scale.setScalar(.009+.008*f);
-      } else {
-        m.position.lerpVectors(state.stream.from,state.stream.to,f*f);
-        m.material.color.set(state.stream.color); m.scale.setScalar(.011);
-      }
+      m.visible=!!state.steaming;
+      if(!m.visible)return;
+      const f=(t*.8+i/dots.length)%1;
+      m.position.copy(pos(items.Dish)).add(v(.08*Math.sin(i*2+f),.10+.38*f,.07*Math.cos(i)));
+      m.material.color.set(0xe9f4f3); m.scale.setScalar(.009+.008*f);
+    });
+    while(jets.length<state.streams.length)jets.push(waterJet(effects,'Mixture'+jets.length,bag));
+    jets.forEach((draw,i)=>{
+      const flow=state.streams[i];
+      if(!flow)return draw(null);
+      const {from,receiver,color}=flow;
+      const radius=receiver==='Column'||receiver==='Paper'?.022:
+        q==='layers' && from.y===.4?.018*Math.sqrt(state.opening):.015;
+      draw(from,surface(flow),t,radius,receiver==='Beaker'?filtrateColor:color);
     });
   }
   const mixedColor=new THREE.Color(0xd4cf98);

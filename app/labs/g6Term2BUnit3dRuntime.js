@@ -1,3 +1,4 @@
+import { fallingBead, waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -41,6 +42,21 @@ async function mount(canvas,q,options={}) {
   const [title,guide,labels]=science.lessons[q];
   const board=bench.createWallBoard(0,1.5,-1.4,2.84,.55);
   let saved,held,candidate,origin,rainTime,rainAmount,garden,boundaryDrag;
+  let rainStatus='', rainTile;
+  const rain=q==='rain-design'?Array.from({length:13},(_,i)=>{
+    const mesh=node('Drop'+i);
+    mesh.visible=false;
+    return mesh;
+  }):[];
+  const drain=q==='rain-design'?waterJet(model,'Runoff'):null;
+  const outlet=vec(.68,.28,-.18);
+  // Show water advancing along the exposed top of the sloping drain.
+  const runoff=drain?Array.from({length:9},(_,i)=>{
+    const bead=rain[0].clone();
+    bead.name='Rain:Drain'+i;
+    model.add(bead);
+    return bead;
+  }):[];
   let landscape,paved,boundary;
   if(q==='rain-design'){
     const tile=node('Garden');
@@ -78,7 +94,13 @@ async function mount(canvas,q,options={}) {
     move(item,item.home,false);
   }
   function reset(value){
-    held=boundaryDrag=null;rainTime=-1;rainAmount=30;if(boundary)setArea(1);
+    held=boundaryDrag=null;rainTime=-1;rainAmount=30;rainStatus='';
+    if(boundary){
+      setArea(1);
+      for(const m of [...rain,...runoff])m.visible=false;
+      node('Runoff').visible=false;
+      drain(null);
+    }
     thermometer=25;items.forEach(park);
     saved=science.record(q,value);
     if(q===planQuest) saved.entries.forEach((label,i)=>{
@@ -107,8 +129,12 @@ async function mount(canvas,q,options={}) {
   const settled=item=>item.slot>=0 && Math.abs(item.mesh.position.y-stations[item.slot].y)<.009 && Math.abs(item.body.linvel().y)<.06;
   function startRain(amount=30){
     if(held||boundaryDrag) return;
-    if(!items.some(settled)){options.onHint?.('먼저 바닥 블록을 시험 구역에 놓으세요.');return;}
-    rainTime=0;rainAmount=amount;options.onHint?.(amount+' L의 비를 고르게 내리고 있어요.');
+    const tile=items.find(settled);
+    if(!tile){options.onHint?.('먼저 바닥 블록을 시험 구역에 놓으세요.');return;}
+    // The trial keeps its original catchment while a block is in the
+    // hand or falling back into the same slot after a cancelled drag.
+    rainTile={id:tile.id,area:tile.id==='Garden'?garden:0};
+    rainTime=0;rainAmount=amount;rainStatus='';
   }
   // The shared controller forwards orbitBy(dx, dy), panBy(dx, dy) and zoomBy(e.deltaY).
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
@@ -172,26 +198,52 @@ async function mount(canvas,q,options={}) {
       }else reading='온도계 '+thermometer.toFixed(1)+' °C · '+(first?'값이 안정될 때까지 기다려요':'표면 접촉 없음');
     } else if(q==='rain-design'){
       const changing=boundaryDrag&&first?.id==='Garden';
-      const area=first?.id==='Garden'?garden:0;
+      const area=rainTime>=0?rainTile.area:first?.id==='Garden'?garden:0;
       const caption='정원 '+Math.round(100*area)+'% · 포장 '+Math.round(100*(1-area))+'%';
       if(first)reading=caption;
       rainTime=science.advanceRain(rainTime,dt,!held && !changing && !!first);
-      const fraction=Math.max(0,rainTime/2), s=science.rainfall(first?.id,rainAmount*fraction,changing?boundaryDrag.start:garden);
-      for(let i=0;i<13;i++){
-        const drop=node('Drop'+i);
-        drop.visible=!!first && rainTime>=0 && rainTime<2;
-        drop.position.y=.90-.40*((fraction*7+i/13)%1);
+      const fraction=Math.max(0,rainTime/2), s=science.rainfall(rainTime>=0?rainTile.id:first?.id,rainAmount*fraction,area);
+      const paused=!!(held || changing || !first);
+      const active=rainTime>=0 && rainTime<2 && !paused;
+      const status=rainTime<0?'':rainTime>=2?'done':paused?'paused':'raining';
+      if(status!==rainStatus){
+        rainStatus=status;
+        if(status)options.onHint?.(status==='done'?'비가 그쳤어요. 스며든 양과 흘러간 양을 비교해 보세요.':
+          status==='paused'?'강우를 잠시 멈췄어요. 같은 자리에 놓으면 이어서 내려요.':
+          rainAmount+' L의 비를 고르게 내리고 있어요.');
       }
-      const water=node('Runoff');water.visible=!!first && fraction>0;
+      rain.forEach((drop,i)=>{
+        // Stagger emissions over a disk and let the last cohort land.
+        const cycle=.338, offset=i*cycle/rain.length;
+        const elapsed=rainTime-offset;
+        drop.visible=active && elapsed>=0 && offset+(Math.floor(elapsed/cycle)+1)*cycle<=2;
+        if(!drop.visible)return;
+        const r=.158*Math.sqrt((i+.5)/rain.length);
+        drop.position.x=r*Math.cos(i*2.4);
+        drop.position.z=-.18+r*Math.sin(i*2.4);
+        const top=first.mesh.position.y+(first.id==='Garden'?.15:.12);
+        fallingBead(drop,.899,top,(elapsed%cycle)/cycle,.012*Math.cbrt(rainAmount/30));
+      });
+      const water=node('Runoff');water.visible=s.runoff>0;
       water.scale.y=.31*s.runoff/60;water.position.y=.092+water.scale.y/2;
-      if(first && !changing && rainTime>=0){
+      const streaming=active && s.runoff>0;
+      const radius=.012+.012*Math.sqrt(s.runoff/(60*fraction||1));
+      runoff.forEach((bead,i)=>{
+        bead.visible=streaming;
+        if(!streaming)return;
+        const t=(rainTime*2.8+i/runoff.length)%1;
+        bead.position.set(.26+.42*t,.33-.05*t+.037,-.18);
+        bead.scale.set(.032,radius,radius);
+      });
+      drain(streaming?outlet:null,.092+water.scale.y,rainTime,radius);
+      if(rainTime>=0){
         const [total,soil,flow]=science.rainVolumes(fraction*rainAmount,s,rainTime===2);
         reading='강우 '+total+' L · 침투 '+soil+' L · 유출 '+flow+' L';
-        const classic=rainAmount===30&&(first.i===1||garden===1);
-        if(rainTime===2&&classic)log(first.i,reading);
+        const classic=rainAmount===30&&(rainTile.id==='Paving'||area===1);
+        if(rainTime===2&&classic && !paused)log(first.i,reading);
         if(!classic)reading=caption+' · '+reading+' · 자유 관찰';
       }
-      if(rainTime>=0 && rainTime<2 && (held || !first))
+      if(rainTime>=0 && rainTime<2 && paused)
         reading='강우 '+(fraction*rainAmount).toFixed(1)+' L · 잠시 멈춤';
     } else if(q==='job-tools'){
       const messages=[];

@@ -1,3 +1,4 @@
+import { fallingBead } from './waterFlow3d.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as wx from '../physics/g5Weather.js';
@@ -76,7 +77,7 @@ async function mount(canvas,q,options={}) {
       const grip=new THREE.Group();grip.position.y=.12;mesh.add(grip);
       bench.addGrabHitbox(grip,.236,.24,.20,id,targets);
     }
-    if(station) stands.push(block(model,0x815d41,0,.24,-.08,.19,.18,.19));
+  if(station) stands.push(block(model,0x815d41,0,.24,-.08,.19,.18,.19));
     tools[id]={mesh,home};
   }
   if(sea) node('Shade').material.color.setHex(0xa9582b);
@@ -92,6 +93,11 @@ async function mount(canvas,q,options={}) {
     const dot=new THREE.Mesh(sphere,paint(dew?0x117bde:sea&&i<18?0xffbc20:station?0x0663ae:0xffffff));
     model.add(dot);return dot;
   });
+  const showers=station?Array.from({length:10},(_,i)=>{
+    const dot=shape(model,sphere,0x3dafe9,0,0,0);
+    dot.name='Rain:Gauge'+i;
+    return dot;
+  }):[];
   function display(save=false) {
     const lines=wx.reading(q,state.scene);
     const progress=state.entries.filter(Boolean).length+' / '+state.entries.length;
@@ -194,7 +200,20 @@ async function mount(canvas,q,options={}) {
       node('Wind').rotation.y+=wind.speed*dt*2;
       water.scale.y=wx.rainfall(s)*.25+.001;
       water.position.y=.055+water.scale.y/2;
-      water.visible=s.minutes>10;
+      water.visible=wx.rainfall(s)>0;
+      const gauge=node('Rain').position;
+      showers.forEach((drop,i)=>{
+        // Model clock: 12 observation minutes per second. End each
+        // trajectory inside the gauge before the last reading is taken.
+        const seconds=(s.minutes-10)/12, offset=i*.037;
+        const age=seconds-offset, cycle=.39;
+        drop.visible=!held && age>=0 && offset+(Math.floor(age/cycle)+1)*cycle<=50/12;
+        if(!drop.visible)return;
+        const r=.054*Math.sqrt((i+.5)/showers.length);
+        drop.position.x=gauge.x+r*Math.sin(i*2.4);
+        drop.position.z=gauge.z+r*Math.cos(i*2.4);
+        fallingBead(drop,gauge.y+.81,gauge.y+.055+water.scale.y,(age%cycle)/cycle,.009);
+      });
     }
     const air=dew||pressure?wx.air(s):null;
     for(let i=0;i<drops.length;i++) {

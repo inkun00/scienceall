@@ -1,3 +1,4 @@
+import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -523,7 +524,7 @@ async function mount(canvas,q,options={}) {
   const puddles=pool(24,water,.04);
   const balloons=[], lcds=[], lastMass=[], streams=[], patches=[], stains=[], fish=[], pads=[];
   const bubbles=pool(q==='carbonate'||q==='daily-use'?32:0,gas,.012);
-  let inletStream;
+  let inletStream, overflowJet;
   if (q==='carbonate') {
     const rubber=material('#e084a6',.48), steel=material('#587279');
     sides.forEach((x,i)=>{
@@ -536,7 +537,8 @@ async function mount(canvas,q,options={}) {
     [-.83,.83].forEach((x,i)=>{
       const outlet=point(x*.16,.54,cupZ);
       rod(point(x,.40,cupZ),outlet,.019,tube);
-      streams.push(rod(outlet,point(outlet.x,.11,cupZ),.012,material(i?'#78bfe8':'#efb86a',.8)));
+      streams.push({outlet,draw:waterJet(effects,'Syringe'+i,bag)});
+      if(!i)overflowJet=waterJet(effects,'MixOverflow',bag);
     });
   } else if (q==='daily-use') {
     sides.forEach((x,i)=>{
@@ -545,7 +547,7 @@ async function mount(canvas,q,options={}) {
       pads.push(shape(bag.track(new THREE.CylinderGeometry(.09,.09,1,24)),material('#d89f57'),x,0,cupZ));
     });
   } else if (q==='acidification') {
-    inletStream=shape(cube,material('#b7c676',.74),0,0,0);
+    inletStream=waterJet(effects,'Inlet',bag);
     fish.push(node('Fish0'),node('Fish1'));
   }
 
@@ -656,12 +658,14 @@ async function mount(canvas,q,options={}) {
       liquid.material.color.set(state.pH===null?'#92999e':s.indicator(state.pH).color);
       liquid.scale.y=h;
       liquid.position.y=.022+h/2;
-      streams.forEach((m,i)=>{
-        m.visible=state.streams[i]>0;
-        const bottom=.102+h;
-        m.scale.y=.54-bottom;
-        m.position.y=(.54+bottom)/2;
+      streams.forEach(({draw,outlet},i)=>{
+        const remaining=state.streams[i]/.25;
+        const y=outlet.y-(outlet.y-.102-h)*(1-remaining)**2;
+        draw(remaining>0?point(outlet.x,y,outlet.z):null,.102+h,state.time,
+          .014*Math.sqrt(remaining),i?0x67bef5:0xefb86a);
       });
+      const spilling=state.overflow && state.streams.some(t=>t>0);
+      overflowJet(spilling?point(.222,.479,cupZ+.16):null,floorY+.006,state.time,.013,liquid.material.color);
     } else if (q==='daily-use') {
       stains.forEach((stain,i)=>{
         const p=tools['Cleaner'+i].position;
@@ -688,9 +692,7 @@ async function mount(canvas,q,options={}) {
       });
       const p=tools.Inlet.position, bottom=state.inletLake<0?floorY:.233;
       const top=p.y+.17;
-      inletStream.visible=state.inletActive && top>bottom;
-      inletStream.scale.set(.025,Math.max(.001,top-bottom),.025);
-      inletStream.position.set(p.x,(top+bottom)/2,p.z);
+      inletStream(state.inletActive?point(p.x,top,p.z):null,bottom,state.time,.019,0x9fbd65);
     }
   }
   let lastReading, nextReading=0;

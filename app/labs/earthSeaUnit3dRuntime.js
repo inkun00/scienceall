@@ -1,3 +1,4 @@
+import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -42,6 +43,8 @@ async function mount(canvas, q, options) {
   model.traverse(part=>parts.set(part.name,part));
   const node = name => parts.get(name);
   const details = detailExhibit(q,model,parts,workshop,land);
+  const pourJet=q==='salt'?waterJet(model,'Pipette'):null;
+  if(pourJet) node('PourStream').visible=false;
   const world = new RAPIER.World({x:0,y:-9.81,z:0});
   world.timestep = STEP;
   const targets = [], items = new Map(), highlights = {};
@@ -584,17 +587,7 @@ async function mount(canvas, q, options) {
       liquid.visible=pipetteMl()>0;
       liquid.scale.y=.18*pipetteMl()/20;
       liquid.position.y=liquid.scale.y/2-.016;
-      const stream=node('PourStream');
-      stream.visible=pourTime>0;
-      if (stream.visible) {
-        const p=items.get('Dropper').group.position;
-        const dish=items.get('DishSet'+pourSample).group.position;
-        const start=new THREE.Vector3(p.x,p.y-.10,p.z);
-        const end=new THREE.Vector3(dish.x,.17,dish.z);
-        stream.position.copy(end).lerp(start,.5).sub(model.position);
-        stream.scale.y=start.distanceTo(end);
-        stream.quaternion.setFromUnitVectors(plane.normal,start.sub(end).normalize());
-      }
+      pourJet(null);
       for (const k of samples) {
         const p = s.progress[k], {source,puddle} = eggs[k];
         const depth = waterLevel(k)-.017;
@@ -604,6 +597,13 @@ async function mount(canvas, q, options) {
         puddle.visible=delivered>0 && p<1;
         puddle.scale.y=.06*delivered/20*Math.max(.005,1-Math.max(0,p));
         puddle.position.y=.016+puddle.scale.y/2;
+        if(k===pourSample && pourTime>0){
+          const p=items.get('Dropper').group.position;
+          const dish=items.get('DishSet'+k).group.position;
+          const start=new THREE.Vector3(p.x,p.y-.1035,p.z).sub(model.position);
+          const surface=dish.y-model.position.y+.016+puddle.scale.y;
+          pourJet(start,surface,.55-pourTime,.009,0x3cb9ed);
+        }
       }
       const crystals = node('Crystals');
       const amount = s.progress.Salt < 0 ? 0 : evaporate('Salt',s.progress.Salt).crystals;

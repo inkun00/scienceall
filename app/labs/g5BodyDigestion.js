@@ -79,9 +79,11 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
       '#include <color_fragment>\n if(height>line)discard;')
   }
   fluid.castShadow=false
-  const stream=cylinder(scene,0,0,0,3,1,'#59bbee')
+  const stream=cylinder(scene,0,0,0,3,1,'#59bbee',4.1)
+  const glints=Array.from({length:4},()=>ball(scene,0,0,0,3,4,3,'#abe8ff'))
   const puddle=ball(scene,182,20,42,52,2,22,'#59bbee')
-  const drip=ball(p,0,38,0,3,14,3,'#59bbee')
+  const drip=ball(p,0,50,0,1,1,1,'#59bbee')
+  const ripple=ring(p,0,6,0,1,.10,'#c4efff')
   const waterColor=new T.Color('#56bce5'),crumbColor=new T.Color('#c69853')
   return s=>{
     const lift=s.bag,fall=s.drop,squeeze=s.squeeze
@@ -115,6 +117,13 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
     const base=aligned(s)?210:24
     stream.position.set(spout(s),(284+base)/2,0)
     stream.scale.y=284-base
+    const seconds=performance.now()/1000
+    glints.forEach((m,i)=>{
+      m.visible=stream.visible
+      const t=(seconds*3.1+i/glints.length)%1
+      m.position.set(spout(s),284-(284-base)*t*t,2.1)
+      m.scale.set(3.3-t,3+3*t,2)
+    })
     puddle.visible=s.spill>0
     puddle.position.x=s.spillX??182
     puddle.scale.x=5+45*Math.sqrt(s.spill/60)
@@ -126,6 +135,16 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
     juice.material.color.copy(waterColor).lerp(crumbColor,clamp(s.powder*12/(s.catch||1)))
     juice.scale.y=28*s.catch/60
     juice.position.y=6+juice.scale.y/2
+    // A drop detaches from the bottom of the cloth (141-91) and meets
+    // the rising liquid. Squeezing shortens the interval between drops.
+    const phase=(s.catch/2)%1, surface=6+juice.scale.y
     drip.visible=s.wet>0
+    const t=Math.max(0,(phase-.32)/.68)
+    const size=3.5*Math.min(1,.35+phase*2.1)
+    drip.scale.set(size,size*(1.12+.8*t),size)
+    drip.position.y=50-drip.scale.y-(50-surface-2*drip.scale.y)*t*t
+    ripple.visible=s.wet>0&&s.catch>=2&&phase<.32
+    ripple.position.y=surface+.5
+    ripple.scale.setScalar(3+44*phase)
   }
 }

@@ -1,3 +1,4 @@
+import { fallingBead } from './waterFlow3d.js';
 import * as THREE from 'three';
 import { coastalIceIds, coastalLevel, floatingCupLevel, ICE_GRAMS, TIME_ACCELERATION,
   placeCoastalIce, stepCoastal } from '../physics/g4CoastalBasin3d.js';
@@ -72,7 +73,12 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     bench.preparePart(mesh,id,targets,highlights);
     return mesh;
   });
-  const drops=Array.from({length:7},()=>add(new THREE.SphereGeometry(.012,8,6),'liquid',v(0,0,0)));
+  const drops=Array.from({length:7},(_,i)=>{
+    const drop=add(new THREE.SphereGeometry(1,12,8),'liquid',v(0,0,0));
+    drop.name='Rain:Melt'+i;
+    return drop;
+  });
+  const film=box('liquid',v(0,.014,0),.072,.006,.223,drain);
   for(const [label,x,y,z,width] of [
     ['육지 위 얼음 받침',land.x,.61,land.z-.149,.37],
     ['민물 얼음 비교 컵',cup.x,.133,cup.z+.17,.37],
@@ -192,12 +198,16 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
       } else mesh.position.copy(placeOf(b,i,s,suspended));
     });
     if(held>=0) bench.showHand({x:drag.goal.x+.04,y:drag.goal.y+.09,z:drag.goal.z+.045,pose:'grab'});
+    // The drain lip is at the downstream end of the tilted chute.
+    const lip=drain.localToWorld(v(0,.015,.11));
     const count=Math.min(drops.length,Math.ceil(s.runoffGrams*4));
+    film.visible=count>0;
     drops.forEach((drop,i)=>{
       drop.visible=i<count;
-      const phase=(now*.0023+i*.15)%1;
-      drop.position.set(land.x+.007*Math.sin(i*7),drain.position.y-.025-
-        phase**2*Math.max(.043,drain.position.y-.15-height),land.z+.324+.09*phase);
+      if(!drop.visible)return;
+      const phase=(now*.003+i*.15)%1;
+      drop.position.x=lip.x+.011*Math.sin(i*7);
+      drop.position.z=lip.z+fallingBead(drop,lip.y,.08+height,phase,.012,.073);
     });
   }
   return {handles:id=>id==='LampSwitch'||coastalIceIds.includes(id),onDown,onMove,onUp,finalPointer,step,render,

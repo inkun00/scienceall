@@ -1815,6 +1815,7 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
 
   // Water wake droplets behind moving paddle
   const droplets = [];
+  const flumeSurface = new THREE.Box3().setFromObject(root.getObjectByName('FlumeWater')).max.y;
   const dropGeo = new THREE.SphereGeometry(0.024, 8, 6);
   const dropMat = new THREE.MeshStandardMaterial({ color: '#d8f9ff', transparent: true, opacity: 0.78, roughness: 0.1 });
   for (let i = 0; i < 16; i++) {
@@ -2062,10 +2063,10 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
         if (thrust > .2 && Math.random() < 0.42) {
           const d = droplets[dropCursor++ % droplets.length];
           d.mesh.visible = true;
-          d.mesh.position.set(sp.x - 0.14, 0.56 + (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.22);
+          d.mesh.position.set(sp.x+sweep-.04,flumeSurface,(Math.random()-.5)*.22);
           d.vx = -0.65 - Math.random() * 0.45;
-          d.vy = 0.25 + Math.random() * 0.3;
-          d.life = 0.85;
+          d.vy = .78 + Math.random() * .58;
+          d.life = 2*d.vy/9.81;
         }
       }
 
@@ -2079,10 +2080,13 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
 
     for (const d of droplets) {
       if (d.life <= 0) continue;
-      d.life -= dt;
-      d.mesh.position.x += d.vx * dt;
-      d.mesh.position.y = Math.min(0.75, d.mesh.position.y + d.vy * dt);
-      d.mesh.visible = d.life > 0;
+      const flight = Math.min(dt,d.life);
+      d.life -= flight;
+      d.mesh.position.x += d.vx * flight;
+      d.mesh.position.y += d.vy * flight - 4.905 * flight**2;
+      d.vy -= 9.81 * flight;
+      d.mesh.scale.y = .82 + Math.abs(d.vy)*.32;
+      d.mesh.visible = d.life > 0 && Math.abs(d.mesh.position.x)<1.85;
     }
 
     if (held) {

@@ -57,6 +57,8 @@ async function mount(canvas,quest,options={}) {
     p.scale.setScalar(.016);p.visible=false;model.add(p);return p;
   });
   const cloud=particles(dew?32:17), surface=particles(12), bubbles=particles(12);
+  const contact=collect?ring(model,0,0,0,.05,.0025,'#b1eeff'):null;
+  let wave=0;
   const fallingDrops=collect?particles(8).map(mesh=>{
     const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setEnabled(false));
     world.createCollider(RAPIER.ColliderDesc.ball(.009).setCollisionGroups(0),body);
@@ -129,6 +131,8 @@ async function mount(canvas,quest,options={}) {
   const freeTrial=()=>({elapsed:0,captured:0,phase:{},running:false});
   function resetTrial(){
     apparatus.trial=freeTrial();
+    wave=0;
+    contact.visible=false;
     apparatus.drive=0;
     for(const drop of fallingDrops){drop.body.setEnabled(false);drop.mesh.visible=false;}
   }
@@ -576,17 +580,28 @@ async function mount(canvas,quest,options={}) {
           drop.body.setEnabled(true);
           drop.body.setTranslation(start,true);
           drop.body.setLinvel(zero,true);
+          drop.entered=false;
+          drop.lastY=start.y;
           drop.mesh.visible=true;drop.mesh.scale.setScalar(.021);
           drop.amount=t.phase.drop;
         }
       }
     }
-    for(const {body,mesh,amount} of fallingDrops){
+    for(const drop of fallingDrops){
+      const {body,mesh,amount}=drop;
       if(!body.isEnabled())continue;
       mesh.position.copy(body.translation());
-      if(mesh.position.y>(held?.id==='Cup'?held.start:cup).y+.24)continue;
-      const receiver=held?.id==='Cup'?held.start:cup;
-      if(radial(mesh.position,receiver)<.116)t.captured+=amount;
+      const y=mesh.position.y, rim=cup.y+.24;
+      const inside=radial(mesh.position,cup)<.116;
+      if(drop.lastY>=rim && y<=rim)drop.entered=inside;
+      if(!inside)drop.entered=false;
+      drop.lastY=y;
+      const surface=drop.entered?cup.y+.01+.16*liquidHeight(t.captured,.8):waterBenchY;
+      if(y>surface+.009)continue;
+      if(drop.entered){
+        t.captured+=amount;
+        wave=.23;
+      }
       mesh.visible=false;body.setEnabled(false);
     }
     pool.scale.y=.075*(t.phase.pool??20)/20;
@@ -594,6 +609,10 @@ async function mount(canvas,quest,options={}) {
     fill.visible=t.captured>0;
     fill.scale.y=.16*liquidHeight(t.captured,.8);
     fill.position.y=.01+fill.scale.y/2;
+    wave=Math.max(0,wave-dt);
+    contact.visible=wave>0;
+    contact.scale.setScalar(1.8-6*wave);
+    contact.position.set(cup.x,cup.y+.012+fill.scale.y,cup.z);
     surface.forEach((m,i)=>{
       const sliding=i===0;
       const x=sliding?-.12+Math.min(1,(t.phase.path??0)/.12)*.43:(i%5-2)*.11;

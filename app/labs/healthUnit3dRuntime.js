@@ -1,3 +1,4 @@
+import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -63,6 +64,8 @@ async function mount(canvas, quest, options) {
     targets.push(label.mesh);
   }
   let waterTime=0;
+  const faucet=quest==='habits'?waterJet(node('Sink'),'Faucet'):null;
+  const nozzle=new THREE.Vector3(0,.382,-.049);
   if (quest === 'habits') {
     bench.preparePart(node('WaterLever'),'tap',targets,highlights);
     bench.addGrabHitbox(node('WaterLever'),.25,.13,.15,'tap',targets);
@@ -295,14 +298,17 @@ async function mount(canvas, quest, options) {
     for (const item of items.values()) item.mesh.position.copy(item.body.translation());
     for (const g of germs) if (g.mesh.visible) g.mesh.position.copy(g.body.translation());
     if (germs.length) {
-      node('Stream').visible=waterTime>0;
+      node('Stream').visible=false;
+      const seconds=1.35-waterTime;
+      faucet(waterTime>0?nozzle:null,.229,seconds,.019);
       const drops=node('Spray');
       drops.visible=waterTime>0;
       if(drops.visible) drops.children.forEach((d,i)=>{
-        const t=(now*.002+i*.618)%1;
-        d.position.set(.096*t*Math.sin(i*4),.235+.14*t*(1-t)-.133*t*t,-.05+.09*t*Math.cos(i*4));
+        const t=(seconds*4.9+i*.618)%1;
+        const reach=.126*t;
+        d.position.set(reach*Math.sin(i*4),.23+.094*t-.21*t*t,-.049+reach*Math.cos(i*4));
+        d.scale.set(.005,.005+.005*t,.005);
       });
-      node('Stream').scale.x = .020+.003*Math.sin(now*.016);
       node('WaterLever').rotation.y=waterTime>0 ? -.88 : 0;
       const foam=node('Lather');
       foam.visible=state.seconds>0 && !state.rinsed;

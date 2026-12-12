@@ -1,3 +1,4 @@
+import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -510,14 +511,12 @@ export async function createSolutionsApparatus(q,options={}) {
 }
 
 // The fixed tubing and its outlet anchor are part of the model.
-function createDelivery(node,mesh) {
+function createDelivery(node,mesh,effects,bag) {
   const start=node('ZeroVolume').position.x, source=node('SourceWater');
   const water=node('SyringeWater'), outlet=node('HoseOutlet').position;
   const fullLength=water.scale.y;
   const wet={transparent:true,depthWrite:false,roughness:.16,opacity:.66};
-  const jet=mesh(new THREE.CylinderGeometry(.011,.008,1,12),0x3bb4dc,wet);
-  const wave=mesh(new THREE.TorusGeometry(.049,.0026,6,32),0xc7f7ff,wet);
-  wave.rotation.x=Math.PI/2;
+  const jet=waterJet(effects,'Hose',bag), spill=waterJet(effects,'Overflow',bag);
   const puddle=mesh(new THREE.CylinderGeometry(1,1,.004,40),0x66bdd4,wet);
   puddle.position.set(.19,floorY+.004,-.11);
   return (state,level,now)=>{
@@ -529,17 +528,11 @@ function createDelivery(node,mesh) {
     water.position.x=start+length/2;
 
     // Once the thumb stops, the last of the jet falls to the rising surface.
-    jet.visible=wave.visible=state.stream>0;
-    if (jet.visible) {
-      const tail=1-state.stream/.18;
-      const height=(outlet.y-level)*(1-tail*tail);
-      jet.scale.set(1-tail*.5,height,1-tail*.5);
-      jet.position.set(outlet.x,level+height/2,outlet.z);
-      const phase=(now*.003)%1;
-      wave.scale.setScalar(.18+phase);
-      wave.material.opacity=(1-phase)*(1-tail);
-      wave.position.set(outlet.x,level+.001,outlet.z);
-    }
+    const fraction=state.stream/.18;
+    const head=level+(outlet.y-level)*(1-(1-fraction)**2);
+    jet(fraction>0?v(outlet.x,head,outlet.z):null,level,now/1000,.013*Math.sqrt(fraction));
+    const overflowing=state.overflow>0 && fraction>0;
+    spill(overflowing?v(.26,.595,-.058):null,floorY+.007,now/1000,.014*Math.sqrt(fraction));
     puddle.visible=state.overflow>0;
     const r=Math.min(.6,.29+state.overflow*.012);
     puddle.scale.set(r,1,r*.8);
@@ -589,7 +582,7 @@ async function mount(canvas,q,options={}) {
     if (id!=='Bead') bench.preparePart(node(id),id,targets,highlights);
   }
   for (const mats of Object.values(highlights)) mats.forEach(m=>bag.track(m));
-  const deliver=lab.items.Piston && createDelivery(node,mesh);
+  const deliver=lab.items.Piston && createDelivery(node,mesh,effects,bag);
   if (deliver) {
     const thumb=mesh(new THREE.BoxGeometry(.19,.22,.22),0,{visible:false});
     thumb.userData.part='Piston';

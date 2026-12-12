@@ -145,7 +145,7 @@ export function compute3DPourTrajectory({
   let impactY = trayY;
   if (lipY > targetRimY - 0.01) {
     const dyRim = Math.max(0, lipY - targetRimY);
-    const tRim = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyRim)) / G;
+    const tRim = (vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyRim)) / G;
     const xAtRim = lipX + vx * tRim;
     if (Math.hypot(xAtRim-targetPos.x,lipZ-(targetPos.z??lipZ)) <= targetRadius - 0.018) {
       hitsTarget = true;
@@ -153,8 +153,8 @@ export function compute3DPourTrajectory({
     }
   }
 
-  const dyTotal = Math.max(0.02, lipY - impactY);
-  const tImpact = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyTotal)) / G;
+  const dyTotal = Math.max(0, lipY - impactY);
+  const tImpact = (vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyTotal)) / G;
   const xImpact = lipX + vx * tImpact;
 
   const points = [];
