@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -51,12 +52,13 @@ async function mount(canvas,quest,options={}) {
   const shadow=ring(model,0,.085,0,.15,.008,'#67dbc4');
   shadow.visible=false;
   let knob, tare, driveX, driveY, driveZ, display, volume, probeDisplay;
+  const sides=fluidDetail(7,12,20),rings=fluidDetail(5,9,14);
   const particles=n=>Array.from({length:n},()=>{
-    const p=new THREE.Mesh(new THREE.SphereGeometry(1,12,9),new THREE.MeshPhysicalMaterial({
+    const p=new THREE.Mesh(new THREE.SphereGeometry(1,sides,rings),new THREE.MeshPhysicalMaterial({
       color:'#80dbff',roughness:.09,clearcoat:.9,opacity:.8,transparent:true,depthWrite:false}));
     p.scale.setScalar(.016);p.visible=false;model.add(p);return p;
   });
-  const cloud=particles(dew?32:17), surface=particles(12), bubbles=particles(12);
+  const cloud=particles(dew?fluidDetail(14,32,44):17), surface=particles(12), bubbles=particles(12);
   const contact=collect?ring(model,0,0,0,.05,.0025,'#b1eeff'):null;
   let wave=0;
   const fallingDrops=collect?particles(8).map(mesh=>{
@@ -550,14 +552,15 @@ async function mount(canvas,quest,options={}) {
     const temp=4+20*Math.exp(-apparatus.bathAge/.47);
     const wet=active && condensed(temp,1)>0;
     cloud.forEach((m,i)=>{
-      const age=(apparatus.bathAge-i*.067)%3.8;
+      const age=(apparatus.bathAge-i*2.144/cloud.length)%3.8;
       const water=condensed(temp,Math.max(0,age));
       m.visible=wet && water>.0004;
       const a=i*2.4,r=.184+.018*(i%5)/5;
       const fall=Math.max(0,age-2.8);
-      const y=cold.y+.17+.22*((i*7)%32)/32-4.905*fall**2;
+      const y=cold.y+.17+.22*((i*17)%cloud.length)/cloud.length-4.905*fall**2;
       if(y<waterBenchY+.01)m.visible=false;
-      m.scale.setScalar(Math.min(.024,Math.cbrt(water)*.093));
+      const size=Math.min(.024,Math.cbrt(water)*.093),stretch=1+Math.min(.28,fall);
+        m.scale.set(size/Math.sqrt(stretch),size*stretch,size/Math.sqrt(stretch));
       m.position.set(cold.x+r*Math.cos(a),y,cold.z+r*Math.sin(a));
     });
     if(ticks%24===0 && held?.id!=='Probe')live('모형 습도 70% · 왼쪽 '+(active?temp.toFixed(1):24)+' °C · 오른쪽 32 °C');
@@ -591,6 +594,9 @@ async function mount(canvas,quest,options={}) {
       const {body,mesh,amount}=drop;
       if(!body.isEnabled())continue;
       mesh.position.copy(body.translation());
+      const stretch=1+Math.min(.28,Math.abs(body.linvel().y)*.08);
+      const width=.021/Math.sqrt(stretch);
+      mesh.scale.set(width,.021*stretch,width);
       const y=mesh.position.y, rim=cup.y+.24;
       const inside=radial(mesh.position,cup)<.116;
       if(drop.lastY>=rim && y<=rim)drop.entered=inside;

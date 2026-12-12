@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 4 (`g3-1-life-cycles`, 생물의 한살이).
 // Uses verified createLabCameraRig(canvas, envelope, ...) framing, Blender 3D hand contact,
@@ -875,7 +876,7 @@ async function wetBench(canvas,options,seeds) {
   const hoodTop = 0.74;
   if (hood) hood.position.y = rightShaded ? 0.04 : hoodTop;
   let lifting = false;
-  const drop = new THREE.Mesh(new THREE.SphereGeometry(seeds?0.028:0.035,14,12),
+  const drop = new THREE.Mesh(new THREE.SphereGeometry(seeds?0.028:0.035,fluidDetail(7,14,24),fluidDetail(5,12,18)),
     new THREE.MeshStandardMaterial({color:'#1f9fe4',roughness:0.08,transparent:true,opacity:0.92}));
   drop.visible=false;
   root.add(drop);
@@ -959,6 +960,7 @@ async function wetBench(canvas,options,seeds) {
       running=false;
       flight={side:i,t:0};
       drop.position.set(p.x,aimHeight,p.z);
+      drop.scale.setScalar(1);
       drop.visible=true;
     },
   };
@@ -980,6 +982,8 @@ async function wetBench(canvas,options,seeds) {
     if (flight) {
       flight.t+=dt;
       drop.position.y=fallHeight(aimHeight,flight.t);
+      const stretch=1+Math.min(.30,flight.t*1.1);
+      drop.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
       if (drop.position.y<=bedHeight) {
         const i=flight.side;
         doses[i]++;

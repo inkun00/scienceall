@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import * as THREE from 'three';
 import {bedHeight} from '../physics/g4Term1BUnit3d.js';
 
@@ -152,11 +153,13 @@ export function streamSurface(channel,grains){
     color:'#6bc4d1',roughness:.135,metalness:.08,clearcoat:.78,
     opacity:.63,transparent:true,depthWrite:false,side:THREE.DoubleSide
   });
-  const sheet=patch(root,64,10,water,'ChannelWater');
+  const columns=fluidDetail(32,64,96),rows=fluidDetail(6,10,16);
+  const sheet=patch(root,columns,rows,water,'ChannelWater');
   const fall=patch(root,12,12,water.clone(),'PouringWater');
   fall.mesh.material.opacity=.8;
-  const froth=instanced(18,'Splash');
-  for(let i=0;i<18;i++)froth.setColorAt(i,color.set(i%3?'#cce6e6':'#8bc1cb'));
+  const count=fluidDetail(6,18,36);
+  const froth=instanced(count,'Splash');
+  for(let i=0;i<count;i++)froth.setColorAt(i,color.set(i%3?'#cce6e6':'#8bc1cb'));
   function pour(jet,rate,time){
     fall.mesh.visible=rate>0;
     froth.visible=rate>0 && jet.hits;
@@ -176,8 +179,8 @@ export function streamSurface(channel,grains){
       }
     }
     fall.finish();
-    if(froth.visible)for(let i=0;i<18;i++){
-      const t=(time*3.7+i/18)%1,a=i*2.4,d=t*(.04+.06*rate);
+    if(froth.visible)for(let i=0;i<count;i++){
+      const t=(time*3.7+i/count)%1,a=i*2.4,d=t*(.04+.06*rate);
       const x=jet.x+d*Math.cos(a),z=jet.z+d*Math.sin(a);
       probe.position.set(x,elevation(x,z)+.025+.19*t*(1-t)*rate,z);
       probe.scale.setScalar(.002+.005*(1-t)*rate);
@@ -189,16 +192,16 @@ export function streamSurface(channel,grains){
     sheet.mesh.visible=inflow>.008;
     if(!sheet.mesh.visible)return;
     const length=Math.min(1.325-source,age*(1.45+inflow));
-    for(let i=0;i<=64;i++){
-      const x=source+length*i/64;
+    for(let i=0;i<=columns;i++){
+      const x=source+length*i/columns;
       const lane=streamFlow({x,z:side},source,side,inflow,age);
       const w=lane.width*(.4+.48*inflow)*(.98+.07*Math.sin(26*x+.29*Math.sin(time*3)))*
-        Math.min(1,.25+i*.25,.15+(64-i)*.3);
-      for(let j=0;j<=10;j++){
-        const s=j/5-1,z=clamp(lane.z+s*w,-.447,.129);
+        Math.min(1,.25+i*.25,.15+(columns-i)*.3);
+      for(let j=0;j<=rows;j++){
+        const s=2*j/rows-1,z=clamp(lane.z+s*w,-.447,.129);
         const ripple=.0026*Math.sin(41*x-time*19+5*s)+.0015*Math.sin(53*x-time*22-8*s);
         const h=elevation(x,z)+.004+(.009+.012*inflow)*(1-s*s)+ripple;
-        sheet.position.setXYZ(j*65+i,x,h,z);
+        sheet.position.setXYZ(j*(columns+1)+i,x,h,z);
       }
     }
     sheet.finish();

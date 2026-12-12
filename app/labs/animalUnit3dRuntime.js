@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 import { detailAquarium, detailHabitats, detailLand, detailPaddles, detailSpecimens } from './animalModelDetails.js';
 import { elapsedSeconds } from './frameTime.js';
@@ -1816,9 +1817,10 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
   // Water wake droplets behind moving paddle
   const droplets = [];
   const flumeSurface = new THREE.Box3().setFromObject(root.getObjectByName('FlumeWater')).max.y;
-  const dropGeo = new THREE.SphereGeometry(0.024, 8, 6);
+  const poolSize = fluidDetail(7,16,26);
+  const dropGeo = new THREE.SphereGeometry(0.024, fluidDetail(6,10,18), fluidDetail(4,7,12));
   const dropMat = new THREE.MeshStandardMaterial({ color: '#d8f9ff', transparent: true, opacity: 0.78, roughness: 0.1 });
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < poolSize; i++) {
     const m = new THREE.Mesh(dropGeo, dropMat);
     m.visible = false;
     room.scene.add(m);

@@ -1,3 +1,4 @@
+import { FluidControl } from './FluidControl.jsx';
 import React, { useState } from 'react';
 import { earnedTools, featured, hasGuideLessons, lessonLabel, questKey, semesters, themeFor, tools, topicsFor, unitArtFor, unitProgress, units } from './catalog.js';
 import { GasLab } from './GasLab.jsx';
@@ -45,6 +46,7 @@ export function Home({ records, progress, openUnit, startQuest, navigate, select
       </div>
     </section>
 
+    <FluidControl />
     <div className="home-body">
       <section className="unit-browser" aria-labelledby="browse-title">
         <div className="section-title"><div><h2 id="browse-title">어떤 과학을 탐험할까요?</h2><p>교과서에서 배우는 단원을 직접 골라요.</p></div></div>

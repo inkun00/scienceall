@@ -124,6 +124,7 @@ export function compute3DPourTrajectory({
   targetWaterY,
   trayY = 0.04,
   flowRate = 1,
+  segments = 14,
 }) {
   const isWide = cupId === 'wide';
   const dir = isWide ? 1 : -1;
@@ -158,7 +159,7 @@ export function compute3DPourTrajectory({
   const xImpact = lipX + vx * tImpact;
 
   const points = [];
-  const segs = 14;
+  const segs = clamp(Math.round(segments), 4, 64);
   for (let i = 0; i <= segs; i++) {
     const t = (tImpact * i) / segs;
     points.push({

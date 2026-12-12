@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { fallingBead } from './waterFlow3d.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -93,7 +94,7 @@ async function mount(canvas,q,options={}) {
     const dot=new THREE.Mesh(sphere,paint(dew?0x117bde:sea&&i<18?0xffbc20:station?0x0663ae:0xffffff));
     model.add(dot);return dot;
   });
-  const showers=station?Array.from({length:10},(_,i)=>{
+  const showers=station?Array.from({length:fluidDetail(5,10,18)},(_,i)=>{
     const dot=shape(model,sphere,0x3dafe9,0,0,0);
     dot.name='Rain:Gauge'+i;
     return dot;
@@ -205,7 +206,7 @@ async function mount(canvas,q,options={}) {
       showers.forEach((drop,i)=>{
         // Model clock: 12 observation minutes per second. End each
         // trajectory inside the gauge before the last reading is taken.
-        const seconds=(s.minutes-10)/12, offset=i*.037;
+        const seconds=(s.minutes-10)/12, offset=i*.37/showers.length;
         const age=seconds-offset, cycle=.39;
         drop.visible=!held && age>=0 && offset+(Math.floor(age/cycle)+1)*cycle<=50/12;
         if(!drop.visible)return;

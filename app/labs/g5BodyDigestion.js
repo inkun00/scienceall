@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import * as T from 'three'
 import {spout,aligned,target,waterLine} from '../physics/g5BodyDigestion.js'
 import {steel,brass,rubber,clamp} from './g5BodyScene.js'
@@ -80,7 +81,7 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
   }
   fluid.castShadow=false
   const stream=cylinder(scene,0,0,0,3,1,'#59bbee',4.1)
-  const glints=Array.from({length:4},()=>ball(scene,0,0,0,3,4,3,'#abe8ff'))
+  const glints=Array.from({length:fluidDetail(1,4,8)},()=>ball(scene,0,0,0,3,4,3,'#abe8ff'))
   const puddle=ball(scene,182,20,42,52,2,22,'#59bbee')
   const drip=ball(p,0,50,0,1,1,1,'#59bbee')
   const ripple=ring(p,0,6,0,1,.10,'#c4efff')

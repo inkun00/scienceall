@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { fallingBead, waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -43,15 +44,17 @@ async function mount(canvas,q,options={}) {
   const board=bench.createWallBoard(0,1.5,-1.4,2.84,.55);
   let saved,held,candidate,origin,rainTime,rainAmount,garden,boundaryDrag;
   let rainStatus='', rainTile;
-  const rain=q==='rain-design'?Array.from({length:13},(_,i)=>{
-    const mesh=node('Drop'+i);
+  const rainCount=fluidDetail(6,13,24);
+  const rain=q==='rain-design'?Array.from({length:Math.max(13,rainCount)},(_,i)=>{
+    const mesh=i<13?node('Drop'+i):node('Drop0').clone();
+    if(i>=13){mesh.name='ExtraDrop'+i;model.add(mesh);}
     mesh.visible=false;
     return mesh;
-  }):[];
+  }).slice(0,rainCount):[];
   const drain=q==='rain-design'?waterJet(model,'Runoff'):null;
   const outlet=vec(.68,.28,-.18);
   // Show water advancing along the exposed top of the sloping drain.
-  const runoff=drain?Array.from({length:9},(_,i)=>{
+  const runoff=drain?Array.from({length:fluidDetail(6,9,16)},(_,i)=>{
     const bead=rain[0].clone();
     bead.name='Rain:Drain'+i;
     model.add(bead);

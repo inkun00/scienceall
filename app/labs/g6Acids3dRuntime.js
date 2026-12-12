@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -487,7 +488,7 @@ async function mount(canvas,q,options={}) {
     effects.add(mesh);
     return mesh;
   }
-  const sphere=bag.track(new THREE.SphereGeometry(1,16,12));
+  const sphere=bag.track(new THREE.SphereGeometry(1,fluidDetail(8,16,24),fluidDetail(6,12,18)));
   const cube=bag.track(new THREE.BoxGeometry(1,1,1));
   const water=material('#53afc9',.68), gas=material('#ddfaff',.76);
   function bead(mat,x,y,z,rx,ry,rz) {
@@ -618,7 +619,12 @@ async function mount(canvas,q,options={}) {
     drops.forEach((mesh,i)=>{
       const d=state.drops[i];
       mesh.visible=Boolean(d);
-      if (d) mesh.position.copy(d.body.translation());
+      if (d) {
+        mesh.position.copy(d.body.translation());
+        const stretch=1+Math.min(.3,Math.abs(d.body.linvel().y)*.08);
+        const width=.014/Math.sqrt(stretch);
+        mesh.scale.set(width,.014*stretch,width);
+      }
     });
     puddles.forEach((mesh,i)=>{
       const p=state.puddles[i];

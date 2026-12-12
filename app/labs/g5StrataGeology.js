@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {contacts,deformation,readBoundary,sampleX,grainSamples,gasMicrolitres,rubThreshold} from '../physics/g5StrataGeology.js';
@@ -131,7 +132,7 @@ function createGrains(ctx) {
       mass:.20,lockRotations:true,friction:.9,restitution:0});
     bodies.push(body.body);
   }
-  const drop=makeMesh(new THREE.SphereGeometry(.022,12,10),0x69bdd3);
+  const drop=makeMesh(new THREE.SphereGeometry(.022,fluidDetail(6,12,22),fluidDetail(5,10,16)),0x69bdd3);
   ctx.effects.add(drop);drop.visible=false;
   let dropSpeed=0;
   const bubbles=Array.from({length:12},(_,i)=>{
@@ -227,6 +228,8 @@ function createGrains(ctx) {
       const dtFall=Math.min(dt,.1);
       drop.position.y-=dropSpeed*dtFall+.5*9.81*dtFall**2;
       dropSpeed+=9.81*dtFall;
+      const stretch=1+Math.min(.3,dropSpeed*.08);
+      drop.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
       for(const i of ids){
         const rock=node('Rock'+i).position;
         const radius=((drop.position.x-rock.x)/.28)**2+((drop.position.z-rock.z)/.18)**2;
@@ -315,7 +318,7 @@ function createGrains(ctx) {
       if(id==='RubPad')return view(s,id);
       if(drop.visible) return '먼저 떨어진 방울을 관찰하세요.';
       drop.position.copy(node(id).position);drop.position.y-=.09;
-      dropSpeed=0;drop.visible=true;
+      dropSpeed=0;drop.scale.setScalar(1);drop.visible=true;
       return '산 50 µL 한 방울이 떨어져요.';
     }};
 }

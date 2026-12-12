@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { fallingBead } from './waterFlow3d.js';
 import * as THREE from 'three';
 import { coastalIceIds, coastalLevel, floatingCupLevel, ICE_GRAMS, TIME_ACCELERATION,
@@ -73,7 +74,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     bench.preparePart(mesh,id,targets,highlights);
     return mesh;
   });
-  const drops=Array.from({length:7},(_,i)=>{
+  const drops=Array.from({length:fluidDetail(4,7,12)},(_,i)=>{
     const drop=add(new THREE.SphereGeometry(1,12,8),'liquid',v(0,0,0));
     drop.name='Rain:Melt'+i;
     return drop;
@@ -205,7 +206,7 @@ export function createCoastalApparatus(bench, model, targets, highlights, getSta
     drops.forEach((drop,i)=>{
       drop.visible=i<count;
       if(!drop.visible)return;
-      const phase=(now*.003+i*.15)%1;
+      const phase=(now*.003+i/drops.length)%1;
       drop.position.x=lip.x+.011*Math.sin(i*7);
       drop.position.z=lip.z+fallingBead(drop,lip.y,.08+height,phase,.012,.073);
     });

@@ -563,3 +563,14 @@
 수량과 시간은 교육용 모형값이다. 중력 낙하와 유량에 따른 물줄기 단면은 단순화했고 시인성을 위해 방울 크기·개수와 파문을 조정했다. 화면 추적값과 실물 계측값은 구분한다. 휴대폰 크기와 터치는 Chrome에서 모사했다. 실물 휴대폰과 실제 유체의 정밀 대조는 하지 않았다.
 
 로컬 근거는 `.superpowers/sdd/2026-12-12-water/`의 `sweep149.log`, `verify-an.log`, `verify-life.log`, `aq3liquid.log`, `G3salt.log`, `g4water.log`, `rain1.log`, `aq5dig.log`, `aq5grains.log`, `aq5layers.log`, `a6mix.log`, `aq6more.log`, `wetDry1.log`, `dry2.log`, `hold1.log`, `hold2.log`, `mobile2.log`, `flow2.log`, `buildwater2.log`, `testwater2.log`와 같은 폴더의 화면에 남겼다.
+
+## 2026-12-13 · 유체 구현 정도 선택과 물리 검증
+
+홈에서 자동·가벼움·표준·정밀을 고르면 다음 실험부터 적용한다. 기본값은 자동이다. 기기별 별도 저장이며 저장 불가 시 현재 탭에서만 유지한다. 위 22개 활동의 물줄기·낙수와 자유 실험대의 급수에 적용했다. 단계는 관찰값을 바꾸지 않는다.
+
+- 1차 `91891575b839508c453c267b59f9c20775d417d2` 두 검사관 미충족. 92°에서 물이 남았는데 원수 수면이 사라졌다. 자동 하향 후에도 계산 격자가 같았고 저장 차단 안내는 재진입 시 사라졌다. 첫 빌드 905개 테스트와 149개 진입 통과 후 실제 화면에서 재현했다.
+- 2차 `0a651861e34b095822ca9257b916e627b920023a` 양쪽으로 기운 원통 속 원호 면적을 적분하고 자동 전환 시 계산 격자와 물줄기를 교체했다. 홈에서 탭 한정 안내도 유지했다. 두 검사관이 화면 수정은 확인했지만 직립 상태의 0.22가 0.22000000000000003으로 반환돼 기존 엄격 비교 1건 실패, 두 판정 모두 미충족.
+- 3차 `32075af0a9c6efd3d0ed58e0a0bc538ec8aed638` 직립 시 깊이를 직접 사용했다. 기능 검사관은 수량과 각도 조합 6,526건, WebGPU 실제 활성·대체, 150mL 이동과 초기화, 저장 실패와 자동 하향을 확인해 충족 판정했다. Labster 검사관은 좌우 대칭 27,054건, 직립 4,509건, 845프레임 관찰과 150mL 무유출, 재시작 확인 후 충족 판정했다. 전체 빌드와 테스트 907개 통과.
+- 구현자 확인은 Chrome 320·390·1024·1360px, 정밀에서 양방향 이동과 가라앉음, 저속 모사 시 수면 1089→289→81점과 물줄기 425→165→63점, WebGPU 차단 시 1089점 CPU 수면이다. 앞 절의 22개 활동을 조작하고 자유 실험대의 수도와 초기화도 확인했다. 근거는 `.superpowers/sdd/2026-12-12-fluid/`의 v3, slow3, storage3, rev3, nogpu, flow3, freex, g4water, G3salt, a6mix, aq6more, aq5dig, aq5grains, animal, life, testflu3 로그와 화면이다.
+
+정밀의 WebGPU MLS-MPM은 3-2 물 옮기기의 국소 수면에만 그릇당 4,512개 입자를 사용한다. 실제 물의 양은 교육용 유량식이 결정한다. 그 외 장면은 물줄기 단면, 방울과 물길을 조건별로 세분한다. 비교 자료는 [MLS-MPM 논문](https://yuanming.taichi.graphics/publication/2018-mlsmpm/), [WebGPU Ocean](https://github.com/matsuoka-601/webgpu-ocean), [Labster 피펫 실험](https://www.labster.com/simulations/pipetting-master-the-technique)이다. 실물 계측 오차와 실제 저사양 기기 성능은 미검증이다.

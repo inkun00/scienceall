@@ -5,6 +5,9 @@
 // - Torricelli tilted pouring with real alignment, puddles/spills, and solid volume displacement
 // - Exact Boyle's-law inverted cup air pocket, rising 3D bubbles, and dry/wet paper contact
 // - Blender 3D hand contact + full camera orbit/pan/zoom
+import { fluidQuality, qualitySettings } from '../physics/fluidQuality.js';
+import { vesselWaves } from './liquidSurface.js';
+import { impactSpray } from './fluidImpact.js';
 import { transferReadingComplete } from '../physics/water-transfer.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { dressMatterBench, finishRoom } from './matterModelDetails.js';
@@ -501,6 +504,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     ro.disconnect();
     for (const obj of [...owned, ...extraRoots]) {
       obj?.traverse?.((n) => {
+        if (n.isInstancedMesh) n.dispose();
         if (n.geometry) n.geometry.dispose();
         if (n.material) {
           const ms = Array.isArray(n.material) ? n.material : [n.material];
@@ -2290,26 +2294,16 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
   narrowWater.position.set(0, 0.288, 0);
   narrowNode?.add(narrowWater);
 
-  // Horizontal meniscus surface cap discs in world space so top surface looks crisp at any angle
-  const meniscusMat = new THREE.MeshStandardMaterial({
-    color: '#57c2f7',
-    roughness: 0.08,
-    metalness: 0.08,
-    transparent: true,
-    opacity: .54,
-    depthWrite:false,
-    side: THREE.DoubleSide,
-  });
-  const wideSurface = new THREE.Mesh(new THREE.CircleGeometry(0.212, 32), meniscusMat);
-  wideSurface.rotation.x = -PI / 2;
-  room.scene.add(wideSurface);
-  room.owned.push(wideSurface);
-  const narrowSurface = new THREE.Mesh(new THREE.CircleGeometry(0.131, 32), meniscusMat);
-  narrowSurface.rotation.x = -PI / 2;
-  room.scene.add(narrowSurface);
-  room.owned.push(narrowSurface);
+  const quality=fluidQuality();
+  const waves=vesselWaves(quality,room);
+  const wideSurface=waves.cup('Wide',.212,.38);
+  const narrowSurface=waves.cup('Narrow',.131,.56);
+  const sprayRoot=new THREE.Group();
+  room.scene.add(sprayRoot);
+  room.owned.push(sprayRoot);
+  const spray=impactSpray(sprayRoot,quality);
+  let {sides,segments}=quality;
 
-  // Reuse the same indexed surface for all 15 ballistic samples.
   const streamMat = new THREE.MeshStandardMaterial({
     color: '#46bcf7',
     roughness: 0.06,
@@ -2317,8 +2311,8 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     transparent: true,
     opacity: 0.86,
   });
-  const streamGeometry = new THREE.CylinderGeometry(1,1,1,10,14,true);
-  const streamPositions = streamGeometry.attributes.position;
+  let streamGeometry = new THREE.CylinderGeometry(1,1,1,sides,segments,true);
+  let streamPositions = streamGeometry.attributes.position;
   const streamMesh = new THREE.Mesh(streamGeometry, streamMat);
   streamMesh.name='Flow:Transfer';
   streamMesh.frustumCulled=false;
@@ -2589,6 +2583,14 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       dampBodyUpright(cubeBody, 0);
     }
 
+    const sampling=qualitySettings(waves.frame(dt));
+    if(sides!==sampling.sides){
+      ({sides,segments}=sampling);
+      streamGeometry.dispose();
+      streamMesh.geometry=streamGeometry=new THREE.CylinderGeometry(1,1,1,sides,segments,true);
+      streamPositions=streamGeometry.attributes.position;
+    }
+
     // Active Cup Pouring — true 3D lip geometry, smooth progressive tilt, parabolic stream & spills!
     let activePour = null;
     const dWideCm = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
@@ -2627,6 +2629,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
           targetRimY: otherRimY,
           targetWaterY: otherWaterY,
           trayY: 0.04,
+          segments,
           flowRate: flowNorm,
         });
 
@@ -2637,8 +2640,10 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
           retained: maxRetained,
           lip: { x: 200 + traj.impactX * 220, y: 186 },
         };
+        const before=water[dragging];
         water = advanceTransferPour(water, pose, dt);
-          activePour = { ...traj, flowNorm };
+        const rate=dt>0?(before-water[dragging])/dt:0;
+        if(rate>0)activePour = { ...traj, rate, receiver:pose.target };
           if(!traj.hitsTarget)spillZ=traj.lipZ;
 
         emitTick += dt;
@@ -2705,56 +2710,51 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     const wideH = vesselLevel(dWideNow, TRANSFER_CUPS[0]);
     const narrowH = vesselLevel(dNarrowNow, TRANSFER_CUPS[1]);
 
-    function syncHorizontalVesselLiquid(waterMesh, surfaceMesh, clipPlane, bPos, deg, volH, rIn, hFull) {
-      const visible = volH > 0.005;
-      waterMesh.visible = visible;
-      if (!visible) {
-        surfaceMesh.visible = false;
-        return;
-      }
-      const rad = (Math.abs(deg) * PI) / 180;
-      const dir = deg >= 0 ? 1 : -1;
-      // Lowest pouring rim world Y caps horizontal liquid surface so liquid never pokes above the rim!
-      const lipY = bPos.y + hFull * Math.cos(rad) - rIn * Math.sin(rad);
-      const baseLowestY = bPos.y - rIn * Math.sin(rad) + 0.018 * Math.cos(rad);
-      const levelY = Math.min(lipY - 0.004, baseLowestY + volH / Math.max(0.35, Math.cos(rad)));
-      clipPlane.constant = levelY;
-      // Show crisp horizontal top meniscus disc when upright/lightly tilted (stays strictly inside glass rim!)
-      if (Math.abs(deg) < 18) {
-        surfaceMesh.visible = true;
-        const centerH = clamp((levelY - bPos.y) / Math.max(0.75, Math.cos(rad)), 0.02, hFull - 0.01);
-        const surfX = bPos.x + dir * centerH * Math.sin(rad);
-        surfaceMesh.position.set(surfX, levelY, bPos.z);
-        surfaceMesh.scale.set(1, 1, 1);
-      } else {
-        surfaceMesh.visible = false;
-      }
+    const hit=activePour && {x:activePour.impactX,z:activePour.lipZ,force:Math.min(14,activePour.rate*.35)};
+    wideWater.visible=wideH>.0001;
+    narrowWater.visible=narrowH>.0001;
+    wideClip.constant=wideSurface(wideBottomPos,cupAngleDeg.wide*PI/180,wideH,dt,
+      activePour?.receiver==='wide'?hit:null);
+    narrowClip.constant=narrowSurface(narrowBottomPos,cupAngleDeg.narrow*PI/180,narrowH,dt,
+      activePour?.receiver==='narrow'?hit:null);
+    if(activePour?.receiver){
+      const end=activePour.receiver==='wide'?wideClip.constant:narrowClip.constant;
+      activePour.impactY=end;
+      // Account for the water received during this frame.
+      const {points}=activePour;
+      const dy=end-points.at(-1).y;
+      for(let j=1;j<points.length;j++)points[j].y+=dy*(j/(points.length-1))**2;
     }
-
-    syncHorizontalVesselLiquid(wideWater, wideSurface, wideClip, wideBottomPos, cupAngleDeg.wide, wideH, 0.212, 0.38);
-    syncHorizontalVesselLiquid(narrowWater, narrowSurface, narrowClip, narrowBottomPos, cupAngleDeg.narrow, narrowH, 0.131, 0.56);
 
     // Render curved parabolic 3D pouring water stream + splash ring!
     if (activePour && activePour.points.length >= 2) {
       const samples=activePour.points;
-      const radius=.008+activePour.flowNorm*.009;
+      const radius=clamp(.0038*Math.sqrt(activePour.rate),.002,.027);
       for(let j=0;j<samples.length;j++){
         const p=samples[j],a=samples[Math.max(0,j-1)],b=samples[Math.min(samples.length-1,j+1)];
         const angle=Math.atan2(b.x-a.x,a.y-b.y);
-        const r=radius*(1-.33*j/(samples.length-1))*(1+.11*Math.sin(j-now*.03));
-        for(let k=0;k<=10;k++){
-          const phi=k*PI/5, side=r*Math.sin(phi);
-          streamPositions.setXYZ(j*11+k,p.x+side*Math.cos(angle),p.y+side*Math.sin(angle),p.z+r*Math.cos(phi));
+        const velocity=Math.sqrt(.22**2+19.62*Math.max(0,samples[0].y-p.y));
+        const r=radius*Math.sqrt(.22/velocity)*(1+.045*Math.sin(j-now*.03));
+        for(let k=0;k<=sides;k++){
+          const phi=k*2*PI/sides, side=r*Math.sin(phi);
+          streamPositions.setXYZ(j*(sides+1)+k,p.x+side*Math.cos(angle),p.y+side*Math.sin(angle),p.z+r*Math.cos(phi));
         }
       }
       streamPositions.needsUpdate=true;
       streamGeometry.computeVertexNormals();
       streamMesh.visible = true;
       splashRing.visible = true;
-      const pulse = 0.75 + 0.35 * Math.sin(now * 0.025);
-      splashRing.position.set(activePour.impactX, activePour.impactY + 0.004, activePour.lipZ);
-      splashRing.scale.setScalar(pulse);
+      const pulse=(now*.0037)%1;
+      splashRing.position.set(activePour.impactX,activePour.impactY+.004,activePour.lipZ);
+      splashRing.scale.setScalar(.18+1.1*pulse);
+      splashRing.material.opacity=.76*(1-pulse);
+      const speed=Math.sqrt(.22**2+19.62*Math.max(0,samples[0].y-activePour.impactY));
+      const cup=activePour.receiver;
+      const edge=cup?(cup==='wide'?.208:.129)-Math.hypot(
+        activePour.impactX-cupPos[cup].x,activePour.lipZ-cupPos[cup].z):.14;
+      spray(splashRing.position,now/1000,radius,speed,0x65c4ef,Math.max(.004,edge));
     } else {
+      spray(null);
       streamMesh.visible = false;
       splashRing.visible = false;
     }
@@ -2794,6 +2794,8 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
 
   return {
     resetApparatus() {
+      waves.reset();
+      spray(null);
       water = { wide: TOTAL_ML, narrow: 0, spilled: 0, spillX: 200 };
       observedPoured=observedCubeInCup=false;
       stoneCup = null;
@@ -2822,6 +2824,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     dispose() {
       cancelAnimationFrame(raf);
       unbind();
+      waves.dispose();
       world.free();
       room.dispose([root]);
     },

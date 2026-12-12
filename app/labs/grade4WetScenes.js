@@ -1,3 +1,4 @@
+import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { follow, modelTools } from './grade4Model.js';
 import { cubeMass, iceBinCapacity, streamPoint } from '../physics/mix-pouring.js';
 import { makeImmersionProbe, makeProbeInstrument } from './immersion-probe-scene.js';
@@ -40,11 +41,19 @@ function waterValve(m, spec, aspirator = false) {
   m.oval(lever, 3.4, 3.4, 2, navy);
   m.tag(stand, spec.label, 32, 9, 0, -14, 9);
   const stream = m.round(stand, aspirator ? 1.35 : 1.05, 1.25, 1, aspirator ? '#ced9db' : '#64bad1', dx, dy, 1);
+  const beads = Array.from({length:aspirator ? 0 : fluidDetail(0,4,9)},
+    () => m.oval(stand, .8, 1.1, .8, '#bcf3ff', dx, dy, 2));
   return (active, endY) => {
     lever.rotation.z = active ? -.4 : 0;
     stream.visible = active && endY > spec.tipY;
     stream.scale.y = Math.max(.01, endY - spec.tipY);
     stream.position.y = dy - stream.scale.y / 2;
+    const time = performance.now() * .003;
+    beads.forEach((bead,i) => {
+      bead.visible = stream.visible;
+      const t = (time+i/beads.length)%1;
+      bead.position.y = dy - stream.scale.y*t*t;
+    });
   };
 }
 
@@ -203,7 +212,7 @@ export function mixingScene(ctx) {
   m.tag(feeder, '얼음', 17, 7, 0, 6, 10.5);
   const gate = m.slab(feeder, 15, 4, 7, '#c1d4cd', 0, 0, 13);
   const stream = m.group(); m.root.add(stream);
-  const jet = Array.from({ length: 12 }, () => m.round(stream, 1, 1, 1, water));
+  const jet = Array.from({ length: fluidDetail(6,12,24) }, () => m.round(stream, 1, 1, 1, water));
   const shard = m.slab(stream, 7.2, 7.2, 7.2, ice);
   const delta = new m.THREE.Vector3(), up = new m.THREE.Vector3(0, 1, 0);
   return (s, positions) => {

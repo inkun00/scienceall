@@ -396,7 +396,7 @@ function layers({physics,items,item,cup,lip,over,state,warn,spill}) {
       const water=Math.min(flow-oil,state.water);
       state.water-=water; state.oil-=oil;
       const i=['Cup0','Cup1'].findIndex(id=>over(nozzle,id));
-      state.streams.push({from:nozzle,receiver:i<0?null:'Cup'+i,color:water?0x42b8df:0xf2b636});
+      state.streams.push({from:nozzle,rate:flow/dt,receiver:i<0?null:'Cup'+i,color:water?0x42b8df:0xf2b636});
       const dest=i<0?state.spill:state.cups[i];
       dest.water+=water; dest.oil+=oil;
       if(i<0) spill(water+oil,nozzle);
@@ -819,9 +819,12 @@ async function mount(canvas,q,options={}) {
       const flow=state.streams[i];
       if(!flow)return draw(null);
       const {from,receiver,color}=flow;
+      // Split the changing head between speed and area. The radius is
+      // magnified for display, but relative r²v follows the measured flow.
+      const head=flow.rate && state.opening>0?Math.cbrt(flow.rate/(24*state.opening)):1;
       const radius=receiver==='Column'||receiver==='Paper'?.022:
-        q==='layers' && from.y===.4?.018*Math.sqrt(state.opening):.015;
-      draw(from,surface(flow),t,radius,receiver==='Beaker'?filtrateColor:color);
+        flow.rate?.018*Math.sqrt(state.opening)*head:.015;
+      draw(from,surface(flow),t,radius,receiver==='Beaker'?filtrateColor:color,1,.84*head);
     });
   }
   const mixedColor=new THREE.Color(0xd4cf98);
