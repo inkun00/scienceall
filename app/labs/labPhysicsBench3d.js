@@ -248,7 +248,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
 
   function wheel(e) {
     e.preventDefault();
-    if (active?.mode === 'item' && e.shiftKey && handlers.onTilt) handlers.onTilt(Math.sign(e.deltaY), e);
+    if (active?.mode === 'item' && (e.shiftKey || handlers.wheelLifts?.()) && handlers.onTilt) handlers.onTilt(Math.sign(e.deltaY), e);
     else cameraRig.zoomBy(e.deltaY);
   }
 
@@ -268,8 +268,10 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
   canvas.addEventListener('wheel', wheel, { ...options, passive: false });
   window.addEventListener('blur', () => finish(null, true), options);
   window.addEventListener('keydown', keydown, options);
-  return () => {
+  const dispose = () => {
     listeners.abort();
     finish(null, true);
   };
+  dispose.cancel = () => finish(null, true);
+  return dispose;
 }

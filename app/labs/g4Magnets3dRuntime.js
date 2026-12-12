@@ -286,7 +286,10 @@ export async function createMagnetsApparatus(q,options={}) {
   const baseGripHeight=defaultMagnetGripHeight(q);
   const clampGripHeight=y=>Math.max(.10,Math.min(.90,y));
   let previousGrab=null,settle=0,lastHint='';
-  function hint(text) {
+  let gripInstruction=false;
+  function holdHint(text){hint(text,true);}
+  function hint(text,temporary=false) {
+    gripInstruction=temporary;
     if(text===lastHint) return;
     lastHint=text;
     options.onHint?.(text);
@@ -352,6 +355,10 @@ export async function createMagnetsApparatus(q,options={}) {
       saved=previousGrab.saved;
       selected=previousGrab.selected;
       hint('잡기 전 위치로 되돌렸어요. 다시 잡아 보세요.');
+    } else if (gripInstruction) {
+      // Observation and success messages supersede grip instructions.
+      hint(saved.ready?'모든 관찰을 마쳤어요. 결과를 비교하고 까닭을 적어 보세요.':
+        '물체를 놓았어요. '+lessons[q][1]);
     }
     previousGrab=null;
     settle=150;
@@ -366,11 +373,11 @@ export async function createMagnetsApparatus(q,options={}) {
     previousGrab={kit:snapshot(),saved,selected};
     held=selected=id;sim.grab?.(id);
     if(id==='FanSwitch') hint('빨간 다이얼을 누르면 켜거나 꺼요. 좌우로 끌어 풍량을 조절하세요.');
-    else if(id==='Paper') hint('종이를 들어 뒤로 옮겨 보세요. 종이를 사이에 두고도 자석의 힘이 닿아요.');
+    else if(id==='Paper') holdHint('종이를 들어 뒤로 옮겨 보세요. 종이를 사이에 두고도 자석의 힘이 닿아요.');
     else if(id==='Handle') hint('손잡이를 앞으로 당겨 열거나, 뒤로 밀어 닫아 보세요.');
-    else if(q==='compass-bench') hint('Shift를 누르고 좌우로 끌면 돌아가요. 터치 화면에서는 두 번째 손가락으로 돌려요.');
-    else if(q==='magnetic-latch') hint('높이를 60 cm 정도로 올려 손잡이 위 금속 받침에 재료를 놓으세요.');
-    else hint('Q로 높이고 E로 낮추세요. 도구를 놓으면 중력에 따라 떨어져요.');
+    else if(q==='compass-bench') holdHint('Shift를 누르고 좌우로 끌면 돌아가요. 터치 화면에서는 두 번째 손가락으로 돌려요.');
+    else if(q==='magnetic-latch') holdHint('높이를 60 cm 정도로 올려 손잡이 위 금속 받침에 재료를 놓으세요.');
+    else holdHint('잡은 채 휠이나 두 번째 손가락으로 높이를 바꿔요. 손을 떼면 물체가 떨어져요.');
     return target.clone();
   }
   function grabAtGripHeight(id) {
@@ -381,7 +388,7 @@ export async function createMagnetsApparatus(q,options={}) {
   function setHeight(y) {
     if (!Number.isFinite(y)) return;
     gripHeight=clampGripHeight(y);
-    if (target && held!=='Handle') move({...target,y:gripHeight});
+    if (target && held!=='Handle' && held!=='FanSwitch') move({...target,y:gripHeight});
     publish();
   }
   function move(p) {
@@ -414,12 +421,13 @@ export async function createMagnetsApparatus(q,options={}) {
     publish();
   }
   reset(options.initialValue);
-  return {physics,items,step,grab,grabAtGripHeight,setHeight,move,release,reset,hinge:sim.hinge,
-    lift(amount){if (target && held!=='Handle') move(target.clone().add(vec(0,amount,0)));},
+  return {physics,items,step,hint,holdHint,grab,grabAtGripHeight,setHeight,move,release,reset,hinge:sim.hinge,
+    lift(amount){if (target && held!=='Handle' && held!=='FanSwitch' && Number.isFinite(amount))
+      move({...target,y:Math.min(.90,Math.max(.10,target.y+amount))});},
     action(id){sim.action?.(id,selected);settle=150;publish();},
     setWind(level){sim.setWind?.(level);settle=150;publish();},
     rotateHeld(radians){if (held) sim.rotateBy?.(held,radians);},
-    get state(){return {saved,held,needle:sim.needle,bearing:sim.bearing,wind:sim.wind,windLevel:sim.windLevel,target:target?.clone()};},
+    get state(){return {saved,held,needle:sim.needle,bearing:sim.bearing,wind:sim.wind,windLevel:sim.windLevel,target:target?.clone()??null};},
     dispose:physics.dispose};
 }
 
@@ -455,9 +463,31 @@ async function mount(canvas,q,options={}) {
   const plane=new THREE.Plane(vec(0,1,0)),hit=vec(),offset=vec();
   let drag=null,frame,previous,acc=0;
   let switchDrag=null,secondTouch=null;
+  let liftMode=false,vertical=null,carrying=false,lastGrip;
+  const turnRay=new THREE.Raycaster();
+  const canLift=()=>!!drag && drag!=='Handle';
+  const heightPerPixel=()=>.8/Math.max(120,Math.min(255,canvas.clientHeight*.53));
+  function showGrip(){
+    const held=canLift();
+    const cm=held?Math.round(100*app.items[drag].body.translation().y):null;
+    const goal=held?Math.round(100*app.state.target.y):null;
+    if(lastGrip && lastGrip.cm===cm && lastGrip.goal===goal &&
+       lastGrip.lift===liftMode && lastGrip.carrying===carrying && lastGrip.held===held)return;
+    lastGrip={lift:liftMode,held,carrying,cm,goal};
+    options.onGrip?.(lastGrip);
+  }
+  function clearGrip(){
+    secondTouch=drag=vertical=switchDrag=null;
+    carrying=false;
+    delete canvas.dataset.pickedItem;
+    delete canvas.dataset.apparatusHeld;
+    delete canvas.dataset.apparatusTwist;
+    bench.showHand(null);
+    showGrip();
+  }
   const fingers=new AbortController();
   canvas.addEventListener('pointerdown',event=>{
-    if(!drag || secondTouch || event.pointerType!=='touch' || event.isPrimary) return;
+    if(!canLift() || secondTouch || event.pointerType!=='touch' || event.isPrimary) return;
     secondTouch={id:event.pointerId,x:event.clientX,y:event.clientY};
     try {canvas.setPointerCapture(event.pointerId);} catch {secondTouch=null;}
   },{capture:true,signal:fingers.signal});
@@ -465,7 +495,7 @@ async function mount(canvas,q,options={}) {
     if(!drag || event.pointerId!==secondTouch?.id) return;
     const dx=event.clientX-secondTouch.x,dy=event.clientY-secondTouch.y;
     if(q==='compass-bench') app.rotateHeld(dx*.012);
-    app.lift(-dy*.0025);
+    app.lift(-dy*heightPerPixel());
     secondTouch.x=event.clientX;secondTouch.y=event.clientY;
   },{signal:fingers.signal});
   for(const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,event=>{
@@ -484,6 +514,16 @@ async function mount(canvas,q,options={}) {
       const p=app.grabAtGripHeight(part);
       offset.copy(p).sub(point);drag=part;
       canvas.dataset.pickedItem=part;
+      if(canLift()){
+        // Reserve the second finger for this grip. Background touches still pinch.
+        canvas.dataset.apparatusTwist='';
+        canvas.dataset.apparatusHeld='';
+        if(liftMode){
+          vertical={x:event.clientX,y:event.clientY,travel:0};
+          app.holdHint('위로 끌어 올리고 옆으로 꺾어 옮겨요. 손을 떼면 내려놓아요.');
+        }
+        showGrip();
+      }
     },
     onItemMove(ray,event,dx) {
       if(switchDrag) {
@@ -494,12 +534,36 @@ async function mount(canvas,q,options={}) {
       }
       if (q==='compass-bench' && event.shiftKey) {app.rotateHeld(dx*.012);return;}
       if (!drag) return;
+      if(vertical){
+        const dy=event.clientY-vertical.y;
+        const distance=Math.abs(event.clientX-vertical.x);
+        // Ignore sideways drift until a deliberate turn after the vertical stroke.
+        if(vertical.travel<8 || distance<Math.max(16,canvas.clientWidth*.035) || Math.abs(dy)>Math.abs(dx)){
+          app.lift(-dy*heightPerPixel());
+          vertical.travel+=Math.abs(dy);
+          vertical.y=event.clientY;
+          if(Math.abs(dy)>Math.abs(dx))vertical.x=event.clientX;
+          return;
+        }
+        // Re-anchor on the plane at the new height so the turn cannot teleport the tool.
+        const target=app.state.target;
+        plane.constant=offset.y-target.y;
+        const rect=canvas.getBoundingClientRect();
+        turnRay.setFromCamera({x:2*(vertical.x-rect.left)/rect.width-1,
+          y:1-2*(vertical.y-rect.top)/rect.height},bench.cameraRig.camera);
+        if(!turnRay.ray.intersectPlane(plane,hit))return;
+        offset.copy(target).sub(hit);
+        vertical=null;carrying=true;
+        app.holdHint('높이를 유지한 채 움직여요. 원하는 곳에서 손을 떼세요.');
+        showGrip();
+      }
       const height=app.state.target.y;
       // Keep the picked surface under the cursor even after Q/E changes height.
       plane.constant=offset.y-height;
       if (!ray.ray.intersectPlane(plane,hit)) return;
       hit.add(offset);hit.y=height;app.move(hit);
     },
+    wheelLifts:canLift,
     onTilt(direction){app.lift(-direction*.06);},
     onItemUp(cancelled){
       if(switchDrag) {
@@ -507,9 +571,7 @@ async function mount(canvas,q,options={}) {
         switchDrag=null;
       }
       app.release(cancelled);
-      secondTouch=drag=null;
-      delete canvas.dataset.pickedItem;
-      bench.showHand(null);
+      clearGrip();
     }
   });
   const fan=q==='magnetic-latch' ? node('Fan') : null;
@@ -546,6 +608,7 @@ async function mount(canvas,q,options={}) {
     if (needle!==undefined) node('Needle').rotation.y=needle;
     if(arrows)magneticView(now);
     if(fan) node('FanSwitch').rotation.y=1.2-2.4*windLevel;
+    if(drag)showGrip();
     bench.scene.userData.dragTarget=target;
     if (target) bench.showHand({x:target.x+.05,y:target.y+.12,z:target.z+.06,pose:'grab'});
     const detail=needle!==undefined?'북쪽 기준 자침 방향 '+bearingDegrees(bearing)+'°':
@@ -561,9 +624,14 @@ async function mount(canvas,q,options={}) {
   }
   frame=requestAnimationFrame(animate);
   return {action:app.action,setHeight:app.setHeight,
+    setLiftMode(enabled){
+      if(drag||switchDrag)return;
+      liftMode=enabled;showGrip();
+      app.hint(liftMode?'물체를 잡고 위로 끌어 보세요. 옆으로 꺾으면 옮길 수 있어요.':guide);
+    },
     resetCamera:bench.cameraRig.reset,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
-    resetApparatus(){drag=switchDrag=secondTouch=null;delete canvas.dataset.pickedItem;app.reset();if(fan) fan.rotation.z=fanHome;bench.showHand(null);options.onHint?.(guide);},
+    resetApparatus(){unbind.cancel();liftMode=false;app.reset();clearGrip();if(fan) fan.rotation.z=fanHome;app.hint(guide);},
     dispose(){cancelAnimationFrame(frame);fingers.abort();unbind();app.dispose();bench.dispose([model]);}};
 }
 

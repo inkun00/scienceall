@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowUpDown, Move } from 'lucide-react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record, defaultMagnetGripHeight } from '../physics/g4Term1AUnit3d.js';
 
@@ -18,6 +19,29 @@ const extra={
   'condensation-trail':'컵과 수조의 앞쪽 벽에 주황색 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 얼음을 넣은 컵이 4 °C까지 식는 모형이에요.',
   'collector-design':'6초가 지나면 뚜껑을 다시 잡아 앞쪽에 내려놓아요. 매번 같은 양의 새 물로 시험해요. 시간과 물방울 크기를 바꾼 모형이에요.',
 };
+function GripBar({controls,grip,initial}) {
+  const {lift=false,held=false,carrying=false,goal}=grip??{};
+  const height=held?goal:initial;
+  const tip=carrying?'이제 원하는 곳으로 옮기고 놓아요.':
+    lift?'위아래로 끌어요. 옆으로 꺾으면 옮겨요.':
+    held?'휠이나 두 번째 손가락으로 높이를 바꿔요.':
+    '위로 올리려면 ‘들기’를 누른 뒤 물체를 위로 끌어요.';
+  return <div className="g4-grip">
+    <div role="group" aria-label="물체를 끄는 방법">
+      <button type="button" disabled={held} aria-pressed={!lift||carrying}
+        onClick={()=>controls.current?.setLiftMode(false)}><Move/>옮기기</button>
+      <button type="button" disabled={held} aria-pressed={lift&&!carrying}
+        onClick={()=>controls.current?.setLiftMode(true)}><ArrowUpDown/>들기</button>
+    </div>
+    <label>{held?'목표 높이':'잡을 높이'}
+      <input type="range" min="10" max="90" value={height}
+        aria-label="도구를 들 높이" aria-valuetext={height+' cm'}
+        onChange={e=>controls.current?.setHeight(Number(e.target.value)/100)}/>
+      <span>{height} cm</span>
+    </label>
+    <span className="g4-grip-tip">{tip}</span>
+  </div>;
+}
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const {entries}=record(quest,value);
@@ -28,14 +52,11 @@ function Lab({quest,mountName,value,change}) {
   return <Matter3DShell studioQuest={quest} {...{value,mountName,loadRuntime}} change={save} ariaLabel={title+' 3D 실험대'}
     loadingText="실험 도구를 준비하고 있어요…" defaultHint={guide}
     showLiveReading={water||quest==='compass-bench'||quest==='magnetic-latch'?'below':false}
-    guideItems={[guide,extra[quest],!water && '기구를 잡고 다른 손가락을 좌우로 움직여 돌리거나 위아래로 움직여 높이를 맞춰요.',water && '잡은 채 휠로 돌리고 Q·E 또는 Shift와 휠로 높이를 바꿔요. 터치할 때는 다른 손가락을 좌우나 위아래로 움직여요. 초록색 고리에서 놓아요.'].filter(Boolean)}
+    guideItems={[guide,extra[quest],!water && '한 손으로 들려면 들기를 누른 뒤 물체를 위로 끌어요. 옆으로 꺾어 옮긴 뒤 놓으면 떨어져요. 옮기기에서는 앞뒤와 좌우로 움직여요.',!water && '물체를 잡은 채 휠이나 다른 손가락을 위아래로 움직여도 돼요. Q로 높이고 E로 낮춰요. 빈 곳에서는 확대할 수 있어요.',water && '잡은 채 휠로 돌리고 Q·E 또는 Shift와 휠로 높이를 바꿔요. 터치할 때는 다른 손가락을 좌우나 위아래로 움직여요. 초록색 고리에서 놓아요.'].filter(Boolean)}
     logItems={Object.entries(labels).map(([id,label])=>({label,value:entries[id]??'관찰 전'}))}
+    gripControls={!water && ((controls,grip)=><GripBar controls={controls} grip={grip}
+      initial={Math.round((value?.gripHeight??defaultMagnetGripHeight(quest))*100)}/>)}
     toolbar={controls=><div className="story-controls-row">
-      {mountName.startsWith('mountG4Mag') && <label>도구를 들 높이
-        <input type="range" min="10" max="90" value={Math.round((value?.gripHeight??defaultMagnetGripHeight(quest))*100)}
-          aria-label="도구를 들 높이" onChange={e=>controls.current?.setHeight(Number(e.target.value)/100)}/>
-        <small>잡은 채 Q로 높이고 E로 낮춰요.</small>
-      </label>}
       {(actions[quest]??[]).map(([id,label])=><button type="button" key={id}
         onClick={()=>controls.current?.action(id)}>{label}</button>)}
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>

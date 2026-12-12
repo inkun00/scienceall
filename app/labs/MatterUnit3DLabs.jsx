@@ -19,6 +19,7 @@ export function Matter3DShell({
   guideItems,
   logItems,
   toolbar,
+  gripControls,
   activityControls,
   resetLabel = '처음 자리로',
   showLiveReading = false,
@@ -32,6 +33,7 @@ export function Matter3DShell({
   const [hint, setHint] = useState('');
   const [trace,setTrace]=useState([]);
   const [liveReading, setLiveReading] = useState('');
+  const [grip,setGrip] = useState(null);
   const [handMode, setHandMode] = useState('idle');
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function Matter3DShell({
         const mounted = await runtime[mountName](surface, {
           initialValue: latest.current.value,
           onHint: (text) => { if (active) setHint(text); },
+          onGrip: next => { if(active && !lost)setGrip(next); },
           onHandMode: (mode) => { if (active) setHandMode(mode); },
           onTrace:next=>{if(active)setTrace(next);},
           onLiveReading: showLiveReading ? (text) => { if (active && !lost) setLiveReading(text); } : undefined,
@@ -93,6 +96,7 @@ export function Matter3DShell({
     <div className={studioQuest?'air-scale-lab g4-studio':'air-scale-lab'}>
       {toolbar && toolbar(controlsRef)}
       {studioQuest && !fallback && <Mission quest={studioQuest} value={value} rows={logItems} canvas={canvas} ready={phase==='ready'} />}
+      {gripControls && phase==='ready' && !fallback && gripControls(controlsRef,grip)}
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />
       ) : (
@@ -115,7 +119,7 @@ export function Matter3DShell({
             }}
           />
           {studioQuest && <span className="studio-pin" aria-hidden="true" hidden>!</span>}
-          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
+          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{grip?.held && handMode==='grab' ? badge+' · '+grip.cm+' cm' : badge}</span>}
           {showLiveReading !== 'below' && phase === 'ready' && liveReading && <p className="lab-3d-live-reading">{liveReading}</p>}
           {phase === 'ready' && (
             <div className="lab-3d-overlay-btns">

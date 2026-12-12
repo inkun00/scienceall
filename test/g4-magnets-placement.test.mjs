@@ -73,3 +73,57 @@ test('fan power is variable, invalid input is ignored and a cancelled adjustment
     assert.deepEqual(app.state.saved.entries,{});
   } finally { app.dispose(); }
 });
+
+for(const [quest,id] of [['metal-sort','Magnet'],['pole-inspection','Mark0'],
+  ['compass-bench','BarA'],['magnetic-latch','Wood']]) {
+  test(quest+' lifts vertically, limits the height and restores a cancelled lift',async()=>{
+    const app=await createMagnetsApparatus(quest);
+    try {
+      const start=pointOf(app,id);
+      app.grabAtGripHeight(id);
+      const p=app.state.target;
+      app.lift(.35);
+      assert.equal(app.state.target.x,p.x);
+      assert.equal(app.state.target.z,p.z);
+      assert.equal(app.state.target.y,p.y+.35);
+      steps(app,180);
+      assert.ok(pointOf(app,id).y>start.y+.16);
+      app.lift(NaN);assert.equal(app.state.target.y,p.y+.35);
+      app.lift(9);assert.equal(app.state.target.y,.9);
+      app.lift(-9);assert.equal(app.state.target.y,.1);
+      app.release(true);
+      assert.ok(closeTo(pointOf(app,id),start));
+      assert.equal(app.state.target,null);
+      app.lift(.1);assert.equal(app.state.target,null);
+    }finally{app.dispose();}
+  });
+}
+test('height changes do not lift the handle or fan control off the apparatus',async()=>{
+  const app=await createMagnetsApparatus('magnetic-latch');
+  try {
+    for(const id of ['Handle','FanSwitch']){
+      app.grab(id);const p=app.state.target;
+      app.lift(.35);app.setHeight(.8);
+      assert.deepEqual(app.state.target,p);
+      app.release(true);
+    }
+  } finally {app.dispose();}
+});
+
+test('dropping a magnet clears grip instructions and preserves newer observations',async()=>{
+  const hints=[];
+  const app=await createMagnetsApparatus('metal-sort',{onHint:text=>hints.push(text)});
+  try {
+    app.grabAtGripHeight('Magnet');
+    app.holdHint('높이를 유지하며 옮겨요.');
+    app.release();
+    assert.match(hints.at(-1),/놓았어요/);
+    app.grabAtGripHeight('Magnet');
+    app.hint('클립을 관찰했어요.');
+    app.release();
+    assert.equal(hints.at(-1),'클립을 관찰했어요.');
+    app.grabAtGripHeight('Magnet');
+    app.release(true);
+    assert.match(hints.at(-1),/되돌렸어요/);
+  } finally {app.dispose();}
+});
