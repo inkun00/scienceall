@@ -1,13 +1,13 @@
 import React from 'react';
 import {
-  AudioLines, ArrowLeft, BookOpen, Box, Check, ChevronDown, ChevronLeft, ChevronRight,
+  AudioLines, Flag, ArrowLeft, BookOpen, Box, Check, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardList, CloudSun, Compass, Download, Droplet, FlaskConical, Gauge, HeartPulse,
   Leaf, Magnet, Maximize2, Microscope, Minimize2, MoonStar, Mountain, NotebookPen, PawPrint, Plus, Minus, RotateCcw,
   Ruler, Scale, Search, Settings, Sparkles, Sprout, Thermometer, Waves, X, LockKeyhole, Backpack,
 } from 'lucide-react';
 
 const icons = {
-  audio: AudioLines, back: ArrowLeft, book: BookOpen, box: Box, check: Check, down: ChevronDown,
+  flag: Flag, audio: AudioLines, back: ArrowLeft, book: BookOpen, box: Box, check: Check, down: ChevronDown,
   left: ChevronLeft, right: ChevronRight, records: ClipboardList, cloud: CloudSun, compass: Compass,
   download: Download, droplet: Droplet, flask: FlaskConical, gauge: Gauge, heart: HeartPulse, leaf: Leaf,
   magnet: Magnet, lab: Microscope, moon: MoonStar, mountain: Mountain, notebook: NotebookPen,

@@ -1,3 +1,4 @@
+import { experimentLoop } from './experimentLoop.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { fallingBead } from './waterFlow3d.js';
 import * as THREE from 'three';
@@ -87,7 +88,7 @@ async function mount(canvas,q,options={}) {
   if(sea) plaque('가림판',.96,.69,.63,.17);
   else parts[q].forEach((id,i)=>plaque(wx.names[id],sites[i],.68));
   const board=bench.createWallBoard(0,1.06,-1.33,2.70,.59);
-  let state,held=null,start,moved=false,frame,previous,elapsed=0,phase=0,lastSlot=-1,lastSaved='';
+  let state,held=null,start,moved=false,previous,elapsed=0,phase=0,lastSlot=-1,lastSaved='';
   const plane=new THREE.Plane(),hit=vec(),offset=vec(),up=vec(0,1,0);
   const sphere=new THREE.SphereGeometry(1,12,8);
   const drops=Array.from({length:36},(_,i)=>{
@@ -284,14 +285,17 @@ async function mount(canvas,q,options={}) {
     }
     visuals(dt);
     if(held){const p=node(held).position;bench.showHand({x:p.x+.06,y:p.y+.08,z:p.z+.05,pose:'grab'});}
-    bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  reset(options.initialValue);frame=requestAnimationFrame(animate);
-  return {
+  reset(options.initialValue);
+  return experimentLoop(bench,animate,()=>held || (station ? state.scene.Wind>=0 :
+    sea ? state.scene.on || state.scene.land!==22 || state.scene.sea!==22 :
+      wx.air(state.scene).site>=0),
+    ()=>{previous=undefined;},{
     eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.40,z:0}});},
     resetCamera:bench.cameraRig.reset,resetApparatus(){reset();},
-    dispose(){cancelAnimationFrame(frame);unbind();bench.dispose([model]);},
-  };
+    dispose(){unbind();bench.dispose([model]);},
+  });
 }
 
 export { mountG5MixSieve3D, mountG5MixMagnet3D, mountG5MixLayers3D,

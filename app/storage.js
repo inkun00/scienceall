@@ -1,5 +1,33 @@
 export function newProgress() {
-  return { last: null, records: {}, demoRecords: {}, activities: {}, notebook: [], pdfMode: 'analysis', demo: false };
+  return {
+    last: null, demoLast: null, records: {}, demoRecords: {}, activities: {},
+    notebook: [], demoNotebook: [], pdfMode: 'analysis', demo: false,
+  };
+}
+
+// Capture the originating view's mode. A later IndexedDB transaction may
+// otherwise write to a different notebook after a mode change in another tab.
+const notebookKey = mode => mode === 'demoRecords' ? 'demoNotebook' : 'notebook';
+export const notesFor = (progress, mode) => progress[notebookKey(mode)] ?? [];
+
+export function addNotebookEntry(progress, mode, entry) {
+  const notes = notesFor(progress, mode);
+  const text = entry.text.trim();
+  if (!text || notes.some(note => note.text.trim() === text)) return progress;
+  return { ...progress, [notebookKey(mode)]: [{ ...entry, text }, ...notes] };
+}
+
+export function removeNotebookEntry(progress, mode, id) {
+  const notes = notesFor(progress, mode);
+  if (!notes.some(note => note.id === id)) return progress;
+  return { ...progress, [notebookKey(mode)]: notes.filter(note => note.id !== id) };
+}
+
+// Existing gas observations belong to the original lab. Practice sessions
+// keep their own observations across the pilot, free lab and quest screens.
+export function gasPilotKey(mode, unitId, questId) {
+  const path = unitId + '/' + questId;
+  return mode === 'demoRecords' ? 'demoRecords/' + path + '/gas-pilot' : 'lab/' + path;
 }
 
 export function newRecordId() {

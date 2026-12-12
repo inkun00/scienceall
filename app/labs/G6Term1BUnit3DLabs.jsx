@@ -16,6 +16,21 @@ const notes={
   orbit:'북쪽 위에서 본 모형이에요. 궤도를 따라 끌면 한밤중에 태양 반대쪽을 향하는 화살표가 돌아요. 받침의 별자리는 우리나라에서 그 계절 밤에 보기 좋은 예예요. 별의 정확한 방향이나 거리를 표시한 것은 아니에요.',
 };
 
+function SectionView({controls}){
+  const ref=React.useRef(null);
+  React.useLayoutEffect(()=>{
+    const scene=controls.current;
+    scene?.connectSection(ref.current);
+    return ()=>scene?.connectSection(null);
+  },[controls]);
+  return <figure style={{margin:'12px 0',padding:'12px',border:'1px solid var(--line)',borderRadius:14,background:'#f7f9ef'}}>
+    <strong>확대 관찰 · 모형</strong>
+    <canvas ref={ref} width={1536} height={448} role="img" hidden
+      style={{marginTop:8,width:'100%',height:'auto',borderRadius:10}} />
+    <figcaption style={{fontSize:'.94rem',lineHeight:1.55}}/>
+  </figure>;
+}
+
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const {entries,legacyEntries}=record(quest,value);
@@ -27,6 +42,8 @@ function Lab({quest,mountName,value,change}) {
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={[guide,notes[quest]]}
     logItems={logItems} showLiveReading="below"
+    activityControls={['cells','stems','flower-fruit'].includes(quest)
+      ? controls=><SectionView controls={controls}/> : undefined}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
     </div>}/>;

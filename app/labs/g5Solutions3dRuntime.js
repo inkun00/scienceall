@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip, rememberPose } from './gripSweep.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -264,15 +266,25 @@ export async function createSolutionsApparatus(q,options={}) {
     if (q==='concentration') updateConcentration(0);
     publish(true);
   }
-  function release() {
+  let rollback;
+  function release(cancelled=false) {
     const saveStroke=state.held==='Piston';
     if (state.held) physics.pullBodyToward(items[state.held].body,null);
+    if(cancelled)rollback?.();
+    rollback=null;
     state.held=null; target=null; stroke=null;
     if (saveStroke) publish(true);
   }
   function grab(id) {
     if (!items[id] || id==='Bead') return false;
-    release(); state.held=id; target=v().copy(items[id].body.translation());
+    release();
+    const restore=rememberPose(items[id].body), {tilt}=items[id], temp=state.setpoint;
+    rollback=()=>{
+      if(id==='Heat')setHeat(temp);
+      // Liquid already delivered by a plunger stays in its receiver.
+      else if(id!=='Piston'){restore();items[id].tilt=tilt;}
+    };
+    state.held=id; target=v().copy(items[id].body.translation());
     if (cup(id)) items[id].tilt=0;
     return true;
   }
@@ -281,7 +293,10 @@ export async function createSolutionsApparatus(q,options={}) {
       setHeat(dialTemperature(p));
       return;
     }
-    if (state.held && validPoint(p)) target=physics.clampToBounds(p,.035);
+    if (state.held && validPoint(p)) {
+      target=physics.clampToBounds(p,.035);
+      if(options.directGrip && state.held!=='Piston')sweepGrip(physics,items[state.held].body,target);
+    }
   }
   function setTilt(id,angle) {
     if (cup(id) && items[id] && Number.isFinite(angle)) items[id].tilt=s.clamp(angle,-1.65,1.65);
@@ -506,7 +521,20 @@ export async function createSolutionsApparatus(q,options={}) {
     state.spilledGrams=0; state.spills.length=0; updateConcentration(0); refill();
   }
   reset(options.initialValue);
-  return {physics,items,vessels,base,level,inside,get state(){return state;},step,grab,move,release,setTilt,setHeat,
+  function busy(){
+    if(state.particles.length || state.stream>0 || state.held)return true;
+    if(q==='concentration' && state.saved.comparisonStatus==='settling')return true;
+    if(q==='compare' && state.depth>0){
+      const rb=items.Float.body, i=inside(rb.translation(),floatRadius+.002);
+      if(i>=0 && !state.saved.observations[i])return true;
+    }
+    if(q==='temperature' && (Math.abs(state.setpoint-state.hotplateTemp)>.005 ||
+      Math.abs((state.onHotplate ? plateTransfer*(state.hotplateTemp-state.waterTemp)-airLoss*(state.waterTemp-20)
+        : .13*(20-state.waterTemp)))>.001))return true;
+    return q!=='compare' && state.beakers.some(b=>kinds.some(k=>
+      Math.abs(b.dissolved[k]-Math.min(b[k],s.capacity(k,b.water,state.waterTemp)))>.0001));
+  }
+  return {physics,items,vessels,base,level,inside,busy,get state(){return state;},step,grab,move,release,setTilt,setHeat,
     refill,rinseBeaker,reset,fullCup,dispose:physics.dispose};
 }
 
@@ -543,7 +571,7 @@ async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-sol-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.31,.06,-.86),v(1.31,1.20,.75)),
     {direction:v(.12,3.4,6.5),fov:24,padding:1.01,minZoom:.35,maxPolar:1.565});
-  const lab=await createSolutionsApparatus(q,options);
+  const lab=await createSolutionsApparatus(q,{...options,directGrip:true});
   const bag=createResourceBag(),effects=new THREE.Group(),nodes=new Map(),targets=[],highlights={};
   bench.scene.add(model,effects);
   model.traverse(o=>{
@@ -614,7 +642,7 @@ async function mount(canvas,q,options={}) {
   if (scale) scale.mesh.position.z=.009;
   if (q==='compare') ['묽은 소금물 · 2 %','진한 소금물 · 24 %'].forEach((text,i)=>
     bench.createPlaque(text,'#27545e',lab.base(i).x,.12,.20,.57,.10,-1));
-  let scaleText='',lastReading='',drag=null,frame,previous;
+  let scaleText='',lastReading='',drag=null,previous;
   const plane=new THREE.Plane(),hit=v();
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
@@ -664,12 +692,15 @@ async function mount(canvas,q,options={}) {
       if (!drag || !cup(drag.part)) return;
       drag.manualTilt=true; lab.setTilt(drag.part,lab.items[drag.part].tilt+sign*8*rad);
     },
-    onItemUp(){drag=null;lab.release();bench.showHand(null);},
+    onItemUp(cancelled){drag=null;lab.release(cancelled);bench.showHand(null);},
   });
   function render(now) {
     if (drag?.part==='Rod' && !drag.manualHeight) {
       const i=lab.inside(drag.goal,.08), p=lab.items.Rod.body.translation();
-      drag.goal.y=i>=0 && lab.inside(p,.045)===i?lab.level(i)+.10:.98;
+      // The rod starts horizontal. Its middle can be over a beaker
+      // before the tip clears the rim. Finish turning it before dipping.
+      const tip=v(0,0,-1).applyQuaternion(lab.items.Rod.body.rotation());
+      drag.goal.y=i>=0 && lab.inside(p,.08)===i && tip.y<-.995?lab.level(i)+.10:.98;
       lab.move(drag.goal);
     }
     const state=lab.step((now-(previous??now))/1000); previous=now;
@@ -742,15 +773,15 @@ async function mount(canvas,q,options={}) {
       const p=node(drag.part).position;
       bench.showHand({x:p.x+.06,y:p.y+.08,z:p.z+.05,pose:'grab'});
     }
-    bench.renderer.render(bench.scene,bench.camera); frame=requestAnimationFrame(render);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  frame=requestAnimationFrame(render);
-  return {setHeat:lab.setHeat,rinseBeaker:lab.rinseBeaker,refill:lab.refill,
+  return experimentLoop(bench,render,()=>drag || moving(lab.physics.world) || lab.busy(),
+    ()=>{previous=undefined;},{setHeat:lab.setHeat,rinseBeaker:lab.rinseBeaker,refill:lab.refill,
     eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.39,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
-  };
+    dispose(){unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
+  });
 }
 export const mountG5SolDissolve3D=(canvas,options)=>mount(canvas,'dissolve',options);
 export const mountG5SolType3D=(canvas,options)=>mount(canvas,'solute-type',options);

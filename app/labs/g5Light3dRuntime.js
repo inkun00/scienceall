@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip } from './gripSweep.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -422,6 +424,14 @@ export async function createLightApparatus(q,options={}) {
       if (state.underwater) target.x=s.clamp(target.x,-.735,.735);
     }
     if (q==='lens') { target.y=items[id].home.y; target.z=0; }
+    if(options.directGrip) {
+      // Clear the bench rail with the barrel during a lateral transfer.
+      // The support still collides with the rail and the solver seats it again.
+      const grip=target.clone();
+      if(id==='Laser' && !state.underwater && Math.max(grip.z,pos(id).z)>bounds.zMax-.20)
+        grip.y=Math.max(grip.y,floorY+.14+.105+.006);
+      sweepGrip(physics,items[id].body,grip);
+    }
   }
   // Yaw is about world +Y. Pitch raises the local +X nozzle.
   function aim(id,yaw,pitch=0) {
@@ -514,7 +524,7 @@ export async function createLightApparatus(q,options={}) {
     return state.optics;
   }
   reset(options.initialValue);
-  return {physics,items,get state(){return state;},step,trace,grab,move,release,aim,rotate,reset,
+  return {physics,items,busy:()=>pending || transfer.length,get state(){return state;},step,trace,grab,move,release,aim,rotate,reset,
     toggleBlocker:()=>changeMode('translucent'),toggleSurface:()=>changeMode('diffuse'),
     cycleMedium:()=>changeMode('medium'),toggleSide:flipSide,toggleLens:()=>changeMode('concave'),
     dispose:physics.dispose};
@@ -525,7 +535,7 @@ async function mount(canvas,q,options={}) {
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.5,0,-.74),v(1.5,.88,.74)),
     {direction:v(q==='reflection' ? .65 : -2.2,5,6.7),padding:1.04,minPolar:.001});
   bench.scene.add(model);
-  const lab=await createLightApparatus(q,options);
+  const lab=await createLightApparatus(q,{...options,directGrip:true});
   const bag=createResourceBag(),effects=new THREE.Group();
   bench.scene.add(effects);
   const node=id=>model.getObjectByName(id),targets=[],highlights={},meshes={},supports={};
@@ -757,7 +767,7 @@ async function mount(canvas,q,options={}) {
       mirror.opacity=lab.state.diffuse?1:mirrorOpacity;
     }
   }
-  let drag=null,frame,previous,reading,mode='move',showMode;
+  let drag=null,previous,reading,mode='move',showMode;
   const modeHints={
     move:guide,
     turn:'광원'+(q==='reflection'?'이나 거울':'')+'을 잡고 좌우로 끌어 돌려요. 다른 기구는 끌어 옮길 수 있어요.',
@@ -845,10 +855,10 @@ async function mount(canvas,q,options={}) {
     const lines=[o.message,'관찰 기록 '+lab.state.saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
+
   }
-  frame=requestAnimationFrame(animate);
-  return {
+  return experimentLoop(bench,animate,()=>drag || moving(lab.physics.world) || lab.busy(),
+    ()=>{previous=undefined;},{
     setDragMode,
     toggleBlocker:lab.toggleBlocker,toggleSurface:lab.toggleSurface,cycleMedium:lab.cycleMedium,
     toggleSide:lab.toggleSide,toggleLens:lab.toggleLens,
@@ -861,8 +871,8 @@ async function mount(canvas,q,options={}) {
     },
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);setDragMode('move');},
-    dispose(){cancelAnimationFrame(frame);unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
-  };
+    dispose(){unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
+  });
 }
 export const mountG5LightVisibility3D=(canvas,options)=>mount(canvas,'visibility',options);
 export const mountG5LightStraight3D=(canvas,options)=>mount(canvas,'straight',options);

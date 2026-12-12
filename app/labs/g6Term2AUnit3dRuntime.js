@@ -1,3 +1,4 @@
+import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -98,7 +99,7 @@ async function mount(canvas, q, options={}) {
   }
   const solarGesture=science.createSolarShadowGesture();
   const shadowReading=s=>s.altitude.toFixed(0)+'° · 그림자 '+(100*s.length).toFixed(1)+' cm';
-  let saved,held,candle,ajar,elapsed,current,frame,last,acc=0;
+  let saved,held,candle,ajar,elapsed,current,last,acc=0;
   const plane=new THREE.Plane(),hit=vec(),offset=vec();
   function park(item){
     item.slot=-1;item.onRing=false;
@@ -339,10 +340,13 @@ async function mount(canvas, q, options={}) {
     options.onLiveReading?.(current===guide?'':current);
     const lines=[current,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  reset(options.initialValue);current=guide;frame=requestAnimationFrame(animate);
-  return {
+  reset(options.initialValue);current=guide;
+  return experimentLoop(bench,animate,()=>held || poleDrag || moving(world) ||
+    (q==='products' && landed(items[ids[0]]) && elapsed<1) ||
+    (q==='oxygen-cover' && (items.Cover.slot>=0 ? candle.lit || ajar && candle.oxygen<20.99 : candle.oxygen<20.99)),
+    ()=>{last=undefined;},{
     restoreTilt(){
       poleDrag=null;
       for(const item of Object.values(items))tilt(item,item.standard);
@@ -359,8 +363,8 @@ async function mount(canvas, q, options={}) {
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.93,targetWorld:{x:0,y:.59,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
-  };
+    dispose(){unbind();world.free();bench.dispose([model]);},
+  });
 }
 export const mountG6SeasonShadow3D=(canvas,options)=>mount(canvas,'solar-shadow',options);
 export const mountG6SeasonDaylength3D=(canvas,options)=>mount(canvas,'daylength',options);

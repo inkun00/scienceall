@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip } from './gripSweep.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -74,6 +76,7 @@ export async function createHeatApparatus(q, options={}) {
     if (!target || ![p?.x,p?.y,p?.z].every(Number.isFinite)) return;
     target.set(clamp(p.x,bounds.xMin+.06,bounds.xMax-.06),clamp(p.y,floorY,1.4),
       clamp(p.z,bounds.zMin+.05,bounds.zMax-.05));
+    if(options.directGrip)sweepGrip(physics,items[state.held].body,target);
   }
   function reset(saved) {
     release();
@@ -418,7 +421,7 @@ async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-heat-'+asset+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.55,0,-1.4),v(1.55,1.35,.88)),
     {direction:v(.48,5,6.5),minZoom:.35,maxPolar:1.565});
-  const lab=await createHeatApparatus(q,options);
+  const lab=await createHeatApparatus(q,{...options,directGrip:true});
   const {items,state}=lab, bag=createResourceBag();
   const targets=[], highlights={}, nodes=new Map();
   model.traverse(obj=>{
@@ -492,7 +495,7 @@ async function mount(canvas,q,options={}) {
   for (const [label,x] of labels[q]) bench.createPlaque(label,'#245363',x,.10,.24,.56,.093,-1);
   const board=bench.createWallBoard(0,1.1,-1.3,2.76,.58);
   const plane=new THREE.Plane(), hit=v(), up=v(0,1,0);
-  let carryHeight=.58,drag,previous,frame;
+  let carryHeight=.58,drag,previous;
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown({part,point},_ray,event) {
@@ -584,10 +587,14 @@ async function mount(canvas,q,options={}) {
       '관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length);
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,s.lessons[q][0],lines));
     bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(render);
+
   }
-  frame=requestAnimationFrame(render);
-  return {
+  return experimentLoop(bench,render,()=>drag || moving(lab.physics.world) || state.touching || state.inWater ||
+    (q==='thermometer' && Math.abs(state.temperature-22)>.008) ||
+    state.source || state.probe || state.heating || state.lampPowered ||
+    state.absorberTemperature>22.04 || state.convectionSpeed>.001 || state.minutes>0 ||
+    state.profiles?.some(row=>row.some(t=>t>22.05)),
+    ()=>{previous=undefined;},{
     eyeLevel() {bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus() {lab.reset(); drag=null; bench.showHand(null); bench.setHighlights(highlights,null);},
@@ -598,8 +605,8 @@ async function mount(canvas,q,options={}) {
       if (drag?.goal) {drag.goal.y=height; lab.move(drag.goal);}
     },
     toggleShieldType:lab.toggleShieldType,toggleLamp:lab.toggleLamp,refillHotWater:lab.refillHotWater,
-    dispose() {cancelAnimationFrame(frame); unbind(); lab.dispose(); bag.dispose(); bench.dispose();},
-  };
+    dispose() { unbind(); lab.dispose(); bag.dispose(); bench.dispose();},
+  });
 }
 
 export const mountG5HeatThermometer3D=(canvas,options)=>mount(canvas,'thermometer',options);

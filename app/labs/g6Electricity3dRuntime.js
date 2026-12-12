@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip } from './gripSweep.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -146,6 +148,7 @@ export async function createElectricityApparatus(q, options={}) {
     target=v(THREE.MathUtils.clamp(p.x,bounds.xMin+marginX,bounds.xMax-marginX),
       THREE.MathUtils.clamp(p.y,floorY,1.35),
       THREE.MathUtils.clamp(p.z,bounds.zMin+marginZ,bounds.zMax-marginZ));
+    if(options.directGrip)sweepGrip(physics,items[state.held].body,target);
   }
   function flipCell() {
     if (!items.Cell) return;
@@ -339,7 +342,9 @@ export async function createElectricityApparatus(q, options={}) {
     }
   }
   reset(options.initialValue);
-  return {physics,items,stations,posts,parallelPosts,core,step,grab,move,release,flipCell,togglePower,togglePlug,
+  return {physics,items,stations,posts,parallelPosts,core,step,
+    busy:()=>plugTarget || Number.isFinite(trialStart) || state.power || state.watts>0 ||
+      Math.abs(state.temperature-24)>.02 || falling.size>0,grab,move,release,flipCell,togglePower,togglePlug,
     restoreIron(){
       const {saved,turns}=state;
       reset(saved);state.turns=turns;
@@ -360,7 +365,7 @@ async function mount(canvas,q,options={}) {
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.55,0,-1.48),v(1.55,1.84,1.15)),
     {direction:v(.25,4.8,6.8),minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
-  const lab=await createElectricityApparatus(q,options);
+  const lab=await createElectricityApparatus(q,{...options,directGrip:true});
   const bag=createResourceBag(), effects=new THREE.Group();
   bench.scene.add(effects);
   // preparePart clones highlight materials. Own both the GLB originals and the
@@ -502,7 +507,7 @@ async function mount(canvas,q,options={}) {
   const dropSurfaces=lab.stations.map((_,i)=>node('Station'+i));
   if (lab.posts.length) dropSurfaces.push(node('Detail24'),node('Detail25'));
   const plane=new THREE.Plane(),offset=v(),hit=v(),up=v(0,1,0);
-  let drag=null,frame,previous;
+  let drag=null,previous;
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown({part,point}) {
@@ -585,20 +590,20 @@ async function mount(canvas,q,options={}) {
     const lines=[state.message,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
+
   }
-  frame=requestAnimationFrame(animate);
-  return {
+  return experimentLoop(bench,animate,()=>drag || moving(lab.physics.world) || lab.busy(),
+    ()=>{previous=undefined;},{
     restoreIron:lab.restoreIron,togglePower:lab.togglePower,toggleTurns:lab.toggleTurns,flipCell:lab.flipCell,
     flipPolarity:lab.flipPolarity,togglePlug:lab.togglePlug,
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.94,targetWorld:{x:0,y:.47,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){delete canvas.dataset.pickedItem;drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(guide);},
     dispose(){
-      cancelAnimationFrame(frame);keys.abort();unbind();effects.removeFromParent();
+      keys.abort();unbind();effects.removeFromParent();
       model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();
     },
-  };
+  });
 }
 
 export const mountG6ElecLoop3D=(canvas,options)=>mount(canvas,'closed-loop',options);

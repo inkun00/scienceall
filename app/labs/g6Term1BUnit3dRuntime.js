@@ -1,3 +1,4 @@
+import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,38 +10,55 @@ const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const dt=1/120;
 const controls={cells:'Focus','sun-path':'Time','star-path':'Time','day-night':'Globe'};
 
-function drawSection(ctx,w,h,q,i,sharpness) {
+function drawSection(ctx,w,h,q,i,sharpness,zoom=false) {
   ctx.fillStyle='#eef1d4';ctx.fillRect(0,0,w,h);
   if(i<0) return;
   ctx.save();
-  ctx.filter='blur('+Math.round((1-sharpness)*15)+'px)';
+  ctx.translate(w/2,h/2);
+  const scale=Math.min(w/768,h/224);
+  ctx.scale(scale,scale);
+  ctx.translate(-384,-112);
+  w=768;h=224;
+  ctx.filter='blur('+Math.round((1-sharpness)*20)+'px)';
   function oval(x,y,rx,ry,color) {
     ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
   }
   if(q==='cells') {
+    // Centre on the same pair of guard cells, preserving focus at both scales.
+    ctx.translate(w/2,h/2);
+    const magnification=zoom?2.9:1.85;
+    ctx.scale(magnification,magnification);
+    ctx.translate(-380,-164);
     for(let row=-1;row<5;row++) for(let col=-1;col<6;col++) {
       const x=col*155+(row%2)*75,y=row*66;
       ctx.lineWidth=5;ctx.strokeStyle=i?'#769458':'#946e84';
       ctx.beginPath();ctx.roundRect(x,y,154,65,17);ctx.stroke();
       if(!i) oval(x+36,y+27,10,7,'#714062');
       else if((row+col)%2===0) {
-        for(const dx of [-11,11]){
-          oval(x+70+dx,y+32,10,21,'#72a647');
-          for(const dy of [-10,2,13]) oval(x+70+dx,y+32+dy,4,3,'#315c2e');
+        for(const sign of [-1,1]){
+          ctx.save();ctx.translate(x+70,y+32);ctx.scale(sign,1);
+          ctx.fillStyle='#92c660';ctx.strokeStyle='#48722e';ctx.lineWidth=1.4;
+          ctx.beginPath();ctx.moveTo(1,-22);
+          ctx.bezierCurveTo(31,-27,31,27,1,22);
+          ctx.bezierCurveTo(-5,20,14,0,1,-18);
+          ctx.closePath();ctx.fill();ctx.stroke();
+          for(const [cx,cy] of [[8,-16],[14,-9],[13,1],[16,9],[8,16]])
+            oval(cx,cy,3.2,2.8,'#235924');
+          ctx.restore();
         }
-        oval(x+70,y+32,3,16,'#405336');
+        oval(x+70,y+32,3.5,16,'#405336');
       }
     }
   } else {
     const stem=q==='stems';
-    const radius=stem?90:53+17*i;
+    const radius=stem?96:72+15*i;
     oval(w/2,h/2,radius*1.65,radius,stem?'#83ae69':['#709555','#86ab58','#dd6045'][i]);
     oval(w/2,h/2,radius*1.32,radius*.79,stem?'#dbdba4':'#f1d69b');
     const count=stem?6:8;
     for(let j=0;j<count;j++){
       const a=j*2*Math.PI/count;
       oval(w/2+radius*(stem?1.19:.60)*Math.cos(a),h/2+radius*(stem?.68:.45)*Math.sin(a),
-        stem?9:5+2*i,stem?8:4+2*i,stem?'#b62e32':i===2?'#704e34':'#b49b68');
+        stem?12:8+2*i,stem?11:7+2*i,stem?'#b62e32':i===2?'#704e34':'#936231');
     }
   }
   ctx.restore();
@@ -93,6 +111,29 @@ async function mount(canvas,q,options={}) {
   const board=bench.createWallBoard(0,1.61,-1.48,2.85,.50);
   const screen=['cells','stems','flower-fruit'].includes(q)
     ? bench.createWallBoard(0,q==='cells'?.98:1.02,q==='cells'?-.41:-.66,q==='cells'?.81:1.0,.39):null;
+  let detailCanvas,section;
+  function updateSection(i,sharpness=1){
+    const key=i+'|'+Math.round(100*sharpness);
+    if(section?.key===key)return;
+    section={key,i,sharpness};
+    screen(key,(ctx,w,h)=>drawSection(ctx,w,h,q,i,sharpness));
+    paintDetail();
+  }
+  function paintDetail(){
+    if(!detailCanvas || !section)return;
+    const {i,sharpness}=section;
+    const caption=detailCanvas.nextElementSibling;
+    const ready=i>=0;
+    detailCanvas.hidden=!ready;
+    if(ready)drawSection(detailCanvas.getContext('2d'),detailCanvas.width,detailCanvas.height,q,i,sharpness,true);
+    const description=!ready?(q==='stems'?'색소가 올라오면 줄기 끝에 확대경을 놓으세요.':'표본을 관찰대에 올려 보세요.')
+      :q==='cells'?(sharpness<=.90?'초점 손잡이를 움직여 그림을 선명하게 맞춰요.':
+        i?'잎 표피 · 기공 양쪽 공변세포 속에 초록색 엽록체가 보여요.':'양파 표피 · 세포벽 안에 보라색 핵이 보여요.')
+      :q==='stems'?'줄기 단면 · 붉게 물든 물관이 둘레를 따라 놓여 있어요.'
+      :science.flowerSection(i);
+    detailCanvas.setAttribute('aria-label',description);
+    caption.textContent=description;
+  }
   const plaque=(label,x,z,w=.52)=>bench.createPlaque(label,'#245363',x,.11,z,w,.085,-1);
   if(!earth && q!=='stems') ids.forEach((id,i)=>plaque(labels[i],items[id].home.x,q==='cells'?.43:.69));
   if(q==='star-path'){plaque('북두칠성',-.65,.30);plaque('북극성',0,.30);plaque('카시오페이아자리',.65,.30);}
@@ -126,7 +167,7 @@ async function mount(canvas,q,options={}) {
   }
   const sight=q==='orbit'?new THREE.ArrowHelper(vec(1),vec(),.38,0xffcd4f,.08,.05):null;
   if(sight) model.add(sight);
-  let saved,held,setting,elapsed,times,engaged,current,frame,previous,acc=0;
+  let saved,held,setting,elapsed,times,engaged,current,previous,acc=0;
   let origin,notice;
   const plane=new THREE.Plane(),hit=vec(),offset=vec();
   function park(id){
@@ -143,7 +184,7 @@ async function mount(canvas,q,options={}) {
     bench.showHand(null);bench.setHighlights(highlights,null);options.onChange?.(saved);
   }
   function log(i,value){
-    if(saved.entries[i]===value) return;
+    if((held && held===handle) || saved.entries[i]===value) return;
     const entries=saved.entries.slice();entries[i]=value;saved=science.record(q,{...saved,entries});
     options.onChange?.(saved);
   }
@@ -155,7 +196,15 @@ async function mount(canvas,q,options={}) {
     if(!held) return;
     const id=held,item=items[id],p=item.mesh.position;
     held=null;bench.showHand(null);
-    if(id===handle) return;
+    if(id===handle){
+      if(cancelled){
+        setting=origin.setting;
+        engaged=origin.engaged;
+        notice='조작을 취소해 이전 값으로 돌아왔어요.';
+      }
+      observe();
+      return;
+    }
     if(cancelled){
       park(id);item.socket=origin.socket;p.copy(origin.p);
       item.body.setTranslation(p,true);item.body.setNextKinematicTranslation(p);
@@ -190,7 +239,7 @@ async function mount(canvas,q,options={}) {
     onItemDown(pick){
       held=pick.part;
       const item=items[held];
-      origin={socket:item.socket,p:item.mesh.position.clone(),dynamic:item.body.isDynamic()};
+      origin={setting,engaged,socket:item.socket,p:item.mesh.position.clone(),dynamic:item.body.isDynamic()};
       notice='';item.socket=null;
       item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
@@ -199,13 +248,18 @@ async function mount(canvas,q,options={}) {
     onItemMove(ray,e,dx){
       if(!held) return;
       if(held===handle) engaged=true;
-      if(held==='Globe'){setting+=dx/canvas.clientWidth*2;return;}
+      if(held==='Globe'){
+        setting+=dx/canvas.clientWidth*2;
+        node('Globe').rotation.y=setting*2*Math.PI;
+        return;
+      }
       if(!ray.ray.intersectPlane(plane,hit)) return;
       hit.add(offset);
       if(held===handle) {
         setting=science.clamp((hit.x+.78)/1.56,0,1);
         const mark=Math.round(setting*2)/2;
         if(held==='Time' && Math.abs(setting-mark)<.005) setting=mark;
+        items[held].mesh.position.x=1.56*setting-.78;
       }
       else items[held].mesh.position.set(science.clamp(hit.x,-1.38,1.38),
         held==='Lens'?.86:q==='cells'?.54:q==='orbit'?.215:.40,science.clamp(hit.z,-1.17,1.17));
@@ -216,7 +270,7 @@ async function mount(canvas,q,options={}) {
     current=guide;
     if(q==='cells'||q==='flower-fruit'){
       const i=ids.findIndex(landed),sharp=i>=0&&q==='cells'?science.clarity(i,setting):1;
-      screen(i+'|'+Math.round(100*sharp),(ctx,w,h)=>drawSection(ctx,w,h,q,i,sharp));
+      updateSection(i,sharp);
       if(i>=0){
         if(q==='cells'){
           current=labels[i]+' · 선명도 '+Math.round(100*sharp)+'%';
@@ -250,7 +304,7 @@ async function mount(canvas,q,options={}) {
         const m=node('Dye'+j);m.visible=height>.001;m.scale.y=height;m.position.y=height/2;
       }
       const inspecting=elapsed===5 && landed('Stem') && landed('Lens');
-      screen(String(Boolean(inspecting)),(ctx,w,h)=>drawSection(ctx,w,h,q,inspecting?0:-1,1));
+      updateSection(inspecting?0:-1);
       current='물관을 따라 '+Math.round(height*100)+' cm 상승';
       if(elapsed===5) log(0,current);
       if(inspecting) log(1,'단면 둘레에 붉게 물든 물관');
@@ -312,14 +366,18 @@ async function mount(canvas,q,options={}) {
     }
     const lines=[current,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  reset(options.initialValue);observe();frame=requestAnimationFrame(animate);
-  return {
+  reset(options.initialValue);observe();
+  return experimentLoop(bench,animate,()=>held || moving(world) || current!==lastReading ||
+    (q==='stems' && landed('Stem') && elapsed<5) ||
+    (['roots','leaves'].includes(q) && ids.some((id,i)=>landed(id) && times[i]<5)),
+    ()=>{previous=undefined;},{
+    connectSection(el){detailCanvas=el;paintDetail();},
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.93,targetWorld:{x:0,y:.59,z:0}});},
     resetCamera:bench.cameraRig.reset,resetApparatus(){reset();options.onHint?.(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
-  };
+    dispose(){unbind();world.free();bench.dispose([model]);},
+  });
 }
 
 export const mountG6PlantCells3D=(canvas,options)=>mount(canvas,'cells',options);

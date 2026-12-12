@@ -1,3 +1,4 @@
+import { experimentLoop, moving } from './experimentLoop.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { fallingBead, waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
@@ -83,7 +84,7 @@ async function mount(canvas,q,options={}) {
     paved.position.x=.24*garden;paved.visible=garden<1;
     boundary.position.set(.48*garden-.24,.19,.21);
   }
-  let thermometer,reading=guide,frame,last,acc=0;
+  let thermometer,reading=guide,last,acc=0;
   const plane=new THREE.Plane(), hit=vec(), offset=vec();
   function move(item,p,dynamic){
     item.mesh.position.copy(p);
@@ -283,15 +284,18 @@ async function mount(canvas,q,options={}) {
     options.onLiveReading?.(reading===guide?'':reading);
     const lines=[reading,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  reset(options.initialValue);frame=requestAnimationFrame(animate);
-  return {
+  reset(options.initialValue);
+  return experimentLoop(bench,animate,()=>held || boundaryDrag || moving(world) ||
+    (q==='rain-design' && rainTime>=0 && rainTime<2) ||
+    (q==='heat-survey' && Math.abs(thermometer-(science.surfaceTemperature(items.find(settled)?.slot)??25))>.005),
+    ()=>{last=undefined;},{
     startRain,
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.94,targetWorld:{x:0,y:.47,z:0}});},
     resetCamera:bench.cameraRig.reset,resetApparatus(){reset();options.onHint?.(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
-  };
+    dispose(){unbind();world.free();bench.dispose([model]);},
+  });
 }
 export { mountG6ElecLoop3D, mountG6ElecConductor3D, mountG6ElecSeries3D,
   mountG6ElecMagnet3D, mountG6ElecEfficient3D } from './g6Electricity3dRuntime.js';

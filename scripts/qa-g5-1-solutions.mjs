@@ -1,3 +1,4 @@
+import { waitForPaints } from './qa-paint.mjs';
 // Node 22.12+. Build the current checkout before running the production server.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -121,15 +122,11 @@ function observeScene() {
     scene.onAfterRender=function(renderer,world,camera,...rest) {
       original.call(this,renderer,world,camera,...rest);
       if(!renderer.domElement.matches('.air-scale-surface canvas') || !renderer.domElement.getBoundingClientRect().width) return;
-      window.qaFrame=(window.qaFrame||0)+1;
       window.qaView={scene,camera,canvas:renderer.domElement};
     };
   });
 }
-async function frames(n) {
-  const start=await read(()=>window.qaFrame);
-  await until('render '+n+' frames',()=>read(end=>window.qaFrame>=end,start+n),Math.max(18000,n*550));
-}
+const frames=n=>waitForPaints(read,n);
 async function geometry(id,local=[0,0,0],worldPoint=null,pick=false) {
   return read((id,local,worldPoint,pick)=>{
     const {scene,camera,canvas}=window.qaView;
@@ -428,6 +425,18 @@ async function reset(q,initial,local=false) {
 }
 async function checkCameraReset(q) {
   const position=()=>read(()=>window.qaView.camera.position.toArray());
+  // A released stirring rod can still be toppling. Compare camera views
+  // only after the actual rod settles, with the same displacement limit.
+  if(parts[q].includes('Rod')){
+    let last=(await geometry('Rod')).origin, consecutive=0;
+    await until('rod settles before camera comparison',async()=>{
+      await frames(6);
+      const p=(await geometry('Rod')).origin;
+      consecutive=Math.hypot(...p.map((v,i)=>v-last[i]))<.002 ? consecutive+1 : 0;
+      last=p;
+      return consecutive>=3;
+    });
+  }
   const before=await position(),apparatus=await positions(q),records=await entries(q);
   await button('눈높이에서 보기');await frames(30);
   const eye=await position();

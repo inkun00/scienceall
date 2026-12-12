@@ -7,11 +7,17 @@ import { activityKeyFor, hasExperiment, labFor } from './labs/index.js';
 import { GasPilotRoom } from './labs/GasPilotRoom.jsx';
 import { Collection, Home, LabScreen, UnitScreen } from './Screens.jsx';
 import { Report } from './Report.jsx';
-import { newProgress, newRecordId, readProgress, updateExperiment, updateProgress } from './storage.js';
+import {
+  addNotebookEntry, newProgress, newRecordId, notesFor, readProgress,
+  removeNotebookEntry, updateExperiment, updateProgress,
+} from './storage.js';
+import { campaign, nextMission, updateQuestRecord } from './campaign.js';
+import { ExpeditionMap, PlayerBadge } from './Expedition.jsx';
 import './style.css';
+import './campaign.css';
 
 const nav = [
-  ['home', 'compass', '단원 탐험'], ['lab', 'lab', '실험실'], ['collection', 'book', '도감'], ['report', 'records', '학습 기록'],
+  ['home', 'compass', '단원 탐험'], ['map','flag','탐험 지도'], ['lab', 'lab', '실험실'], ['collection', 'book', '도감'], ['report', 'records', '학습 기록'],
 ];
 
 function currentRoute() {
@@ -85,29 +91,45 @@ function App() {
   }
 
   function startQuest(unit, quest) {
-    setProgress((previous) => ({ ...previous, last: { unit: unit.id, quest: quest.id } }));
+    setProgress((previous) => ({ ...previous, [progress.demo ? 'demoLast' : 'last']: { unit: unit.id, quest: quest.id } }));
     navigate(`quest/${unit.id}/${quest.id}`);
   }
 
   function addNote(text) {
     const id = newRecordId();
-    setProgress((previous) => previous.notebook.some((entry) => entry.text === text) ? previous
-      : { ...previous, notebook: [{ id, text }, ...previous.notebook] });
+    setProgress(previous => addNotebookEntry(previous, mode, { id, text }));
   }
 
   const mode = progress?.demo ? 'demoRecords' : 'records';
   const records = progress?.[mode] ?? {};
+  const last = progress?.demo ? progress.demoLast : progress?.last;
+  const game = campaign(records);
   const earned = earnedTools(records);
   const activeUnit = units.find((unit) => unit.id === route.ids[0]);
   const activeQuest = activeUnit?.quests.find((quest) => quest.id === route.ids[1]);
-  const activeNav = ['lab', 'collection', 'report'].includes(route.name) ? route.name : 'home';
+  const activeNav = ['map', 'lab', 'collection', 'report'].includes(route.name) ? route.name : 'home';
   const openUnit = (unit) => {
     selectSemester(`${unit.grade}-${unit.term}`);
     navigate(`unit/${unit.id}`);
   };
   const openLab = () => navigate('lab/free');
   const exitDemo = () => setProgress((previous) => ({ ...previous, demo: false }));
-  const enterDemo = () => setProgress((previous) => ({ ...previous, demo: true }));
+  const enterDemo = () => setProgress((previous) => ({
+    ...previous, demo: true,
+    demoLast: activeQuest ? { unit: activeUnit.id, quest: activeQuest.id } : previous.demoLast,
+  }));
+
+  function beginDemo() {
+    const mission = nextMission(progress.demoRecords, progress.demoLast);
+    if (!mission) {
+      enterDemo();
+      navigate('map');
+      return;
+    }
+    const {unit, quest} = mission;
+    setProgress((state) => ({ ...state, demo: true, demoLast: {unit:unit.id, quest:quest.id} }));
+    navigate('quest/' + questKey(unit, quest));
+  }
 
   function changeActivity(key, value) {
     const sourceRunId = progress?.activities[key]?.experimentRunId;
@@ -118,6 +140,17 @@ function App() {
       return { ...previous, activities: { ...previous.activities, [key]: activity } };
     });
   }
+
+  // Remember direct quest links too. Incoming saves from other tabs must
+  // not trigger another navigation write.
+  const profileReady = Boolean(progress);
+  useEffect(() => {
+    if (!profileReady || route.name !== 'quest' || !activeQuest) return;
+    if (last?.unit === activeUnit.id && last?.quest === activeQuest.id) return;
+    setProgress(previous => ({
+      ...previous, [mode === 'demoRecords' ? 'demoLast' : 'last']: {unit:activeUnit.id, quest:activeQuest.id},
+    }));
+  }, [route, profileReady]);
 
   let screen;
   if (!progress) screen = <p className="empty-panel" role="status">탐사 기록을 여는 중이에요…</p>;
@@ -132,12 +165,12 @@ function App() {
       const prior = prerequisiteFor(activeUnit, activeQuest);
       const priorLab = labFor(prior?.unit, prior?.quest);
       const priorKey = priorLab && prior.quest.activity.kind !== 'sound' ? `${originalKey}/prior/${priorLab.version ?? 'visual'}` : `${originalKey}/prior`;
-      screen = <Quest key={`${mode}/${activityKey}`} unit={activeUnit} quest={activeQuest} record={records[key]} earned={earned}
+      screen = <Quest key={`${mode}/${activityKey}`} unit={activeUnit} quest={activeQuest} record={records[key]} records={records} earned={earned}
         visualLab={visualLab}
         activityState={progress.activities[activityKey]} changeActivity={(value) => changeActivity(activityKey, value)}
         practiceState={progress.activities[practiceKey]} changePractice={(value) => changeActivity(practiceKey, value)}
         priorState={progress.activities[priorKey]} changePrior={(value) => changeActivity(priorKey, value)}
-        changeRecord={(update) => setProgress((previous) => ({ ...previous, [mode]: { ...previous[mode], [key]: update(previous[mode][key] ?? {}) } }))}
+        changeRecord={(update) => setProgress((previous) => updateQuestRecord(previous, mode, key, update))}
         demo={progress.demo} apiReady={apiReady} startDemo={enterDemo} onNote={addNote} openLab={openLab}
         goBack={() => openUnit(activeUnit)} goNext={() => {
           const next = activeUnit.quests.find((quest) => records[questKey(activeUnit, quest)]?.stage !== 'confirmed');
@@ -145,6 +178,10 @@ function App() {
         }} />;
       break;
     }
+    case 'map':
+      screen = <ExpeditionMap records={records} demo={progress.demo} selected={route.ids[0]} last={last}
+        openUnit={openUnit} startQuest={startQuest}/>;
+      break;
     case 'unit':
       if (activeUnit) screen = <UnitScreen key={activeUnit.id} unit={activeUnit} records={records} demo={progress.demo}
         openQuest={(quest) => startQuest(activeUnit, quest)} home={() => {
@@ -153,11 +190,13 @@ function App() {
         }} report={() => navigate(`report/${activeUnit.id}`)} openPilot={() => navigate('lab')} />;
       break;
     case 'collection':
-      screen = <Collection records={records} navigate={navigate} openUnit={openUnit} notes={progress.notebook} removeNote={(id) => setProgress((previous) => ({ ...previous, notebook: previous.notebook.filter((note) => note.id !== id) }))} />;
+      screen = <Collection key={mode} records={records} navigate={navigate} openUnit={openUnit}
+        demo={progress.demo} notes={notesFor(progress, mode)}
+        removeNote={id => setProgress(previous => removeNotebookEntry(previous, mode, id))} />;
       break;
     case 'lab': {
       if (route.ids[0] !== 'free' && featured) {
-        screen = <GasPilotRoom unit={featured} selectedId={route.ids[0]} profile={mode} activityStates={progress.activities} changeActivity={changeActivity} earned={earned}
+        screen = <GasPilotRoom key={mode} unit={featured} selectedId={route.ids[0]} profile={mode} activityStates={progress.activities} changeActivity={changeActivity} earned={earned}
           openQuest={(quest) => startQuest(featured, quest)} openUnit={() => openUnit(featured)} openFree={openLab} />;
         break;
       }
@@ -165,20 +204,20 @@ function App() {
       const unit = units.find((u) => u.id === (waterBench ? 'g4-1-water-states' : route.ids[1]));
       const quest = unit?.quests.find((q) => q.id === (waterBench ? 'freezing-measurement' : route.ids[2]) && hasExperiment(unit, q));
       const key = quest && activityKeyFor(mode, unit, quest);
-      screen = <LabScreen value={progress.activities[`${mode}/free`]} change={(value) => changeActivity(`${mode}/free`, value)} earned={earned} addNote={addNote}
+      screen = <LabScreen key={mode} value={progress.activities[`${mode}/free`]} change={(value) => changeActivity(`${mode}/free`, value)} earned={earned} addNote={addNote}
         unit={unit} quest={quest} waterBench={waterBench} experimentValue={progress.activities[key]} changeExperiment={(next) => changeActivity(key, next)}
         selectExperiment={(id) => navigate(id ? `lab/free/${id}` : 'lab/free')} back={() => {
-        if (progress.last?.unit && progress.last?.quest) navigate(`quest/${progress.last.unit}/${progress.last.quest}`);
+        if (last?.unit && last?.quest) navigate(`quest/${last.unit}/${last.quest}`);
         else navigate('lab');
       }} />;
       break;
     }
     case 'report':
-      screen = <Report key={activeUnit?.id ?? 'default'} initialUnit={activeUnit ?? units.find((unit) => unit.id === progress.last?.unit)} records={records} demo={progress.demo}
+      screen = <Report key={activeUnit?.id ?? 'default'} initialUnit={activeUnit ?? units.find((unit) => unit.id === last?.unit)} records={records} demo={progress.demo}
         mode={progress.pdfMode} changeMode={(pdfMode) => setProgress((previous) => ({ ...previous, pdfMode }))} />;
       break;
   }
-  if (!screen) screen = <Home records={records} progress={progress} openUnit={openUnit} startQuest={startQuest} navigate={navigate}
+  if (!screen) screen = <Home records={records} last={last} demo={progress.demo} enterDemo={beginDemo} apiReady={apiReady} openUnit={openUnit} startQuest={startQuest} navigate={navigate}
     selectedSemester={selectedSemester} selectSemester={selectSemester} />;
 
   return <>
@@ -186,8 +225,9 @@ function App() {
     <header className="masthead"><div className="masthead-inner">
       <a className="brand" href="#home"><span className="brand-icon"><Icon name="flask" size={23} /></span><span>과학 탐사대</span></a>
       <nav className="main-nav" aria-label="주 메뉴">{nav.map(([routeName, icon, label]) => <a key={routeName} href={`#${routeName}`} aria-current={activeNav === routeName ? 'page' : undefined}><Icon name={icon} size={19} /><span>{label}</span></a>)}</nav>
-      <div className="header-tools">{progress?.demo ? <button type="button" className="mode-toggle" onClick={exitDemo}>체험 모드 끄기</button>
-        : <span className="local-chip"><span /> 이 기기에 저장</span>}</div>
+      <div className="header-tools">{progress && <PlayerBadge game={game} demo={progress.demo}/>}
+        {progress?.demo ? <button type="button" className="mode-toggle" onClick={exitDemo}>체험 모드 끄기</button>
+        : <span className="local-chip"><span /> {storageIssue ? '저장 일시 중단' : '이 기기에 저장'}</span>}</div>
     </div></header>
     <main id="main-content" className="page-shell" tabIndex={-1}>
       {storageIssue && <p className="storage-warning" role="status">브라우저에서 기록을 저장할 수 없어요. 저장 설정을 확인해 주세요.</p>}

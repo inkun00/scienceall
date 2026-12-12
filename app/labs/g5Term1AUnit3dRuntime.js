@@ -1,3 +1,4 @@
+import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lessons, record } from '../physics/g5Term1AUnit3d.js';
@@ -62,7 +63,7 @@ async function mount(canvas,quest,options={}) {
   const activity=createActivity(
     {quest,node,move,home,vec,plaque,options,bench,effects,targets,highlights,physics,register});
 
-  let state,held=null,frame,lastStep,lastSave,dirty=false;
+  let state,held=null,lastStep,lastSave,dirty=false;
   const target=vec(),hit=vec(),offset=vec(),plane=new THREE.Plane();
   function refresh(message) {
     if (tank) canvas.toggleAttribute('data-strata-cup-held', Boolean(held && held!=='Hand'));
@@ -204,11 +205,12 @@ async function mount(canvas,quest,options={}) {
       bench.showHand({x:p.x+.06,y:p.y+.09,z:p.z+.06,pose:'grab'});
     }
     bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
+
   }
   reset(options.initialValue);
-  frame=requestAnimationFrame(animate);
-  return {
+  return experimentLoop(bench,animate,()=>held || dirty || state.stage===3 || state.sinking?.length ||
+    activity.busy?.() || (physics && moving(physics.world)),
+    ()=>{lastStep=performance.now();},{
     infer(i,answer) {if (!held && activity.infer) publish(activity.infer(state,i,answer));},
     setSandDensity(density) {
       if (!tank || held || state.remaining[1]!==capacity || !sandDensities.includes(density)) return;
@@ -229,7 +231,7 @@ async function mount(canvas,quest,options={}) {
     resetApparatus(){reset();options.onHint?.(guide);},
     dispose(){
       if (tank) canvas.removeAttribute('data-strata-cup-held');
-      cancelAnimationFrame(frame);
+
       unbind();
       window.removeEventListener('blur',interrupt);
       document.removeEventListener('visibilitychange',visibilityChanged);
@@ -239,7 +241,7 @@ async function mount(canvas,quest,options={}) {
       physics?.dispose();
       bench.dispose([model,effects]);
     },
-  };
+  });
 }
 export const mountG5StrataDeposition3D=(canvas,options)=>mount(canvas,'deposition',options);
 export const mountG5StrataLayers3D=(canvas,options)=>mount(canvas,'layers',options);

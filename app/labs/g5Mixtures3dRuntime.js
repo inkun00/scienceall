@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip, rememberPose } from './gripSweep.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -64,20 +66,36 @@ export async function createMixturesApparatus(q,options={}) {
     state.puddle={x:p.x,z:p.z};
   }
   const experiment=build({physics,items,item,cup,lip,over,state,warn,spill,restorePart});
+  let rollback;
   function release(cancelled=false) {
+    if(cancelled)rollback?.();
+    rollback=null;
     experiment.release?.(state.held,cancelled);
     if(state.held) physics.pullBodyToward(items[state.held].body,null);
     state.held=null; target=null;
   }
   function grab(id) {
     if(!items[id]) return false;
-    release(true); state.held=id; experiment.grab?.(id); publish(); target=v().copy(pos(items[id])); items[id].tilt=0;
+    release(true);
+    const restore=rememberPose(items[id].body);
+    const {tilt}=items[id], {opening,mixing}=state;
+    rollback=()=>{
+      restore();
+      items[id].tilt=tilt;
+      if(id==='Valve')state.opening=opening;
+      if(id==='Funnel')state.mixing=mixing;
+    };
+    state.held=id; experiment.grab?.(id); publish(); target=v().copy(pos(items[id])); items[id].tilt=0;
     return true;
   }
   function move(point) {
     if(target && [point?.x,point?.y,point?.z].every(Number.isFinite)) {
       target=physics.clampToBounds(point,.025);
       if(state.held==='Paper') target.y=items.Paper.home.y;
+      if(options.directGrip && state.held!=='Valve'){
+        const load=experiment.followers?.(state.held);
+        sweepGrip(physics,items[state.held].body,target,load);
+      }
     }
   }
   function setTilt(id,radians) {
@@ -155,6 +173,9 @@ function sieve({physics,items,item,cup,lip,state}) {
       const outward=v().copy(p).sub(pos(items.Sample)); outward.y=0;
       mouth.addScaledVector(outward.normalize(),radius+.008);
       mouth.z+=(i%4-1.5)*.045;
+      // A new particle cannot occupy the volume of the previous one.
+      // At the gravel diameter the nominal release interval is too short.
+      if(grains.some(g=>mouth.distanceTo(pos(g))<radius+g.radius+.002))return;
       const grain=physics.addDynamicBody({x:mouth.x,y:mouth.y,z:mouth.z,shape:RAPIER.ColliderDesc.ball(radius),
         density:1.8,friction:.52,restitution:.012,linearDamping:.15});
       grains.push({...grain,radius,above:new Set(),visited:new Set()}); timer=.105;
@@ -216,7 +237,28 @@ function magnet({physics,item,state,restorePart}) {
     state.iron=state.plastic=0;
     for(const piece of irons) Object.assign(piece,{pickup:null,delivered:false,pending:false});
   }
+  // The field and contacts can move more than the selected piece. A
+  // cancelled gesture must also restore the evidence for previous deliveries.
+  let undoSort;
   function grab(id) {
+    const before={iron:state.iron,plastic:state.plastic,past:[...state.past],
+      saved:{...state.saved,entries:[...state.saved.entries]}};
+    const undo=[magnet,...irons,...plastics].map(piece=>{
+      const {body,delivered,pending,pickup}=piece;
+      const pose=rememberPose(body), linear=body.linvel(), angular=body.angvel();
+      return ()=>{
+        pose();
+        body.setLinvel(linear,true);
+        body.setAngvel(angular,true);
+        if(irons.includes(piece))Object.assign(piece,{delivered,pending,pickup});
+      };
+    });
+    undoSort=()=>{
+      undo.forEach(restore=>restore());
+      physics.world.propagateModifiedBodyPositionsToColliders();
+      Object.assign(state,before);
+      returning=false;
+    };
     returning=id==='Magnet' && aboveBin(pos(magnet));
     const i=irons.findIndex(piece=>piece.id===id);
     if(i>=0) {
@@ -232,16 +274,26 @@ function magnet({physics,item,state,restorePart}) {
     return irons.some(other=>!seen.has(other) && physics.hasContact(piece.collider,other.collider) && attached(other,seen));
   }
   function release(id,cancelled) {
+    const restore=undoSort;
+    undoSort=null;
+    if(cancelled){restore?.();return;}
     if(id!=='Magnet') return;
     for(const piece of irons) {
       const p=pos(piece);
-      if(!cancelled && piece.pickup && aboveBin(p) && p.y>.25 &&
+      if(piece.pickup && aboveBin(p) && p.y>.25 &&
           Math.hypot(p.x-piece.pickup.x,p.z-piece.pickup.z)>.10 &&
           attached(piece)) piece.pending=true;
       piece.pickup=null;
     }
   }
-  return {refill,grab,release,advance() {
+  // Include only pieces already connected to a pole by physical contact.
+  // Sweep the whole chain against the rim. The field and gravity continue
+  // to resolve slip and separation between input events.
+  function followers(id){
+    if(id!=='Magnet' || returning)return [];
+    return irons.filter(piece=>piece.pickup && attached(piece)).map(piece=>piece.body);
+  }
+  return {refill,grab,release,followers,advance() {
     if(!near(pos(magnet),.99,centerZ,.56)) returning=false;
     state.plastic=plastics.filter(inside).length;
     state.iron=irons.filter(inside).length;
@@ -693,7 +745,7 @@ async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-mix-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.55,0,-1.40),v(1.55,1.35,.88)),
     {direction:v(.18,5.4,6.5),padding:1,minZoom:.35,maxPolar:1.565});
-  const lab=await createMixturesApparatus(q,options);
+  const lab=await createMixturesApparatus(q,{...options,directGrip:true});
   const {state,items}=lab, bag=createResourceBag(), effects=new THREE.Group();
   const nodes=new Map(), targets=[],highlights={};
   bench.scene.add(model,effects);
@@ -833,7 +885,7 @@ async function mount(canvas,q,options={}) {
   for(const [label,x] of labels[q]) bench.createPlaque(label,'#27545e',x,.13,q==='clean-water' ? .68 : .18,.51,.10,-1);
   const board=bench.createWallBoard(0,1.06,-1.33,2.70,.53);
   const plane=new THREE.Plane(), hit=v();
-  let drag=null,frame,previous,disposed=false;
+  let drag=null,previous,disposed=false;
   // Raise the carried pieces before reaching the rim, including on one-finger drags.
   const magnetHeight=p=>.235+.29*clamp((.89-Math.hypot(p.x-.99,p.z-centerZ))/.32,0,1);
   function adjust(dx,dy) {
@@ -933,16 +985,20 @@ async function mount(canvas,q,options={}) {
     if(q==='sieve') reading='받침 모래 '+(state.inventory.bin[0]+state.inventory.bin[1])+'개 · 밖에 떨어진 알갱이 '+state.spilledGrains+'개';
     const lines=[state.warning||reading,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    bench.renderer.render(bench.scene,bench.camera); frame=requestAnimationFrame(render);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  frame=requestAnimationFrame(render);
-  return {eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.40,z:0}});},
+  return experimentLoop(bench,render,()=>drag || moving(lab.physics.world) || state.streams.length || state.grainFlows.length ||
+    state.mixing>0 || state.columnWater>0 ||
+    (q==='salt-sand' && (state.mass.Dish.water>0 ||
+      Math.abs(state.temperature-(state.onHeater?100:20))>.05 ||
+      Object.values(state.mass).some(m=>m.saltSolid>0 && m.saltDissolved+.0001<.36*m.water))),
+    ()=>{previous=undefined;},{eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.40,z:0}});},
     adjust,refill:lab.refill,toggleValve:lab.toggleValve,resetCamera:bench.cameraRig.reset,
     resetApparatus(){drag=null;lab.reset();bench.showHand(null);options.onHint?.(guide);},
     dispose(){
       if(disposed) return;
-      disposed=true;cancelAnimationFrame(frame);unbind();lab.dispose();bag.dispose();bench.dispose();
-    }};
+      disposed=true;unbind();lab.dispose();bag.dispose();bench.dispose();
+    }});
 }
 
 export const mountG5MixSieve3D=(canvas,options)=>mount(canvas,'sieve',options);

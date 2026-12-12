@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip, rememberPose } from './gripSweep.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
@@ -103,7 +105,10 @@ export async function createAcidsApparatus(q, options={}) {
     state.saved=s.record(q,{...state.saved,entries});
     publish();
   }
-  function release() {
+  let rollback;
+  function release(cancelled=false) {
+    if(cancelled)rollback?.();
+    rollback=null;
     if (state?.held) physics.pullBodyToward(items[state.held].body,null);
     if (state) state.held=null;
     target=null;
@@ -145,6 +150,11 @@ export async function createAcidsApparatus(q, options={}) {
   function grab(id) {
     if (!items[id]?.body.isEnabled()) return;
     release();
+    const restore=rememberPose(items[id].body), inletActive=state.inletActive;
+    rollback=()=>{
+      if(!id.startsWith('Piston'))restore();
+      if(id==='Inlet')state.inletActive=inletActive;
+    };
     state.held=id;
     target={...pos(id)};
     if (id==='Inlet') state.inletActive=true;
@@ -156,6 +166,22 @@ export async function createAcidsApparatus(q, options={}) {
     if (state.held.startsWith('Piston')) {
       const {home}=items[state.held];
       target.set(home.x,s.clamp(p.y,.43,.68),home.z);
+    }else if(options.directGrip){
+      const id=state.held, body=items[id].body;
+      const from=body.translation();
+      sweepGrip(physics,body,target);
+      if(id.startsWith('Cleaner')) {
+        // Count the actual horizontal contact path even if several pointer
+        // events arrive between two Rapier steps. Lifts happen before travel.
+        const to=body.translation(), height=Math.max(from.y,to.y);
+        const dx=to.x-from.x,dz=to.z-from.z;
+        const n=Math.ceil(Math.hypot(dx,dz)/.01);
+        for(let j=0;j<n;j++){
+          const u=(j+.5)/n,p=point(from.x+dx*u,height,from.z+dz*u);
+          const i=zone(p);
+          if(i>=0)wipe(id,i,p,dx/n,dz/n);
+        }
+      }
     }
   }
   function spill(p) {
@@ -375,14 +401,18 @@ export async function createAcidsApparatus(q, options={}) {
     if (i<0) return;
     sprayTime-=dt;
     if (sprayTime<=0) { spray(); sprayTime=.14; }
+    const v=body.linvel();
+    if(Math.hypot(v.x,v.z)>=.035)wipe(id,i,p,v.x*dt,v.z*dt);
+  }
+  function wipe(id,i,p,dx,dz){
     const agent=id==='Cleaner0'?'vinegar':'detergent';
     if (state.coating[i]!==agent || !s.cleans(agent,i?'oil':'scale')) return;
-    const v=body.linvel(),speed=s.wipeSpeed(p.x-sides[i],p.z-cupZ,p.y,state.stains[i],v.x,v.z);
-    if (speed<.035) {
+    const distance=s.wipeSpeed(p.x-sides[i],p.z-cupZ,p.y,state.stains[i],dx,dz);
+    if (!distance) {
       if (state.stains[i]) state.message='제거 '+Math.round((1-state.stains[i])*100)+'% · 병 밑 패드를 얼룩에 대고 문지르세요';
       return;
     }
-    state.stains[i]=Math.max(0,state.stains[i]-speed*dt*.95);
+    state.stains[i]=Math.max(0,state.stains[i]-distance*.95);
     state.cleaning[i]=true;
     state.message=s.lessons[q][2][i]+' 제거 '+Math.round((1-state.stains[i])*100)+'%';
     if (!state.stains[i]) log(i,(i?'주방 세제':'식초')+'로 제거');
@@ -460,7 +490,7 @@ async function mount(canvas,q,options={}) {
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(
     new THREE.Vector3(-1.55,0,-1.4),new THREE.Vector3(1.55,1.36,.88)),
     {direction:new THREE.Vector3(.48,5,6.5),minZoom:.35,maxPolar:1.565});
-  const lab=await createAcidsApparatus(q,options);
+  const lab=await createAcidsApparatus(q,{...options,directGrip:true});
   const bag=createResourceBag(), effects=new THREE.Group();
   bench.scene.add(model,effects);
   const node=id=>model.getObjectByName(id);
@@ -554,7 +584,7 @@ async function mount(canvas,q,options={}) {
 
   const plane=new THREE.Plane(), offset=new THREE.Vector3(), hit=new THREE.Vector3();
   const up=new THREE.Vector3(0,1,0);
-  let drag=null, frame, previous;
+  let drag=null, previous;
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown({part,point:p},ray,e) {
@@ -594,7 +624,7 @@ async function mount(canvas,q,options={}) {
       delete canvas.dataset.pickedItem;
       if (!cancelled && drag?.id==='Dropper' && !drag.moved) lab.squeezeDropper();
       drag=null;
-      lab.release();
+      lab.release(cancelled);
       bench.showHand(null);
     }
   });
@@ -723,18 +753,20 @@ async function mount(canvas,q,options={}) {
     const title=q==='indicator'?'세 용액과 '+state.indicatorName+' 지시약':lessonTitle;
     board([title,...lines].join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
+
   }
-  frame=requestAnimationFrame(animate);
-  return {
+  return experimentLoop(bench,animate,()=>drag || moving(lab.physics.world) || lab.state.drops.length || lab.state.bubbles.length || lab.state.inletActive ||
+    lab.state.submerged.some(i=>i>=0) || lab.state.streams.some(t=>t>0) ||
+    lab.state.cleaning.some(Boolean) || lab.state.temperature>22.04,
+    ()=>{previous=undefined;},{
     cycleIndicator:lab.cycleIndicator,squeezeDropper:lab.squeezeDropper,rinseDropper:lab.rinseDropper,
     toggleCap:lab.toggleCap,rinseBeaker:lab.rinseBeaker,addLimestone:lab.addLimestone,
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){delete canvas.dataset.pickedItem;drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);},
-    dispose(){cancelAnimationFrame(frame);keys.abort();unbind();effects.removeFromParent();
+    dispose(){keys.abort();unbind();effects.removeFromParent();
       bag.dispose();lab.dispose();bench.dispose();},
-  };
+  });
 }
 
 export const mountG6AcidIndicator3D=(canvas,options)=>mount(canvas,'indicator',options);

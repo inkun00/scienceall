@@ -1,3 +1,4 @@
+import { sweepGrip } from './gripSweep.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -255,7 +256,10 @@ function createGrains(ctx) {
   function drag(s,id,p) {
     const obj=node(id);
     if(id.startsWith('Rock')){
-      physics.pullBodyToward(bodies[Number(id.at(-1))],p);
+      const body=bodies[Number(id.at(-1))];
+      sweepGrip(physics,body,p);
+      physics.pullBodyToward(body,p);
+      obj.position.copy(body.translation());
       return;
     }
     const previous=obj.position.clone();
@@ -282,7 +286,7 @@ function createGrains(ctx) {
       node('Rock'+i).position.copy(p);
     });
   }
-  return {view,drag,step,reset,
+  return {view,drag,step,reset,busy:()=>drop.visible || bubbleTime>0,
     start(s,id){
       if(id.startsWith('Tag')&&s.tags[Number(id.at(-1))]>=0)return 'locked';
       before={p:node(id).position.clone(),rub:s.rub.slice(),relief:s.relief.slice()};

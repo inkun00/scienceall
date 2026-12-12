@@ -1,3 +1,4 @@
+import { experimentLoop } from './experimentLoop.js';
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -73,7 +74,7 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
   spot.rotation.x=-Math.PI/2;
   rig.add(light,spot);
   const board=bench.createWallBoard(0,1.37,-1.16,2.72,.65);
-  let lab=createHeatingBench(options.initialValue?.heat), frame,last,lastPublished='',lastDisplay='',publishTime=0,displayTime=Infinity,gesture=null,loosePosition=null;
+  let lab=createHeatingBench(options.initialValue?.heat),last,lastPublished='',lastDisplay='',publishTime=0,displayTime=Infinity,gesture=null,loosePosition=null;
   let previous=record(q,options.initialValue).previous;
   function publish(force=false){
     const heat=lab.snapshot(), signature=JSON.stringify(heat,(_,x)=>typeof x==='number'?Math.round(x*10)/10:x);
@@ -203,10 +204,12 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
       board(textKey,(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     }
     if(gesture?.part==='Lamp'){ const p=lamp.position;bench.showHand({x:p.x+.075,y:p.y+.11,z:p.z+.055,pose:'grab'}); }
-    renderer.render(scene,camera);frame=requestAnimationFrame(animate);
+    renderer.render(scene,camera);
   }
-  publish(true);frame=requestAnimationFrame(animate);
-  return {
+  publish(true);
+  return experimentLoop(bench,animate,()=>gesture || lab.state.power ||
+    lab.state.temperatures.some(t=>t>20.005),
+    ()=>{last=undefined;},{
     matchDistance(){
       if(gesture)return;
       lab.setAim(lab.state.angles[lab.state.selected],true,lab.state.reference?.distance??1);
@@ -216,6 +219,6 @@ export async function mountG6SeasonHeating3D(canvas,options={}){
     eyeLevel(){bench.cameraRig.setView({azimuth:0,polar:1.26,distanceRatio:.92,targetWorld:{x:0,y:.48,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){previous=undefined;gesture=null;loosePosition=null;lab=createHeatingBench();displayTime=Infinity;bench.showHand(null);bench.setHighlights(highlights,null);publish(true);options.onHint?.(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();canvas.removeEventListener('keydown',keyboard);document.removeEventListener('visibilitychange',resetWallClock);bench.dispose([model,rig]);},
-  };
+    dispose(){unbind();canvas.removeEventListener('keydown',keyboard);document.removeEventListener('visibilitychange',resetWallClock);bench.dispose([model,rig]);},
+  });
 }

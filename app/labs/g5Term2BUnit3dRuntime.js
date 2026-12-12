@@ -1,3 +1,4 @@
+import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -75,7 +76,7 @@ async function mount(canvas,q,options={}) {
       bar.raycast=function(ray,hits) {if(this.visible) THREE.Mesh.prototype.raycast.call(this,ray,hits);};
     }
   }
-  let saved,trial,held,origin,aim,ticks,current,details,previous,acc=0,frame;
+  let saved,trial,held,origin,aim,ticks,current,details,previous,acc=0;
   const plane=new THREE.Plane(),hit=vector(),up=vector(0,1,0);
   const slot=id=>tools[id].slot;
   function atRest(id) {
@@ -274,10 +275,15 @@ async function mount(canvas,q,options={}) {
     acc+=Math.min(.08,(now-(previous??now))/1000);previous=now;
     while(acc>=dt){advance();acc-=dt;}
     visuals();bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
+
   }
-  reset(options.initialValue);frame=requestAnimationFrame(animate);
-  return {
+  reset(options.initialValue);
+  return experimentLoop(bench,animate,()=>held || moving(world) ||
+    (q==='resource-stocks' && slot('Plug')>=0 && trial.seconds<600) ||
+    (q==='renewable-site' && atRest(ids[1])) ||
+    (q==='reuse' && trial.old+trial.made<10 && ids.some(id=>slot(id)>=0)) ||
+    (q==='efficient-home' && trial.power && trial.seconds<3600),
+    ()=>{previous=undefined;},{
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();},
@@ -285,8 +291,8 @@ async function mount(canvas,q,options={}) {
     changeSky(){trial.night=!trial.night;},
     turnPanel(){trial.turned=!trial.turned;node('Solar').rotation.y=trial.turned?Math.PI:0;},
     switchLights,
-    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);},
-  };
+    dispose(){unbind();world.free();bench.dispose([model]);},
+  });
 }
 
 export { mountG5HeatThermometer3D, mountG5HeatContact3D, mountG5HeatConduction3D,

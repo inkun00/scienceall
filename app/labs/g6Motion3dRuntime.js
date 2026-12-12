@@ -1,3 +1,5 @@
+import { experimentLoop, moving } from './experimentLoop.js';
+import { sweepGrip, rememberPose } from './gripSweep.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -207,7 +209,26 @@ export async function createMotionApparatus(q, options={}) {
     body.applyImpulse(vec(body.mass()*(lastDirection*1.05-body.linvel().x),0,0),true);
     beginRun();
   }
+  let rollback;
   function grab(id) {
+    // Cancelling a lift also cancels the race it triggered. A collision
+    // can move the other cart or the gate even if it wasn't grabbed.
+    const affected=compare ? [...carts,items.Barrier] : [items[id],...(id==='Line'?cones:[])];
+    const undo=affected.map(({body})=>{
+      const restore=rememberPose(body), velocity=body.linvel(), spin=body.angvel();
+      return ()=>{
+        restore();
+        body.setLinvel(velocity,true);
+        body.setAngvel(spin,true);
+      };
+    });
+    const before={message,saved,run,race:race && {...race,finish:[...race.finish]},staged,brake:brake && {...brake},crash};
+    rollback=()=>{
+      for(const restore of undo)restore();
+      world.propagateModifiedBodyPositionsToColliders();
+      ({message,saved,run,race,staged,brake,crash}=before);
+      publish();
+    };
     held=id;target={...items[id].body.translation()};
     if (q==='speed-gates'||q==='position-time') {
       run=null;
@@ -223,6 +244,8 @@ export async function createMotionApparatus(q, options={}) {
     physics.pullBodyToward(body,null);
     if (id==='Line') for (const c of cones) physics.pullBodyToward(c.body,null);
     held=target=null;
+    if(cancelled)rollback?.();
+    rollback=null;
     if (id!=='Cart' || cancelled) return;
     if (braking) {launchBrake(false);return;}
     if (compare) return;
@@ -350,7 +373,13 @@ export async function createMotionApparatus(q, options={}) {
   }
   reset(options.initialValue);
   return {physics,items,carts,gates,cones,rails,step,reset,grab,release,pushCart,chooseHeight,launchBrake,
-    move(p){target=p;},adjustSpeed(i,d){if (race) return; speeds[i]=s.clamp(speeds[i]+d,10,80);},
+    busy:()=>brake || (run && run.t<6) || (race && race.finish.includes(null)),
+    move(p){
+      target=p;
+      if(options.directGrip && held){
+        sweepGrip(physics,items[held].body,p,held==='Line'?cones.map(c=>c.body):[]);
+      }
+    },adjustSpeed(i,d){if (race) return; speeds[i]=s.clamp(speeds[i]+d,10,80);},
     toggleSurface(){
       wet=!wet;surface.setFriction(wet ? .12 : .25);
       saved=s.record(q);publish();
@@ -366,7 +395,7 @@ async function mount(canvas,q,options={}) {
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(new THREE.Vector3(-1.55,0,-1.4),
     new THREE.Vector3(1.55,1.36,.88)),{direction:new THREE.Vector3(.48,5,6.5),minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
-  const apparatus=await createMotionApparatus(q,options);
+  const apparatus=await createMotionApparatus(q,{...options,directGrip:true});
   const benchPhysics=apparatus.physics, resourceBag=createResourceBag();
   const {items}=apparatus, targets=[],highlights={},meshes={},wheels=[];
   const [title,guide,labels]=s.lessons[q];
@@ -471,7 +500,7 @@ async function mount(canvas,q,options={}) {
     },
   });
   const axle=new THREE.Vector3(0,0,1);
-  let frame,previous,acc=0;
+  let previous,acc=0;
   let lastReading, nextReading=0;
   function animate(now) {
     acc=Math.min(8*STEP,acc+Math.max(0,(now-(previous??now))/1000));previous=now;
@@ -508,18 +537,18 @@ async function mount(canvas,q,options={}) {
     }
     const lines=[state.message,'관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    bench.renderer.render(bench.scene,bench.camera);frame=requestAnimationFrame(animate);
+    bench.renderer.render(bench.scene,bench.camera);
   }
-  frame=requestAnimationFrame(animate);
-  return {
+  return experimentLoop(bench,animate,()=>drag || moving(apparatus.physics.world) || apparatus.busy(),
+    ()=>{previous=undefined;},{
     adjustSpeed:apparatus.adjustSpeed,chooseHeight:apparatus.chooseHeight,launchBrake:apparatus.launchBrake,
     pushCart:apparatus.pushCart,toggleSurface:apparatus.toggleSurface,get wet(){return apparatus.state.wet;},
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.46,distanceRatio:.88,targetWorld:{x:0,y:.42,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){delete canvas.dataset.pickedItem;drag=null;bench.showHand(null);apparatus.reset();options.onHint?.(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();ownedMeshes.forEach(m=>m.removeFromParent());
+    dispose(){unbind();ownedMeshes.forEach(m=>m.removeFromParent());
       resourceBag.dispose();benchPhysics.dispose();bench.dispose([model]);},
-  };
+  });
 }
 export const mountG6MotionPosTime3D=(canvas,options)=>mount(canvas,'position-time',options);
 export const mountG6MotionGates3D=(canvas,options)=>mount(canvas,'speed-gates',options);

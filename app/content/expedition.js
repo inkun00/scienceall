@@ -1,0 +1,345 @@
+// Dispatches are keyed by the catalogue IDs. A clue is the artifact the
+// expedition can send back after the learner explains the evidence.
+export const dispatches = {
+  'g3-1-force': {
+    call: '산마루 기지로 보낼 화물이 창고에 멈췄어요. 운송팀이 움직일 수 있게 도와주세요.',
+    reply: '운송팀이 화물길을 한 칸 더 열었어요.',
+    clues: {
+      'move': '상자 이동 경로',
+      'level': '무게 검사대 수평 기록',
+      'spring': '꾸러미 무게표',
+      'lever': '뚜껑을 여는 지레 설계도',
+      'ramp': '기지로 가는 경사로 도면',
+    },
+  },
+  'g3-1-animals': {
+    call: '동물 관찰 지도가 뒤섞였어요. 각 동물이 어디에서 어떻게 사는지 찾아주세요.',
+    reply: '조사대가 동물 지도에 새 표시를 했어요.',
+    clues: {
+      'classify': '동물 분류표',
+      'land': '흙길 발자국 지도',
+      'water-air': '수조 관찰 기록',
+      'habitats': '서식지 안내판',
+      'invention': '수영 장갑 설계도',
+    },
+  },
+  'g3-1-plants': {
+    call: '바람에 날아간 이름표를 찾아 정원 식물의 자리를 되찾아 주세요.',
+    reply: '정원사가 식물 이름표를 하나 더 찾았어요.',
+    clues: {
+      'leaves': '잎 모양 도감',
+      'field': '숲가 줄기 이름표',
+      'pond': '연못 식물 배치도',
+      'desert': '사막 정원 안내판',
+      'design': '주머니 고정장치 도안',
+    },
+  },
+  'g3-1-life-cycles': {
+    call: '시계가 멈춘 관찰소에서 동식물 사진의 날짜를 되찾아 주세요.',
+    reply: '관찰소에서 달력 한 장을 되살렸어요.',
+    clues: {
+      'butterfly': '나비 성장 달력',
+      'animals': '동물의 첫 모습 사진첩',
+      'seeds': '씨앗 발아 일지',
+      'growth': '화분 관리표',
+      'plant-cycles': '식물의 한살이 달력',
+    },
+  },
+  'g3-2-matter': {
+    call: '재료표가 뒤바뀐 수리점에서 새 관찰 상자를 만들어요.',
+    reply: '수리점에서 관찰 상자에 쓸 재료를 표시했어요.',
+    clues: {
+      'materials': '수리점 재료 목록',
+      'properties': '재료별 성질 시험표',
+      'solid-liquid': '용기 교체 보고서',
+      'air': '빈 컵 속 공간 기록',
+      'design': '관찰 상자 제작도',
+    },
+  },
+  'g3-2-earth-sea': {
+    call: '푸른 섬을 찾는 탐험가들에게 바닷가 안내 지도를 보내주세요.',
+    reply: '바닷가 안내소가 지도에 새 표시를 했어요.',
+    clues: {
+      'surface': '지구 관찰 일지',
+      'area': '육지와 바다 넓이표',
+      'salt': '물 표본 비교표',
+      'coast': '바닷가 사진 지도',
+      'tides': '밀물과 썰물 안내도',
+      'mudflat': '갯벌 탐방 안내문',
+    },
+  },
+  'g3-2-sound': {
+    call: '마을 방송이 뒤섞였어요. 소리를 구분해 신호를 복구하세요.',
+    reply: '방송국에서 소리 신호를 하나 더 복원했어요.',
+    clues: {
+      'vibrate': '소리 진동 기록',
+      'volume': '방송 음량 조절표',
+      'pitch': '높은 음 암호표',
+      'medium': '소리 전달 경로',
+      'noise': '방송실 소음 대책',
+    },
+  },
+  'g3-2-health': {
+    call: '축제 손님들이 건강하게 지내도록 보건 안내소를 꾸려요.',
+    reply: '보건 안내소에 새 안내문이 걸렸어요.',
+    clues: {
+      'infection': '감염병 안내 카드',
+      'community-impact': '축제 돌봄 계획',
+      'routes': '예방 표지판 배치도',
+      'habits': '행사장 위생 실천표',
+    },
+  },
+  'g4-1-magnets': {
+    call: '공방 부품이 뒤섞였어요. 고장 난 문과 방향판을 고쳐주세요.',
+    reply: '공방에서 수리 도면 한 장을 되찾았어요.',
+    clues: {
+      'metal-sort': '철 부품 목록',
+      'pole-inspection': '자석의 힘 지도',
+      'compass-bench': '공방 방향판',
+      'magnetic-latch': '문 잠금 장치 도면',
+    },
+  },
+  'g4-1-water-states': {
+    call: '온실 물통이 비었어요. 물의 변화를 추적해 수집기를 만들어요.',
+    reply: '온실지기가 물 수집기에 쓸 기록을 받았어요.',
+    clues: {
+      'water-forms': '온실 물 표본표',
+      'freezing-measurement': '얼음통 눈금 기록',
+      'vapor-route': '젖은 천 관찰 일지',
+      'condensation-trail': '온실 벽 물방울 기록',
+      'collector-design': '화단 급수 장치 설계도',
+    },
+  },
+  'g4-1-land-change': {
+    call: '땅의 변화로 사라진 관찰 지점을 찾아 안전 지도를 그려요.',
+    reply: '조사대가 안전 지도에 지형 정보를 더했어요.',
+    clues: {
+      'river-trail': '강의 퇴적 지도',
+      'volcano-model': '분출 흔적 복원도',
+      'rock-samples': '두 암석 감별표',
+      'ground-alert': '마을 대피 안내판',
+    },
+  },
+  'g4-1-small-living-things': {
+    call: '전시실에 놓인 작은 생물들의 이름표와 역할 카드를 되찾아 주세요.',
+    reply: '전시실에서 작은 생물의 소개 글을 고쳤어요.',
+    clues: {
+      'fungi-cabinet': '균류 전시 표찰',
+      'pond-slide': '연못 표본 이름표',
+      'bacteria-cards': '세균 역할 카드',
+      'microbe-impacts': '작은 생물 사진 해설',
+      'science-exhibit': '생명과학 전시 안내문',
+    },
+  },
+  'g4-2-night-sky': {
+    call: '관측 기록이 뒤섞인 천문대에서 별 관측회를 열 수 있게 도와주세요.',
+    reply: '천문대 관측회에 쓸 기록이 도착했어요.',
+    clues: {
+      'moon-surface': '달 표면 사진 색인',
+      'moon-calendar': '달 모양 달력',
+      'planet-map': '태양계 배치도',
+      'polaris-route': '야간 북쪽 길잡이',
+    },
+  },
+  'g4-2-ecosystems': {
+    call: '개구리 발자국이 사라진 까닭을 조사해 산책길을 고쳐주세요.',
+    reply: '연못 조사대가 산책길 계획을 고쳤어요.',
+    clues: {
+      'pond-components': '연못 생물 지도',
+      'pond-roles': '생태계 역할표',
+      'pond-food-web': '개구리 먹이 관계도',
+      'pond-protection': '연못 보호 구역 지도',
+    },
+  },
+  'g4-2-gases': {
+    call: '기상 관측소에 장비를 올려 보낼 운반대를 수리해 주세요.',
+    reply: '관측소에서 운반대 점검표를 채웠어요.',
+    clues: {
+      'weigh-air': '공기 무게 기록',
+      'temperature': '실린더 온도 조절표',
+      'pressure': '완충 장치 하중표',
+      'gas-uses': '기체 보관함 목록',
+      'air-powered-device': '공기 운반대 조립도',
+    },
+  },
+  'g4-2-climate-change': {
+    call: '해안 마을에 필요한 기후 대비책을 찾아 미래 지도를 완성해요.',
+    reply: '해안 마을이 미래 지도에 새 정보를 표시했어요.',
+    clues: {
+      'climate-records': '장기 기온 그래프',
+      'human-activities': '배출 원인 조사표',
+      'rising-sea': '침수 대비 지도',
+      'climate-impacts': '더위와 가뭄 기록',
+      'climate-plan': '해안 마을 행동 계획',
+    },
+  },
+  'g5-1-strata': {
+    call: '비에 씻겨 사라진 발굴지 표지를 암석과 화석의 단서로 복원해요.',
+    reply: '발굴대가 전시할 표본의 기록을 되찾았어요.',
+    clues: {
+      'deposition': '퇴적 순서도',
+      'layers': '지층 경계 지도',
+      'grains': '퇴적암 감별표',
+      'mold': '화석 자국 모형',
+      'clues': '옛 환경 복원도',
+    },
+  },
+  'g5-1-light': {
+    call: '길을 잃은 관람객을 위해 어두운 전망대의 관찰 장치를 맞춰주세요.',
+    reply: '전망대에서 관찰 장치를 점검했어요.',
+    clues: {
+      'visibility': '전망대 조명 배치도',
+      'straight': '직진 빛길 안내도',
+      'reflection': '반사 거울 각도표',
+      'refraction': '물속 빛길 기록',
+      'lens': '렌즈 초점 조절표',
+    },
+  },
+  'g5-1-solutions': {
+    call: '설탕과 소금의 기록이 섞였어요. 축제 음료의 계량표를 되찾아 주세요.',
+    reply: '축제 준비팀이 음료 실험 일지를 되찾았어요.',
+    clues: {
+      'dissolve': '설탕 질량 기록',
+      'solute-type': '재료별 용해량 표',
+      'temperature': '가열 온도 기록',
+      'concentration': '소금물 배합표',
+      'compare': '진하기 검사 기록',
+    },
+  },
+  'g5-1-human-body': {
+    call: '운동회에서 몸속 기관의 연결을 보여 줄 전시를 준비해요.',
+    reply: '운동회 전시장에 몸속 기관의 설명이 추가됐어요.',
+    clues: {
+      'muscles': '팔꿈치 근육 모형',
+      'digestion': '소화 과정 안내도',
+      'breathing': '호흡 전시 모형',
+      'circulation': '혈액 순환 경로',
+      'excretion': '콩팥 기능 설명도',
+    },
+  },
+  'g5-2-mixtures': {
+    call: '바닷가 조사대의 뒤섞인 물질을 공방에서 다시 쓸 수 있게 해주세요.',
+    reply: '공방에 물질을 가려내는 기록이 도착했어요.',
+    clues: {
+      'sieve': '체 눈 크기 비교표',
+      'magnet-sort': '철 조각 회수 기록',
+      'layers': '물과 기름 분리 일지',
+      'salt-sand': '소금 회수 순서도',
+      'clean-water': '여과 장치 설계도',
+    },
+  },
+  'g5-2-weather': {
+    call: '축제 장소를 정할 수 있게 마을 날씨 방송의 빈칸을 채워주세요.',
+    reply: '마을 방송국이 날씨 원고를 고쳤어요.',
+    clues: {
+      'station': '축제 장소 관측표',
+      'dew-fog-cloud': '물방울 발생 기록',
+      'sea-breeze': '해안 바람 예보',
+      'pressure-map': '기압별 날씨 예보',
+    },
+  },
+  'g5-2-heat': {
+    call: '물이 너무 빨리 식어요. 산장까지 따뜻하게 보낼 방법을 찾아주세요.',
+    reply: '산장지기가 물통 설계에 쓸 기록을 받았어요.',
+    clues: {
+      'thermometer': '산장 온도 측정표',
+      'contact': '물통 접촉 온도 기록',
+      'conduction': '재료별 열 전달표',
+      'heat-paths': '물과 빛의 열 전달 기록',
+      'insulation': '산장 보온 컵 도면',
+    },
+  },
+  'g5-2-resources': {
+    call: '상자와 조명이 부족한 샘터마을의 자원 절약 계획을 세워주세요.',
+    reply: '샘터마을의 절약 계획에 새 근거가 생겼어요.',
+    clues: {
+      'resource-stocks': '발전 자원 사용량 표',
+      'renewable-site': '발전기 입지 지도',
+      'reuse': '상자 재사용 계획',
+      'efficient-home': '주택 조명 교체안',
+    },
+  },
+  'g6-1-acids': {
+    call: '젖은 용액 이름표를 되찾고 호수에서 일어날 변화를 추적해요.',
+    reply: '호수 조사대가 용액 조사표를 채웠어요.',
+    clues: {
+      'indicator': '용액 색깔 표찰',
+      'carbonate': '탄산칼슘 반응표',
+      'mixing': '혼합 용액 색 기록',
+      'daily-use': '세척 견본 대조표',
+      'acidification': '호수 환경 조사서',
+    },
+  },
+  'g6-1-motion': {
+    call: '물자를 실은 탐사차가 안전하게 달리고 멈출 수 있도록 시험로를 설계해요.',
+    reply: '주행팀에서 시험로 설계에 쓸 기록을 받았어요.',
+    clues: {
+      'position-time': '탐사차 위치 일지',
+      'speed-gates': '광센서 속력 기록',
+      'compare': '두 수레의 도착표',
+      'braking': '시험로 정지선 배치도',
+    },
+  },
+  'g6-1-plant-structures': {
+    call: '식물 표본관에 각 부분의 생김새와 하는 일을 알려주세요.',
+    reply: '표본관의 식물 설명서에 새 쪽이 생겼어요.',
+    clues: {
+      'cells': '표본관 세포 사진',
+      'roots': '뿌리 흡수량 기록',
+      'stems': '줄기 물관 단면도',
+      'leaves': '잎의 물방울 관찰표',
+      'flower-fruit': '꽃과 열매 성장 도감',
+    },
+  },
+  'g6-1-earth-motion': {
+    call: '뒤섞인 관측 일지에 시간을 맞추고 하늘의 방향을 표시해요.',
+    reply: '관측단이 밤하늘 일지의 빈칸을 채웠어요.',
+    clues: {
+      'sun-path': '해시계 기록',
+      'star-path': '북쪽 하늘 별 지도',
+      'day-night': '마을의 낮과 밤 기록',
+      'orbit': '계절 별자리 달력',
+    },
+  },
+  'g6-2-seasons': {
+    call: '한 해의 관찰 기록이 사라졌어요. 시민 천문대에 계절의 단서를 보내주세요.',
+    reply: '천문대 달력에 계절의 흔적이 하나 더 생겼어요.',
+    clues: {
+      'solar-shadow': '태양 고도 측정표',
+      'daylength': '계절별 낮 길이표',
+      'heating-angle': '빛이 닿는 넓이 비교표',
+      'axis-tilt': '공전 모형 해설도',
+    },
+  },
+  'g6-2-combustion': {
+    call: '공기 연구소의 가상 실험으로 연소의 흔적을 찾아 마을의 선택을 도와요.',
+    reply: '공기 연구소가 연소 조사표를 채웠어요.',
+    clues: {
+      'material-change': '물질 변화 사진첩',
+      'oxygen-cover': '가상 불꽃 관찰표',
+      'products': '연소 전후 시료표',
+      'air-impact': '마을 배출 감축안',
+    },
+  },
+  'g6-2-electricity': {
+    call: '광장의 신호등이 멈췄어요. 회로를 점검하고 전기를 아낄 방법을 찾아요.',
+    reply: '광장 관리팀이 전기 점검표를 고쳤어요.',
+    clues: {
+      'closed-loop': '신호등 연결도',
+      'conductor': '전선 재료 시험표',
+      'series': '전지 연결별 밝기 기록',
+      'electromagnet': '전자석 작동 시험표',
+      'efficient': '광장 절전 계획',
+    },
+  },
+  'g6-2-careers': {
+    call: '더위와 빗물 피해를 겪는 미래 마을에 조사 계획을 제안해 주세요.',
+    reply: '마을 회의에 조사 자료가 한 장 더 도착했어요.',
+    clues: {
+      'heat-survey': '여름철 표면 온도 지도',
+      'rain-design': '빗물 정원 설계안',
+      'job-tools': '동료의 현장 조사표',
+      'career-plan': '미래 마을 공동 조사안',
+    },
+  },
+};

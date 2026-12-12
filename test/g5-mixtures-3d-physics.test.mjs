@@ -298,12 +298,21 @@ test('catching unsieved grains in the receiver does not prove mesh passage',tria
   for(let i=0;i<3;i++) assert.equal(Object.values(s.inventory).reduce((n,a)=>n+a[i],0),4);
 }));
 
-test('a cancelled magnet drag cannot certify an accidental deposit',trial('magnet-sort',lab=>{
+test('a cancelled magnet drag restores the sample without certifying an accidental deposit',trial('magnet-sort',lab=>{
+  const before=Object.entries(lab.items).map(([id])=>[id,p(lab,id)]);
   const start=p(lab,'Iron0');
   carry(lab,'Magnet',start.x+.11,.235,start.z);
   move(lab,start.x+.11,.48,start.z); move(lab,1.06,.48,-.2,2.4);
+  const held=p(lab,'Iron0');
+  assert.ok(held.y>.25 && Math.hypot(held.x-.99,held.z+.2)<.25);
   lab.release(true); advance(lab,2);
-  assert.ok(lab.state.iron>0);
+  assert.equal(lab.state.iron,0);
+  assert.equal(lab.state.plastic,0);
+  for(const [id,origin] of before){
+    const actual=p(lab,id);
+    close(Math.hypot(actual.x-origin.x,actual.y-origin.y,actual.z-origin.z),0,.005);
+  }
+  assert.ok(!lab.state.past.some(Boolean));
   assert.ok(!lab.state.saved.entries.some(Boolean));
 }));
 

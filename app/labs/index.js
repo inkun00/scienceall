@@ -1,4 +1,5 @@
 import React from 'react';
+import { gasPilotKey } from '../storage.js';
 import { units } from '../content/index.js';
 import { UpperGradeLab } from './UpperGradeLab.jsx';
 import { firstGrade3Labs } from './Grade3First.jsx';
@@ -549,7 +550,7 @@ export const hasExperiment = (unit, quest) => Boolean(labFor(unit, quest)) || ['
 
 export function activityKeyFor(profile, unit, quest) {
   const lab = labFor(unit, quest);
-  if (lab?.version === 'gas-pilot') return `lab/${unit.id}/${quest.id}`;
+  if (lab?.version === 'gas-pilot') return gasPilotKey(profile, unit.id, quest.id);
   const key = `${profile}/${unit.id}/${quest.id}`;
   if (lab?.version === 'g4-2-b-3d' || lab?.version === 'g4-2-a-3d' || lab?.version === 'g4-1-a-3d' || lab?.version === 'health-3d' || lab?.version === 'sound-3d') return `${key}/${lab.version}`;
   if (quest.activity?.kind === 'sound' || benchLessons[`${unit.id}/${quest.id}`]) return key;
