@@ -306,7 +306,9 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   wall.position.set(0, 2.2, -1.95);
   wall.receiveShadow = true;
   scene.add(wall);
-  const semesterLab = canvas.dataset.semesterLab === 'second';
+  const outside = canvas.closest('[data-field-site]') ? await import('./fieldLandscape.js') : null;
+  const leaveField = await outside?.fieldSurroundings(canvas,scene,bench,wall);
+  const semesterLab = !outside && canvas.dataset.semesterLab === 'second';
   const finishes = [];
   if (semesterLab) {
     finishRoom(bench,wall);
@@ -382,7 +384,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   const studio=Boolean(canvas.dataset.studio);
   if(studio){
     const {furnishStudio,studioNavigation}=await import('./g4Studio.js');
-    owned.push(furnishStudio(scene,bench,wall,ownedTex));
+    if(!outside) owned.push(furnishStudio(scene,bench,wall,ownedTex));
     removeNavigation=studioNavigation(canvas,scene,cameraRig);
   }
 
@@ -399,7 +401,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
       new THREE.MeshStandardMaterial({ color: '#2b4a52', roughness: 0.55, metalness: 0.25 }),
     );
     frame.position.set(x, y - (semesterLab && y>1.40 ? .10 : 0), z);
-    if(semesterLab){
+    if(semesterLab || outside){
       const support=new THREE.MeshStandardMaterial({color:'#384954',roughness:.36,metalness:.45});
       for(const sign of [-1,1]){
         const post=new THREE.Mesh(new THREE.BoxGeometry(.048,Math.max(.2,frame.position.y-height/2),.05),support);
@@ -499,6 +501,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   ro.observe(canvas);
 
   function dispose(extraRoots = []) {
+    leaveField?.();
     removeNavigation?.();
     cameraRig.dispose();
     ro.disconnect();

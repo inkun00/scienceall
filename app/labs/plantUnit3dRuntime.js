@@ -161,6 +161,8 @@ async function createBotanyRoom(canvas, envelope, camOptions = {}) {
   wall.position.set(0, 2.2, -1.95);
   wall.receiveShadow = true;
   scene.add(wall);
+  const outside = canvas.closest('[data-field-site]') ? await import('./fieldLandscape.js') : null;
+  const leaveField = await outside?.fieldSurroundings(canvas,scene,bench,wall);
 
   const handGltf = await loader.loadAsync('/models/g3-force-hand.glb');
   const handRoot = handGltf.scene;
@@ -212,6 +214,7 @@ async function createBotanyRoom(canvas, envelope, camOptions = {}) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: tex }));
     face.position.set(0, 0, 0.045);
     frame.add(face);
+    outside?.supportFieldSign(frame,width,height);
     scene.add(frame);
     owned.push(frame);
     let lastKey = '';
@@ -266,6 +269,7 @@ async function createBotanyRoom(canvas, envelope, camOptions = {}) {
   ro.observe(canvas);
 
   function dispose(extraRoots = []) {
+    leaveField?.();
     cameraRig.dispose();
     ro.disconnect();
     for (const obj of [...owned, ...extraRoots]) {

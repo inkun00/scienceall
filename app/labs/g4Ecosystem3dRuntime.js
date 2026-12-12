@@ -1,3 +1,4 @@
+import { dress } from './wildlife.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createLabCameraRig } from './labCamera3d.js';
@@ -107,6 +108,8 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     maxAzimuth: Math.PI,
   });
   const { camera } = cameraRig;
+  const outside = canvas.closest('[data-field-site]') ? await import('./fieldLandscape.js') : null;
+  const leaveField = await outside?.fieldSurroundings(canvas,scene,null,null,terrainHeight);
 
   // Natural outdoor pond lighting
   const hemi = new THREE.HemisphereLight(0xdff3ff, 0x567048, 0.95);
@@ -156,6 +159,15 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   const grass2 = node('Grass2');
   const fallenLog = node('FallenLog');
   const stone = node('Stone');
+  if(outside)node('PondTerrain').visible=false;
+  const frogPose=dress(frog,'frog',-Math.PI/2);
+  const snailPose=dress(snail,'snail',-Math.PI/2);
+  const hopperPose=dress(hopper,'hopper',-Math.PI/2);
+  // Bend the existing textured snake along the spine, from neck to tail.
+  const spine=[];
+  snake?.traverse(obj=>{
+    if(obj.isMesh)spine.push([obj.geometry.attributes.position,obj.geometry.attributes.position.array.slice()]);
+  });
   const lilies = [node('WaterLily0'), node('WaterLily1'), node('WaterLily2')].filter(Boolean);
   const culvert = node('Culvert');
   const litter = node('Litter');
@@ -673,7 +685,9 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
         frogThroat.scale.set(pulse, pulse, pulse);
       }
       const hopPhase = (animTime * (0.45 + 0.45 * act)) % 4.0;
-      const hopArc = hopPhase < 0.7 ? Math.sin((hopPhase / 0.7) * Math.PI) * 0.14 * act : 0;
+      const stride=hopPhase%2;
+      const hopArc=stride<.7?Math.sin(stride/.7*Math.PI)*.14*act:0;
+      frogPose(animTime,hopArc/.14);
       const padA = { x: -0.18, z: 0.28 };
       const padB = { x: 0.12, z: -0.18 };
       const mix = hopPhase < 0.7 ? hopPhase / 0.7 : hopPhase < 2.0 ? 1 : hopPhase < 2.7 ? 1 - (hopPhase - 2.0) / 0.7 : 0;
@@ -689,6 +703,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
 
     // 6. Snail gliding gently along bank edge
     if (snail) {
+      snailPose(animTime);
       const t = animTime * 0.16;
       const sx = -0.78 + 0.14 * Math.sin(t);
       const sz = 0.50 + 0.07 * Math.cos(t);
@@ -699,7 +714,9 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     // 7. Grasshopper hopping between grass tufts
     if (hopper) {
       const hp = (animTime * 0.7) % 3.2;
-      const jump = hp < 0.45 ? Math.sin((hp / 0.45) * Math.PI) * 0.16 : 0;
+      const phase=hp%1.6;
+      const jump=phase<.45?Math.sin(phase/.45*Math.PI)*.16:0;
+      hopperPose(animTime,jump/.16);
       const u = hp < 0.45 ? hp / 0.45 : hp < 1.6 ? 1 : hp < 2.05 ? 1 - (hp - 1.6) / 0.45 : 0;
       const hx = THREE.MathUtils.lerp(0.68, 0.96, u);
       const hz = THREE.MathUtils.lerp(0.38, 0.22, u);
@@ -726,6 +743,13 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
       const st = animTime * 0.28;
       const nx = 1.06 + 0.14 * Math.sin(st);
       const nz = -0.28 + 0.18 * Math.cos(st);
+      for(const [pos,rest] of spine){
+        for(let j=0;j<pos.count;j++){
+          const u=THREE.MathUtils.clamp((.25-rest[3*j+2])/.53,0,1);
+          pos.setX(j,rest[j*3]+.045*u*Math.sin(u*8-animTime*4));
+        }
+        pos.needsUpdate=true;
+      }
       snake.position.set(nx, terrainHeight(nx, nz) + 0.014, nz);
       snake.rotation.y = Math.atan2(0.14 * Math.cos(st), -0.18 * Math.sin(st)) + 0.12 * Math.sin(animTime * 3.6);
     }
@@ -917,6 +941,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
       canvas.removeEventListener('lostpointercapture', cancelPointer);
       canvas.removeEventListener('contextmenu', preventMenu);
       canvas.removeEventListener('wheel', onWheel);
+      leaveField?.();
       freeMeshes(scene);
       sun.shadow.dispose();
       renderer.dispose();

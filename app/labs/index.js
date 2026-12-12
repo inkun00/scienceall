@@ -1,3 +1,4 @@
+import { siteFor } from './fieldSites.js';
 import React from 'react';
 import { gasPilotKey } from '../storage.js';
 import { units } from '../content/index.js';
@@ -544,6 +545,10 @@ const labs = {
   ...g6Term2ALabs,
   ...g6Term2BLabs,
 };
+
+for (const [key,lab] of Object.entries(labs)) {
+  labs[key] = {...lab, site:siteFor(...key.split('/'))};
+}
 
 export const labFor = (unit, quest) => labs[`${unit?.id}/${quest?.id}`];
 export const hasExperiment = (unit, quest) => Boolean(labFor(unit, quest)) || ['magnet', 'sound', 'compare', 'gas'].includes(quest?.activity?.kind);

@@ -1,3 +1,4 @@
+import { dress } from './wildlife.js';
 import { experimentLoop, moving } from './experimentLoop.js';
 import { sweepGrip, rememberPose } from './gripSweep.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
@@ -553,7 +554,7 @@ async function mount(canvas,q,options={}) {
   ownModelResources();
   const drops=pool(q==='indicator'||q==='daily-use'?48:0,water,.014);
   const puddles=pool(24,water,.04);
-  const balloons=[], lcds=[], lastMass=[], streams=[], patches=[], stains=[], fish=[], pads=[];
+  const balloons=[], lcds=[], lastMass=[], streams=[], patches=[], stains=[], fish=[], fins=[], pads=[];
   const bubbles=pool(q==='carbonate'||q==='daily-use'?32:0,gas,.012);
   let inletStream, overflowJet;
   if (q==='carbonate') {
@@ -580,6 +581,7 @@ async function mount(canvas,q,options={}) {
   } else if (q==='acidification') {
     inletStream=waterJet(effects,'Inlet',bag);
     fish.push(node('Fish0'),node('Fish1'));
+    fins.push(...fish.map(f=>dress(f,'fish')));
   }
 
   const plane=new THREE.Plane(), offset=new THREE.Vector3(), hit=new THREE.Vector3();
@@ -721,6 +723,7 @@ async function mount(canvas,q,options={}) {
     } else {
       fish.forEach((f,i)=>{
         const {activity}=state.lakes[i], t=state.fishPhase[i];
+        fins[i](t);
         f.position.set(sides[i]+.17*Math.sin(t),.207+.014*Math.cos(2*t),cupZ+.09*Math.sin(2*t));
         f.rotation.y=-Math.atan2(.18*Math.cos(2*t),.17*Math.cos(t));
         f.rotation.z=(1-activity)*.58;

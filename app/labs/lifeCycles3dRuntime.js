@@ -1,3 +1,4 @@
+import { dress } from './wildlife.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 4 (`g3-1-life-cycles`, 생물의 한살이).
@@ -139,6 +140,8 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
   wall.position.set(0, 2.2, -1.95);
   wall.receiveShadow = true;
   scene.add(wall);
+  const outside = canvas.closest('[data-field-site]') ? await import('./fieldLandscape.js') : null;
+  const leaveField = await outside?.fieldSurroundings(canvas,scene,bench,wall);
 
   const handGltf = await loader.loadAsync('/models/g3-force-hand.glb');
   const handRoot = handGltf.scene;
@@ -187,6 +190,7 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: tex }));
     face.position.set(0, 0, 0.045);
     frame.add(face);
+    outside?.supportFieldSign(frame,width,height);
     scene.add(frame);
     owned.push(frame);
     let lastKey = '';
@@ -274,6 +278,7 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
   ro.observe(canvas);
 
   function dispose(extraRoots = []) {
+    leaveField?.();
     cameraRig.dispose();
     ro.disconnect();
     for (const obj of [...owned, ...extraRoots]) {
@@ -447,6 +452,8 @@ async function setup(canvas, options, name, height, tilt) {
   finishSpecimens(root, map => room.ownedTex.push(map));
   const get = id => root.getObjectByName(id);
   refineSpecimens(name, get);
+  const living=name==='butterfly' ? [dress(get('StageLarva'),'larva'),dress(get('StageButterfly'),'butterfly')]
+    :name==='animals' ? [dress(get('Frog_Stage3'),'frog')] : [];
   const targets = [], partMap = {};
   const world = new RAPIER.World({x:0, y:-9.81, z:0});
   addTableBounds(world, 2.4, 1.55);
@@ -567,6 +574,7 @@ async function setup(canvas, options, name, height, tilt) {
       while (accum >= STEP) { world.step(); accum -= STEP; }
       instrument.step();
       frame(dt, now/1000);
+      living.forEach(step=>step(now/1000));
       preview?.draw();
       room.renderer.render(room.scene, room.camera);
     }
@@ -804,6 +812,10 @@ export async function mountNursery3D(canvas,options={}) {
       const {stage} = evaluateNurseryAnimal(i,days[i]);
       group.forEach((obj,j)=>{obj.visible = stage===j;});
     });
+    get('Chick_Stage2').rotation.y=.21*Math.sin(t*2.75);
+    get('Chick_Stage2').rotation.x=.185*Math.max(0,Math.sin(t*3.62))**4;
+    get('Puppy_Stage2').rotation.y=.19*Math.sin(t*1.86);
+    get('MomEar_-1').rotation.x=.043*Math.sin(t*3.3);
     get('PupTailPivot').rotation.z = Math.sin(t*9)*0.42;
     get('TadTail1').rotation.y = Math.sin(t*8)*0.45;
     get('TadTail2').rotation.y = Math.sin(t*7)*0.35;

@@ -17,13 +17,14 @@ export function BaseClues({ unit, records, openQuest }) {
   </div>;
 }
 
-export function CaseBrief({ unit, quest, stage, ready, pending }) {
+export function CaseBrief({ unit, quest, stage, ready, pending, observation }) {
   const clue = clueFor(unit,quest);
   const step = stage==='confirmed'?3:stage!=='question'||pending?2:ready?1:0;
   return <div className="case-brief">
     <span className="chapter-label">{unit.grade}학년 {unit.term}학기 · {unit.storyTitle}</span>
     <h1>{quest.title}</h1>
-    <p className="distress">{dispatches[unit.id].call}</p>
+    {observation ? <p className="field-evidence"><strong>현장 수첩 · {observation.label}</strong>{observation.note}</p>
+      : <p className="distress">{dispatches[unit.id].call}</p>}
     <div className="quest-order">
       <div><Flag size={16}/><strong>단서 목표 · {clue}</strong><b>{step===3?'확보 완료':questXP+' XP'}</b></div>
       {step!==3 && <p>{quest.mission}</p>}

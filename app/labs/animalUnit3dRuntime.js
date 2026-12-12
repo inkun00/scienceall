@@ -1,3 +1,4 @@
+import { dress } from './wildlife.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 import { detailAquarium, detailHabitats, detailLand, detailPaddles, detailSpecimens } from './animalModelDetails.js';
@@ -235,6 +236,8 @@ async function createObservationRoom(canvas, envelope, camOptions = {}) {
   wall.position.set(0, 2.2, -1.95);
   wall.receiveShadow = true;
   scene.add(wall);
+  const outside = canvas.closest('[data-field-site]') ? await import('./fieldLandscape.js') : null;
+  const leaveField = await outside?.fieldSurroundings(canvas,scene,bench,wall);
 
   // Load shared Blender 3D Hand rig (`g3-force-hand.glb`)
   const handGltf = await loader.loadAsync('/models/g3-force-hand.glb');
@@ -292,6 +295,7 @@ async function createObservationRoom(canvas, envelope, camOptions = {}) {
     );
     face.position.set(0, 0, 0.045);
     frame.add(face);
+    outside?.supportFieldSign(frame,width,height);
     scene.add(frame);
     owned.push(frame);
     let lastKey = '';
@@ -346,6 +350,7 @@ async function createObservationRoom(canvas, envelope, camOptions = {}) {
   ro.observe(canvas);
 
   function dispose(extraRoots = []) {
+    leaveField?.();
     cameraRig.dispose();
     ro.disconnect();
     for (const obj of [...owned, ...extraRoots]) {
@@ -513,6 +518,7 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
   const magNode = root.getObjectByName('MagnifierTool');
 
   detailSpecimens(dfNode,snailNode,frogNode);
+  const life=[dress(dfNode,'dragonfly'),dress(snailNode,'snail'),dress(frogNode,'frog')];
   wingTray.position.set(-1.02, 0, -0.42);
   nowingTray.position.set(1.02, 0, -0.42);
 
@@ -787,6 +793,7 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
     });
 
     room.setHighlights(partMap, activeInspectId || pointer.getActivePart());
+    life.forEach(update=>update(now/1000));
     room.renderer.render(room.scene, room.camera);
   }
   frameId = requestAnimationFrame(tick);
@@ -844,6 +851,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
   const clodPrefab = root.getObjectByName('DirtClodPrefab');
   const trackerNode = root.getObjectByName('MotionTrackerTool');
   detailLand(moleNode,rabbitNode,wormNode);
+  const rabbitMotion=dress(rabbitNode,'rabbit');
   clodPrefab.visible = false;
 
   const moleTorso = moleNode.getObjectByName('MoleTorso') || moleNode;
@@ -1224,6 +1232,7 @@ export async function mountLand3D(canvas, { initialValue = {}, onChange, onHint,
     });
 
     room.setHighlights(partMap, activeAnimal || pointer.getActivePart());
+    rabbitMotion(now/1000,Math.max(0,-(rabHindL?.rotation.z??0)));
     room.renderer.render(room.scene, room.camera);
   }
   frameId = requestAnimationFrame(tick);
@@ -1283,12 +1292,10 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
   const probeNode = root.getObjectByName('FlowSensorTool');
 
   detailAquarium(fishNode,duckNode,bfNode,probeNode);
+  const life=[dress(fishNode,'fish'),dress(duckNode,'duck'),dress(bfNode,'butterfly')];
   const rotor = probeNode.getObjectByName('ProbeRotor');
-  const fishTail = fishNode.getObjectByName('FishTail');
-  const duckFootL = duckNode.getObjectByName('DuckFoot_1');
-  const duckFootR = duckNode.getObjectByName('DuckFoot_-1');
-  const bfWingL = bfNode.getObjectByName('BF_Wing_1');
-  const bfWingR = bfNode.getObjectByName('BF_Wing_-1');
+  // Integrate each stroke phase so changing effort does not jump a fin or wing.
+  const phase=[0,0,0];
 
   // Dynamic underwater bubbles for fish & duck wake feedback
   const bubbles = [];
@@ -1376,7 +1383,6 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
   let frameId = 0;
   let last = performance.now();
   let acc = 0;
-  let animClock = 0;
   let heave = {offset:0, velocity:0};
   let disposed = false;
 
@@ -1395,7 +1401,6 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
     const dt = elapsedSeconds(now, last);
     last = now;
     acc += dt;
-    animClock += dt;
 
     while (acc >= STEP) {
       sensor.step();
@@ -1433,15 +1438,9 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
 
     // Continuous lifelike articulation (faster during active propulsion trial!)
     if (activeAnimal) rotor.rotation.z += dt * evaluateWaterAirSample(activeAnimal, trialElapsed, trialEffort).speedCmS * .27;
-    const fishRate = activeAnimal === 'fish' ? 18 * trialEffort : 5;
-    if (fishTail) fishTail.rotation.y = Math.sin(animClock * fishRate) * (activeAnimal === 'fish' ? 0.52 : 0.16);
-    const duckRate = activeAnimal === 'duck' ? 14 * trialEffort : 3.2;
-    if (duckFootL) duckFootL.rotation.z = Math.sin(animClock * duckRate) * (activeAnimal === 'duck' ? 0.65 : 0.16);
-    if (duckFootR) duckFootR.rotation.z = -Math.sin(animClock * duckRate) * (activeAnimal === 'duck' ? 0.65 : 0.16);
-    const bfRate = activeAnimal === 'butterfly' ? 22 * trialEffort : 7.5;
-    const flap = Math.sin(animClock * bfRate) * (activeAnimal === 'butterfly' ? 0.72 : 0.35);
-    if (bfWingL) bfWingL.rotation.x = 0.45 + flap;
-    if (bfWingR) bfWingR.rotation.x = -0.45 - flap;
+    const rates=[activeAnimal==='fish'?18*trialEffort:5,
+      activeAnimal==='duck'?14*trialEffort:3.2,activeAnimal==='butterfly'?22*trialEffort:7.5];
+    for(let i=0;i<3;i++)phase[i]+=dt*rates[i]/[8.6,4.8,15][i];
 
     for (const b of bubbles) {
       if (b.life <= 0) continue;
@@ -1485,6 +1484,7 @@ export async function mountWaterAir3D(canvas, { initialValue = {}, onChange, onH
     });
 
     room.setHighlights(partMap, activeAnimal || pointer.getActivePart());
+    life.forEach((update,i)=>update(phase[i]));
     room.renderer.render(room.scene, room.camera);
   }
   frameId = requestAnimationFrame(tick);
@@ -1539,6 +1539,7 @@ export async function mountHabitats3D(canvas, { initialValue = {}, onChange, onH
   const arcticNode = root.getObjectByName('ArcticFoxModel');
 
   detailHabitats(fennecNode,goralNode,arcticNode);
+  const life=[dress(fennecNode,'fennec'),dress(goralNode,'goral'),dress(arcticNode,'arctic')];
   // Crisp biome title signs on back wall of each diorama bay
   function addBaySign(x, title, bg) {
     const c = document.createElement('canvas');
@@ -1750,6 +1751,7 @@ export async function mountHabitats3D(canvas, { initialValue = {}, onChange, onH
     });
 
     room.setHighlights(partMap, pointer.getActivePart());
+    life.forEach(update=>update(now/1000));
     room.renderer.render(room.scene, room.camera);
   }
   frameId = requestAnimationFrame(tick);

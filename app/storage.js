@@ -49,7 +49,12 @@ export function updateExperiment(current, sourceRunId, update) {
   // A running instrument may flush on unmount, or a different tab may still
   // be saving. Check the run inside the IndexedDB transaction as well as React.
   if (sourceRunId !== current?.experimentRunId) return current;
-  const next = typeof update === 'function' ? update(current) : update;
+  let next = typeof update === 'function' ? update(current) : update;
+  // Instruments can replace their record. The field note belongs to the same run.
+  if (current?.fieldObservation && next && !next.fieldObservation &&
+      (!next.experimentRunId || next.experimentRunId === sourceRunId)) {
+    next = { ...next, fieldObservation:current.fieldObservation };
+  }
   return sourceRunId && !next?.experimentRunId ? { ...next, experimentRunId: sourceRunId } : next;
 }
 

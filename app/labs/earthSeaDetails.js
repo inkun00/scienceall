@@ -1,3 +1,4 @@
+import { dress } from './wildlife.js';
 import * as THREE from 'three';
 import { samples, sideX, dishZ, gaugeSocket } from '../physics/earthSeaUnit3d.js';
 
@@ -386,14 +387,13 @@ export function detailExhibit(q,model,parts,workshop,land) {
     disk(node('Litter2'),ocean,0,.9,0,.39,.39);
     for(const z of [.055,.505]) box(model,brass,1.03,.296,z,.49,.018,.036);
   }
+  const claws=q==='mudflat'?dress(node('SiteCrab'),'crab',-Math.PI/2):null;
   return (s,dt,t,level)=>{
     if(q==='mudflat') {
       const crab=node('SiteCrab');
+      claws(t);
       crab.position.x=-.42+.022*Math.sin(t*2);
-      for(let i=0;i<8;i++) {
-        const leg=crab.children[2+i+(i>=4?1:0)];
-        leg.position.y=.025+.004*Math.sin(t*7+i*Math.PI);
-      }
+
       const worm=node('SiteWorm');
       for(let i=0;i<11;i++) worm.children[i+1].position.z=.035*Math.sin(i*.5)+.008*Math.sin(i*.9-t*3);
       node('Bird').rotation.x=.16+.17*Math.sin(t*1.25);

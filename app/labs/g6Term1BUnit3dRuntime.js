@@ -1,3 +1,4 @@
+import { plantDetails } from './fieldBotany.js';
 import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -72,6 +73,7 @@ async function mount(canvas,q,options={}) {
     {direction:vec(.22,4.5,6.8),minZoom:.35,maxPolar:1.565});
   bench.scene.add(model);
   const node=id=>model.getObjectByName(id);
+  if(!earth)plantDetails(q,node);
   const world=new RAPIER.World(vec(0,-9.81,0));
   world.timestep=dt;
   const targets=[],highlights={},items={},sockets=science.mounts[q]??{};

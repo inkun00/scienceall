@@ -1,3 +1,4 @@
+import { fieldReady, recordedPoint } from './labs/fieldSites.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity } from './Activities.jsx';
 import { GasLab } from './GasLab.jsx';
@@ -68,7 +69,8 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
   const draft = record.draft ?? emptyDraft;
   const toolIds = Array.isArray(activityState?.tools) ? activityState.tools.filter((id) => earned.includes(id)) : [];
   const requiredPractice = stage === 'practice' && quest.activity?.kind === 'gas';
-  const activityReady = stage === 'question' ? !quest.activity || (visualLab?.isReady?.(activityState) ?? activityState?.ready)
+  const observation = recordedPoint(visualLab?.site,activityState);
+  const activityReady = stage === 'question' ? !quest.activity || fieldReady(visualLab?.site,activityState) && (visualLab?.isReady?.(activityState) ?? activityState?.ready)
     : requiredPractice ? practiceState?.ready : true;
   const prior = prerequisiteFor(unit, quest);
   const suggestPrior = prior && (stage === 'practice' || stage === 'question' && !activityState?.ready && activityState?.checks >= 2);
@@ -131,13 +133,13 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
   const toolbox = earned.length > 0 && <details className="tool-drawer"><summary><Icon name="backpack" size={19} /> 도구 꺼내기</summary>
     <ToolPicker earned={earned} selected={toolIds} onChange={(selected) => changeActivity({ ...activityState, tools: selected })} compact />
     <div className="lab-actions"><button type="button" className="text-button" onClick={openLab}>자유 실험실 열기</button>
-      {toolIds.includes('notebook') && <button type="button" className="text-button" onClick={() => { onNote(`${quest.title} · ${draft.reason || quest.concept}`); setNoted(true); }}>{noted ? '수첩에 담았어요' : '이 관찰 수첩에 담기'}</button>}</div>
+      {toolIds.includes('notebook') && <button type="button" className="text-button" onClick={() => { onNote(`${quest.title} · ${observation ? observation.label+' · '+observation.note+' ' : ''}${draft.reason || quest.concept}`); setNoted(true); }}>{noted ? '수첩에 담았어요' : '이 관찰 수첩에 담기'}</button>}</div>
   </details>;
 
   return <div className={'quest-game '+(stage==='question'?'is-lab':stage==='confirmed'?'is-won':'is-review')}>
     {stage === 'question' && <div className="experiment-zone">{work}</div>}
     <div ref={panel} className="chart mission-notes">
-    <div className="quest-heading"><CaseBrief unit={unit} quest={quest} stage={stage} ready={activityReady} pending={pending}/></div>
+    <div className="quest-heading"><CaseBrief unit={unit} quest={quest} stage={stage} ready={activityReady} pending={pending} observation={observation}/></div>
     {stage === 'confirmed' ? <><section className="success-panel" tabIndex={-1} aria-live="polite">
       <span className="success-icon"><Icon name="check" size={28} /></span><QuestReward unit={unit} quest={quest} records={records} justWon={!completedOnEntry.current} demo={demo}/><p>{record.feedback}</p>
       {quest.reward && <p className="reward-line"><Icon name={tools[quest.reward]?.icon} size={18} /> 도구 획득 · {tools[quest.reward]?.name}</p>}

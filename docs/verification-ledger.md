@@ -662,3 +662,68 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 | g6-2-combustion | 4 | material-change, oxygen-cover, products, air-impact |
 | g6-2-electricity | 5 | closed-loop, conductor, series, electromagnet, efficient |
 | g6-2-careers | 4 | heat-survey, rain-design, job-tools, career-plan |
+
+## 2026-12-13 · 현장 탐사와 생물의 형태·행동
+
+[범위와 실물 비교 자료](superpowers/plans/2026-12-13-field-observations.md) · [관찰 지점과 모형의 뜻](../GLOSSARY.md)
+
+요구는 “3D 숲·강가·해안 등에서 주변을 둘러보고 관찰 지점으로 이동해 직접 실험하기”와 “구현한 생물체의 모습과 행동이 실제 생물과 동일한지 검증하고 수정”이었다.
+
+| 코드·자산 트리 | 독립 검증 | Labster 검사 | 게임 총괄 | 조치와 재검사 |
+| --- | --- | --- | --- | --- |
+| 6d17b81d7097a2b646b36eeabd28d09c65010c6f | 미충족. 149개 경로 조사 | 미충족. 8개 중 7개 실내 | 미충족. 8학기 10개 표본 | 지형, 표본과 비교 실험을 분리했다 |
+| d26d798096ecbb4e95e6ca183438f34f2015e7c3 | 미충족. 고정 토끼와 애벌레 잎 오인정 | 미충족. 나비·오리 고정, 이전 선택으로 진행 | 미충족. 연못의 네모난 경계와 작은 화면 버튼 | 체형과 관절, 수면, 지면과 판정 범위를 수정했다 |
+| 5d4ba43b23fcbe7befb4b04235dbd0b9ddf8a163 | 미충족. 메뚜기 시험의 도약 입력 없음 | 미충족. 17건 중 1건 실패 | 부분 충족. 강둑이 따로 솟아 보임 | 도약과 착지 입력을 넣고 더듬이를 구현했다. 뒤쪽 땅에 강둑을 연결했다 |
+| 2f6eafbf2df4472656afcad49e356d32aebdd05f | 기술 충족. 센서 미연결 거부와 세기 변화 확인 | 미충족. 5학년 강둑의 층이 잘 안 보임 | 미충족. 작은 화면에서 나무가 시야 차단 | 지층의 경계와 색을 구분하고 시야에 들어오는 나무를 옮겼다 |
+| 8e2865b13bfcbbf9b3be06e10801f54b00b1af78 | 기술 충족. 확대, 오조작, 선택, 강둑 | 기술 충족. 층 경계, 날개·체절, 돋보기와 초기화 | 기술 충족. 양방향 회전, 줌, 전경 복귀와 연못 관찰 | 관련 검사 17건 통과. 주 검증에서 960×700 오리 장면 앞쪽 땅 잘림이 발견됐다 |
+| 1f897af3543ebcee6a8325b4c183dfcc6b98bc3a | 기술 충족. 물가와 생물 관찰 | 기술 충족. 지층과 생물 오조작 회귀 | 기술 충족. 작은 화면과 시점 전환 | 근접면 제한은 강둑에만 적용하고 지면 관통을 막았다. 오리의 유영 방향에 따라 수면 잔물결을 그렸다. 배추 잎이 단순하다는 지적이 남았다 |
+| d5ff77951405b0f812cb9e3de9927cd19af15e63 | 기술 충족. 잎과 생물 본체 구분 | 기술 충족. 근접 관찰과 모형 연결 | 기술 충족. 작은 화면에서 관찰 | [배추속 식물 자료](https://plants.ces.ncsu.edu/plants/brassica-oleracea/)를 참고해 잎 굴곡과 갈라지는 맥을 구성했다. 낮은 시점에서 잎자루가 직각으로 꺾였다 |
+| e2a600129660cac25ce41dd9b89c905d1ff68002 | 미충족. 본체 클릭 실패 | 미충족. 주변 잎의 선이 선택을 가로챔 | 모바일 시점 통과 | [배추 자료](https://plants.ces.ncsu.edu/plants/brassica-rapa-pekinensis-group/common-name/peking-cabbage/)를 참고해 휘는 잎자루, 주변 잎과 곁맥 분기를 보완했다. 새로 추가된 주변 잎맥이 몸통 선택을 가로챘다 |
+| 67af6a56475363fda120c411a62bb8a5d1281d69 | 기술 충족. 본체와 잎 판정 분리 | 기술 충족. 시점별 광선과 조작 검사 | 기술 충족. 모바일 관찰 | 장식 선을 선택에서 제외하고 실제 잎 표면의 가림은 보존했다. 회귀 검사 포함 18건 통과. 실물 완전 동일성은 입증되지 않았다 |
+
+### 검증 범위와 한계
+
+- 빌드 성공. 기존 대형 번들 경고가 있다. Node 테스트 939건 통과, 실패 0건. 검사한 코드 트리 이후 변경은 이 대장에 한정한다.
+- 최종 Chrome에서 79개 현장의 지점 158곳을 각각 선택하고 가까이 이동해 키보드 관찰, 수첩과 비교 모형 전환을 확인했다. 실내 70개는 4차 검사에서 현장 분기 전환이 없고 퀘스트와 실험 화면이 표시되는지 1360×768, 375×812, 320×568, 844×390에서 확인했다. 5~8차에는 실내 활동 코드를 수정하지 않았다. 잎맥의 선택 범위 변경 후 애벌레의 몸통과 잎을 구분하는지 다시 검사했다. 독립 검증에서는 15개 시점 모두 몸이 먼저 선택됐다. Labster 검사관이 세 시점에서 기록한 애벌레 선택은 수정 전 45/300회, 수정 후 300/300회 성공했다. 게임 총괄이 200개 시점에서 빈 잎 오인정 0건을 확인했다.
+- 현장 동물 모형 10종의 16개 등장 지점에서 몸 안쪽 관절 변환이 시각에 따라 달라졌다. 브라우저에서 포인터로 몸을 짚어 수첩 등록을 확인했다. 생물 14가지 모형의 내부 운동 검사와 곤충의 다리, 날개 등 형태 검사를 수행했다. 오리 관찰은 센서를 먼저 연결했다. 3차에 세기 80%와 100%의 실험값은 각각 97 cm와 124.7 cm였다. 실제 동물을 측정한 수치가 아니다.
+- 8차 그림자 관측 마당에서 드래그, 포인터 취소 및 빈 곳을 눌러도 관찰이 되지 않았다. 관찰 후 8시·12시·16시를 측정해 각각 68.9, 22.6, 68.9 cm를 얻었다. 세 값을 채워야 실험 성공이 표시됐다. 현장 복귀, 모형 재진입, 새로고침 후 기록 유지, 초기화 후 삭제, 320×568에서 진행 버튼과 최대화·Esc를 확인했다.
+- 4학년 강둑에서 왼쪽 4회와 위 1회 회전 후 선택을 재검사했다. 5학년 강둑에서 퇴적 경계와 수면을 확인했다. 꽃과 애벌레 아래 잎만 눌러서는 동물이 기록되지 않았다. 4학년 연못의 낙엽 조작 후 버섯과 분해 관찰로 전환됐다.
+- 기술 기능 충족. 실물과 완전 동일한 재현은 미충족이다. 실측 형상, 개체 편차, 보행·비행 주기 오차는 미검증이다. 식물·균류·미생물까지 모든 생물의 형태와 생리 활동을 실측하지 않았다. 실기기 성능 및 149개 활동의 모든 정오답·도구 순서와 완주까지는 검증하지 않았다.
+- 로컬 검사 자료는 .superpowers/sdd/2026-12-12-fluid 안의 outside8.log, room4.log, rig8.log, hit8.log, endCheck8.log, svf3speed.log, df4-*.png, svf5-*.png, svf7b.log, svf8-ray.log이다. 임시 실행 자료는 배포 파일에 포함하지 않는다.
+
+### 활동별 검사 구분
+
+| 단원 | 현장 두 지점과 비교 실험 진입 | 실내 화면과 초기 답안 잠금 |
+| --- | --- | --- |
+| g3-1-force | — | move, level, spring, lever, ramp |
+| g3-1-animals | classify, land, water-air, habitats | invention |
+| g3-1-plants | leaves, field, pond, desert, design | — |
+| g3-1-life-cycles | butterfly, animals, seeds, growth, plant-cycles | — |
+| g3-2-matter | — | materials, properties, solid-liquid, air, design |
+| g3-2-earth-sea | surface, area, salt, coast, tides, mudflat | — |
+| g3-2-sound | — | vibrate, volume, pitch, medium, noise |
+| g3-2-health | — | infection, community-impact, routes, habits |
+| g4-1-magnets | — | metal-sort, pole-inspection, compass-bench, magnetic-latch |
+| g4-1-water-states | water-forms, condensation-trail | freezing-measurement, vapor-route, collector-design |
+| g4-1-land-change | river-trail, volcano-model, rock-samples, ground-alert | — |
+| g4-1-small-living-things | fungi-cabinet, pond-slide, microbe-impacts | bacteria-cards, science-exhibit |
+| g4-2-night-sky | moon-surface, moon-calendar, planet-map, polaris-route | — |
+| g4-2-ecosystems | pond-components, pond-roles, pond-food-web, pond-protection | — |
+| g4-2-gases | — | weigh-air, temperature, pressure, gas-uses, air-powered-device |
+| g4-2-climate-change | climate-records, human-activities, rising-sea, climate-impacts, climate-plan | — |
+| g5-1-strata | deposition, layers, grains, mold, clues | — |
+| g5-1-light | — | visibility, straight, reflection, refraction, lens |
+| g5-1-solutions | — | dissolve, solute-type, temperature, concentration, compare |
+| g5-1-human-body | — | muscles, digestion, breathing, circulation, excretion |
+| g5-2-mixtures | sieve, salt-sand, clean-water | magnet-sort, layers |
+| g5-2-weather | station, dew-fog-cloud, sea-breeze, pressure-map | — |
+| g5-2-heat | — | thermometer, contact, conduction, heat-paths, insulation |
+| g5-2-resources | resource-stocks, renewable-site | reuse, efficient-home |
+| g6-1-acids | acidification | indicator, carbonate, mixing, daily-use |
+| g6-1-motion | position-time, speed-gates, compare, braking | — |
+| g6-1-plant-structures | cells, roots, stems, leaves, flower-fruit | — |
+| g6-1-earth-motion | sun-path, star-path, day-night, orbit | — |
+| g6-2-seasons | solar-shadow, daylength, heating-angle, axis-tilt | — |
+| g6-2-combustion | air-impact | material-change, oxygen-cover, products |
+| g6-2-electricity | — | closed-loop, conductor, series, electromagnet, efficient |
+| g6-2-careers | heat-survey, rain-design, job-tools, career-plan | — |

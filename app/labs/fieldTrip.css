@@ -1,0 +1,81 @@
+.field-trip {
+  color:#ffedbc; background:#0c3549; border:3px solid #efc46a; border-radius:20px;
+  overflow:hidden; min-width:0; box-shadow:0 0 0 3px #102b41,0 10px 20px #09243878;
+  display:flex; flex-direction:column; isolation:isolate; text-align:left;
+}
+.field-trip header,.field-trip footer,.field-breadcrumb {
+  display:flex; gap:10px; align-items:center; padding:8px 13px;
+}
+.field-trip header { background:linear-gradient(#18506a,#0b364b); border-bottom:2px solid #edbd64 }
+.field-trip h2 { font-size:clamp(16px,1.35vw,23px); line-height:1.2; margin:0 auto 0 0; color:#fff5cd }
+.field-trip button,.field-breadcrumb button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:5px 9px;
+  background:#0e374ced; color:#fff1bf; border:1px solid #74abb6; border-radius:10px;
+  font-size:.88rem; font-weight:800; line-height:1.2; min-height:37px; cursor:pointer;
+  box-shadow:0 2px #021f30; white-space:nowrap; touch-action:manipulation;
+}
+.field-trip button:hover,.field-breadcrumb button:hover { background:#225f75; filter:brightness(1.08) }
+.field-trip button:active,.field-breadcrumb button:active { translate:0 2px; box-shadow:none }
+.field-trip :focus-visible,.field-breadcrumb button:focus-visible { outline:3px solid #fff391; outline-offset:-3px }
+.field-scene { position:relative; height:clamp(318px,calc(100dvh - var(--hud,70px) - 192px),760px); overflow:hidden }
+.field-scene canvas {
+  display:block; width:100%; height:100%; max-height:none; touch-action:none; background:#174e61;
+  cursor:grab; user-select:none;
+}
+.field-scene canvas:active { cursor:grabbing }
+.field-trip button.field-pin {
+  position:absolute; transform:translate(-50%,calc(-100% - 15px)); padding:5px 10px 5px 5px;
+  border:2px solid #ffe294; border-radius:99px; box-shadow:0 3px 9px #061c30a8;
+  min-height:39px; background:linear-gradient(#24526b,#0b2b43); color:#fffbea; font-size:14px;
+}
+.field-trip .field-pin[hidden] { display:none }
+.field-pin::after {
+  content:""; position:absolute; left:50%; bottom:-12px; border:6px solid transparent;
+  border-top:9px solid #ffe294; border-bottom:0; transform:translateX(-50%); filter:drop-shadow(0 2px 3px #152735);
+}
+.field-pin b { display:grid; place-items:center; background:#ffdb75; color:#352914; border-radius:50%; width:24px; height:24px }
+.field-trip button.field-pin.found { border-color:#7cffe1 }
+.field-pin.found b { background:#7cffe1 }
+.field-zoom { position:absolute; bottom:12px; right:12px; display:flex; gap:5px }
+.field-zoom button,.field-trip header button { min-width:38px }
+.field-wait { position:absolute; inset:0; display:flex; gap:10px; justify-content:center; align-items:center; background:#103648; font-weight:bold }
+.field-trip footer { background:linear-gradient(#174665,#102e45); color:#ffdb78; min-height:78px; border-top:2px solid #e5bb65 }
+.field-trip footer svg { flex-shrink:0 }
+.field-trip footer div { flex:1; line-height:1.35; font-size:1rem; min-width:0 }
+.field-trip footer span { display:block; margin-top:3px; color:white; font-size:.94rem; word-break:keep-all; overflow-wrap:anywhere }
+.field-trip button.field-proceed { min-height:43px; background:linear-gradient(#ffed9c,#ffbd4c); color:#472b11; border-color:#fff2a1; box-shadow:0 3px #9a5320; padding:8px 15px; font-size:1rem }
+.field-trip.field-full { position:fixed; z-index:1500; inset:0; border:0; border-radius:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+.field-full .field-scene { flex:1; min-height:0 }
+body:has(.field-full) { overflow:hidden }
+.field-lens { display:contents }
+.field-breadcrumb { color:#ffe69d; font-weight:800; font-size:.86rem; flex-wrap:wrap; gap:7px; padding:0 0 4px }
+.field-breadcrumb button { min-height:30px; background:#103647; font-size:13px }
+.voyage .quest-heading p.field-evidence { border-left:3px solid #138071; padding:3px 0 3px 9px; font-size:.89rem; color:#10394b }
+.field-evidence strong { color:#07584e; display:block }
+@media(max-width:850px) {
+  .field-trip:not(.field-full) .field-scene { height:clamp(240px,calc(100dvh - 408px),492px) }
+  .field-trip header,.field-trip footer { padding:6px 8px; gap:6px }
+  .field-trip footer>svg { display:none }
+  .field-trip footer div { font-size:14px }
+  .field-trip footer span { font-size:13px }
+  .field-trip button.field-proceed { font-size:14px; padding:6px 8px }
+  .field-trip button.field-pin { font-size:12px; padding:4px 7px 4px 4px; gap:3px }
+  .field-trip header button { font-size:12px; padding:5px 7px }
+  .field-zoom { bottom:6px; right:6px }
+  .field-breadcrumb { font-size:12px }
+}
+@media(max-width:410px) {
+  .field-trip header>svg,.field-home svg { display:none }
+  .field-trip button.field-pin { white-space:normal; max-width:108px; min-width:84px; word-break:keep-all }
+  .field-pin b { flex-shrink:0 }
+  .field-trip h2 { font-size:15px }
+}
+@media(max-height:510px) {
+  .field-trip.field-full footer { min-height:52px }
+  .field-trip.field-full header,.field-trip.field-full footer { padding:4px 8px }
+}
+
+@media(max-width:700px) {
+  .quest-game:has(.field-trip) .quest-heading .field-evidence { display:none }
+  .field-trip:not(.field-full) .field-scene { height:clamp(198px,calc(100dvh - 371px),445px) }
+}
