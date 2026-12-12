@@ -37,3 +37,19 @@ test('comparing the shield is reversible and cannot be interpreted as a real dis
   assert.equal(pickUp('infection',s,'VaccinePass').ready,false);
   assert.ok(!readings('infection',s).join('').includes('%'));
 });
+
+import { scrubMarks, cleanEnough } from '../app/physics/healthUnit3d.js';
+test('scrubbing a corner cannot remove distant marks or qualify for rinsing',()=>{
+  const points=Array.from({length:24},(_,i)=>({x:i<12?-.1:.1,z:0}));
+  let marks=Array(24).fill(1);
+  const pass=(x,z)=>scrubMarks(marks,points,{x,z},{x:x+.03,z},0,.1);
+  for(let i=0;i<40;i++) marks=pass(.165,.169);
+  assert.deepEqual(marks,Array(24).fill(1));
+  for(let i=0;i<90;i++) marks=pass(-.12,0);
+  assert.ok(marks[0]<.1 && marks[20]===1);
+  const partial=turnWater({marks,wetHands:true,seconds:30,strokes:100});
+  assert.equal(partial.rinsed,false);
+  for(let i=0;i<90;i++) marks=pass(.08,0);
+  assert.ok(cleanEnough({marks}));
+  assert.equal(turnWater({...partial,marks}).rinsed,true);
+});

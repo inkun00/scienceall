@@ -41,12 +41,36 @@ export function evaluateSpecimenMaterial(index) {
   };
 }
 
+// Point load at a from the fixed jaw of a cantilever of free length L.
+// Tip displacement F a²(3L−a)/(6EI) relative to the same load at the tip.
+export function tipDeflection(fullMm, loadOffset) {
+  const u=clamp((loadOffset+.12)/.26,0,1);
+  return Math.round(fullMm*u*u*(3-u)*50)/100;
+}
+
+export function assemblySocket(kind, dx, dz, angle=0) {
+  if (Math.abs(dx)>.175 || Math.abs(Math.sin(angle))>.32) return false;
+  return kind==='win' ? Math.abs(dz-.152)<.084 :
+    kind==='foot' && Math.abs(dz+.032)<.092;
+}
+
+export function hasComparison(tested) {
+  const samples=Object.values(tested).filter(t=>t && Object.keys(t).length);
+  return samples.length>=2 && ['scratch','light','bend','water'].every(k=>samples.some(t=>t[k]!=null));
+}
+
 export function paperFits(dx,dy,entered=false) {
   return Math.abs(dx)<=.135 && dy>=-.235 && dy<=.085 && (dy<=-.14 || entered);
 }
 
 export function settledSample(count,tare,seconds) {
   return count===1 && tare===0 && seconds>=.23;
+}
+
+// Contact tolerance covers the rounded tip and the top of the coupon.
+export function tipOnCoupon(tip, center) {
+  return Math.abs(tip.x-center.x)<=.168 && Math.abs(tip.z-center.z)<=.051 &&
+    Math.abs(tip.y-(center.y+.018))<=.013;
 }
 
 export function scratchTravel(previous,x) {
@@ -123,7 +147,7 @@ export function compute3DPourTrajectory({
     const dyRim = Math.max(0, lipY - targetRimY);
     const tRim = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * G * dyRim)) / G;
     const xAtRim = lipX + vx * tRim;
-    if (Math.abs(xAtRim - targetPos.x) <= targetRadius - 0.018) {
+    if (Math.hypot(xAtRim-targetPos.x,lipZ-(targetPos.z??lipZ)) <= targetRadius - 0.018) {
       hitsTarget = true;
       impactY = clamp(targetWaterY, trayY + 0.02, targetRimY - 0.01);
     }
@@ -153,6 +177,30 @@ const TRANSFER_CUPS = boardCups.map(cup => {
   const fillHeight = cup.id === 'wide' ? 0.35 : 0.52;
   return { ...cup, heightCm: fillHeight / unitsPerCm, fillHeight };
 });
+
+// An open mouth needs a compound side wall, not a solid cylinder.
+export const blockHalfSide=.065;
+export const vesselShells={
+  wide:{radius:.214,height:.38},
+  narrow:{radius:.133,height:.56},
+};
+export function vesselWallSegments({radius,height}) {
+  const n=24, thickness=.006;
+  return Array.from({length:n},(_,i)=>{
+    const phi=2*Math.PI*i/n;
+    return {
+      halfWidth:(radius+2*thickness)*Math.tan(Math.PI/n),
+      halfHeight:height/2,
+      thickness, phi,
+      x:(radius+thickness)*Math.sin(phi),
+      z:(radius+thickness)*Math.cos(phi),
+    };
+  });
+}
+export function blockInside(p,base,shell) {
+  return p.y<base.y+shell.height-blockHalfSide && p.y>base.y &&
+    Math.hypot(p.x-base.x,p.z-base.z)<shell.radius-blockHalfSide+.004;
+}
 
 export function vesselLevel(depthCm, cup) {
   return clamp(depthCm * unitsPerCm, 0, cup.fillHeight);

@@ -43,3 +43,56 @@ test('a new slope command cannot stand in for contact and a settled box',()=>{
   assert.equal(rampReadingValid(p),true);
   for(const patch of [{angle:0},{speed:.12},{slide:.1},{contact:false}])assert.equal(rampReadingValid({...p,...patch}),false);
 });
+
+import {assemblySocket,hasComparison,tipDeflection} from '../app/physics/matterUnit3d.js';
+import {transferReadingComplete} from '../app/physics/water-transfer.js';
+test('an off-centre load bends the tip in proportion to the cantilever solution',()=>{
+  assert.equal(tipDeflection(16,.14),16);
+  assert.equal(tipDeflection(16,.01),5);
+  assert.equal(tipDeflection(16,-.12),0);
+});
+test('a window cannot latch to a foot slot or turn sideways',()=>{
+  assert.ok(assemblySocket('win',0,.15));
+  assert.ok(!assemblySocket('win',0,-.03));
+  assert.ok(assemblySocket('foot',0,-.03));
+  assert.ok(!assemblySocket('foot',0,.15));
+  assert.ok(!assemblySocket('foot',0,0,Math.PI/2));
+});
+test('comparison requires distinct samples, all four methods and a lossless transfer in the vessel activity',()=>{
+  const wood={light:0,bend:1,scratch:true,water:true};
+  assert.ok(!hasComparison({wood}));
+  assert.ok(!hasComparison({wood:{light:0,bend:1},iron:{light:0,bend:1}}));
+  assert.ok(hasComparison({wood,iron:{light:0}}));
+  assert.ok(!transferReadingComplete({wide:24,narrow:106,spilled:20},150));
+  assert.ok(transferReadingComplete({wide:0,narrow:150,spilled:0},150));
+});
+
+import {tipOnCoupon,compute3DPourTrajectory} from '../app/physics/matterUnit3d.js';
+test('a nail tip must actually meet the top face and be over the strip',()=>{
+  const c={x:-.62,y:.378,z:-.16};
+  assert.equal(tipOnCoupon({...c,y:.396},c),true);
+  for (const outside of [{y:.83},{y:.27},{x:-.41,y:.396},{z:-.101,y:.396}])
+    assert.equal(tipOnCoupon({...c,...outside},c),false);
+});
+test('a stream aligned in the front view can still miss in depth',()=>{
+  const pose={cupId:'wide',cupPos:{x:.22,y:.62,z:-.04},angleDeg:75,
+    targetPos:{x:.47,z:-.04},targetRadius:.145,targetRimY:.56,targetWaterY:.1};
+  assert.equal(compute3DPourTrajectory(pose).hitsTarget,true);
+  assert.equal(compute3DPourTrajectory({...pose,targetPos:{x:.47,z:.19}}).hitsTarget,false);
+});
+
+import {vesselShells,vesselWallSegments,blockHalfSide,blockInside} from '../app/physics/matterUnit3d.js';
+test('a block outside the glass or above the liquid vessel is not seated',()=>{
+  const base={x:.5,y:.036,z:-.04};
+  for(const shell of Object.values(vesselShells)){
+    const walls=vesselWallSegments(shell);
+    assert.equal(walls.length,24);
+    for(const wall of walls){
+      assert.ok(wall.halfWidth>shell.radius*Math.tan(Math.PI/24));
+      assert.equal(wall.halfHeight*2,shell.height);
+    }
+    assert.ok(!blockInside({...base,y:.72},base,shell));
+    assert.ok(!blockInside({...base,x:.5+shell.radius,y:.22},base,shell));
+    assert.ok(blockInside({...base,y:base.y+.018+blockHalfSide},base,shell));
+  }
+});

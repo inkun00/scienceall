@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initializePhysics } from '../app/physics/piston3d.js';
-import { struckSurface, fitsSlot, impactStrength, initialRecord, lengths, noiseReading, observe, reception,
+import { modeShape, partials, struckSurface, fitsSlot, impactStrength, initialRecord, lengths, noiseReading, observe, reception,
   rulerNote, rulerPlacement, rulerX, slot } from '../app/physics/soundUnit3d.js';
 
 test('the same graduated ruler slides at the edge and needs a tightened clamp',()=>{
@@ -44,6 +44,7 @@ test('only matching lanes receive a signal, speed and path length set the transi
   const wood=reception('Wood',-.9,.08),water=reception('Water',0,.08),air=reception('Air',.9,.08);
   assert.ok(wood.seconds<water.seconds && water.seconds<air.seconds);
   assert.ok(air.seconds<reception('Air',.9,.2).seconds);
+  assert.ok(air.seconds<reception('Air',1.04,.08).seconds);
   assert.equal(air.animationSeconds,air.seconds*1200);
 });
 test('a turned panel misses the groove and the speaker level is independent of panel loss',()=>{
@@ -83,4 +84,34 @@ test('only the contacted bar rings, and a near miss transfers no impulse',async(
       assert.equal(hit,expected);
     } finally {world.free();}
   }
+});
+
+test('intermediate lengths sound and restore without counting as the three comparison lengths',()=>{
+  const x=rulerX(10.7);
+  assert.equal(rulerPlacement('pitch',{x,z:.08}),10.7);
+  for(const tilt of [-.2,.2]) assert.equal(rulerPlacement('pitch',{x,z:.08},0,tilt),null);
+  const state=initialRecord('pitch',{mount:'locked',length:10.7});
+  const note=rulerNote('pitch',state,.7);
+  assert.ok(note.hz>220 && note.hz<495);
+  const heard=observe('pitch',state,note.key);
+  assert.deepEqual(heard.trials,[10.7]);
+  assert.equal(heard.ready,false);
+  assert.deepEqual(initialRecord('pitch',heard),heard);
+});
+test('the free end moves the most and each instrument has a distinct spectrum',()=>{
+  assert.equal(modeShape(0),0);
+  assert.equal(modeShape(1),1);
+  assert.ok(modeShape(.25)<modeShape(.75));
+  const ids=['Ruler','Skin','String1','Bar2'];
+  assert.equal(new Set(ids.map(id=>partials(id)[1][0])).size,4);
+});
+test('the panel log keeps the source level for the observed material',()=>{
+  const state=observe('noise',initialRecord('noise',{sourceDb:54}),'Curtain');
+  assert.equal(state.heard.Curtain,54);
+  assert.equal(Math.round(noiseReading('Curtain',state.heard.Curtain).db),49);
+  assert.deepEqual(initialRecord('noise',state),state);
+  let mixed={...state,sourceDb:72};
+  for(const key of ['Empty','Foam','Mat']) mixed=observe('noise',mixed,key);
+  assert.equal(mixed.ready,false);
+  assert.equal(observe('noise',mixed,'Curtain').ready,true);
 });

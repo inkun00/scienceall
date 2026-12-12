@@ -24,10 +24,11 @@ export function nearestSite(x, z, sites, radius) {
   return nearest;
 }
 
-export function pinwheelAngularSpeed(site, breeze = 1) {
+export function pinwheelAngularSpeed(site, breeze = 1, heading = 0) {
   if (!surfaceNames[site]) return 0;
   // Identical probes in the same breeze. Convert blade-tip speed to radians/s.
-  return .60 * clamp(breeze, 0, 2) / .12;
+  const normal=Math.cos(heading);
+  return Math.abs(normal)<1e-6 ? 0 : .60 * clamp(breeze, 0, 2) * normal / .12;
 }
 
 export function scanTiles(x, z, radius = 0.15) {
@@ -87,6 +88,60 @@ export function advanceEvaporation(sample, fraction, watts, seconds) {
   return Math.min(1, fraction + watts * 240 * seconds / latentJoules);
 }
 
+// Effective heating neglects the heat capacity of the dish. A displaced
+// dish intercepts only the area shared by its base and the circular plate.
+export function heatingContact(offset, r=.195, plate=.25) {
+  if(offset<=plate-r) return 1;
+  if(offset>=plate+r) return 0;
+  const a=Math.acos(clamp((offset**2+r*r-plate*plate)/(2*offset*r),-1,1));
+  const b=Math.acos(clamp((offset**2+plate*plate-r*r)/(2*offset*plate),-1,1));
+  const segment=t=>t-Math.sin(2*t)/2;
+  return (r*r*segment(a)+plate*plate*segment(b))/(Math.PI*r*r);
+}
+
+export function heatSample(k, temp, fraction, watts, seconds) {
+  if(fraction<0 || fraction>=1 || watts<=0 || seconds<=0) return {temp,fraction};
+  const capacity=sampleMl*density(k)/1000*4.18;
+  const warmup=capacity*(100-temp), input=watts*240*seconds;
+  if(input<warmup) return { temp:temp+input/capacity, fraction };
+  return {temp:100,fraction:advanceEvaporation(k,fraction,watts,(input-warmup)/(watts*240))};
+}
+
+export function drawnMl(s,k) {
+  return s.progress[k]>=0 ? sampleMl : (s.filled?.[k]??0);
+}
+
+export function dialHour(dx,dy) {
+  if(Math.hypot(dx,dy)<.04) return null;
+  return Math.round((Math.atan2(dx,dy)*12/Math.PI+24)%24);
+}
+
+export function collectionSpot(x,z,others) {
+  // A central drop in an empty bin would block all four corners for the
+  // large bottle. Let it roll to the nearer half so later drops can fit.
+  const center=Math.abs(z-.28)<.08 && Math.abs(x-1.03)<.085;
+  const requested=[clamp(x,.92,1.14),center?(z<.28?.18:.38):clamp(z,.18,.38)];
+  const free=([px,pz])=>others.every(o=>Math.hypot(px-o.x,pz-o.z)>.188);
+  if(free(requested)) return requested;
+  return [[.92,.18],[1.14,.18],[.92,.38],[1.14,.38]]
+    .sort(([a,b],[c,d])=>Math.hypot(a-x,b-z)-Math.hypot(c-x,d-z)).find(free);
+}
+
+// Wave height behind the breakwater is approximated as 22% of the
+// incident amplitude, with a smooth transition at its sides.
+export function breakwaterFactor(x,z) {
+  const shadow=clamp((.27-Math.abs(x-1.02))/.16,0,1);
+  const behind=clamp((-.27-z)/.16,0,1);
+  return 1-.78*shadow*behind;
+}
+
+export function eggSettled(k, y, water, vy, floorContact) {
+  if(Math.abs(vy)>.018) return false;
+  if(k==='Fresh') return floorContact;
+  const force=buoyancy(y,water,eggModel.height,eggModel.volume,density(k),true);
+  return !floorContact && Math.abs(force-9.81*eggModel.density*eggModel.volume)<.14;
+}
+
 export function canHeat(s) {
   return samples.every(k => s.installed.includes(k) && s.progress[k] >= 0)
     && samples.some(k => s.progress[k] < 1);
@@ -98,9 +153,9 @@ export const gaugeSocket = { x: -.12, z: -.28 };
 
 export function dockFor(id, x, z) {
   const near = (cx, cz, r) => Math.hypot(x - cx,z - cz) <= r;
-  if (id === 'Gauge') return near(gaugeSocket.x, gaugeSocket.z, .24);
-  if (id.startsWith('Block')) return near(1.15, id === 'BlockLand' ? -.33 : .33, .24);
-  if (id.startsWith('Dish')) return near(sideX(id.slice(4)), dishZ, .24);
+  if (id === 'Gauge') return near(gaugeSocket.x, gaugeSocket.z, .082);
+  if (id.startsWith('Block')) return near(1.15, id === 'BlockLand' ? -.33 : .33, .14);
+  if (id.startsWith('Dish')) return near(sideX(id.slice(4)), dishZ, .12);
   return false;
 }
 
@@ -122,7 +177,7 @@ export function tideReading(s) {
 export function initialRecord(quest, saved = {}) {
   const base = { seen: [], cells: [], collected: [], readings: [], progress: { Fresh: -1, Salt: -1 },
     hour: 0, breeze: 1, waveCm: 1, load: null, ready: false, installed: [], heating:false,
-    power:40, gauge:false, positions:{}, rotation:{}, globe:[0,0], containers:{} };
+    power:40, dose:20, filled:{Fresh:0,Salt:0}, temperatures:{Fresh:20,Salt:20}, gauge:false, positions:{}, rotation:{}, globe:[0,0], containers:{} };
   // Previous 2D labs used a different state shape.
   return saved?.exhibit === quest
     ? { ...base, installed:saved.installed ?? samples.filter(k => saved.progress?.[k] >= 0),
@@ -150,7 +205,7 @@ export function recordLines(q, s) {
   if (q === 'salt') return samples.map(k => {
     const p = s.progress[k];
     if (!s.installed.includes(k)) return waterNames[k]+' 접시를 가열판에 놓기';
-    if (p < 0) return waterNames[k]+' 접시에 20 mL 옮기기';
+    if (p < 0) return waterNames[k]+' 접시 · '+drawnMl(s,k)+' / 20 mL';
     const m = evaporate(k,p);
     return `${waterNames[k]} · 남은 물 ${m.water.toFixed(1)} g · 결정 ${m.crystals.toFixed(2)} g`;
   });

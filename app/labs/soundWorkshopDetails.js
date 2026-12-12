@@ -66,7 +66,34 @@ export function finishWorkshop(bench, model, node, quest) {
       for(const s of [-1,1]) rim(bar,0,.028,s*.29*size,.023,.006,ink);
     }
   }
+  const flex={};
   if(node('Skin')) {
+    // Displace the membrane centre and the string midpoints, leaving all edges fixed.
+    function shape(mesh,geometry,axis,weight) {
+      mesh.geometry=geometry;
+      const attr=geometry.getAttribute('position');
+      const original=attr.array.slice();
+      const weights=Array.from({length:attr.count},(_,i)=>weight(attr.getX(i),attr.getZ(i)));
+      let previous=0;
+      return displacement=>{
+        if(displacement===previous) return;
+        previous=displacement;
+        for(let i=0;i<attr.count;i++)
+          attr.array[3*i+axis]=original[3*i+axis]+displacement*weights[i];
+        attr.needsUpdate=true;
+        geometry.computeVertexNormals();
+      };
+    }
+    const skin=node('Skin');
+    // Multiple concentric rings on top allow visible bending without moving the rim.
+    const disk=new THREE.RingGeometry(.00001,1,64,14).rotateX(-PI/2).translate(0,.5,0);
+    skin.material=new THREE.MeshStandardMaterial({color:'#e3c89c',side:THREE.DoubleSide});
+    flex.skin=shape(skin,disk,1,(x,z)=>Math.max(0,1-x*x-z*z)**1.5/skin.scale.y);
+    for(let i=0;i<3;i++) {
+      const id='String'+i, string=node(id);
+      const band=new THREE.CylinderGeometry(.85,.85,2,12,36).rotateZ(Math.PI/2);
+      flex[id]=shape(string,band,2,x=>Math.cos(x*PI/2)/string.scale.z);
+    }
     wood('Detail41');
     for(const h of [.09,.41]) rim(model,-.91,h,-.16,.362,.018,chrome);
     for(let i=0;i<12;i++) {
@@ -87,6 +114,7 @@ export function finishWorkshop(bench, model, node, quest) {
   }
   if(node('Ruler')) {
     wood('Detail1');
+    node('Detail1').position.x=-.785;
     const clamp=new THREE.Group();
     clamp.name='Clamp';
     clamp.position.set(-.52,.575,.08);
@@ -96,6 +124,12 @@ export function finishWorkshop(bench, model, node, quest) {
     for(const s of [-1,1]) rod(model,-.52,.565,.08+s*.176,.018,.17,chrome);
     rod(clamp,0,.094,0,.045,.08,chrome);
     rod(clamp,0,.145,0,.103,.08,brass);
+    for(let j=0;j<16;j++) {
+      const theta=j*PI/8;
+      rod(clamp,.102*Math.sin(theta),.145,.102*Math.cos(theta),.008,.074,'#b97416');
+    }
+    for(let j=0;j<4;j++) rim(clamp,0,.07+.013*j,0,.046,.004,ink);
+    box(model,-.36,.459,.08,.018,.041,.5,'#f6ad2b');
     const handle=box(clamp,0,.19,0,.25,.029,.065,'#ffb22e');
     rim(clamp,0,.185,0,.068,.006,ink);
     const sections=[];
@@ -110,10 +144,10 @@ export function finishWorkshop(bench, model, node, quest) {
       const mark=surface(ctx=>{
         ctx.clearRect(0,0,512,256);
         ctx.fillStyle=major ? '#ffce38' : '#e0ffff';
-        for(let j=0;j<5;j++) ctx.fillRect(2+j*102,0,j===0 ? 55 : 18,j===0 ? 90 : 42);
+        for(let j=0;j<10;j++) ctx.fillRect(2+j*51,0,j===0 ? 42 : 13,j===0 ? 90 : j===5 ? 60 : 32);
         if((12-i)%2===0) {
-          ctx.font='bold 122px sans-serif'; ctx.textAlign='center';
-          ctx.save(); ctx.scale(2.2,1); ctx.fillText(12-i,110,218); ctx.restore();
+          ctx.font='bold 128px sans-serif'; ctx.textAlign='center';
+          ctx.save(); ctx.scale(2.43,1); ctx.fillText(12-i,104,226); ctx.restore();
         }
       });
       const ticks=new THREE.Mesh(new THREE.PlaneGeometry(.083,.21),new THREE.MeshBasicMaterial({map:mark,transparent:true,depthWrite:false}));
@@ -182,5 +216,5 @@ export function finishWorkshop(bench, model, node, quest) {
       }
     }
   }
-  return { speakers, paths };
+  return { speakers, paths, flex };
 }

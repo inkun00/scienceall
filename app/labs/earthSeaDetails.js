@@ -36,57 +36,64 @@ function speckles(p,count,position,color) {
   p.add(grains);
 }
 
-// Schematic coastlines in longitude/latitude, separate from the equal-area count.
-function globeSkin(globe,r,ownedTex) {
+// Natural Earth 1:110m land. Draw and sample the same path in texture pixels.
+// Longitude and latitude here are geographic coordinates, never area weights.
+function globeSkin(globe,r,ownedTex,land) {
   for(const m of globe.children) if(m.material?.name!=='air') m.visible=false;
-  const c = document.createElement('canvas');
-  c.width=1024;
-  c.height=512;
+  const c=document.createElement('canvas');
+  c.width=2048;
+  c.height=1024;
   const g=c.getContext('2d');
-  const sea=g.createLinearGradient(0,0,0,512);
-  ['#83cfdb','#17669c','#168bb6','#145689','#aad6df'].forEach((v,i)=>sea.addColorStop(i/4,v));
-  g.fillStyle=sea;
-  g.fillRect(0,0,1024,512);
-  g.scale(1024/360,-512/180);
-  g.translate(180,-90);
-  const continents=[
-    [-168,65,-155,71,-122,69,-113,74,-79,72,-89,61,-77,52,-62,60,-52,47,-69,45,-81,30,-81,25,-88,30,-97,26,-93,18,-87,22,-83,10,-77,8,-87,10,-105,19,-115,32,-126,48,-139,60,-161,56,-151,62],
-    [-81,8,-72,12,-51,4,-48,-1,-35,-6,-42,-22,-51,-29,-63,-40,-69,-55,-75,-49,-72,-22,-81,-6],
-    [-74,78,-46,82,-17,76,-29,69,-45,59,-56,67],
-    [-17,16,-10,29,0,36,12,37,24,32,32,31,43,12,51,11,43,0,39,-14,33,-22,27,-34,18,-35,12,-17,9,2,0,5,-10,5],
-    [-10,36,-9,44,-1,44,-6,49,9,54,6,58,21,70,34,68,40,64,56,68,80,73,107,77,116,72,148,72,179,67,167,60,155,61,159,52,143,55,138,45,129,42,129,35,125,37,121,31,119,24,108,19,109,11,104,9,101,3,95,16,88,22,78,8,71,21,57,25,52,18,43,13,34,30,28,37,22,39,16,44,13,38,6,44,0,40],
-    [113,-22,127,-14,137,-16,142,-11,153,-26,149,-37,135,-33,130,-31,116,-35],
-    [47,-14,51,-16,45,-26,43,-21],[131,32,140,42,145,44,141,36],
-    [96,5,106,-6,117,-8,103,-3],[109,3,117,7,119,-5,112,-4],[132,-1,151,-7,143,-10],
-    [-7,57,0,51,-6,50], [166,-47,178,-36,175,-44],[-180,-74,-98,-71,-65,-65,-56,-74,8,-70,66,-67,122,-65,180,-75,180,-90,-180,-90]
-  ];
-  const land=g.createLinearGradient(0,-75,0,75);
-  ['#b2c998','#82a661','#388865','#e4bc76','#8aab5b','#a5b887'].forEach((v,i)=>land.addColorStop(i/5,v));
-  continents.forEach((points,i)=>{
-    g.beginPath();
-    for(let j=0;j<points.length;j+=2) g.lineTo(points[j],points[j+1]);
-    g.closePath();
-    g.lineWidth=1.1;
-    g.strokeStyle='#91e5d5';
-    g.stroke();
-    g.fillStyle=i===2||i===continents.length-1?'#eff7ef':land;
-    g.fill();
-  });
-  g.strokeStyle='rgba(236,250,255,.28)';
-  g.lineWidth=.30;
-  for(let a=-180;a<180;a+=15) g.strokeRect(a,-90,15,180);
-  for(let a=-90;a<90;a+=15) g.strokeRect(-180,a,360,15);
+  const palette=colors=>{
+    const gradient=g.createLinearGradient(0,0,0,c.height);
+    colors.forEach((v,i)=>gradient.addColorStop(i/(colors.length-1),v));
+    return gradient;
+  };
+  g.fillStyle=palette(['#83cfdb','#17669c','#168bb6','#145689','#aad6df']);
+  g.fillRect(0,0,c.width,c.height);
+  const mask=new Path2D();
+  for(const {geometry} of land.features) {
+    const polygons=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
+    for(const polygon of polygons) for(const ring of polygon) {
+      ring.forEach(([lon,lat],i)=>{
+        const x=c.width*(lon+180)/360, y=c.height*(90-lat)/180;
+        if(i===0) mask.moveTo(x,y);
+        else mask.lineTo(x,y);
+      });
+      mask.closePath();
+    }
+  }
+  g.lineWidth=3.5;
+  g.strokeStyle='#7ed7cb';
+  g.stroke(mask);
+  g.fillStyle=palette(['#f8fcfe','#d7e3d2','#99ad75','#afbe70','#e8c483','#448961',
+    '#86ac61','#acca84','#f2f9fc','#fff','#fff']);
+  g.fill(mask,'evenodd');
+  g.strokeStyle='rgba(236,250,255,.24)';
+  g.lineWidth=1.6;
+  g.beginPath();
+  for(let i=1;i<24;i++) {
+    g.moveTo(i*c.width/24,0);
+    g.lineTo(i*c.width/24,c.height);
+  }
+  for(let i=1;i<12;i++) {
+    g.moveTo(0,i*c.height/12);
+    g.lineTo(c.width,i*c.height/12);
+  }
+  g.stroke();
   const tex=new THREE.CanvasTexture(c);
   ownedTex.push(tex);
   tex.colorSpace=THREE.SRGBColorSpace;
   const sphere=put(globe,new THREE.SphereGeometry(r,72,48),0xffffff,0,0,0);
   sphere.material.map=tex;
-  sphere.rotation.y=-Math.PI*.63;
+  // Orient the initial view toward East Asia.
+  sphere.rotation.y=-Math.PI*1.17;
   sphere.name='Atlas';
+  sphere.userData.surfaceAt=uv=>g.isPointInPath(mask,uv.x*c.width,(1-uv.y)*c.height,'evenodd')?'육지':'바다';
   return sphere;
 }
 
-export function detailExhibit(q,model,parts,workshop) {
+export function detailExhibit(q,model,parts,workshop,land) {
   const node=id=>parts.get(id);
   const movingGroup=(name,x,y,z)=>{
     const group=new THREE.Group();
@@ -100,7 +107,11 @@ export function detailExhibit(q,model,parts,workshop) {
   const globe=node('Globe');
   if(globe) {
     const r=q==='area'?.34:.52, {x,z}=globe.position;
-    globeSkin(globe,r,workshop.ownedTex);
+    globeSkin(globe,r,workshop.ownedTex,land);
+    const mark=movingGroup('AtlasMark',x,r+.10,-.22);
+    const sight=put(mark,new THREE.SphereGeometry(.018,16,12),cream,0,0,0);
+    sight.material.emissive.setHex(0xdcdcdc);
+    put(mark,new THREE.TorusGeometry(.026,.005,6,20),navy,0,0,0);
     ring(model,brass,x,.091,z,r*.56,.012);
     ring(model,steel,x,.018,z,r*.58,.016);
     const meridian=ring(model,brass,x,r+.1,z,r+.043,.011);
@@ -135,8 +146,12 @@ export function detailExhibit(q,model,parts,workshop) {
       box(model,c,1.15,.009,z,.36,.018,.36);
       box(model,navy,1.15,.02,z,.30,.006,.30);
       const stack=node('Block'+k);
-      const h=k==='Land'?.145:.39;
-      for(let i=1;i<10;i++) box(stack,cream,i*.026-.13,h/2,.131,.002,h,.002);
+      // Ten columns per complete layer. The last layer contains nine or one.
+      const count=k==='Land'?29:71;
+      for(let i=0;i<count;i++) {
+        const row=Math.floor(i/10), column=i%10;
+        box(stack,cream,column*.026-.105,.024+row*.049,.131,.0016,.041,.003);
+      }
     }
     node('Scanner').position.set(-.48,.19,.12);
   }
@@ -154,6 +169,19 @@ export function detailExhibit(q,model,parts,workshop) {
       vessel.position.set(0,0,0);
       vessel.material=vessel.material.clone();
       vessel.material.roughness=.19;
+      vessel.scale.setScalar(1);
+      vessel.geometry=new THREE.LatheGeometry(
+        [[0,0],[.174,0],[.192,.006],[.207,.026],[.216,.053],[.226,.095],[.214,.095],[.2,.046],[.189,.016],[0,.013]]
+          .map(([x,y])=>new THREE.Vector2(x,y)),64);
+      const beaker=node('Cup'+k);
+      beaker.material=beaker.material.clone();
+      beaker.material.roughness=.12;
+      beaker.material.depthWrite=false;
+      const spout=put(model,new THREE.ConeGeometry(.035,.066,12),0xb5edf7,x+.284,.555,-.27);
+      spout.rotation.z=-Math.PI/2;
+      spout.scale.x=.24;
+      spout.material.transparent=true;
+      spout.material.opacity=.55;
       ring(dish,cream,0,.095,0,.221,.009);
       const lip=put(dish,new THREE.ConeGeometry(.039,.078,8),cream,sign*.229,.085,0);
       lip.rotation.z=-sign*Math.PI/2;
@@ -197,6 +225,10 @@ export function detailExhibit(q,model,parts,workshop) {
       disk(model,steel,egg.position.x,.021,-.30,.087,.034);
     }
     const pip=node('Dropper');
+    const tip=put(pip,new THREE.CylinderGeometry(.024,.008,.071,24),0xd9fbff,0,-.068,0);
+    tip.material.transparent=true;
+    tip.material.opacity=.75;
+    ring(pip,navy,0,.191,0,.046,.006);
     disk(pip,steel,0,.175,0,.041,.026);
     for(let i=0;i<7;i++) box(pip,navy,-.008,i*.019+.015,.026,i%2?.019:.031,.005,.004);
     disk(model,steel,0,.024,.27,.088,.045);
@@ -205,6 +237,12 @@ export function detailExhibit(q,model,parts,workshop) {
   }
   if(q==='coast') {
     const drone=node('Drone');
+    for(const side of [-1,1]) {
+      const strut=box(drone,steel,side*.083,-.053,0,.016,.119,.02);
+      strut.rotation.z=side*.30;
+      box(drone,navy,side*.099,-.108,0,.024,.019,.19);
+    }
+    for(let i=0;i<5;i++) box(drone,navy,i*.027-.054,.052,0,.009,.006,.074);
     for(const x of [-.14,.14]) for(const z of [-.12,.12]) {
       const blade=drone.children.find(m=>Math.abs(m.position.x-x)<.001&&Math.abs(m.position.z-z)<.001);
       props.push(blade);
@@ -240,6 +278,33 @@ export function detailExhibit(q,model,parts,workshop) {
     }
   }
   if(q==='tides') {
+    const clock=movingGroup('TideClock',1.125,.69,-.81);
+    const dial=disk(clock,navy,0,0,0,.239,.037);
+    dial.rotation.x=Math.PI/2;
+    const face=document.createElement('canvas');
+    face.width=face.height=384;
+    const ink=face.getContext('2d');
+    ink.translate(192,192);
+    ink.fillStyle='#fff8e0';
+    ink.beginPath();ink.arc(0,0,191,0,Math.PI*2);ink.fill();
+    ink.fillStyle='#153948';
+    ink.font='bold 39px sans-serif';
+    ink.textAlign='center';ink.textBaseline='middle';
+    for(let i=0;i<24;i++) {
+      const a=i*Math.PI/12;
+      if(i%3===0) ink.fillText(i,139*Math.sin(a),-139*Math.cos(a));
+      ink.save();ink.rotate(a);ink.fillRect(-3,-185,6,i%3?9:20);ink.restore();
+    }
+    const tex=new THREE.CanvasTexture(face);
+    tex.colorSpace=THREE.SRGBColorSpace;
+    workshop.ownedTex.push(tex);
+    const front=put(clock,new THREE.CircleGeometry(.218,64),cream,0,0,.021);
+    front.material.map=tex;
+    const axle=movingGroup('ClockAxis',0,0,0);
+    clock.add(axle);
+    box(axle,coral,0,.079,.032,.018,.165,.016);
+    put(axle,new THREE.SphereGeometry(.021,16,8),brass,0,0,.046);
+    box(model,steel,1.125,.277,-.81,.042,.552,.044);
     const gauge=movingGroup('Gauge',-1.19,.002,.44);
     for(let i=2;i<=10;i++) {
       const part=node('Detail'+i);
@@ -287,6 +352,12 @@ export function detailExhibit(q,model,parts,workshop) {
         new THREE.Vector3(-1.31+i*.566+.042*Math.sin(j*.93),.043,-.56+.086*j)));
       put(model,new THREE.TubeGeometry(path,32,.014,8,false),0x7ea3a3,0,0,0);
     }
+    const worm=node('SiteWorm');
+    for(let i=0;i<10;i++) for(const side of [-1,1]) {
+      const z=.035*Math.sin(i*.5);
+      const bristle=box(worm,0xac6244,(i-5)*.018,.019,z+side*.018,.004,.005,.023);
+      bristle.rotation.y=side*.36;
+    }
     const bird=node('Bird');
     bird.rotation.y=-.73;
     for(const side of [-1,1]) {
@@ -316,11 +387,23 @@ export function detailExhibit(q,model,parts,workshop) {
     for(const z of [.055,.505]) box(model,brass,1.03,.296,z,.49,.018,.036);
   }
   return (s,dt,t,level)=>{
+    if(q==='mudflat') {
+      const crab=node('SiteCrab');
+      crab.position.x=-.42+.022*Math.sin(t*2);
+      for(let i=0;i<8;i++) {
+        const leg=crab.children[2+i+(i>=4?1:0)];
+        leg.position.y=.025+.004*Math.sin(t*7+i*Math.PI);
+      }
+      const worm=node('SiteWorm');
+      for(let i=0;i<11;i++) worm.children[i+1].position.z=.035*Math.sin(i*.5)+.008*Math.sin(i*.9-t*3);
+      node('Bird').rotation.x=.16+.17*Math.sin(t*1.25);
+    }
     for(const [i,heater] of heaters.entries()) {
       heater.material.emissive.setHex(s.heating&&s.progress[samples[i]]<1 ? (s.power===40?0xe34310:0x98320a) : 0);
     }
     for(const [i,blade] of props.entries()) blade.rotation.y+=(i%2?-1:1)*dt*20;
     if(q==='tides') {
+      node('ClockAxis').rotation.z=-s.hour*Math.PI/12;
       node('Socket').position.y=level+.008;
       for(const [i,m] of foam.entries()) {
         m.position.y=level+.014-node('Boat').getWorldPosition(new THREE.Vector3()).y;

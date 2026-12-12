@@ -41,9 +41,28 @@ export function dressMatterBench(root,room) {
       label(find('BarMagnet'),side,col,x,.024,0,.074,.067,-Math.PI/2);
     for(let i=0;i<8;i++)ring(find('ClampVise'),silver,.02,.304+i*.008,0,.02,.003).rotation.x=Math.PI/2;
     for(let i=0;i<8;i++)ring(find('TapHammer'),navy,.044+i*.014,0,0,.023,.003).rotation.y=Math.PI/2;
-    block(find('ClampVise'),brass,.02,.386,0,.175,.019,.021,'Metal');
+    const lever=block(find('ClampVise'),brass,.02,.386,0,.205,.021,.021,'Metal');
+    lever.name='ClampCrossbar';
+    for(const x of [-.1,.1])add(lever,new T.SphereGeometry(.018,18,12),silver,x,0,0,'Metal');
+    for(let i=-4;i<=4;i++)block(find('ClampVise'),silver,.02+i*.02,.201,.083,.003,i%2===0?.019:.011,.003,'Metal');
+    block(scale,navy,-.06,.112,.19,.341,.024,.101);
+    for(let i=0;i<5;i++)block(scale,silver,.15+i*.021,.045,.241,.009,.003,.004,'Metal');
+    const head=find('HammerHead');
+    head.material=head.material.clone();
+    Object.assign(head.material,{name:'Steel',roughness:.22,metalness:.87});
+    for(const z of [-.067,.067]){
+      const end=add(find('TapHammer'),new T.CylinderGeometry(.034,.034,.012,28),silver,-.11,0,z,'Metal');
+      end.rotation.x=Math.PI/2;
+    }
   }
   if(find('BuoyancyTank')){
+    const torch=find('Flashlight');
+    add(torch,new T.CylinderGeometry(.06,.045,.047,36),silver,0,0,-.098,'Metal').rotation.x=Math.PI/2;
+    const lens=add(torch,new T.SphereGeometry(.052,32,16),'#c9eeff',0,0,-.126);
+    lens.scale.z=.31;
+    Object.assign(lens.material,{roughness:.05,transparent:true,opacity:.69});
+    block(torch,'#b43421',0,.046,.013,.026,.012,.055);
+    for(let i=0;i<=10;i++)block(find('TestClampRig'),navy,-.08+i*.024,.298,.073,.003,i%5===0?.024:.012,.004);
     for(let i=0;i<7;i++) ring(find('Flashlight'),navy,0,0,.006+i*.018,.049,.003);
     for(let i=0;i<8;i++)ring(find('TestClampRig'),brass,-.16,.438+i*.009,0,.02,.003).rotation.x=Math.PI/2;
     ring(find('BendWeight'),brass,0,.101,0,.031,.006);
@@ -88,12 +107,45 @@ export function dressMatterBench(root,room) {
       const obj=find(name);
       ring(obj,'#d9edee',0,h,0,r,.006).rotation.x=Math.PI/2;
       ring(obj,'#adc4c8',0,.011,0,r,.005).rotation.x=Math.PI/2;
-      for(let i=1;i<Math.round(h/.031);i++)block(obj,navy,.036,i*.031,r,.021,.003,.003);
+      // Extruded glass rim, etched scale aligned with the water plane.
+      const shell=find(name+'_Wall');
+      shell.material=new T.MeshStandardMaterial({color:'#c8f0f5',roughness:.105,
+        metalness:.16,transparent:true,opacity:.21,side:T.DoubleSide,depthWrite:false});
+      const count=name==='WideBeaker'?5:8;
+      const strip=document.createElement('canvas');
+      strip.width=256;
+      strip.height=128*count;
+      const g=strip.getContext('2d');
+      g.fillStyle='#102b38';
+      g.font='bold 64px sans-serif';
+      g.textAlign='left';g.textBaseline='middle';
+      for(let i=0;i<count;i++){
+        const y=64+128*i;
+        g.fillRect(8,y-4,74,8);
+        g.fillText(String(count-i),98,y);
+        for(let j=1;j<=4;j++)g.fillRect(8,y+j*12.8,25,4);
+        if(i<count-1)g.fillRect(8,y+62,50,5);
+        for(let j=6;j<=9;j++)g.fillRect(8,y+j*12.8,25,4);
+        const tick=find((count===5?'WideTick_':'NarrowTick_')+(i+1));
+        if(tick)tick.visible=false;
+      }
+      const graduation=new T.CanvasTexture(strip);
+      graduation.colorSpace=T.SRGBColorSpace;
+      room.ownedTex.push(graduation);
+      const scale=new T.Mesh(new T.PlaneGeometry(.124,.062*count),
+        new T.MeshBasicMaterial({map:graduation,transparent:true,depthWrite:false}));
+      scale.position.set(.039,.018+.031*(count+1),r+.014);
+      scale.renderOrder=3;
+      obj.add(scale);
       const grip=block(obj,brass,name==='WideBeaker'?-r:r,h*.78,0,.057,.083,.091,'Metal');
       grip.name=name+'Grip';
       block(grip,navy,0,0,.046,.035,.006,.004);
     }
-    find('SolidCubeMesh').material.name='Wood';
+    const stone=find('SolidCubeMesh');
+    stone.material=stone.material.clone();
+    stone.material.color.set('#aa5c26');
+    stone.material.name='Rock';
+    stone.material.roughness=.85;
   }
   if(find('RampPivot')){
     const pivot=find('RampPivot');
@@ -101,6 +153,11 @@ export function dressMatterBench(root,room) {
     grip.name='RampGrip';
     for(let i=0;i<=15;i++)block(pivot,navy,-.06-i*.098,.038,.184,.006,.005,i%5===0?.08:.036);
     const box=find('SpecimenBox');
+    for (const s of [-1,1]) {
+      block(box,brass,s*.179,0,.151,.012,.28,.012,'Metal');
+      block(box,brass,0,s*.139,.151,.359,.012,.012,'Metal');
+      block(box,navy,0,-.148,s*.073,.29,.011,.023);
+    }
     for (const id of ['BoxTop','BoxBack','BoxLeft','BoxRight','BoxBottom']) find(id).material.name='Wood';
     for(const s of [-1,1]){
       for(const y of [-.136,.136]) block(box,brass,.174*s,y,.153,.022,.021,.008,'Metal');
@@ -108,6 +165,20 @@ export function dressMatterBench(root,room) {
       block(box,navy,.091,-.031,-.02+s*.02,.031,.004,.005).rotation.y=-s*.5;
     }
     block(box,navy,0,-.002,-.02,.115,.004,.004);
+  }
+  // Machine-rounded edges preserve the original world dimensions and local pivots.
+  for(const id of ['ScalePan','ScaleBase','ScaleTareBtn','HammerHead','ClampFoot','ClampJawUpper',
+    'ClampJawLower','ClampPost','BoxLeft','BoxRight','BoxTop','BoxBottom','BoxBack','SolidCubeMesh',
+    'StripMesh_Wood','StripMesh_Iron','StripMesh_Glass','StripMesh_Rubber']) {
+    const mesh=find(id);
+    if(!mesh?.geometry)continue;
+    const old=mesh.geometry;
+    old.computeBoundingBox();
+    const size=old.boundingBox.getSize(new T.Vector3());
+    const center=old.boundingBox.getCenter(new T.Vector3());
+    const radius=Math.min(.009,Math.min(size.x,size.y,size.z)*.14);
+    if(!(radius>0))continue;
+    mesh.geometry=new RoundedBoxGeometry(size.x,size.y,size.z,3,radius).translate(center.x,center.y,center.z);
   }
   finishSpecimens(root,tex=>room.ownedTex.push(tex));
 }

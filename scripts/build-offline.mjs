@@ -9,7 +9,7 @@ const paths = ['index.html'];
 for (const dir of ['assets', 'art', 'fonts', 'models']) {
   const files = await readdir(join(dist, dir), { recursive: true });
   for (const file of files) {
-    if (/\.(?:js|css|wasm|webp|png|jpg|svg|glb|ttf|woff2?|txt)$/u.test(file)) {
+    if (/\.(?:js|css|wasm|webp|png|jpg|svg|hdr|geojson|glb|ttf|woff2?|txt)$/u.test(file)) {
       paths.push(dir + '/' + file.replaceAll('\\', '/'));
     }
   }

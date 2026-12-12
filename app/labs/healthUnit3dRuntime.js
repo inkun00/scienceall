@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import { finishHealthKit } from './healthModelDetails.js';
-import { turnWater, fitsStation, pickUp, initialRecord, lessons, placeTool, readings, residue, rub } from '../physics/healthUnit3d.js';
+import { cleanEnough, scrubMarks, turnWater, fitsStation, pickUp, initialRecord, lessons, placeTool, readings, residue, rub } from '../physics/healthUnit3d.js';
 import { bindPointerController, createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
 
 const step = 1 / 120;
@@ -17,7 +17,7 @@ async function mount(canvas, quest, options) {
     new THREE.Box3(new THREE.Vector3(-1.55, 0, -1.42), new THREE.Vector3(1.55, 1.35, .88)),
     { direction: new THREE.Vector3(.12, 6.7, 7.2), padding:.93, minZoom: .35, maxPolar: 1.565 });
   bench.scene.add(model);
-  finishHealthKit(model,quest,bench);
+  const showUse=finishHealthKit(model,quest,bench);
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = step;
   const box = (x,y,z) => RAPIER.ColliderDesc.cuboid(x,y,z);
@@ -79,7 +79,12 @@ async function mount(canvas, quest, options) {
   const plane = new THREE.Plane(new THREE.Vector3(0,1,0));
   const target = new THREE.Vector3(), hitPoint = new THREE.Vector3(), offset = new THREE.Vector3();
   let state = initialRecord(quest,options.initialValue);
-  let held, lastRub, strokeDistance = 0, releasedGerms = 0, frame, previous, elapsed = 0;
+  const markPositions=germs.map(g=>g.home);
+  function seedMarks() {
+    if (germs.length && !state.marks)
+      state={...state,marks:Array(24).fill(state.rinsed?0:residue(state.seconds,state.strokes))};
+  }
+  let held, lastRub, strokeDistance = 0, frame, previous, elapsed = 0;
   const pending = new Set();
   function publish(hint) {
     if (hint) options.onHint?.(hint);
@@ -106,44 +111,50 @@ async function mount(canvas, quest, options) {
   }
   function seated(id, item) {
     if (id==='VaccinePass') return state.vaccinated ? {x:.16,y:.103,z:-.23} : item.home;
+    if(state.loose?.[id]) return {...state.loose[id],y:item.home.y};
     return state.placed.includes(id) && !(id==='Soap' && quest==='habits')
       ? landing(item,0,state.locations[id]) : item.home;
   }
-  function germCount() {
-    return Math.round(germs.length*(1-residue(state.seconds,state.strokes)));
-  }
   function restore() {
+    seedMarks();
+    strokeDistance=0;
     pending.clear();
     held = null;
     waterTime=0;
     bench.showHand(null);
     for (const [id,item] of items) {
-      item.mesh.rotation.y=state.locations[id]?.angle??0;
+      item.mesh.rotation.y=state.locations[id]?.angle??state.loose?.[id]?.angle??0;
       move(item,seated(id,item),fixed);
     }
-    releasedGerms = germCount();
+
     germs.forEach((g,i) => {
       move(g,g.home,fixed);
-      g.mesh.visible = i >= releasedGerms;
+      g.originalSize ??=g.mesh.scale.clone();
+      g.mesh.visible = !state.rinsed && state.marks[i]>.25;
+      g.mesh.scale.copy(g.originalSize).multiplyScalar(Math.sqrt(state.marks[i]));
       g.body.setEnabled(g.mesh.visible);
       g.age = 0;
     });
   }
-  function wash(distance, time) {
-    if (!state.wetHands || state.seconds>=30 && state.strokes>=2) return;
-    strokeDistance += distance;
-    const strokes = Math.floor(strokeDistance/.16);
-    strokeDistance -= strokes*.16;
-    const before = state;
-    state = rub(state,time,strokes);
-    while (releasedGerms < germCount()) {
-      const g = germs[releasedGerms++];
+  function wash(distance,time,x,z) {
+    if(!state.wetHands || state.rinsed || !(time>0)) return;
+    const marks=scrubMarks(state.marks,markPositions,target,{x,z},held.item.mesh.rotation.y,time);
+    if(marks.every((v,i)=>v===state.marks[i])) return;
+    strokeDistance+=distance;
+    const strokes=Math.floor(strokeDistance/.16);
+    strokeDistance-=strokes*.16;
+    const before=state;
+    state=rub({...state,marks},time,strokes);
+    germs.forEach((g,i)=>{
+      if(!g.mesh.visible || g.body.isDynamic()) return;
+      g.mesh.scale.copy(g.originalSize).multiplyScalar(Math.sqrt(marks[i]));
+      if(marks[i]>.25) return;
       g.body.setBodyType(dynamic,true);
       g.body.setLinvel({x:(g.home.x-items.get('Soap').site.p.x)*1.1,y:-.08,z:.32},true);
-    }
-    if (Math.floor(before.seconds) !== Math.floor(state.seconds) || state.placed.includes('Soap')) {
-      publish(state.seconds>=30 ? '비누를 내려놓고 파란 손잡이를 눌러 헹궈요.' : undefined);
-    }
+    });
+    if(Math.floor(before.seconds)!==Math.floor(state.seconds) || cleanEnough(before)!==cleanEnough(state))
+      publish(state.seconds<30 ? undefined : cleanEnough(state) ?
+        '비누를 내려놓고 파란 손잡이를 눌러 헹궈요.' : '아직 표시가 남아 있는 곳을 문질러요.');
   }
   function release(cancelled) {
     if (!held) return;
@@ -153,11 +164,13 @@ async function mount(canvas, quest, options) {
     if (cancelled) {
       item.mesh.rotation.y=angle;
       move(item,origin,fixed);
+      if(id==='Soap' && quest==='habits') publish();
       return;
     }
     if (quest==='habits' && id==='Soap') {
       move(item,item.home,fixed);
       publish(!state.wetHands ? '파란 손잡이를 눌러 손을 먼저 적셔요.' :
+        state.seconds>=30 && !cleanEnough(state) ? '밝은 표시가 남은 곳을 더 문지르세요.' :
         state.seconds>=30 ? '파란 손잡이를 눌러 거품을 헹궈요.' : '비누를 다시 잡고 이어서 문질러 보세요.');
       return;
     }
@@ -174,13 +187,17 @@ async function mount(canvas, quest, options) {
     if (fitsStation(spot.x,spot.z)) {
       item.spot=spot;
       item.fallTime=0;
-      move(item,landing(item,.26,spot),dynamic);
+      move(item,{x:target.x,y:Math.max(target.y,item.site.p.y+.033),z:target.z},dynamic);
       pending.add(id);
       publish();
     } else {
-      const free = target.z>.30 && [...items.values()].every(other=>other===item ||
+      const free = target.z>=.26 && [...items.values()].every(other=>other===item ||
         Math.hypot(other.mesh.position.x-target.x,other.mesh.position.z-target.z)>.33);
-      move(item,free?{x:target.x,y:item.home.y,z:target.z}:item.home,fixed);
+      const loose={...state.loose};
+      if(free) loose[id]={x:target.x,z:target.z,angle:spot.angle};
+      else {delete loose[id];item.mesh.rotation.y=0;}
+      state=initialRecord(quest,{...state,loose});
+      move(item,seated(id,item),fixed);
       publish('앞쪽에 내려놓았어요. 도구를 다시 집어 알맞은 자리에 놓으세요.');
     }
   }
@@ -214,19 +231,26 @@ async function mount(canvas, quest, options) {
       const { id,item } = held;
       const x = clamp(hitPoint.x+offset.x,-1.33,1.33), z = clamp(hitPoint.z+offset.z,-.55,.60);
       if (quest === 'habits' && id === 'Soap') {
-        const nearHand = Math.abs(x-item.site.p.x)<.21 && Math.abs(z-item.site.p.z)<.18;
+        const nearHand = Math.abs(x-item.site.p.x)<.25 && Math.abs(z-item.site.p.z)<.20 && target.y>=.303 && target.y<=.36;
         const distance = Math.hypot(x-target.x,z-target.z);
         if (state.wetHands && nearHand && lastRub !== null && distance > .0001) {
-          wash(distance,Math.min(.12,(event.timeStamp-lastRub)/1000,distance*12));
+          wash(distance,Math.min(.12,(event.timeStamp-lastRub)/1000,distance*12),x,z);
         }
         lastRub = nearHand ? event.timeStamp : null;
       }
       target.x = x;
       target.z = z;
     },
-    onItemWheel(delta) {
+    onItemAdjust(dx,dy) {
+      if(!held) return;
+      target.y=clamp(target.y-dy*.003,held.id==='Soap' && quest==='habits'?.31:.12,.78);
+      held.item.mesh.rotation.y+=dx*.012;
+      held.item.body.setRotation(held.item.mesh.quaternion,true);
+    },
+    onItemWheel(delta,event) {
       if (!held) return false;
-      held.item.mesh.rotation.y+=Math.sign(delta)*Math.PI/12;
+      if(event?.shiftKey) {this.onItemAdjust(0,delta*.2);return true;}
+      held.item.mesh.rotation.y+=delta*Math.PI/1200;
       held.item.body.setRotation(held.item.mesh.quaternion,true);
       return true;
     },
@@ -272,6 +296,12 @@ async function mount(canvas, quest, options) {
     for (const g of germs) if (g.mesh.visible) g.mesh.position.copy(g.body.translation());
     if (germs.length) {
       node('Stream').visible=waterTime>0;
+      const drops=node('Spray');
+      drops.visible=waterTime>0;
+      if(drops.visible) drops.children.forEach((d,i)=>{
+        const t=(now*.002+i*.618)%1;
+        d.position.set(.096*t*Math.sin(i*4),.235+.14*t*(1-t)-.133*t*t,-.05+.09*t*Math.cos(i*4));
+      });
       node('Stream').scale.x = .020+.003*Math.sin(now*.016);
       node('WaterLever').rotation.y=waterTime>0 ? -.88 : 0;
       const foam=node('Lather');
@@ -282,6 +312,7 @@ async function mount(canvas, quest, options) {
       const p = held.item.mesh.position;
       bench.showHand({x:p.x+.05,y:p.y+.15,z:p.z+.06,pose:'grab'});
     }
+    showUse(state,dt);
     bench.renderer.render(bench.scene,bench.camera);
     frame = requestAnimationFrame(animate);
   }
