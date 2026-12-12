@@ -343,6 +343,21 @@ async function mount(canvas, q, options={}) {
     bench.renderer.render(bench.scene,bench.camera);
   }
   reset(options.initialValue);current=guide;
+  // The dial can be positioned without recording until the student confirms.
+  function dialKey(e){
+    if(held || e.altKey || e.ctrlKey || e.metaKey)return;
+    const dial=items.Time.mesh.position;
+    if(e.key==='ArrowRight' || e.key==='ArrowLeft'){
+      e.preventDefault();
+      const tick=e.key==='ArrowRight'?Math.floor(dial.x/.78)+1:Math.ceil(dial.x/.78)-1;
+      dial.x=science.solarShadowDial(tick*.78).position;
+    }else if(e.key===' ' || e.key==='Enter'){
+      e.preventDefault();
+      const {tick}=science.solarShadowDial(dial.x);
+      if(tick!==null && !e.repeat) log(tick,shadowReading(science.sunPath(8+4*tick)));
+    }
+  }
+  if(q==='solar-shadow')canvas.addEventListener('keydown',dialKey);
   return experimentLoop(bench,animate,()=>held || poleDrag || moving(world) ||
     (q==='products' && landed(items[ids[0]]) && elapsed<1) ||
     (q==='oxygen-cover' && (items.Cover.slot>=0 ? candle.lit || ajar && candle.oxygen<20.99 : candle.oxygen<20.99)),
@@ -363,7 +378,7 @@ async function mount(canvas, q, options={}) {
     eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.93,targetWorld:{x:0,y:.59,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(guide);},
-    dispose(){unbind();world.free();bench.dispose([model]);},
+    dispose(){canvas.removeEventListener('keydown',dialKey);unbind();world.free();bench.dispose([model]);},
   });
 }
 export const mountG6SeasonShadow3D=(canvas,options)=>mount(canvas,'solar-shadow',options);

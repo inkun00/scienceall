@@ -15,8 +15,13 @@ function Lab({quest,mountName,value,change}) {
   const mixtures=!!refills[quest];
   const handling='통을 붓는 곳 옆에 대면 자동으로 기울어요. 기구를 잡은 채 다른 손으로 높이·기울기 칸을 밀어 직접 조절해요. 컴퓨터에서는 Alt를 누르고 위아래로 움직이면 높이가 바뀌어요. Q/E 또는 Shift+휠로 통을 기울이거나 꼭지를 조절하세요.';
   const state=record(quest,value);
+  const accepted=state.entries.filter(Boolean).length;
   return <Matter3DShell {...{mountName,loadRuntime,value}}
     change={mixtures ? next=>change(current=>({...next,tools:current?.tools})) : change}
+    focusStatus={quest==='magnet-sort' && <>
+      <b>현재 인정 {accepted}/{labels.length}</b>
+      <span>{accepted===labels.length?'철을 모두 모았어요. 관찰 결과를 설명해요.':'자석에 철을 붙여 오른쪽 수거함 위에 놓아요.'}</span>
+    </>}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling]:[guide]}
     activityControls={mixtures?undefined:()=> <div className="weather-note">

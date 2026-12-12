@@ -606,3 +606,59 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 로컬 실행 근거는 `.superpowers/sdd/2026-12-12-g56/`의 `u3-qa-*.log`와 `u5sieve2.log`, `.superpowers/sdd/2026-12-12-fluid/`의 `deep5, deep6, more6, extra, angleFinal` 각 JSONL, `sv56dailyU5.log`, `sv56magU6.log`, `sweepFinal.log`, `gmretry4.log`, `finaloffline.log`다. 로컬 오프라인 자료 266개를 저장하고 연결을 끊어 홈·유체 설정·지도·자석 이동을 확인했다.
 
 교육용 모형에서 계산한 시간·농도·온도를 실측값으로 사용하지 않는다. 3D 재질과 축척의 실물 일치, Labster 유료판과의 동등성, 실제 모바일 기기 및 모든 GPU의 속도, 전체 퀘스트의 실시간 GPT 평가는 검증하지 않았다.
+
+## 2026-12-13 · 과학 탐사대 게임 화면과 섬 지도
+
+사용자 기준은 ‘웹페이지 형태’가 남아 있는지 총괄이 직접 판단하고 세 명이 통과할 때까지 수정하는 것이다. [범위·합격 조건·imagegen 프롬프트와 에셋 경로](superpowers/plans/2026-12-13-island-ui.md)도 함께 기록했다. 주아체는 SIL OFL 1.1 원문을 포함했다. 자동 효과음은 기본으로 꺼 두었고 사용자가 본부 설정에서 켤 수 있다.
+
+| 검사 트리 | 독립 판정 | 재현과 후속 조치 |
+|---|---|---|
+| `eba4728027546818e1824db0be10edd18ab8f7df` | 세 명 모두 미충족 | 홈의 문서형 탐색과 긴 안내로 첫 화면에서 실험이 잘림. 자석 실험대가 375px에서 보이지 않음. 태양 실험 키보드와 본문 초점, 잘못된 주소 안내 부재. |
+| `9c445f03804cd6af9afdccfb08fac30f0f85038e` | 세 명 모두 미충족 | 8개 섬 지도, 부엉이, 메뉴, 기지와 보상 장면 도입. 시각 선택과 확인을 분리함. 375×812에서 6학년 두 섬을 무전과 시작 버튼이 가리고, 320px 자석 도구가 y633에 위치. 최대화 시 목표와 수거 수가 숨고 기체 실험과 자유 실험의 하단이 잘림. |
+| `858a8b840aad1503d859500c8980f73cb7016c20` | 기능 충족, Labster와 총괄 미충족 | 지도·메뉴 영역 분리, 가로 목표 배치, 최대화 중 0/4→4/4 표시와 오류 복귀를 확인. 320×568 (234,329)에서 바람길 보석을 눌러 미래 도시로 이동. 1360px에서 본부 유체 제목이 55×146px. 인체 5개와 지층 시간 버튼도 추가 점검. |
+| `34f0125a64d987b8fdbb84e7a0e8115810a5d820` | 세 명 모두 충족 | 지도 위쪽 이름표에 입력 우선권 부여, 본부 설정 한 열 배치, 초점과 실험 위치 조정. 같은 좌표에서 바람길 열림. 총괄 11개 화면 크기 792점 오진입 0, 설정 제목 490×24px. 149개 퀘스트의 화면 크기 4종 추가 측정에서 7개 하단 경계를 발견. |
+| `764ef7eeb9c82e5b2013be461fa71243378d3fbb` | 기능·Labster 충족, 총괄 미충족 | 320×568 나침반과 날씨 4개, 844×390 기체 쓰임과 운반대 2개의 조작면 높이 보정. 이 7건은 충족했지만 360×640에서 나침반 실험 도구가 잘렸다. |
+| `becc7a2580ec18d5529c9cffcee6c5d6cd76d87f` | 세 명 모두 충족 | 짧은 세로 화면에서 조작 안내와 실험대를 함께 축약하고 가로 화면도 조정했다. 나침반 360×640, 375×667의 하단 여백 10px, 26px. 자석을 직접 옮겨 바늘과 0/3→1/3 반응 및 초기화를 확인했다. 32개 활동을 13가지 화면 크기에서 추가 검사하니 압력 실험 두 화면에서 받침대 아래가 13px 벗어났다. |
+| `a89bf499512af2289604d7003991685c10c96d3b` | 세 명 모두 충족 | 높이 631~760px 세로 화면에서 기체 압력 실험의 높이만 보정했다. 320×640과 360×640에서 바닥 여백 약 11px 확보. 추를 올렸다 내릴 때 모형 압력 100→120→100 kPa와 피스톤 복귀를 확인했다. |
+
+### 최종 확인 근거
+
+- 기능 검증자는 키보드로 태양 고도 8·12·16시 이동과 관찰, 필수 근거 전 제출 제한, 문제·보상 초점, 재진입, 기록 분리를 확인했다. Labster 검사관은 수거 진행과 직접 조작, 인체 5개 모형의 값 변화와 복구를 확인했다. 게임 총괄은 지도와 설정, 기지·퀘스트와 조작 후 보상 동선을 확인했다. [공개 실험 자료](https://www.labster.com/simulations/matter-and-phase-changes)에서 상황과 실험을 해결 과제에 연결하는 흐름을 참고했다.
+- Chrome에서 상자 실험 제출 차단 후 책을 싣고 보관함 문·서랍과 두 상자를 조작했다. 설명, 오답과 추가 도전 후 재확인, +100 XP와 첫 보석, 이어가기, 다시 열었을 때 추가 지급 없음, 체험 종료 시 정식 기록 0 XP를 확인했다. 별도 브라우저의 모의 저장 데이터로 300 XP 레벨 2, 550 XP 기지 1곳, 16,500 XP 레벨 56과 기지 32곳을 확인했다. 복원한 기지 32곳을 지도에서 모두 열어 퀘스트 수와 표시를 대조했다.
+- 빌드 및 921개 테스트 통과. 각 퀘스트의 초기 목표, 단계, 제출 잠금, 실험대 렌더링 및 가로 넘침을 검사했다. 1360×768, 375×812, 320×568, 844×390에서 첫 화면에서 실험대의 경계를 측정했다. 기본 검사 596건과 나침반·기체·인체·날씨 등을 포함한 활동 32개 × 화면 13종의 추가 검사 416건에서 조작면 하단 잘림이 없었다. 아래는 이 검사를 통과한 활동 ID이며 각 단원의 전체 퀘스트 수와 일치한다.
+- 로컬 근거는 `.superpowers/sdd/2026-12-12-fluid/`의 `testui6.log`, `sweep6.log`, `near6.log`, `voyageFinal.log`, `svPressure6b.log`, `dir6-prodMoved.png`, `settings34.log`, `granular4.log`, `isleLevels.log`, `dir3-*`, `svVoyageLayout3b.log`에 남겼다. Chrome 화면 크기 모사 기준이다. 149개 모두를 이 버전에서 처음부터 끝까지 다시 푼 것은 아니다. 실물 모바일 GPU의 성능, 실시간 GPT의 평가 정확도, 모든 모형의 물리 정밀도와 Labster 유료판의 동등성은 이번 UI 검증 범위에 포함하지 않았다.
+
+| 단원 ID | 확인 수 | 퀘스트 ID |
+|---|---:|---|
+| g3-1-force | 5 | move, level, spring, lever, ramp |
+| g3-1-animals | 5 | classify, land, water-air, habitats, invention |
+| g3-1-plants | 5 | leaves, field, pond, desert, design |
+| g3-1-life-cycles | 5 | butterfly, animals, seeds, growth, plant-cycles |
+| g3-2-matter | 5 | materials, properties, solid-liquid, air, design |
+| g3-2-earth-sea | 6 | surface, area, salt, coast, tides, mudflat |
+| g3-2-sound | 5 | vibrate, volume, pitch, medium, noise |
+| g3-2-health | 4 | infection, community-impact, routes, habits |
+| g4-1-magnets | 4 | metal-sort, pole-inspection, compass-bench, magnetic-latch |
+| g4-1-water-states | 5 | water-forms, freezing-measurement, vapor-route, condensation-trail, collector-design |
+| g4-1-land-change | 4 | river-trail, volcano-model, rock-samples, ground-alert |
+| g4-1-small-living-things | 5 | fungi-cabinet, pond-slide, bacteria-cards, microbe-impacts, science-exhibit |
+| g4-2-night-sky | 4 | moon-surface, moon-calendar, planet-map, polaris-route |
+| g4-2-ecosystems | 4 | pond-components, pond-roles, pond-food-web, pond-protection |
+| g4-2-gases | 5 | weigh-air, temperature, pressure, gas-uses, air-powered-device |
+| g4-2-climate-change | 5 | climate-records, human-activities, rising-sea, climate-impacts, climate-plan |
+| g5-1-strata | 5 | deposition, layers, grains, mold, clues |
+| g5-1-light | 5 | visibility, straight, reflection, refraction, lens |
+| g5-1-solutions | 5 | dissolve, solute-type, temperature, concentration, compare |
+| g5-1-human-body | 5 | muscles, digestion, breathing, circulation, excretion |
+| g5-2-mixtures | 5 | sieve, magnet-sort, layers, salt-sand, clean-water |
+| g5-2-weather | 4 | station, dew-fog-cloud, sea-breeze, pressure-map |
+| g5-2-heat | 5 | thermometer, contact, conduction, heat-paths, insulation |
+| g5-2-resources | 4 | resource-stocks, renewable-site, reuse, efficient-home |
+| g6-1-acids | 5 | indicator, carbonate, mixing, daily-use, acidification |
+| g6-1-motion | 4 | position-time, speed-gates, compare, braking |
+| g6-1-plant-structures | 5 | cells, roots, stems, leaves, flower-fruit |
+| g6-1-earth-motion | 4 | sun-path, star-path, day-night, orbit |
+| g6-2-seasons | 4 | solar-shadow, daylength, heating-angle, axis-tilt |
+| g6-2-combustion | 4 | material-change, oxygen-cover, products, air-impact |
+| g6-2-electricity | 5 | closed-loop, conductor, series, electromagnet, efficient |
+| g6-2-careers | 4 | heat-survey, rain-design, job-tools, career-plan |

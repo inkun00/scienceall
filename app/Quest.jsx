@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Activity } from './Activities.jsx';
 import { GasLab } from './GasLab.jsx';
 import { Icon } from './icons.jsx';
@@ -46,12 +46,22 @@ function Choices({ item, choice, choose }) {
 }
 
 export function Quest({ unit, quest, record = {}, records, changeRecord, activityState, changeActivity, practiceState, changePractice,
-  priorState, changePrior, visualLab, demo, apiReady, startDemo, earned, onNote, goBack, goNext, openLab }) {
+  priorState, changePrior, visualLab, demo, apiReady, startDemo, earned, onNote, goNext, openLab }) {
   const [busy, setBusy] = useState(false);
   const [serviceMessage, setServiceMessage] = useState('');
   const [noted, setNoted] = useState(false);
   const working = useRef(false);
   const stage = record.stage ?? 'question';
+  const panel = useRef(null);
+  const lastStage = useRef(stage);
+  useEffect(() => {
+    window.scrollTo(0,0);
+    if (panel.current) panel.current.scrollTop=0;
+    if (lastStage.current !== stage) {
+      panel.current?.querySelector('.response-heading h2, .success-panel')?.focus({preventScroll:true});
+      lastStage.current=stage;
+    }
+  },[stage]);
   const completedOnEntry = useRef(stage === 'confirmed');
   const pending = record.pending;
   const item = stage === 'recheck' ? quest.recheck ?? quest.transfer : stage === 'practice' ? quest.remedy : quest[stage];
@@ -124,18 +134,17 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
       {toolIds.includes('notebook') && <button type="button" className="text-button" onClick={() => { onNote(`${quest.title} · ${draft.reason || quest.concept}`); setNoted(true); }}>{noted ? '수첩에 담았어요' : '이 관찰 수첩에 담기'}</button>}</div>
   </details>;
 
-  return <div className="narrow-page">
-    <button type="button" className="back-link" onClick={goBack}><Icon name="back" size={18} /> {unit.title}</button>
+  return <div className={'quest-game '+(stage==='question'?'is-lab':stage==='confirmed'?'is-won':'is-review')}>
+    {stage === 'question' && <div className="experiment-zone">{work}</div>}
+    <div ref={panel} className="chart mission-notes">
     <div className="quest-heading"><CaseBrief unit={unit} quest={quest} stage={stage} ready={activityReady} pending={pending}/></div>
-    {stage === 'confirmed' ? <><section className="success-panel" aria-live="polite">
+    {stage === 'confirmed' ? <><section className="success-panel" tabIndex={-1} aria-live="polite">
       <span className="success-icon"><Icon name="check" size={28} /></span><QuestReward unit={unit} quest={quest} records={records} justWon={!completedOnEntry.current} demo={demo}/><p>{record.feedback}</p>
       {quest.reward && <p className="reward-line"><Icon name={tools[quest.reward]?.icon} size={18} /> 도구 획득 · {tools[quest.reward]?.name}</p>}
       <button type="button" className="button primary" onClick={goNext}>이야기 이어가기 <Icon name="right" size={18} /></button>
     </section>
     {toolbox}
     {work && <details className="tool-drawer revisit"><summary><Icon name="reset" size={19} /> 활동 다시 해 보기</summary>{work}</details>}</> : <>
-      {toolbox}
-      {stage === 'question' && work}
       {suggestPrior && <details className="tool-drawer revisit prior-activity"><summary><Icon name="sprout" size={20} /> 먼저 배운 개념 써 보기</summary>
         <p className="quiet-text">{prior.unit.title} · {prior.quest.title}</p><p>{prior.cue}</p>
         <Activity activity={prior.quest.activity} unitId={prior.unit.id} lab={labFor(prior.unit, prior.quest)} value={priorState} change={changePrior} toolIds={toolIds} />
@@ -145,7 +154,7 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
         {practiceWork}
       </details>}
       <section className="response-card" aria-label={stages[stage]}>
-        <div className="response-heading"><Icon name={stage === 'practice' ? 'lab' : 'notebook'} size={19} /><h2>{stages[stage]}</h2></div>
+        <div className="response-heading"><Icon name={stage === 'practice' ? 'lab' : 'notebook'} size={19} /><h2 tabIndex={-1}>{stages[stage]}</h2></div>
         {record.feedback && <p className="feedback" role="status">{record.feedback}</p>}
         {demo && <p className="demo-flag">체험 모드 · 선택지를 기준으로 확인해요</p>}
         {!demo && apiReady === false && <div className="connection-note"><p>GPT 연결을 기다리는 동안에도 답을 저장할 수 있어요.</p><button type="button" className="button light small" onClick={startDemo}>체험 모드로 예제 풀기</button></div>}
@@ -158,12 +167,14 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
           <Choices item={item} choice={draft.choice} choose={(choice) => setDraft({ choice })} />
           {stage !== 'practice' && <label className="reason-field"><span>그렇게 생각한 이유</span><textarea required maxLength={450} value={draft.reason} placeholder={visualLab?.evidenceActivity ? '어떤 자료를 보고 골랐는지 적어 봐요.' : '실험에서 본 것과 고른 이유를 적어 봐요.'} onChange={(event) => setDraft({ reason: event.target.value })} /></label>}
           {activityReady && !pending && stage === 'question' && <p className="evidence-ready"><Icon name="check" size={16}/> 실험 성공! 관찰한 결과로 선택한 답을 설명하세요.</p>}
-          {!activityReady && <p className="quiet-text">위 관찰대를 끝낸 뒤 답을 보낼 수 있어요.</p>}
+          {!activityReady && <p className="quiet-text">관찰을 끝낸 뒤 답을 보낼 수 있어요.</p>}
           <button type="submit" className="button primary" disabled={!activityReady || !Number.isInteger(draft.choice) || stage !== 'practice' && !draft.reason.trim()}>
             {stage === 'practice' ? '추가 퀘스트 확인' : demo ? '예제 답 확인' : apiReady ? '내 설명 확인' : '답 저장'} <Icon name="right" size={18} />
           </button>
         </form>}
       </section>
+      {toolbox}
     </>}
+    </div>
   </div>;
 }

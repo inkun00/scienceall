@@ -20,6 +20,7 @@ export function Matter3DShell({
   logItems,
   toolbar,
   gripControls,
+  focusStatus,
   activityControls,
   resetLabel = '처음 자리로',
   showLiveReading = false,
@@ -94,6 +95,7 @@ export function Matter3DShell({
 
   return (
     <div className={studioQuest?'air-scale-lab g4-studio':'air-scale-lab'}>
+      {focusStatus && <div className="focus-status" role="status">{focusStatus}</div>}
       {toolbar && toolbar(controlsRef)}
       {studioQuest && !fallback && <Mission quest={studioQuest} value={value} rows={logItems} canvas={canvas} ready={phase==='ready'} />}
       {gripControls && phase==='ready' && !fallback && gripControls(controlsRef,grip)}

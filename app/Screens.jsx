@@ -1,6 +1,5 @@
-import { BaseClues, CampaignHero } from './Expedition.jsx';
-import { campaign, clueFor, nextMission, questXP } from './campaign.js';
-import { FluidControl } from './FluidControl.jsx';
+import { BaseClues } from './Expedition.jsx';
+import { clueFor, questXP } from './campaign.js';
 import React, { useState } from 'react';
 import { earnedTools, featured, hasGuideLessons, lessonLabel, questKey, semesters, themeFor, tools, topicsFor, unitArtFor, unitProgress, units } from './catalog.js';
 import { GasLab } from './GasLab.jsx';
@@ -28,25 +27,13 @@ function UnitCard({ unit, index, records, open }) {
   </button>;
 }
 
-export function Home({ records, last, demo, enterDemo, apiReady, openUnit, startQuest, navigate, selectedSemester, selectSemester }) {
+export function Home({ records, last, openUnit, selectedSemester, selectSemester }) {
   const initial = units.find((unit) => unit.id === last?.unit);
   const semester = selectedSemester ?? (initial ? `${initial.grade}-${initial.term}` : semesters[0][0]);
   const [query, setQuery] = useState('');
   const visible = units.filter((unit) => query.trim() ? [unit.title, unit.storyTitle, `${unit.grade}학년 ${unit.term}학기`, ...unit.quests.flatMap((quest) => [quest.title, ...topicsFor(quest)])].some((value) => value.includes(query.trim())) : `${unit.grade}-${unit.term}` === semester);
-  const game = campaign(records);
-  const {clues:checked, bases:finished} = game;
-  // Semester tabs filter the catalogue. They do not change the active story.
-  const mission = nextMission(records, last);
-  const returning = Boolean(last || checked);
-  const earned = earnedTools(records);
-  return <>
-    <CampaignHero game={game} mission={mission} returning={returning} demo={demo}
-      enterDemo={enterDemo} apiReady={apiReady} startQuest={startQuest}/>
-
-    <FluidControl />
-    <div className="home-body">
-      <section className="unit-browser" aria-labelledby="browse-title">
-        <div className="section-title"><div><h2 id="browse-title">어떤 과학을 탐험할까요?</h2><p>교과서에서 배우는 단원을 직접 골라요.</p></div></div>
+  return <section className="unit-browser chart" aria-labelledby="browse-title">
+        <div className="section-title"><div><h1 id="browse-title">단원 찾기</h1><p>교과서에서 배우는 단원을 직접 골라요.</p></div></div>
         <div className="browse-controls">
           <div className="semester-tabs" aria-label="학년과 학기">
             {semesters.map(([id, label]) => <button key={id} type="button" aria-pressed={id === semester && !query} onClick={() => { selectSemester(id); setQuery(''); }}>{label}</button>)}
@@ -57,21 +44,10 @@ export function Home({ records, last, demo, enterDemo, apiReady, openUnit, start
           {visible.map((unit) => <UnitCard key={unit.id} unit={unit} index={units.filter((entry) => entry.grade === unit.grade && entry.term === unit.term).indexOf(unit)} records={records} open={openUnit} />)}
         </div>
         {!visible.length && <p className="empty-panel">찾는 단원이 없어요. 교과서 단원명이나 짧은 낱말로 찾아 봐요.</p>}
-      </section>
-
-      <aside className="field-card" aria-label="내 탐사 기록">
-        <div className="field-heading"><span className="field-icon"><Icon name="compass" size={25} /></span><div><h2>내 탐사 기록</h2><p>{demo?'체험 모드':'정식 모드'}</p></div></div>
-        <div className="field-stats"><div><strong>{checked}</strong><span>발견</span></div><div><strong>{earned.length}</strong><span>도구</span></div><div><strong>{finished}</strong><span>완료 단원</span></div></div>
-        {returning && mission && <p className="last-mission">{mission.unit.title} · {mission.quest.title}</p>}
-        {returning && mission ? <button type="button" className="button field-action" onClick={() => startQuest(mission.unit, mission.quest)}>이어서 하기 <Icon name="right" size={18} /></button>
-          : <button type="button" className="button field-action" onClick={() => navigate('collection')}>도감과 도구 보기 <Icon name="right" size={18} /></button>}
-        <div className="field-links"><button type="button" onClick={() => navigate('lab')}>기체 실험 시작</button><a href="#lab/free">자유 실험실</a></div>
-      </aside>
-    </div>
-  </>;
+      </section>;
 }
 
-export function UnitScreen({ unit, records, demo, openQuest, home, report, openPilot }) {
+export function UnitScreen({ unit, records, demo, openQuest, report, openPilot }) {
   const [lessonId, setLessonId] = useState('');
   const count = unitProgress(unit, records);
   const done = count === unit.quests.length;
@@ -83,10 +59,9 @@ export function UnitScreen({ unit, records, demo, openQuest, home, report, openP
   const sourceLabel = source?.file ?? '자료 보기';
   const guideLessons = hasGuideLessons(unit);
   const sourceDetail = source?.pages ? guideLessons ? `${source.pages.replace(/쪽$/u, '')}쪽` : source.pages : '';
-  return <div className="map-page">
-    <button type="button" className="back-link" onClick={home}><Icon name="back" size={18} /> 단원 고르기</button>
+  return <div className="chart mission-board">
     <section className={`unit-hero ${tone} ${unit === featured ? 'gas-hero' : ''}`}>
-      <UnitIcon unit={unit} variant="large" />
+      <img className="station-art" src={unitArtFor(unit.id)} alt=""/>
       <div><span className="chapter-label">{unit.grade}학년 {unit.term}학기 · {unit.title}</span><h1>{unit.storyTitle}</h1><p>{unit.opening}</p>
         <div className="lab-actions">
           {first && <button type="button" className="button primary" onClick={() => openQuest(first)}>{count > 0 ? '이야기 이어가기' : '첫 퀘스트 시작'} <Icon name="right" size={18} /></button>}
@@ -106,7 +81,7 @@ export function UnitScreen({ unit, records, demo, openQuest, home, report, openP
           const index = unit.quests.indexOf(quest);
           const lab = labFor(unit, quest);
           const direct = lab || ['sound', 'gas', 'magnet'].includes(quest.activity?.kind);
-          return <button type="button" key={quest.id} className="quest-tile" onClick={() => openQuest(quest)}>
+          return <button type="button" key={quest.id} className={'quest-tile'+(quest===first?' next':'')} onClick={() => openQuest(quest)}>
             <span className={`quest-pin ${complete ? 'complete' : ''}`}>{complete ? <Icon name="check" size={19} /> : String(index + 1).padStart(2, '0')}</span>
             <span><strong>{quest.title}</strong><small>{topicsFor(quest).join(' · ')}</small><small className="clue-item">{complete?'확보한 단서':'목표'} · {clueFor(unit,quest)}{!complete && ' · '+questXP+' XP'}</small></span>
             <span className="tile-status">{complete ? '완료' : record?.pending ? '분석 대기' : record?.stage ? '진행 중' : lab?.mode ? `${lab.mode} 실험` : direct ? '직접 조작' : ''}</span><Icon name="right" size={20} />

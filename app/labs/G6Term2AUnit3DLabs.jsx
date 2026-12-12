@@ -37,6 +37,7 @@ function Lab({quest,mountName,value,change}) {
     defaultHint={guide} guideItems={guides}
     logItems={labels.map((label,i)=>({label,value:entries[i] || '관찰 전'}))}
     toolbar={controls=><div className="story-controls-row g6-second-toolbar">
+      {quest==='solar-shadow' && <span className="quiet-text">실험대에서 ← → 시각 이동 · Enter 또는 스페이스로 관찰 기록</span>}
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
       {['axis-tilt','daylength'].includes(quest) && <>
         <p className="quiet-text">지구본을 궤도 중간에도 놓아 보세요. 빨간 북극 손잡이를 좌우로 끌면 축이 −35°~35° 기울어요. 궤도에서는 축 방향을 유지해요. 계절 이름과 기록은 기본 기울기와 받침 기준이에요.</p>
