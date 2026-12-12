@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initializePhysics } from '../app/physics/piston3d.js';
-import { community, immunity, initialRecord, lessons, placeTool, residue, rub } from '../app/physics/healthUnit3d.js';
+import { community, immunity, initialRecord, lessons, placeTool, residue, rub, turnWater } from '../app/physics/healthUnit3d.js';
 
 test('both cause cards and the vaccination observation are required', () => {
   let s = initialRecord('infection',{ready:true});
@@ -48,10 +48,14 @@ test('soap requires active rubbing as well as the two other habits', () => {
   assert.ok(residue(10,10)<residue(10,2) && residue(10,2)<residue(5,2));
   s = placeTool('habits',s,'Sleeve','Cough');
   s = placeTool('habits',s,'Towel','Shelf');
+  assert.equal(rub(s,30,15).seconds,0);
+  s = turnWater(s);
   assert.equal(rub(s,30,0).ready,false);
   s = rub(s,29,15);
   assert.equal(s.ready,false);
   s = rub(s,1,1);
+  assert.equal(s.ready,false);
+  s = turnWater(s);
   assert.equal(s.ready,true);
   assert.deepEqual(initialRecord('habits',s),s);
 });

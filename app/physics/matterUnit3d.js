@@ -1,7 +1,7 @@
 import { G, clamp } from './biology-motion.js';
 import { couponDepth, incline, materialTest, materials } from './materials-earth-sound.js';
 import {
-  TRANSFER_CUPS,
+  TRANSFER_CUPS as boardCups,
   advanceTransferPour,
   retainedWater,
   transferPourPose,
@@ -39,6 +39,33 @@ export function evaluateSpecimenMaterial(index) {
     hardness: phys.hardness,
     mu: phys.friction,
   };
+}
+
+export function paperFits(dx,dy,entered=false) {
+  return Math.abs(dx)<=.135 && dy>=-.235 && dy<=.085 && (dy<=-.14 || entered);
+}
+
+export function settledSample(count,tare,seconds) {
+  return count===1 && tare===0 && seconds>=.23;
+}
+
+export function scratchTravel(previous,x) {
+  return previous===null ? 0 : Math.abs(x-previous)*3.8;
+}
+
+export function restorePour(saved) {
+  const amounts=saved?.volumes??[saved?.wideMl,saved?.narrowMl,saved?.spilledMl];
+  if(Array.isArray(amounts) && amounts.length===3 &&
+      amounts.every(v=>Number.isFinite(v) && v>=0) &&
+      Math.abs(amounts.reduce((a,b)=>a+b,0)-150)<.001) {
+    const [wide,narrow,spilled]=amounts;
+    return {wide,narrow,spilled,spillX:200};
+  }
+  return {wide:150,narrow:0,spilled:0,spillX:200};
+}
+
+export function rampReadingValid({contact,angle,target,slide,speed}) {
+  return contact && target>=30 && Math.abs(angle-target)<.1 && slide<.055 && speed<.03;
 }
 
 // Realistic inverse-square magnetic attraction force (N) between bar magnet and iron specimen
@@ -117,6 +144,18 @@ export function compute3DPourTrajectory({
     });
   }
   return { lipX, lipY, lipZ, hitsTarget, impactX: xImpact, impactY, points };
+}
+
+// The 150 mL lab uses taller interiors than the 70 mL board.
+// Keep the calibrated cross sections for both readings and flow.
+const unitsPerCm = 0.062;
+const TRANSFER_CUPS = boardCups.map(cup => {
+  const fillHeight = cup.id === 'wide' ? 0.35 : 0.52;
+  return { ...cup, heightCm: fillHeight / unitsPerCm, fillHeight };
+});
+
+export function vesselLevel(depthCm, cup) {
+  return clamp(depthCm * unitsPerCm, 0, cup.fillHeight);
 }
 
 // Re-export real water transfer & inverted-cup engines + 3D world helpers

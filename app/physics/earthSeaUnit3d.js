@@ -79,12 +79,54 @@ export function mudflatScore(seen, collected) {
   return { biodiversity, cleaned, ready: biodiversity === 3 && cleaned === 3 };
 }
 
+// Fixed volumes, constant effective heating power. Energy is supplied to the
+// water alone. Classroom animation compresses 240 seconds to one second.
+export function advanceEvaporation(sample, fraction, watts, seconds) {
+  if (fraction < 0 || watts <= 0 || seconds <= 0) return fraction;
+  const latentJoules = evaporate(sample, 0).water * 2257;
+  return Math.min(1, fraction + watts * 240 * seconds / latentJoules);
+}
+
+export function canHeat(s) {
+  return samples.every(k => s.installed.includes(k) && s.progress[k] >= 0)
+    && samples.some(k => s.progress[k] < 1);
+}
+
+export const sideX = k => k === 'Fresh' ? -.64 : .64;
+export const dishZ = .40;
+export const gaugeSocket = { x: -.12, z: -.28 };
+
+export function dockFor(id, x, z) {
+  const near = (cx, cz, r) => Math.hypot(x - cx,z - cz) <= r;
+  if (id === 'Gauge') return near(gaugeSocket.x, gaugeSocket.z, .24);
+  if (id.startsWith('Block')) return near(1.15, id === 'BlockLand' ? -.33 : .33, .24);
+  if (id.startsWith('Dish')) return near(sideX(id.slice(4)), dishZ, .24);
+  return false;
+}
+
+// A block on top of another block can have the right x/z but does not
+// represent an equal-baseline comparison. Require settled base contact.
+export function blockSupported(id, p, vy, contact) {
+  return contact && dockFor(id,p.x,p.z) && Math.abs(p.y-.034)<.008 && Math.abs(vy)<.06;
+}
+
+export function tideReading(s) {
+  if (!s.gauge) return { hint:'앞쪽의 줄무늬 눈금자를 노란 고리에 세워 보세요.' };
+  if (s.readings.some(r => r.hour === s.hour)) return { hint:'이미 기록한 시각이에요. 시간을 바꿔 보세요.' };
+  const { cm, direction } = tideAt(s.hour);
+  return { reading: { hour:s.hour, cm, direction }, hint:direction === '멈춤'
+    ? '물높이가 가장 낮아 잠시 멈췄어요. 시간을 바꿔 보세요.'
+    : s.hour+'시 · '+cm+' cm · '+direction+'을 기록했어요.' };
+}
+
 export function initialRecord(quest, saved = {}) {
   const base = { seen: [], cells: [], collected: [], readings: [], progress: { Fresh: -1, Salt: -1 },
-    hour: 0, breeze: 1, waveCm: 1, load: null, ready: false };
+    hour: 0, breeze: 1, waveCm: 1, load: null, ready: false, installed: [], heating:false,
+    power:40, gauge:false, positions:{}, rotation:{}, globe:[0,0], containers:{} };
   // Previous 2D labs used a different state shape.
   return saved?.exhibit === quest
-    ? { ...base, ...saved, progress: { ...base.progress, ...saved.progress } }
+    ? { ...base, installed:saved.installed ?? samples.filter(k => saved.progress?.[k] >= 0),
+        gauge:saved.gauge ?? Boolean(saved.readings?.length), ...saved, progress: { ...base.progress, ...saved.progress } }
     : { ...base, exhibit: quest };
 }
 
@@ -103,16 +145,18 @@ export function isComplete(q, s) {
 export function recordLines(q, s) {
   if (q === 'area') {
     const counts = areaCount(s.cells);
-    return [`바다 ${counts.sea}칸 · 육지 ${counts.land}칸`, `남은 칸 ${100-counts.surveyed}칸 · 들어 본 블록 ${s.seen.length}/2`];
+    return [`바다 ${counts.sea}칸 · 육지 ${counts.land}칸`, `남은 칸 ${100-counts.surveyed}칸 · 비교대 블록 ${s.seen.length}/2`];
   }
   if (q === 'salt') return samples.map(k => {
     const p = s.progress[k];
+    if (!s.installed.includes(k)) return waterNames[k]+' 접시를 가열판에 놓기';
     if (p < 0) return waterNames[k]+' 접시에 20 mL 옮기기';
     const m = evaporate(k,p);
     return `${waterNames[k]} · 남은 물 ${m.water.toFixed(1)} g · 결정 ${m.crystals.toFixed(2)} g`;
   });
   if (q === 'tides') {
     const t = tideAt(s.hour);
+    if (!s.gauge) return ['줄무늬 눈금자를 노란 고리에 세우세요.', '같은 자리에서 물높이를 재요.'];
     return [`${s.hour}시 · 수위 ${t.cm} cm · ${t.direction}`, ...s.readings.slice(-1).map(r => `기록 ${r.hour}시 · ${r.cm} cm · ${r.direction}`)];
   }
   if (q === 'coast') return [`드론으로 본 지형 ${s.seen.filter(k=>shores[k]).length}/4 · 꽂은 핀 ${s.seen.filter(k=>k.startsWith('Pin')).length}/4`,

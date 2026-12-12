@@ -16,10 +16,11 @@ function HealthLab({ quest, value, change }) {
   }
   return <Matter3DShell loadRuntime={loadRuntime} mountName={lesson.mount}
     ariaLabel={lesson.title+' 3D 실험대'} loadingText="보건 실험대를 준비하고 있어요…"
-    value={value} change={change} defaultHint={lesson.guide} guideItems={[lesson.guide,lesson.next]}
+    value={value} change={change} defaultHint={lesson.guide} guideItems={[lesson.guide,lesson.next,'들고 휠을 굴리면 돌아가요. 놓은 도구를 다시 집어 옮기거나 앞으로 꺼낼 수 있어요.']}
     logItems={rows} toolbar={controls => <div className="story-controls-row">
-      {quest === 'infection' && <button type="button" disabled={state.vaccinated}
-        onClick={() => controls.current?.vaccinate()}>{state.vaccinated ? '예방접종 뒤' : '모형 예방접종 해 보기'}</button>}
+      {quest === 'habits' && <span>{state.rinsed ? '헹구기 완료' : state.seconds>=30 ? '수도꼭지를 눌러 헹구기' : state.wetHands ? '비누로 문지르기' : '수도꼭지를 눌러 손 적시기'}</span>}
+      {quest === 'infection' && <span>{state.vaccinated ? '접종 후 모형' : '접종 전 모형'} · 실제 예방 효과를 나타내는 수치가 아니에요.</span>}
+      <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>
       <button type="button" onClick={() => controls.current?.eyeLevel()}>눈높이에서 보기</button>
     </div>}/>;
 }

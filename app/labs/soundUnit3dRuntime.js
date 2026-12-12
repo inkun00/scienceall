@@ -3,7 +3,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import { bindPointerController, createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
-import { fitsSlot, initialRecord, lengths, media, noiseReading, observationLabel, observations,
+import { finishWorkshop } from './soundWorkshopDetails.js';
+import { struckSurface, impactStrength, reception, rulerNote, rulerPlacement, rulerX, fitsSlot, initialRecord, lengths, media, noiseReading, observationLabel, observations,
   observe, panels, pluck, rice, rulerFrequency, slot } from '../physics/soundUnit3d.js';
 
 const step = 1/120;
@@ -14,6 +15,13 @@ const names = { vibrate:'악기 떨림 관찰대', volume:'소리 크기 비교�
 
 function createAudio() {
   let ctx, drone, level;
+  const voices=new Set();
+  function damp() {
+    for(const voice of voices) {
+      try { voice.stop(); } catch {}
+    }
+    voices.clear();
+  }
   function unlock() {
     try {
       const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -33,7 +41,8 @@ function createAudio() {
       envelope.gain.linearRampToValueAtTime(gain,t+.009);
       envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);
       voice.connect(envelope).connect(ctx.destination);
-      voice.onended = () => { voice.disconnect(); envelope.disconnect(); };
+      voices.add(voice);
+      voice.onended = () => { voices.delete(voice); voice.disconnect(); envelope.disconnect(); };
       voice.start(t);
       voice.stop(t+duration);
     } catch {}
@@ -53,21 +62,33 @@ function createAudio() {
       level.gain.setTargetAtTime(.13*gain,ctx.currentTime,.035);
     } catch {}
   }
-  return { unlock, tone, noise, dispose() { try { ctx?.close().catch(()=>{}); } catch {} } };
+  return { unlock, tone, noise, damp, dispose() { try { ctx?.close().catch(()=>{}); } catch {} } };
 }
 
 async function mount(canvas, quest, options) {
   await initializePhysics();
   const model = (await new GLTFLoader().loadAsync('/models/g3-sound-'+quest+'.glb')).scene;
   const bench = await createMatterWorkshop(canvas,
-    new THREE.Box3(new THREE.Vector3(-1.55,0,-1.45),new THREE.Vector3(1.55,1.4,.84)),
-    { direction:new THREE.Vector3(1.2,5.7,7.2), maxPolar:1.565, minZoom:.35 });
+    new THREE.Box3(new THREE.Vector3(-1.52,0,-1.10),new THREE.Vector3(1.52,1.14,.87)),
+    { direction:new THREE.Vector3(.62,6,7.2), padding:1.03, maxPolar:1.565, minZoom:.35 });
   bench.scene.add(model);
   model.updateMatrixWorld(true);
   const parts = new Map();
   model.traverse(n=>parts.set(n.name,n));
   const node = id=>parts.get(id);
-  const board = bench.createWallBoard(0,1.07,-1.43,2.58,.63);
+  const board = bench.createWallBoard(0,.92,-1.13,2.75,.55);
+  const { clamp:jaw, handle, sections=[], speakers=[], paths={} }=finishWorkshop(bench,model,node,quest);
+  bench.preparePart(model);
+  const ruler=node('Ruler');
+  const live=text=>options.onLiveReading?.(text);
+  const hint=text=>options.onHint?.(text);
+  const marker=new THREE.Mesh(new THREE.RingGeometry(.088,.109,36),new THREE.MeshBasicMaterial({
+    color:'#fbc34d',side:THREE.DoubleSide,depthTest:false,transparent:true
+  }));
+  marker.rotation.x=-Math.PI/2;
+  marker.renderOrder=8;
+  marker.visible=false;
+  model.add(marker);
   const audio = createAudio();
   const world = new RAPIER.World({ x:0,y:-9.81,z:0 });
   world.timestep = step;
@@ -79,17 +100,20 @@ async function mount(canvas, quest, options) {
   let held = null, pressure = 0, downY = 0, strike = null, pulse = null, age = 0;
   let frame, previous, accumulator = 0, listening = false, lastLine = '';
   function publish() {
+    if(ruler) live(state.mount==='tray' ? '자 준비 중 · 받침에 먼저 끼우세요.' :
+      state.length+' cm · '+(state.mount==='locked' ? '고정됨 · 오른쪽 끝을 튕겨 보세요.' : '나사가 풀려 있어요.'));
+    if(quest==='noise') live('스피커 '+state.sourceDb+' dB → 옆방 약 '+Math.round(reading().db)+' dB · 모형값');
     const lines = [lastLine || '도구를 잡고 소리를 내 보세요.', '관찰한 것 '+state.seen.length+' / '+observations[quest].length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,names[quest],lines));
     options.onChange?.({...state,seen:[...state.seen]});
   }
-  function record(key) {
+  function record(key, detail='') {
     state = observe(quest,state,key);
-    lastLine = observationLabel(quest,key);
+    lastLine = observationLabel(quest,key)+detail;
     options.onHint?.(lastLine);
     publish();
   }
-  function plaque(label,x,y,z,w=.53) { bench.createPlaque(label,'#205661',x,y,z,w,.12,-.40); }
+  function plaque(label,x,y,z,w=.53) { bench.createPlaque(label,'#205661',x,y,z,w,.14,-.68,44); }
   function pick(id) { bench.preparePart(node(id),id,targets,highlights); }
   function bodyFor(id,collider,dynamic) {
     const mesh = node(id), home = mesh.position.clone();
@@ -124,151 +148,291 @@ async function mount(canvas, quest, options) {
       .setCollisionGroups(0x00010002).setRestitution(rice.restitution),true));
     bodyFor('Mallet',RAPIER.ColliderDesc.ball(.085).setCollisionGroups(0x00040002),false);
     pick('Mallet');
-    for (const [name,x] of [['북',-.91],['철금',0],['고무줄 상자',.94]]) plaque(name,x,.12,.19);
-  }
-  const sections = [];
-  if (node('Ruler')) {
-    for (let i=0;i<12;i++) sections.push(node('Section'+i));
-    for (const section of sections.slice(-4)) {
-      bench.preparePart(section,'Tip',targets,highlights);
+    bench.addGrabHitbox(node('Mallet'),.24,.2,.2,'Mallet',targets);
+    for(const id of strikingSurfaces.values()) {
+      pick(id);
+      if(id.startsWith('String')) bench.addGrabHitbox(node(id),1.95,4,7,id,targets);
     }
-    plaque('자 끝을 누르세요',-.63,.22,.35,.69);
-    if (quest==='pitch') for (let i=0;i<3;i++) pick('Bar'+i);
+    for (const [name,x] of [['북',-.91],['철금',0],['고무줄 상자',.94]]) plaque(name,x,.116,.257);
   }
-  if (quest==='medium') {
+  let signal, sensor, previousTouch, dragStart, yaw=0, moved=false, direction=1;
+  const tipIds=sections.slice(-4);
+  function restRuler() {
+    if(!ruler) return;
+    ruler.rotation.y=0;
+    if(state.mount==='tray') ruler.position.set(-.18,.078,.55);
+    else ruler.position.set(rulerX(state.length),.5,.08);
+    jaw.position.y=state.mount==='locked' ? .575 : .65;
+    handle.rotation.y=state.mount==='locked' ? Math.PI/2 : 0;
+  }
+  if(ruler) {
+    for(const section of sections) bench.preparePart(section,tipIds.includes(section) ? 'Tip' : 'Slide',targets,highlights);
+    bench.preparePart(jaw,'Clamp',targets,highlights);
+    restRuler();
+    plaque('고정 나사',-.78,.26,.362,.59);
+    if(quest==='pitch') for(let i=0;i<3;i++) pick('Bar'+i);
+  }
+  if(quest==='medium') {
+    node('Probe').position.set(-.2,.092,.622);
     bodyFor('Probe',RAPIER.ColliderDesc.ball(.06).setSensor(true),false);
     pick('Probe');
-    for (const [k,m] of Object.entries(media)) plaque(m.name,node('Site'+k).position.x,.12,.39);
+    bench.addGrabHitbox(node('Probe'),.21,.16,.2,'Probe',targets);
+    Object.keys(media).forEach((key,i)=>{
+      bench.preparePart(speakers[i],'Play'+key,targets,highlights);
+      plaque(media[key].name,node('Site'+key).position.x,.12,.404);
+    });
   }
-  if (quest==='noise') {
+  if(quest==='noise') {
     world.createCollider(RAPIER.ColliderDesc.cuboid(.105,.0225,.28).setTranslation(slot.x,slot.top-.0225,slot.z));
-    for (const [key,panel] of Object.entries(panels)) {
-      const id = 'Panel'+key;
-      const item = bodyFor(id,RAPIER.ColliderDesc.cuboid(.042,slot.panelHalfHeight,.225),true);
+    bench.preparePart(speakers[0],'Source',targets,highlights);
+    for(const [key,panel] of Object.entries(panels)) {
+      const id='Panel'+key;
+      const item=bodyFor(id,RAPIER.ColliderDesc.cuboid(.042,slot.panelHalfHeight,.225),true);
       pick(id);
-      bench.addGrabHitbox(item.mesh,.14,.56,.46,id,targets);
-      plaque(panel.name,item.home.x,.12,.685);
-      if (key===state.panel) place(item,{x:slot.x,y:installedY(),z:slot.z});
+      bench.addGrabHitbox(item.mesh,.14,.59,.46,id,targets);
+      plaque(panel.name,item.home.x,.12,.695,.598);
+      if(key===state.panel) place(item,{x:slot.x,y:installedY(),z:slot.z});
+      else item.mesh.rotation.y=-.76;
     }
-    plaque('판 끼우는 곳',0,.16,.025,.62);
+    plaque('홈',0,.13,.017,.26);
   }
+  function reading() { return noiseReading(state.panel ?? 'Empty',state.sourceDb); }
   function setListening(on) {
-    listening = on;
-    if (on) audio.unlock();
-    audio.noise(on ? noiseReading(state.panel ?? 'Empty').gain : 0);
+    listening=on;
+    if(on) audio.unlock();
+    audio.noise(on ? reading().gain : 0);
+  }
+  function setSource(db) {
+    state={...state,sourceDb:clamp(Math.round(db),54,72)};
+    setListening(listening);
+    publish();
+  }
+  function stopPulse() {
+    audio.damp();
+    pulse=null;
   }
   function startPulse(id,force,hz,type) {
-    pulse = {id, force, hz};
-    age = 0;
-    audio.tone(hz,pluck(force).gain,type);
+    stopPulse();
+    pulse={id,force,hz,direction}; age=0;
+    audio.tone(hz,pluck(force).gain,type,1.45);
   }
-  function instrument(id) {
-    const drum = id==='Skin', string = id.startsWith('String');
-    startPulse(id,.78,drum ? 107 : string ? 196 : rulerFrequency(lengths[Number(id.slice(3))]),string ? 'triangle' : 'sine');
-    if (drum) grains.forEach(({body},i)=>body.setLinvel({x:0,y:pluck(.63+i*.025).jumpSpeed,z:0},true));
-    if (quest==='vibrate') record(drum ? 'Drum' : string ? 'String' : 'Metal');
+  function instrument(id,force) {
+    const drum=id==='Skin', string=id.startsWith('String');
+    const hz=drum ? 107 : string ? 196*2**(+id.slice(-1)/6) : rulerFrequency(lengths[+id.slice(-1)]);
+    startPulse(id,force,hz,string ? 'triangle' : 'sine');
+    if(drum) grains.forEach(({body},i)=>{
+      if(body.translation().y<rice.surface+.029)
+        body.setLinvel({x:0,y:pluck(force*(.77+.02*i)).jumpSpeed,z:0},true);
+    });
+    if(quest==='vibrate') record(drum ? 'Drum' : string ? 'String' : 'Metal');
+    live(drum ? '북채 세기 '+Math.round(100*force)+' % · 쌀알의 높이를 보세요.' :
+      (string ? '고무줄' : '철금')+' · 약 '+Math.round(hz)+' Hz');
   }
-  function nearest(ids,point,radius) {
-    let best = null, gap = radius;
-    for (const id of ids) {
-      const p = node(id).position, d = Math.hypot(point.x-p.x,point.z-p.z);
-      if (d<gap) { best=id; gap=d; }
-    }
-    return best;
+  function panelHome(item) {
+    place(item,item.home);
+    item.mesh.rotation.y=-.76;
+    item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
   }
-  const instruments = ['Skin','Bar0','Bar1','Bar2','String0','String1','String2'];
-  function release() {
-    if (!held) return;
-    const id = held;
-    held = null;
+  function alignRuler() {
+    return rulerPlacement(quest,target,yaw);
+  }
+  function possibleSite() {
+    return Object.keys(media).find(key=>reception(key,target.x,target.z));
+  }
+  function release(cancelled) {
+    if(!held) return;
+    const id=held, item=bodies.get(id);
+    held=null;
     bench.showHand(null);
-    if (id==='Tip') {
-      const force = quest==='pitch' ? .70 : pressure;
-      startPulse('Ruler',force,rulerFrequency(quest==='pitch' ? state.length : 12),'triangle');
-      record(quest==='pitch' ? String(state.length) : force>=.58 ? 'strong' : 'weak');
-      pressure=0;
+    marker.visible=false;
+    if(cancelled) {
+      state=previousTouch.state;
+      sensor=previousTouch.sensor;
+      if(quest==='medium') live(sensor ? media[sensor].name+' 통로에 측정기를 댔어요.' : '측정기 분리됨');
+      if(item) {
+        place(item,previousTouch.point);
+        item.mesh.rotation.y=previousTouch.yaw;
+        if(id.startsWith('Panel')) item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+      }
+      restRuler();
+      if(quest==='noise') setListening(listening);
+      publish(); hint('조작을 취소했어요. 다시 잡아 보세요.');
       return;
     }
-    if (id.startsWith('Bar')) { instrument(id); return; }
-    const item = bodies.get(id);
-    if (id==='Mallet') {
+    if(id==='Clamp') {
+      if(state.mount==='tray') return hint('먼저 자를 나무 받침 위로 옮기세요.');
+      state={...state,mount:state.mount==='locked' ? 'loose' : 'locked'};
+      stopPulse(); restRuler(); publish();
+      return hint(state.mount==='locked' ? '고정했어요. 자의 오른쪽 끝을 눌렀다가 놓으세요.' :
+        '나사를 풀었어요. 자를 옮기거나 앞으로 빼세요.');
+    }
+    if(id==='Slide') {
+      if(state.mount==='locked') return hint('노란 나사를 눌러 풀고 자를 옮기세요.');
+      if(!moved) { restRuler(); return hint(state.mount==='tray' ? '앞줄 자를 받침 위로 끌어 놓으세요.' : '노란 나사를 눌러 조이세요.'); }
+      const cm=alignRuler();
+      state={...state,mount:cm ? 'loose' : 'tray',length:cm || state.length};
+      restRuler(); publish();
+      return hint(cm ? cm+' cm가 나왔어요. 노란 나사를 눌러 조이세요.' : '자가 빠졌어요. 받침 위에 가로로 놓으세요.');
+    }
+    if(id==='Tip') {
+      const note=rulerNote(quest,state,pressure);
+      if(!note) return hint('나사를 먼저 조이세요.');
+      startPulse('Ruler',note.force,note.hz,'triangle');
+      record(note.key);
+      live(quest==='pitch' ? state.length+' cm · 1초에 약 '+Math.round(note.hz)+'번 떨려요.' :
+        '처음 켜진 불 '+Math.ceil(note.force*8)+'칸 / 8칸 · 220 Hz');
+      return;
+    }
+    if(id.startsWith('Bar') || id==='Skin' || id.startsWith('String')) {
+      if(quest==='pitch' || (id.startsWith('String') && moved)) return instrument(id,pressure);
+      if(pulse?.id===id && age<1.45) {
+        stopPulse(); live('떨림이 멎자 소리도 멎었어요.');
+      } else hint('북채로 두드리거나 고무줄을 직접 당겨 놓으세요.');
+      return;
+    }
+    if(id.startsWith('Play')) {
+      const key=id.slice(4);
+      if(key!==sensor) return hint('측정기를 이 스피커 앞 통로에 먼저 대세요.');
+      const p=node('Probe').position;
+      const info=reception(key,p.x,p.z);
+      if(!info) return;
+      signal={...info,key,elapsed:0};
+      live(media[key].name+' 통로 · 떨림이 전해지고 있어요.');
+      return;
+    }
+    if(id==='Source') {
+      if(!moved) setListening(!listening);
+      return;
+    }
+    if(id==='Mallet') {
       item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
       item.body.enableCcd(true);
       place(item,target);
-      item.body.setLinvel({x:0,y:-1.1,z:0},true);
-      strike = {hit:false,time:0};
-    } else if (id==='Probe') {
-      const hit = nearest(Object.keys(media).map(k=>'Site'+k),target,.32);
-      if (!hit) { place(item,item.home); return; }
-      const key = hit.slice(4), p = node(hit).position;
-      place(item,{x:p.x,y:p.y+(key==='Wood' ? .024 : -.05),z:p.z});
-      const m = media[key];
-      audio.tone(330,.21*Math.sqrt(m.intensity),'sine');
-      record(key);
-    } else {
-      const key = id.slice(5), fits = fitsSlot(target);
-      if (fits) {
-        if (state.panel && state.panel!==key) {
-          const old = bodies.get('Panel'+state.panel);
-          place(old,old.home);
-        }
+      strike={hit:false,time:0,dropY:target.y};
+    } else if(id==='Probe') {
+      sensor=possibleSite();
+      if(!sensor) {
+        place(item,item.home); item.mesh.rotation.y=0;
+        live('측정기 분리됨');
+        return hint('둥근 끝을 각 통로 가운데에 놓으세요.');
+      }
+      place(item,{x:target.x,y:{Wood:.394,Water:.317,Air:.30}[sensor],z:target.z});
+      live(media[sensor].name+' 통로에 측정기를 댔어요.');
+      hint('측정기 뒤에 있는 스피커의 노란 단추를 누르세요.');
+    } else if(id.startsWith('Panel')) {
+      const key=id.slice(5);
+      if(fitsSlot(target,yaw)) {
+        if(state.panel && state.panel!==key) panelHome(bodies.get('Panel'+state.panel));
+        item.mesh.rotation.y=0;
         place(item,{x:slot.x,y:installedY()+.035,z:slot.z});
-        record(key);
-      } else place(item,item.home);
-      item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+        item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+        record(key,' (기준 72 dB)');
+      } else {
+        panelHome(item);
+        hint('판을 앞줄에 두었어요. 홈 방향에 맞춰 끼워 보세요.');
+      }
       setListening(listening);
     }
   }
-  const unbind = bindPointerController(canvas,bench.cameraRig,targets,{
+  let rotating=false;
+  function wheelMode(e) { rotating=e.shiftKey; }
+  canvas.addEventListener('wheel',wheelMode,true);
+  const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,
     onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(hit,ray,e) {
       audio.unlock();
-      held = hit.part;
-      downY = e.clientY;
-      pressure = quest==='pitch' ? .70 : .26;
+      held=hit.part;
+      downY=e.clientY;
+      dragStart={x:e.clientX,y:downY};
+      moved=false; yaw=0; direction=1; pressure=quest==='pitch' ? .70 : .26;
       target.copy(hit.point);
-      if (held==='Tip' || held.startsWith('Bar')) return;
-      const item = bodies.get(held);
-      strike = null;
+      if(held==='Tip' && state.mount!=='locked') held='Slide';
+      const item=bodies.get(held);
+      previousTouch={state,sensor,point:item?.mesh.position.clone(),yaw:item?.mesh.rotation.y};
+      if(held==='Tip') stopPulse();
+      if(held==='Slide' && state.mount!=='locked') {
+        plane.constant=-.5;
+        offset.copy(ruler.position).sub(hit.point);
+        target.copy(ruler.position);
+        return;
+      }
+      if(!item) return;
+      if(held==='Mallet') {
+        strike=null;
+        previousTouch.point=item.home;
+      }
+      if(held==='Probe') { sensor=null; signal=null; live('측정기를 옮기는 중이에요.'); }
       item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-      plane.constant = -hit.point.y;
+      item.mesh.rotation.y=0;
+      plane.constant=held==='Mallet' ? -.36 : -.35;
       offset.copy(item.mesh.position).sub(hit.point);
       target.copy(item.mesh.position);
-      target.y = held==='Mallet' ? .80 : held==='Probe' ? .54 : .72;
-      if (quest==='noise') {
-        if (state.panel===held.slice(5)) { state={...state,panel:null}; lastLine='판을 꺼냈어요'; publish(); }
-        setListening(true);
+      target.y=held==='Mallet' ? .88 : held==='Probe' ? .62 : .85;
+      if(quest==='noise' && state.panel===held.slice(5)) {
+        state={...state,panel:null}; lastLine='판을 꺼냈어요'; publish(); setListening(listening);
       }
     },
     onItemMove(ray,e) {
-      if (held==='Tip') {
-        if (quest==='volume') pressure=clamp(.26+(e.clientY-downY)/Math.max(36,canvas.clientHeight*.17),.17,1);
-      } else if (held && bodies.has(held) && ray.ray.intersectPlane(plane,pointer)) {
+      if(!held) return;
+      if(Math.hypot(e.clientX-dragStart.x,e.clientY-downY)>3) moved=true;
+      const dy=e.clientY-downY;
+      if(held==='Tip' || held.startsWith('String')) {
+        direction=dy < -2 ? -1 : 1;
+        if(quest!=='pitch') pressure=clamp(.26+Math.abs(dy)/Math.max(36,canvas.clientHeight*.17),.17,1);
+        if(quest==='volume') live((direction<0 ? '위로 당긴 정도 ' : '아래로 누른 정도 ')+Math.round(pressure*100)+' % · 놓아서 소리를 들어 보세요.');
+      } else if(held==='Source') {
+        setSource(previousTouch.state.sourceDb-dy/5);
+      } else if((bodies.has(held) || (held==='Slide' && state.mount!=='locked')) && ray.ray.intersectPlane(plane,pointer)) {
         target.x=clamp(pointer.x+offset.x,-1.35,1.35);
-        target.z=clamp(pointer.z+offset.z,-.64,.67);
+        target.z=clamp(pointer.z+(held==='Slide' ? offset.z : 0),-.64,.67);
+        // The groove lies below the centre of the tall panel. Also accept aiming directly at its floor.
+        if(held.startsWith('Panel') && !fitsSlot(target,yaw)) {
+          const floor=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-slot.top),pointer);
+          if(floor && fitsSlot(floor,yaw)) { target.x=floor.x; target.z=floor.z; }
+        }
       }
+    },
+    onItemWheel(delta) {
+      if(held==='Mallet' && !rotating) {
+        target.y=clamp(target.y-.0015*delta,.60,1.13);
+        live('북채 높이 '+Math.round((target.y-.06)*100)+' cm');
+      }
+      else if(bodies.has(held) || (held==='Slide' && state.mount!=='locked')) yaw+=Math.sign(delta)*Math.PI/12;
+      else return false;
+      return true;
     },
     onItemUp:release,
   });
   function physics() {
-    for (const {body} of bodies.values()) {
+    bodies.get(held)?.body.setNextKinematicTranslation(target);
+    for(const {body} of bodies.values()) {
       body.resetForces(true);
       body.resetTorques(true);
     }
-    bodies.get(held)?.body.setNextKinematicTranslation(target);
     world.step();
-    if (strike) {
+    if(signal) {
+      signal.elapsed+=step;
+      if(signal.elapsed>=signal.animationSeconds) {
+        const {key,gain,seconds,distance}=signal;
+        signal=null;
+        audio.tone(330,.21*gain);
+        record(key);
+        live('통로 '+Math.round(distance*100)+' cm · 약 '+(seconds*1000).toFixed(2)+' ms 후 도착 (모형값)');
+      }
+    }
+    if(strike) {
       strike.time+=step;
       const mallet=bodies.get('Mallet');
-      world.contactPairsWith(mallet.body.collider(0),other=>{
-        const id=strikingSurfaces.get(other.handle);
-        if (id && !strike.hit) { strike.hit=true; instrument(id); }
-      });
-      if (strike.time>.65) {
-        if (!strike.hit) options.onHint?.('북채의 빨간 머리를 악기 바로 위에 놓아 보세요.');
+      const id=!strike.hit && struckSurface(world,mallet.body.collider(0),strikingSurfaces);
+      if(id) {
+        strike.hit=true;
+        instrument(id,impactStrength(strike.dropY,mallet.body.translation().y));
+      }
+      if(strike.time>.56) {
+        if(!strike.hit) hint('빗나갔어요. 빨간 머리 아래의 고리를 악기 위에 맞추세요.');
         mallet.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-        place(mallet,mallet.home);
+        place(mallet,mallet.home); mallet.mesh.rotation.y=0;
         strike=null;
       }
     }
@@ -276,15 +440,34 @@ async function mount(canvas, quest, options) {
   // Slow the visible cycles so children can follow them. The audio uses the actual model frequency.
   function visuals() {
     const envelope = pulse ? Math.exp(-3*age)*pulse.force : 0;
-    const oscillation = pulse ? -envelope*Math.cos(2*Math.PI*(3+pulse.hz/100)*age) : 0;
-    if (sections.length) {
-      const length = quest==='pitch' ? state.length/12 : 1;
-      node('Ruler').scale.x=length;
-      const bend = held==='Tip' ? -pluck(pressure).amplitude : pulse?.id==='Ruler' ? .15*oscillation : 0;
-      for (let i=0;i<sections.length;i++) {
-        const u=(i+.5)/sections.length;
-        sections[i].position.y=bend*u*u;
-        sections[i].rotation.z=Math.atan(2*bend*u);
+    const oscillation = pulse ? -envelope*Math.cos(2*Math.PI*(pulse.hz/75)*age) : 0;
+    if(ruler) {
+      if(held==='Slide' && moved && state.mount!=='locked') {
+        ruler.position.set(target.x,.53,target.z);
+        ruler.rotation.y=yaw;
+      }
+      const bend=held==='Tip' ? -direction*pluck(pressure).amplitude : pulse?.id==='Ruler' ? pulse.direction*.15*oscillation : 0;
+      for(let i=0;i<sections.length;i++) {
+        const u=Math.max(0,(i+.5-20+state.length)/state.length);
+        sections[i].position.y=bend*u*u*(3-u)/2;
+        sections[i].rotation.z=Math.atan(bend*1.5*u*(2-u)*12/state.length);
+      }
+    }
+    if(held && (bodies.has(held) || (held==='Slide' && state.mount!=='locked' && moved))) {
+      if(bodies.has(held)) bodies.get(held).mesh.rotation.y=yaw;
+      marker.visible=true;
+      const fits=held==='Slide' ? alignRuler() : held==='Probe' ? possibleSite() : held==='Mallet' ? null : fitsSlot(target,yaw);
+      marker.position.set(target.x,held==='Slide' ? .54 : .35,target.z);
+      if(held==='Slide' && fits) live(fits+' cm · 여기서 놓고 나사를 조이세요.');
+      else if(held==='Slide') live('노란 눈금을 받침의 오른쪽 모서리에 맞추세요.');
+      marker.material.color.set(fits ? '#40ffac' : '#ffbd49');
+    }
+    if(quest==='medium') {
+      for(const [key,beads] of Object.entries(paths)) {
+        beads.forEach((b,j)=>{
+          const front=signal && signal.distance*signal.elapsed/signal.animationSeconds;
+          b.visible=signal?.key===key && Math.abs(.043*j-front)<.062;
+        });
       }
     }
     if (quest==='volume') {
@@ -292,26 +475,28 @@ async function mount(canvas, quest, options) {
       for (let i=0;i<3;i++) {
         const ring=node('Wave'+i), phase=(age*1.3+i/3)%1;
         ring.visible=envelope>.025;
-        const radius=.12+.54*(pulse?.force ?? 0)*phase;
+        const radius=.12+.54*phase;
+        ring.material.transparent=true; ring.material.opacity=envelope;
         ring.scale.set(radius,.05,radius);
       }
     }
     if (quest==='vibrate' || quest==='pitch') {
-      for (const id of instruments) {
+      for (const id of ['Skin','Bar0','Bar1','Bar2','String0','String1','String2']) {
         const mesh=node(id);
         if (!mesh) continue;
         const y=id==='Skin' ? .44 : id.startsWith('Bar') ? .25 : .345;
         mesh.position.y=y+(pulse?.id===id ? .033*oscillation : 0);
+        if(id.startsWith('String')) mesh.position.z=-.16+(Number(id.slice(-1))-1)*.115+(held===id ? direction*.073*pressure : pulse?.id===id ? -.04*pulse.direction*oscillation : 0);
       }
     }
     if (quest==='noise') {
       const meter=node('Meter');
-      meter.scale.y=.49*Math.sqrt(noiseReading(state.panel ?? 'Empty').intensity);
+      meter.scale.y=.49*Math.sqrt(reading().intensity);
       meter.position.y=.105+meter.scale.y/2;
     }
     if (held) {
       const p = held==='Tip' ? sections.at(-1).getWorldPosition(pointer) : bodies.get(held)?.mesh.position ?? target;
-      bench.showHand({x:p.x+.05,y:p.y+.12,z:p.z+.07,pose:'grab'});
+      if(held!=='Slide') bench.showHand({x:p.x+.05,y:p.y+.12,z:p.z+.07,pose:'grab'});
     }
   }
   function animate(now) {
@@ -328,17 +513,24 @@ async function mount(canvas, quest, options) {
   publish();
   frame=requestAnimationFrame(animate);
   return {
-    setLength(cm) { if (!held && lengths.includes(cm)) { state={...state,length:cm}; pulse=null; publish(); } },
+    setLength(cm) {
+      if(!held && quest==='pitch' && state.mount==='loose' && lengths.includes(cm)) {
+        state={...state,length:cm};
+        stopPulse(); restRuler(); publish(); hint('노란 나사를 눌러 고정하세요.');
+      }
+    },
+    setSource,
     setListening,
     eyeLevel() { bench.cameraRig.setView({azimuth:.10,polar:1.52,distanceRatio:.78,targetWorld:{x:0,y:.40,z:0}}); },
     resetCamera:bench.cameraRig.reset,
     resetApparatus() {
-      held=null; strike=null; pulse=null; lastLine='';
-      state=initialRecord(quest);
+      held=null; strike=null; stopPulse(); lastLine=''; signal=null; sensor=null; marker.visible=false; live('');
+      state=initialRecord(quest); restRuler();
       if (quest==='noise') setListening(false);
       for (const item of bodies.values()) {
         if (item.id==='Mallet') item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-        if (item.id.startsWith('Panel')) item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+        if (item.id.startsWith('Panel')) { panelHome(item); continue; }
+        item.mesh.rotation.y=0;
         place(item,item.home);
       }
       bench.showHand(null);
@@ -347,6 +539,7 @@ async function mount(canvas, quest, options) {
     },
     dispose() {
       cancelAnimationFrame(frame);
+      canvas.removeEventListener('wheel',wheelMode,true);
       unbind(); audio.dispose(); world.free(); bench.dispose([model]);
     },
   };

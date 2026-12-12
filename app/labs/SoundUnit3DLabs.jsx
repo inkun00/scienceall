@@ -3,35 +3,41 @@ import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { initialRecord, lengths, observationLabel, panels, noiseReading } from '../physics/soundUnit3d.js';
 
 const loadRuntime = () => import('./soundUnit3dRuntime.js');
+const rulerSetup='앞줄 자의 가운데 노란 눈금을 받침 오른쪽 모서리에 맞추고 노란 나사를 누르세요.';
 const lessons = {
-  vibrate: ['mountSoundVibrate3D','움직임으로 소리 찾기','빨간 북채를 들어 동그란 머리를 악기 위에 놓으세요.',
-    '북, 철금, 고무줄 상자를 차례로 두드려 보세요. 북의 막이 떨릴 때 쌀알은 어떻게 움직이나요?'],
-  volume: ['mountSoundVolume3D','작게 울리는 방송 신호','파란 자의 오른쪽 끝을 살짝 눌렀다 놓으세요.',
-    '이번에는 자 끝을 화면 아래로 더 끌어내려 놓으세요. 같은 길이에서 소리 크기와 불이 켜지는 칸 수를 비교하세요.'],
-  pitch: ['mountSoundPitch3D','높은 음의 암호','자의 길이를 고른 뒤 파란 자의 오른쪽 끝을 눌렀다 놓으세요.',
-    '세 길이에서 같은 세기로 튕겨요. 짧은 자와 긴 자의 소리를 듣고 뒤쪽 철금 막대도 하나씩 눌러 보세요.'],
-  medium: ['mountSoundMedium3D','소리가 건넌 길','앞쪽 측정기를 들고 둥근 끝을 나무, 물, 공기 통로에 차례로 대고 놓으세요.',
-    '세 스피커가 같은 소리를 내요. 이 실험대에서는 어디에서 소리가 가장 또렷하게 들리나요?'],
-  noise: ['mountSoundNoise3D','옆방을 위해 볼륨 내리기','앞줄의 빈 판을 들어 스피커와 측정기 사이 홈에 끼우세요.',
-    '다른 판을 같은 홈에 끼우세요. 옆방에서 들리는 소리가 작아지면 초록 막대가 짧아지고 측정값도 낮아져요.'],
+  vibrate: ['mountSoundVibrate3D','움직임으로 소리 찾기','빨간 북채 머리를 끌어 북, 철금, 고무줄 위에서 놓으세요.',
+    '북채를 잡고 휠을 돌리면 높이가 바뀌어요. 북 위 쌀알을 비교하고, 고무줄도 직접 당겨 보세요. 울리는 악기를 누르면 떨림이 멎어요.'],
+  volume: ['mountSoundVolume3D','작게 울리는 방송 신호',rulerSetup,
+    '오른쪽 끝을 살짝 눌렀다 놓으세요. 이번에는 아래로 깊이 누르거나 위로 당겨 놓으세요. 12 cm 자에서 불이 켜진 칸 수를 비교해요.'],
+  pitch: ['mountSoundPitch3D','높은 음의 암호',rulerSetup,
+    '오른쪽 끝을 누르고 놓으면 매번 같은 세기로 튕겨요. 나사를 풀고 자를 좌우로 밀어 8, 12, 16 cm에서 비교해요. 뒤쪽 철금도 눌러 보세요.'],
+  medium: ['mountSoundMedium3D','소리가 건넌 길','앞쪽 측정기의 둥근 끝을 통로에 대고 그 뒤 스피커를 누르세요.',
+    '나무, 물, 공기에서 각각 들어 보세요. 같은 통로에서도 거리에 따라 소리가 닿는 시간이 달라져요. 빛은 떨림이 전해지는 모습을 천천히 보여 줘요.'],
+  noise: ['mountSoundNoise3D','옆방을 위해 볼륨 내리기','앞줄 판을 하나씩 들어 스피커와 측정기 사이 홈에 끼우세요.',
+    '같은 음량에서 빈 판과 다른 판을 비교해요. 판을 꺼낼 땐 앞줄로 당기세요. 스피커를 위아래로 끌어 소리 자체를 줄일 수도 있어요.'],
 };
 
 function SoundLab({quest,value,change}) {
   const state=initialRecord(quest,value);
   const [mountName,title,instruction,guide]=lessons[quest];
-  const rows=state.seen.map((key,i)=>({label:'관찰 '+(i+1),value:observationLabel(quest,key)}));
+  const rows=state.seen.map((key,i)=>({label:(quest==='noise' ? '72 dB 기준 ' : '관찰 ')+(i+1),value:observationLabel(quest,key)}));
   if (!rows.length) rows.push({label:'관찰 기록',value:'첫 소리를 기다려요'});
-  if (quest==='noise') rows.push({label:'지금 옆방',value:(state.panel ? panels[state.panel].name : '열린 홈')+
-    ' · '+Math.round(noiseReading(state.panel ?? 'Empty').db)+' dB'});
+  if (quest==='noise') rows.push({label:'옆방 예상값',value:(state.panel ? panels[state.panel].name : '열린 홈')+
+    ' · '+Math.round(noiseReading(state.panel ?? 'Empty',state.sourceDb).db)+' dB'});
   return <Matter3DShell loadRuntime={loadRuntime} mountName={mountName} ariaLabel={title+' 3D 실험대'}
-    loadingText={title+' 실험대를 불러오는 중…'} value={value} change={change} defaultHint={instruction}
-    guideItems={[instruction,guide]} logItems={rows} toolbar={controls=>(
+    loadingText={title+' 실험대를 불러오는 중…'} value={value} change={change} showLiveReading="below" defaultHint={state.mount==='locked' ? '오른쪽 끝을 눌러 튕기세요. 노란 나사를 누르면 풀려요.' :
+      state.mount==='loose' ? '노란 나사를 눌러 조이세요.' : instruction}
+    guideItems={[instruction,guide,
+      ...(['volume','pitch'].includes(quest) ? ['나사를 풀고 자를 앞으로 끌면 뺄 수 있어요. 떨림은 크게, 느리게 보여 줘요.'] : []),
+      '도구를 잡고 휠을 돌리면 방향이 바뀌어요. 북채는 Shift와 휠을 함께 써요. 숫자는 실험 모형에서 계산한 값이에요.']} logItems={rows} toolbar={controls=>(
       <div className="story-controls-row">
-        {quest==='pitch' && <label>밖으로 나온 길이 <select value={state.length}
+        {quest==='pitch' && <label>밖으로 나온 길이 <select disabled={state.mount!=='loose'} value={state.length}
           onChange={e=>controls.current?.setLength(Number(e.target.value))}>
           {lengths.map(cm=><option key={cm} value={cm}>{cm} cm</option>)}
         </select></label>}
         {quest==='noise' && <>
+          <label>스피커 {state.sourceDb} dB <input type="range" min="54" max="72" value={state.sourceDb}
+            onChange={e=>controls.current?.setSource(Number(e.target.value))}/></label>
           <button type="button" onClick={()=>controls.current?.setListening(true)}>옆방 소리 듣기</button>
           <button type="button" onClick={()=>controls.current?.setListening(false)}>듣기 멈추기</button>
         </>}
