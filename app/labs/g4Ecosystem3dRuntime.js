@@ -273,7 +273,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   let rafId = 0;
   let disposed = false;
 
-  const anchorNode = (id) => ({
+  const anchors = {
     Water: waterMesh,
     Stone: stone,
     Grass: grass,
@@ -287,13 +287,24 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     Deck: deck,
     Bin: bin,
     Sign: sign,
-  }[id]);
+  };
+  const anchorNode = id => anchors[id];
+
+  function freeMeshes(root) {
+    const resources = new Set();
+    root.traverse(node => {
+      if(node.geometry)resources.add(node.geometry);
+      if(node.material)resources.add(node.material);
+    });
+    for(const resource of resources)resource.dispose();
+  }
 
   function syncArrows() {
     if (quest !== 'pond-food-web') return;
     for (const [k, obj] of arrowMap) {
       if (!saved.entries[k]) {
         arrowGroup.remove(obj);
+        freeMeshes(obj);
         arrowMap.delete(k);
       }
     }
@@ -310,7 +321,8 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     }
   }
 
-  function emitSnapshot(hintText) {
+  let lastReading;
+  function emitSnapshot(hintText, refreshControls = true) {
     const env = computeEnvironment(eco);
     const readingParts = [
       `햇빛 ${Math.round(eco.sunlight * 100)}%`,
@@ -332,8 +344,14 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     } else if (quest === 'pond-protection') {
       readingParts.push(`물 맑기 ${env.clarity}%`, `개구리 활동 ${env.frogActivity}%`);
     }
-    options.onLiveReading?.(readingParts.join(' · '));
-    options.onEcoState?.({
+    const reading = readingParts.join(' · ');
+    if (reading !== lastReading) {
+      lastReading = reading;
+      options.onLiveReading?.(reading);
+    }
+    // Only direct actions and new observations change the React controls.
+    // Periodic population readings belong to the live readout.
+    if (refreshControls) options.onEcoState?.({
       selectedId,
       linkFromId,
       sunlight: Math.round(eco.sunlight * 100),
@@ -365,7 +383,11 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   }
 
   function markEntry(id, value, message) {
-    if (saved.entries[id] === value) return;
+    if (saved.entries[id] === value) {
+      // A repeated link still clears the pending selection in the controls.
+      emitSnapshot(quest === 'pond-food-web' ? `이미 연결했어요 · ${value}` : message);
+      return;
+    }
     saved = ecoRecord(quest, { ecoVersion: saved.ecoVersion, entries: { ...saved.entries, [id]: value } });
     syncArrows();
     emitSnapshot(message);
@@ -373,6 +395,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   }
 
   function restoreFromSaved(initialVal, notifyChange = false) {
+    cancelPointer();
     eco = initialEcoState(quest);
     saved = ecoRecord(quest, initialVal);
     selectedId = null;
@@ -397,7 +420,17 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   const raycaster = new THREE.Raycaster();
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
   const hitPt = new THREE.Vector3();
-  let pointerMode = null;
+  let pointerMode = null, pointerId = null;
+  function cancelPointer(e) {
+    if (pointerId === null || (e && e.pointerId !== pointerId)) return;
+    if (heldProp) heldProp.mesh.position.copy(PROTECTION_HOMES[heldProp.id]);
+    heldProp = null;
+    pointerMode = null;
+    const id = pointerId;
+    pointerId = null;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    canvas.style.cursor = 'grab';
+  }
   let dragMoved = false;
   let downPos = { x: 0, y: 0 };
   let prevPos = { x: 0, y: 0 };
@@ -464,7 +497,8 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   }
 
   function onPointerDown(e) {
-    if (e.button !== 0 && e.button !== 2) return;
+    if (pointerId !== null || (e.button !== 0 && e.button !== 2)) return;
+    pointerId = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
     downPos = { x: e.clientX, y: e.clientY };
     prevPos = { ...downPos };
@@ -481,6 +515,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   }
 
   function onPointerMove(e) {
+    if (pointerId !== null && e.pointerId !== pointerId) return;
     if (!pointerMode) {
       const hit = pickPart(e);
       canvas.style.cursor = hit ? 'pointer' : 'grab';
@@ -508,8 +543,9 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   }
 
   function onPointerUp(e) {
-    if (!pointerMode) return;
-    try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    if (!pointerMode || e.pointerId !== pointerId) return;
+    pointerId = null;
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     if (pointerMode === 'drag' && heldProp) {
       const { id, mesh } = heldProp;
       let nearestZone = null;
@@ -549,9 +585,11 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointercancel', cancelPointer);
+  canvas.addEventListener('lostpointercapture', cancelPointer);
   canvas.addEventListener('wheel', onWheel, { passive: false });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  const preventMenu = e => e.preventDefault();
+  canvas.addEventListener('contextmenu', preventMenu);
 
   let lastW = 0;
   let lastH = 0;
@@ -565,6 +603,10 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
       cameraRig.resize();
     }
   }
+
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(canvas);
+  resize();
 
   // Expose live animation & ecological updates
   function updateVisuals(dt) {
@@ -745,12 +787,11 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     if (disposed) return;
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
-    resize();
     updateVisuals(dt);
     uiTimer += dt;
     if (uiTimer >= 0.25) {
       uiTimer = 0;
-      emitSnapshot();
+      emitSnapshot(undefined, false);
     }
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(animate);
@@ -841,7 +882,9 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
         return;
       }
       if (type === 'placeMeasure') {
+        if (heldProp) return;
         const [measureId, zoneId] = payload;
+        if (eco.placed[measureId]) return;
         const res = validateProtectionPlacement(measureId, zoneId);
         const mesh = anchorNode(measureId);
         if (!res.ok) {
@@ -864,12 +907,18 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
+      cancelPointer();
+      resizeObserver.disconnect();
       cameraRig.dispose();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointercancel', cancelPointer);
+      canvas.removeEventListener('lostpointercapture', cancelPointer);
+      canvas.removeEventListener('contextmenu', preventMenu);
       canvas.removeEventListener('wheel', onWheel);
+      freeMeshes(scene);
+      sun.shadow.dispose();
       renderer.dispose();
     },
   };

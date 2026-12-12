@@ -1,3 +1,4 @@
+import { createBenchLoop, moveGrip, showGrip } from './g4BenchLoop.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -111,7 +112,7 @@ async function mount(canvas,quest,options={}) {
     }
   }
   if (sites.size) addItem('Probe','CO₂ 탐침');
-  let state,held=null,coastalDrag=false,frame,publishElapsed=0;
+  let state,held=null,coastalDrag=false,publishElapsed=0;
   let probeSample=null,probeAlignedSince=0,pointerValid=true,lastLiveReading='';
   function liveReading(text) {
     if(text===lastLiveReading) return;
@@ -125,6 +126,7 @@ async function mount(canvas,quest,options={}) {
   const coastal=quest==='rising-sea'?createCoastalApparatus(bench,model,targets,highlights,
     ()=>state.coastal,setCoastal,message=>options.onHint?.(message)):null;
   function publish(message) {
+    loop.invalidate();
     const lines=coastal?[
       (state.coastal.lamp?'전등 켜짐':'전등 꺼짐')+' · 모형 시간 '+TIME_ACCELERATION+'배',
       '더해진 물 '+state.coastal.seaGrams.toFixed(1)+' mL · 모형 수위 '+(Math.floor((state.level+1e-9)*10)/10).toFixed(1)+' cm',
@@ -136,6 +138,8 @@ async function mount(canvas,quest,options={}) {
     options.onChange?.(state);
   }
   function place(item,p,type) {
+    // Keyboard/tap docking can start a timed sample without a pointer event.
+    loop.invalidate();
     item.rb.setBodyType(type,true);
     item.rb.setTranslation(p,true);
     item.rb.setLinvel(zero,true);
@@ -166,6 +170,7 @@ async function mount(canvas,quest,options={}) {
     probeSample=advanceClimateProbe(null,site,(now-probeAlignedSince)/1000);
   }
   function release(cancelled) {
+    loop.invalidate();
     if(coastalDrag) {coastalDrag=false;coastal.onUp(cancelled);return;}
     bench.showHand(null);
     if (!held) return;
@@ -217,6 +222,7 @@ async function mount(canvas,quest,options={}) {
       target.y=site ? portHeight+.003 : .41;
       updateProbeSample(performance.now());
     }
+    moveGrip(held,target);
   }
   let heldPointer=null;
   function act(action) {
@@ -262,8 +268,9 @@ async function mount(canvas,quest,options={}) {
   canvas.addEventListener('pointerup',finalPointer,true);
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,
-    onHover:id=>bench.setHighlights(highlights,id),
+    onHover:id=>{bench.setHighlights(highlights,id);loop.invalidate();},
     onItemDown(pick,_ray,e) {
+      loop.invalidate();
       if(held && heldPointer===null) release(true);
       if (coastal?.handles(pick.part)) {
         const result=coastal.onDown(pick,e.pointerId);
@@ -282,6 +289,7 @@ async function mount(canvas,quest,options={}) {
       place(held,target,KinematicPositionBased);
     },
     onItemMove(ray) {
+      loop.invalidate();
       if (coastalDrag) {coastal.onMove(ray);return;}
       moveHeld(ray);
     },
@@ -306,7 +314,6 @@ async function mount(canvas,quest,options={}) {
         publishElapsed+=timestep;
         if(publishElapsed>=.24 || after.ice.some((block,i)=>block.at!==before.ice[i].at)) {publishElapsed=0;publish(lesson.guide);}
       } else if(publishElapsed>0) {publishElapsed=0;publish(lesson.guide);}
-      liveReading('민물 컵 현재 수위 '+coastal.cupLevel().toFixed(1)+' 모형 cm');
     }
     if(held?.id==='Probe') {
       updateProbeSample(performance.now());
@@ -316,11 +323,11 @@ async function mount(canvas,quest,options={}) {
       else if(probeSample) liveReading('모형값 확인 중 '+Math.min(90,10*Math.floor(10*probeSample.elapsed/PROBE_SAMPLE_SECONDS))+'%');
       else liveReading('탐침 끝을 파란 지점에 맞추세요.');
     }
+    if(!held && !falling.size)return;
     for (const {rb} of items.values()) {
       rb.resetForces(true);
       rb.resetTorques(true);
     }
-    if (held) held.rb.setNextKinematicTranslation(target);
     world.step();
     for (const item of items.values()) item.mesh.position.copy(item.rb.translation());
     for (const [id,drop] of falling) {
@@ -361,24 +368,25 @@ async function mount(canvas,quest,options={}) {
     bench.setHighlights(highlights,null);
     publish(state.ready?'조사 기록 완성':'마을 조사를 시작해요.');
   }
-  let previous,acc=0;
-  function animate(now) {
-    acc+=Math.min(.08,(now-(previous??now))/1000);
-    previous=now;
-    while (acc>=timestep) {step();acc-=timestep;}
-    coastal?.render(now);
-    if (held) bench.showHand({x:target.x+.05,y:target.y+.13,z:target.z+.06,pose:'grab'});
-    bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
+  function active(){
+    if(held || falling.size || state.heat?.running || (state.gas && !gasSettled(state.gas)))return true;
+    if(!coastal)return false;
+    const {lamp,ice,runoffGrams}=state.coastal;
+    return coastal.busy() || publishElapsed>0 || runoffGrams>0 ||
+      (lamp && ice.some(block=>block.grams>0 && block.at!=='rack'));
   }
+  const loop=createBenchLoop(bench,timestep,step,active,now=>{
+    coastal?.render(now);
+    if(coastal)liveReading('민물 컵 현재 수위 '+coastal.cupLevel().toFixed(1)+' 모형 cm');
+    showGrip(bench,held);
+  });
   reset(options.initialValue);
-  frame=requestAnimationFrame(animate);
   return {
     act,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.31,z:0}});},
     resetCamera:bench.cameraRig.reset,
     resetApparatus(){reset();options.onHint?.(lesson.guide);},
-    dispose(){cancelAnimationFrame(frame);canvas.removeEventListener('pointerup',finalPointer,true);unbind();world.free();bench.dispose([model]);}
+    dispose(){loop.dispose();canvas.removeEventListener('pointerup',finalPointer,true);unbind();world.free();bench.dispose([model]);}
   };
 }
 

@@ -32,7 +32,7 @@ function benchPhysics(tankStart, plugStart) {
   const { scale, pump, bounds } = layout;
   const box = (x, y, z, hx, hy, hz) => world.createCollider(
     RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(.9));
-  box(0, -.12, 0, 4, .12, 2);
+  const floor = box(0, -.12, 0, 4, .12, 2);
   const pan = box(scale.x, scale.y / 2, scale.z, scale.halfWidth, scale.y / 2, scale.halfDepth);
   box(pump.x, .06, pump.z, .41, .06, .23);
   world.createCollider(RAPIER.ColliderDesc.cylinder(.625, .145).setTranslation(pump.x, .625, pump.z));
@@ -57,13 +57,31 @@ function benchPhysics(tankStart, plugStart) {
     });
     return touching && Math.abs(tank.body.translation().y - scale.y) < .035;
   }
-  return { world, tank: tank.body, plug: plug.body, supported };
+  return { world, floor, tank: tank.body, plug: plug.body, supported };
 }
 
-// Follow the hand with a bounded velocity so the tank still collides with
-// the scale and pump. It regains normal gravity as soon as it is released.
+// Sweep the free part of a drag immediately. The contact solver handles the
+// last millimetres and any pushing, without a large velocity on release.
+export function moveScaleGrip({world, floor}, body, destination) {
+  const start = vec(body.translation());
+  const delta = vec(destination).sub(start);
+  const length = delta.length();
+  if (length < .004) return;
+  world.propagateModifiedBodyPositionsToColliders();
+  const shape = body.collider(0);
+  let fraction = 1;
+  world.forEachCollider(other => {
+    if (!fraction || other.handle === shape.handle || !other.isEnabled() ||
+        (other.handle === floor.handle && delta.y >= 0)) return;
+    const hit = shape.castCollider(delta, other, still, 0, fraction, false);
+    if (hit) fraction = Math.min(fraction, hit.time_of_impact);
+  });
+  const travel = fraction - .002 / length;
+  if (travel > 0) body.setTranslation(start.addScaledVector(delta, travel), true);
+}
+
 function pullToward(body, destination) {
-  const velocity = vec(destination).sub(vec(body.translation())).multiplyScalar(19);
+  const velocity = vec(destination).sub(vec(body.translation())).multiplyScalar(1 / step);
   body.setLinvel(velocity.clampLength(0, 6), true);
 }
 
@@ -166,10 +184,11 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     canvas.setPointerCapture(event.pointerId);
     const tank = tankAt(), plug = plugAt();
     held = { ...picked, id: event.pointerId, clientX: event.clientX, clientY: event.clientY,
-      tank, plug, handle: state.handle, wasConnected: state.connected };
+      tank, plug, plugYaw, handle: state.handle, wasConnected: state.connected };
     if (picked.part === 'tank') {
       held.destination = tank.clone().addScaledVector(up, .53);
       physics.tank.setGravityScale(0, true);
+      moveScaleGrip(physics, physics.tank, held.destination);
       panTime = 0;
       apply('support', false);
     } else if (picked.part === 'plug') {
@@ -196,6 +215,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     const destination = held.tank.clone().add(at.sub(held.point));
     destination.y = Math.max(.57, held.tank.y + .45);
     held.destination = benchPosition(destination, .4, 0);
+    moveScaleGrip(physics, physics.tank, held.destination);
   }
   function wheelAngle(event) {
     const x = event.clientX - held.wheelCenter.x, y = held.wheelCenter.y - event.clientY;
@@ -252,6 +272,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
       onHint?.('호스가 연결됐어요.');
     }
     held.destination = tip;
+    if (!state.connected) moveScaleGrip(physics, physics.plug, tip);
     dirty = true;
   }
   function pointerMove(event) {
@@ -280,6 +301,14 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     }
     if (held.part === 'tank' || held.part === 'plug') {
       const body = held.part === 'tank' ? physics.tank : physics.plug;
+      if (cancelled) {
+        body.setTranslation(held[held.part], true);
+        plugYaw = held.plugYaw;
+        if (state.connected !== held.wasConnected) {
+          apply('connect', held.wasConnected);
+          physics.plug.setEnabled(!held.wasConnected);
+        }
+      }
       body.setGravityScale(1, true);
       body.setLinvel(still, true);
     }

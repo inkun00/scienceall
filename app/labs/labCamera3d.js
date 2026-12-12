@@ -46,6 +46,7 @@ export function createLabCameraRig(canvas, envelope, {
     apply();
   }
 
+  let onViewChange;
   function apply() {
     const target = homeCenter.clone().add(state.panOffset);
     const sinP = Math.sin(state.polar);
@@ -57,6 +58,7 @@ export function createLabCameraRig(canvas, envelope, {
     camera.position.copy(target).add(offset);
     camera.lookAt(target);
     camera.updateMatrixWorld();
+    onViewChange?.();
   }
 
   function orbitBy(dxPixels, dyPixels) {
@@ -120,15 +122,14 @@ export function createLabCameraRig(canvas, envelope, {
     apply();
   }
 
-  // These rigs are continuously rendered; keep existing orbit and wheel/dolly
-  // controls independent of the anchored view.
-  const dispose = attachProjectionZoom(canvas, camera, () => {});
+  const dispose = attachProjectionZoom(canvas, camera, () => onViewChange?.());
 
   recomputeHomeDistance();
   return {
     dispose,
     camera,
     state,
+    onViewChange(callback) { onViewChange = callback; },
     resize: recomputeHomeDistance,
     orbitBy,
     panBy,

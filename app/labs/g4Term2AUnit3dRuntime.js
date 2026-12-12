@@ -1,3 +1,4 @@
+import { createBenchLoop, moveGrip, showGrip } from './g4BenchLoop.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -29,7 +30,7 @@ async function mount(canvas,quest,options={}) {
   const board=bench.createWallBoard(0,1.05,-1.40,2.65,.58);
   const hint=message=>options.onHint?.(message);
   const plaque=(label,x,y,z,width)=>bench.createPlaque(label,'#294f60',x,y,z,width,.092,-.68);
-  let state=record(quest,options.initialValue), held=null, frame, age=0, date='', time='';
+  let state=record(quest,options.initialValue), held=null, age=0, date='', time='';
   for(const [, ,id,label] of rows) {
     if(zones.has(id)) continue;
     const p=node(id).position.clone();
@@ -87,6 +88,7 @@ async function mount(canvas,quest,options={}) {
     if(quest==='planet-map') node('Comparison').visible=Boolean(state.entries.Earth && state.entries.Jupiter);
   }
   function publish(message) {
+    loop.invalidate();
     const lines=[message,'관찰 기록 '+Object.keys(state.entries).length+' / '+Object.keys(labels).length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     visuals();
@@ -141,8 +143,9 @@ async function mount(canvas,quest,options={}) {
   const offset=new THREE.Vector3(), target=new THREE.Vector3();
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
     onHandMode:options.onHandMode,
-    onHover:id=>{bench.setHighlights(highlights,id);visuals();},
+    onHover:id=>{bench.setHighlights(highlights,id);visuals();loop.invalidate();},
     onItemDown(pick,ray) {
+      loop.invalidate();
       if(state.entries[pick.part] || falling.has(pick.part)) return {mode:'orbit',cursor:'orbit'};
       held=items.get(pick.part);
       held.startPosition=held.mesh.position.clone();
@@ -153,11 +156,14 @@ async function mount(canvas,quest,options={}) {
       move(held,target,RAPIER.RigidBodyType.KinematicPositionBased);
     },
     onItemMove(ray) {
+      loop.invalidate();
       if(!held || !ray.ray.intersectPlane(plane,hit)) return;
       target.x=THREE.MathUtils.clamp(hit.x+offset.x,-1.42,1.42);
       target.z=THREE.MathUtils.clamp(hit.z+offset.z,-.70,.69);
+      moveGrip(held,target);
     },
     onItemUp(cancelled) {
+      loop.invalidate();
       if(held) {
         if(cancelled) {
           const p=held.startPosition;
@@ -169,7 +175,6 @@ async function mount(canvas,quest,options={}) {
   });
   function step() {
     for(const {rb} of items.values()) {rb.resetForces(true);rb.resetTorques(true);}
-    if(held) held.rb.setNextKinematicTranslation(target);
     world.step();
     for(const item of items.values()) item.mesh.position.copy(item.rb.translation());
     for(const [id,observation] of falling) {
@@ -181,6 +186,7 @@ async function mount(canvas,quest,options={}) {
     }
   }
   function setAge(value) {
+    loop.invalidate();
     age=value;
     const phase=moonPhase(age);
     node('DisplayRotor').rotation.z=phase.angle;
@@ -196,16 +202,8 @@ async function mount(canvas,quest,options={}) {
     bench.setHighlights(highlights,null);
     publish(state.ready?'모든 관찰을 기록했어요.':'표본을 집어 관찰을 시작해요.');
   }
-  let previous,acc=0;
-  function animate(now) {
-    acc+=Math.min(.08,(now-(previous??now))/1000);previous=now;
-    while(acc>=dt){step();acc-=dt;}
-    if(held) bench.showHand({x:target.x+.05,y:target.y+.13,z:target.z+.06,pose:'grab'});
-    bench.renderer.render(bench.scene,bench.camera);
-    frame=requestAnimationFrame(animate);
-  }
+  const loop=createBenchLoop(bench,dt,step,()=>held || falling.size,()=>showGrip(bench,held));
   reset(options.initialValue);
-  frame=requestAnimationFrame(animate);
   return {
     action(id,value) {
       if(id==='age') setAge(Number(value));
@@ -219,7 +217,7 @@ async function mount(canvas,quest,options={}) {
     resetCamera:bench.cameraRig.reset,
     eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.31,z:0}});},
     resetApparatus(){reset();options.onReset?.();hint(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();world.free();bench.dispose([model]);}
+    dispose(){loop.dispose();unbind();world.free();bench.dispose([model]);}
   };
 }
 
