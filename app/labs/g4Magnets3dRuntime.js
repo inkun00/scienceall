@@ -13,6 +13,7 @@ const yaw = body => 2*Math.atan2(body.rotation().y, body.rotation().w);
 const pointOn = (body, local) => local.clone().applyQuaternion(quat(body)).add(body.translation());
 const localPoint = (body, point) => point.clone().sub(body.translation()).applyQuaternion(quat(body).invert());
 const box = RAPIER.ColliderDesc.cuboid;
+const floorY=.078;
 const bounds = {xMin:-1.49, xMax:1.49, zMin:-.75, zMax:.75};
 const latchNames = {Magnet:'자석', Plate:'철판', Wood:'나무', Rubber:'고무'};
 const handle = vec(.73,.34,.067);
@@ -123,7 +124,15 @@ function setupIron({q, physics, items, add, bar, mark,hint}) {
     for (const end of markedEnds)
       mark(end,'클립이 모인 끝에 스티커를 붙였어요',markedEnds.size===2);
   }
-  return {step, grab:detach, release(id,cancelled){if (!cancelled && id.startsWith('Mark')) placed.add(id);},
+  // Only real contacts at a pole and attached stickers share the hand's
+  // displacement. Loose samples remain subject to the magnetic field alone.
+  function passengers(id){
+    if(id!=='Magnet')return [];
+    const near=clips.filter(key=>physics.hasContact(items.Magnet.collider,items[key].collider) &&
+      Math.abs(localPoint(magnet,position(items[key].body)).x)>.115);
+    return [...near,...bonds.keys()].map(key=>items[key].body);
+  }
+  return {step, passengers, grab:detach, release(id,cancelled){if (!cancelled && id.startsWith('Mark')) placed.add(id);},
     snapshot(){return {carried:[...carried],placed:[...placed],bonds:[...bonds.keys()]};},
     restore(data){
       for(const id of clips) if(sorting && Array.isArray(data.carried) && data.carried.includes(id)) carried.add(id);
@@ -277,10 +286,80 @@ function setupLatch({physics,add,items,mark,hint}) {
     reset(){opened=false;windLevel=0;dwell=0;dwellingOn=null;proven=null;pullingLatch=false;}};
 }
 
+// Compute the centre's allowed range from the complete rotating body. A target
+// behind the rail would otherwise keep pushing into it and brake sideways drags.
+function gripHull(body){
+  const points=[];
+  for(let i=0;i<body.numColliders();i++){
+    const collider=body.collider(i),shape=collider.shape;
+    const rotation=collider.rotationWrtParent(),origin=collider.translationWrtParent();
+    const add=p=>points.push(p.applyQuaternion(rotation).add(origin));
+    if(shape.halfExtents){
+      const {x,y,z}=shape.halfExtents;
+      for(const a of [-x,x])for(const b of [-y,y])for(const c of [-z,z])add(vec(a,b,c));
+    }else if(shape.vertices){
+      for(let j=0;j<shape.vertices.length;j+=3)add(vec().fromArray(shape.vertices,j));
+    }
+  }
+  return points;
+}
+
+function constrainGrip(item,target){
+  item.hull??=gripHull(item.body);
+  const rotation=quat(item.body),extent=new THREE.Box3(),p=vec();
+  for(const local of item.hull)extent.expandByPoint(p.copy(local).applyQuaternion(rotation));
+  if(extent.isEmpty())return;
+  const skin=.003;
+  item.bottom=-extent.min.y;
+  target.x=THREE.MathUtils.clamp(target.x,bounds.xMin-extent.min.x+skin,bounds.xMax-extent.max.x-skin);
+  target.z=THREE.MathUtils.clamp(target.z,bounds.zMin-extent.min.z+skin,bounds.zMax-extent.max.z-skin);
+}
+
+// Consume the free portion of a drag before the solver step. Sweep every
+// collider (including the paper's feet and the compass lid) along the path.
+// Leave the last few millimetres, and any pushing, to dynamic contacts.
+// This avoids injecting a large artificial velocity when a pointer jumps.
+function sweepGrip({world,floor},item,goal,passengers){
+  const {body}=item;
+  const delta=goal.clone().sub(body.translation());
+  // Don't let a low grip force the horizontal sweep through the tabletop.
+  // The solver still handles the downward pressure and friction at contact.
+  if(item.bottom!==undefined){
+    const clearance=body.translation().y-item.bottom-floorY;
+    // Float32 contacts can report a few nanometres of downward travel.
+    // Keep the sweep horizontal at rest. The normal solver still runs below.
+    const lowest=clearance<.001?0:.001-clearance;
+    delta.y=Math.max(delta.y,lowest);
+  }
+  const length=delta.length();
+  if(length<.008)return;
+  const group=[body,...(passengers?.()??[])];
+  const moving=new Set(group.map(b=>b.handle));
+  const still={x:0,y:0,z:0};
+  let fraction=1;
+  world.propagateModifiedBodyPositionsToColliders();
+  world.forEachCollider(other=>{
+    if(!fraction || moving.has(other.parent()?.handle))return;
+    // A horizontal or rising sweep cannot cross the tabletop. Still sweep
+    // all walls, tools, rails and the basket even at the lowest setting.
+    if(other.handle===floor.handle && delta.y>=0)return;
+    for(const part of group){
+      for(let i=0;i<part.numColliders();i++){
+        const hit=part.collider(i).castCollider(delta,other,still,0,fraction,false);
+        if(hit)fraction=Math.min(fraction,hit.time_of_impact);
+      }
+    }
+  });
+  const travel=fraction-.004/length;
+  if(!(travel>0))return;
+  delta.multiplyScalar(travel);
+  for(const part of group)part.setTranslation(position(part).add(delta),true);
+}
+
 export async function createMagnetsApparatus(q,options={}) {
   const setup={'metal-sort':setupIron,'pole-inspection':setupIron,'compass-bench':setupCompass,'magnetic-latch':setupLatch}[q];
   if (!setup) throw new RangeError('Unknown magnet quest '+q);
-  const physics=await createPhysicsBenchWorld({bounds,floorY:.078,railHeight:1.4});
+  const physics=await createPhysicsBenchWorld({bounds,floorY,railHeight:1.4});
   const items={};
   let held=null,target=null,selected=null,saved,gripHeight;
   const baseGripHeight=defaultMagnetGripHeight(q);
@@ -345,9 +424,17 @@ export async function createMagnetsApparatus(q,options={}) {
     publish();
   }
   const sim=setup({q,physics,items,add,bar,mark,hint});
+  let pendingMove=false;
   function release(cancelled=false) {
     if (!held) return;
-    if (held!=='Handle' && held!=='FanSwitch') physics.pullBodyToward(items[held].body,null);
+    if (held!=='Handle' && held!=='FanSwitch') {
+      const body=items[held].body;
+      // A fast drag can end between two animation frames.
+      if(!cancelled && pendingMove)sweepGrip(physics,items[held],target,()=>sim.passengers?.(held));
+      physics.pullBodyToward(body,null);
+      body.setLinvel(vec(),true);
+    }
+    pendingMove=false;
     sim.release?.(held,cancelled);
     held=target=null;
     if(cancelled && previousGrab) {
@@ -394,22 +481,26 @@ export async function createMagnetsApparatus(q,options={}) {
   function move(p) {
     if (!held || ![p?.x,p?.y,p?.z].every(Number.isFinite)) return;
     target=physics.clampToBounds(p,.02);
+    if(items[held])constrainGrip(items[held],target);
     target.y=Math.min(.95,target.y);
+    pendingMove=true;
   }
   function step() {
     physics.stepFixed(STEP,()=>{
-      if (held && held!=='Handle' && held!=='FanSwitch') {
-        // Give loose iron time to accelerate with the lifting pole.
-        const maxSpeed=q==='metal-sort' && held==='Magnet' ? .65 : 2.6;
-        physics.pullBodyToward(items[held].body,target,{gain:16,maxSpeed});
-      }
       sim.step(held,target);
+      if (held && held!=='Handle' && held!=='FanSwitch') {
+        const body=items[held].body;
+        sweepGrip(physics,items[held],target,()=>sim.passengers?.(held));
+        physics.pullBodyToward(body,target,{gain:1/STEP,maxSpeed:2.6});
+      }
+      pendingMove=false;
     });
     // Save placements again after falling, the fan swing and the needle settle.
     if(!held && settle>0 && [130,90,0].includes(--settle)) publish();
   }
   function reset(initial) {
     if(held && held!=='Handle' && held!=='FanSwitch') physics.pullBodyToward(items[held].body,null);
+    pendingMove=false;
     previousGrab=held=target=null;
     settle=0;
     gripHeight=Number.isFinite(initial?.gripHeight) ? clampGripHeight(initial.gripHeight) : baseGripHeight;
@@ -610,13 +701,18 @@ async function mount(canvas,q,options={}) {
     if(fan) node('FanSwitch').rotation.y=1.2-2.4*windLevel;
     if(drag)showGrip();
     bench.scene.userData.dragTarget=target;
-    if (target) bench.showHand({x:target.x+.05,y:target.y+.12,z:target.z+.06,pose:'grab'});
+    // Show the hand at the actual grip, even against an obstacle or a hinge.
+    if (target) {
+      const grip=drag==='Handle'?pointOn(app.items.Door.body,handle):
+        switchDrag?node('FanSwitch').getWorldPosition(hit):meshes[drag].position;
+      bench.showHand({x:grip.x+.05,y:grip.y+.12,z:grip.z+.06,pose:'grab'});
+    }
     const detail=needle!==undefined?'북쪽 기준 자침 방향 '+bearingDegrees(bearing)+'°':
       fan?(wind?'풍량 '+Math.round(100*windLevel)+'% · 75% 이상에서 잠금 시험':'빨간 다이얼을 누르거나 좌우로 끌어 보세요'):
       q==='metal-sort'?'종이를 뒤로 옮겨 물체를 시험해요':'클립이 많이 모이는 곳에 스티커를 붙여요';
     if(arrows||fan)options.onLiveReading?.((arrows?'모형 · 노란 화살표는 자침의 N극이 향할 방향 · ':'')+detail);
     const reading=drag && drag!=='Handle' && target ?
-      '잡는 높이 '+Math.round(target.y*100)+' cm (모형)':'관찰 기록 '+Object.keys(saved.entries).length+' / '+Object.keys(labels).length;
+      '잡는 높이 '+Math.round(meshes[drag].position.y*100)+' cm (모형)':'관찰 기록 '+Object.keys(saved.entries).length+' / '+Object.keys(labels).length;
     const lines=[detail,reading];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);

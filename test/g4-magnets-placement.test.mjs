@@ -127,3 +127,95 @@ test('dropping a magnet clears grip instructions and preserves newer observation
     assert.match(hints.at(-1),/되돌렸어요/);
   } finally {app.dispose();}
 });
+
+for(const [quest,id] of [['metal-sort','Magnet'],['pole-inspection','Mark0'],
+  ['compass-bench','BarA'],['magnetic-latch','Wood']]){
+  test(quest+' follows a fast grip and immediate reversal without release drift',async()=>{
+    const app=await createMagnetsApparatus(quest);
+    try{
+      steps(app,45);
+      const start=app.grab(id);
+      const raised={x:start.x,y:.62,z:start.z};
+      app.move(raised);app.step();
+      assert.ok(closeTo(pointOf(app,id),raised));
+      const across={...raised,x:start.x+.94};
+      app.move(across);app.step();
+      assert.ok(closeTo(pointOf(app,id),across));
+      app.move(raised);app.step();
+      assert.ok(closeTo(pointOf(app,id),raised));
+      app.move(across);app.release();
+      assert.ok(closeTo(pointOf(app,id),across));
+      steps(app,5);
+      assert.ok(Math.abs(pointOf(app,id).x-across.x)<.03);
+      assert.ok(pointOf(app,id).y<across.y);
+    }finally{app.dispose();}
+  });
+}
+test('a fast grip sweep stops at the basket rim until the magnet is lifted',async()=>{
+  const app=await createMagnetsApparatus('metal-sort');
+  try{
+    steps(app,40);
+    app.grab('Magnet');
+    app.move({x:1,y:.15,z:.31});app.step();
+    assert.ok(pointOf(app,'Magnet').x<.55);
+    app.move({x:.4,y:.55,z:.31});app.step();
+    app.move({x:1,y:.55,z:.31});app.step();
+    assert.ok(Math.abs(pointOf(app,'Magnet').x-1)<.01);
+    app.release(true);
+    assert.ok(pointOf(app,'Magnet').x<-.6);
+  }finally{app.dispose();}
+});
+
+test('a block pressed against the front rail can reverse parallel to it on the very next step',async()=>{
+  const app=await createMagnetsApparatus('magnetic-latch');
+  try{
+    steps(app,30);
+    app.grab('Wood');
+    app.move({x:.27,y:.50,z:.45});app.step();
+    for(const x of [-.88,1.048,-.88,1.048]){
+      app.move({x,y:.50,z:1});
+      assert.ok(app.state.target.z<=.685);
+      app.step();
+      assert.ok(closeTo(pointOf(app,'Wood'),app.state.target));
+    }
+  }finally{app.dispose();}
+});
+
+for(const [quest,id,end] of [['metal-sort','Magnet',.31],['compass-bench','BarA',1.2]]){
+  test(quest+' can slide along the tabletop without a zero-time floor hit',async()=>{
+    const app=await createMagnetsApparatus(quest);
+    try{
+      steps(app,45);
+      if(app.items.BarB){
+        // Keep the second magnet out of the lane as the bars attract and turn.
+        app.grab('BarB');
+        app.move({x:.86,y:.15,z:-.53});steps(app,30);
+        app.release();steps(app,30);
+      }
+      app.setHeight(.10);app.grabAtGripHeight(id);steps(app,38);
+      for(let i=0;i<8;i++){
+        const x=i%2?end:-1.2;
+        app.move({x,y:.10,z:.59});app.step();
+        const p=pointOf(app,id);
+        assert.ok(Math.abs(p.x-x)<.025);
+        assert.ok(p.y>=.116 && p.y<.12);
+        steps(app,36);
+      }
+    }finally{app.dispose();}
+  });
+}
+
+test('a horizontal sweep at minimum height hits the other bar and can immediately retreat',async()=>{
+  const app=await createMagnetsApparatus('compass-bench');
+  try{
+    steps(app,45);
+    app.setHeight(.10);app.grabAtGripHeight('BarA');steps(app,38);
+    app.move({x:1.2,y:.10,z:.22});app.step();
+    const a=pointOf(app,'BarA'),b=pointOf(app,'BarB');
+    // Two aligned bars are each .44 m long. The second bar receives the push.
+    assert.ok(Math.abs(b.x-a.x-.44)<.01);
+    assert.ok(b.x>.86);
+    app.move({x:-1.2,y:.10,z:.22});app.step();
+    assert.ok(Math.abs(pointOf(app,'BarA').x+1.2)<.025);
+  }finally{app.dispose();}
+});
