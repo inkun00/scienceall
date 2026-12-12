@@ -1,5 +1,5 @@
 import { magnetForce, compassBearing } from './magnets.js';
-import { clamp, vaporStep, condensationStep, collectorStep, latchStep } from './magnet-water-geology.js';
+import { clamp, waterPhase, vaporStep, condensationStep, collectorStep, latchStep } from './magnet-water-geology.js';
 
 export const lessons = {
   'metal-sort': ['철 부품 분류대','자석을 종이 양쪽에서 움직여 다섯 물체를 시험하고, 붙은 부품을 바구니로 옮겨요.',
@@ -10,15 +10,15 @@ export const lessons = {
     {attract:'다른 극의 끌어당김',repel:'같은 극의 밀어냄',turn:'자침의 방향 변화'}],
   'magnetic-latch': ['바람을 견디는 문','재료를 문손잡이 옆에 끼워 바람 시험을 하고 손잡이를 앞으로 당겨요.',
     {wind:'바람에 닫힘',pull:'손으로 열림'}],
-  'water-forms': ['온실의 물 표본','얼음, 비커 속 물, 주전자에서 나오는 수증기를 알맞은 표지로 옮겨요.',
+  'water-forms': ['온실의 물 표본','얼음과 비커, 주전자를 잡아 물의 상태에 맞는 받침에 내려놓아요.',
     {Ice:'고체 · 얼음',Beaker:'액체 · 물',Kettle:'기체 · 수증기'}],
-  'freezing-measurement': ['물과 얼음 측정대','오른쪽 실린더를 빈 용기의 무게를 뺀 저울에 올려요. 같은 물을 얼리고 다시 녹여 측정해요.',
+  'freezing-measurement': ['물과 얼음 측정대','빈 저울의 노란 단추를 누르고 오른쪽 실린더를 올려요. 주황 손잡이를 왼쪽으로 밀어 얼리고 오른쪽으로 밀어 녹여요.',
     {water:'얼기 전',ice:'언 뒤',thaw:'다시 녹인 뒤'}],
-  'vapor-route': ['수증기의 이동','탐지기를 비커 위와 젖은 천 위에 차례로 대어 물이 줄어드는 곳을 찾아요.',
+  'vapor-route': ['수증기의 이동','비커를 왼쪽 열판에 올리고 주황 손잡이를 오른쪽으로 밀어요. 탐지기 끝을 끓는 비커와 젖은 천 바로 위에 차례로 대요.',
     {boil:'끓는 물 위',dry:'마르는 천 위'}],
-  'condensation-trail': ['컵 바깥의 물방울','탐침을 따뜻한 수조와 찬 컵의 바깥에 대고 물방울을 비교해요.',
+  'condensation-trail': ['컵 바깥의 물방울','얼음을 왼쪽 컵에 넣고 탐침 끝을 컵과 오른쪽 수조 바깥 벽에 각각 대요.',
     {cold:'찬 컵 바깥',warm:'따뜻한 수조 바깥'}],
-  'collector-design': ['물방울 수집기','뚜껑 세 개를 차례로 접시 위에 놓고, 같은 시간 동안 받는 컵에 모인 물을 비교해요.',
+  'collector-design': ['물방울 수집기','받는 컵을 오른쪽 금색 고리 안에 놓고 접시 위 두 받침에 뚜껑을 하나씩 올려요. 주황 손잡이를 오른쪽 끝까지 밀어요.',
     {Flat:'평평한 뚜껑',Hole:'구멍 뚫린 뚜껑',Slope:'기울어진 뚜껑'}],
 };
 
@@ -63,8 +63,8 @@ export const phaseFor = {Ice:'Solid',Beaker:'Liquid',Kettle:'Gas'};
 export function freezingReading(frozen,mass=100) {
   return {g:mass,mL:mass/(frozen ? .917 : 1)};
 }
-export function vaporTrial(state,dt) {
-  return vaporStep(state,{temp:32,humidity:32,power:440,glass:32},dt);
+export function vaporTrial(state,dt,power=440) {
+  return vaporStep(state,{temp:32,humidity:32,power,loss:1.4,glass:32},dt);
 }
 export function condensed(temp,dt) {
   return condensationStep({outside:0},{humidity:70,plate:temp},dt).outside;
@@ -73,3 +73,56 @@ export function collectorTrial(state,lid,dt) {
   return collectorStep(state,{base:55,lid:lid==='Hole'?35:8,tilt:lid==='Slope'?20:0},dt);
 }
 export function liquidHeight(amount,capacity) { return clamp(amount/capacity,0,1); }
+
+export const waterBenchY=.078;
+export const radial=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+export const above=(tip,base,rim,radius)=>
+  radial(tip,base)<radius && tip.y>=rim && tip.y<=rim+.14;
+
+export function touchesWall(tip,base,radius,height) {
+  const gap=radial(tip,base)-radius;
+  return gap>=-.009 && gap<.041 && tip.y>base.y+.045 && tip.y<base.y+height-.012;
+}
+
+// Specific enthalpy in J/g. A thermostatic stage limits the specimen to -6…20 °C.
+// One classroom second represents 24 s at 400 W delivered to a 100 g sample.
+export const initialEnthalpy=333.5+4.184*20;
+export function thermalStage(energy,drive,dt) {
+  const phase=waterPhase(clamp(energy+drive*96*dt,-12.6,initialEnthalpy));
+  return {...phase,mL:phase.water+phase.ice/.917};
+}
+
+export function alignedLid(p,yaw) {
+  // Both ends of the cover must rest on the padded rails.
+  return [-1,1].every(sign=>
+    Math.abs(p.x+.28*sign*(Math.cos(yaw)-1))<=.068 &&
+    Math.abs(p.z+.21-.28*sign*Math.sin(yaw))<=.085);
+}
+
+export function waterProbe(quest,probe,yaw,targets) {
+  const tip={x:probe.x-.177*Math.sin(yaw),y:probe.y,z:probe.z-.177*Math.cos(yaw)};
+  if(quest==='vapor-route') {
+    const {beaker,cloth,boiling,wet}=targets;
+    if(boiling && above(tip,beaker,beaker.y+.35,.16))return 'boil';
+    if(wet && above(tip,cloth,cloth.y+.155,.17))return 'dry';
+  } else {
+    const {cold,warm,beads}=targets;
+    if(beads && touchesWall(tip,cold,.20,.43))return 'cold';
+    if(touchesWall(tip,warm,.27,.24))return 'warm';
+  }
+  return null;
+}
+
+// The rack stands above the receiver, not underneath it.
+export const receiverFits=(p)=>radial(p,{x:.31,z:-.21})<.076;
+export function lidsOverlap(a,yaw,b,otherYaw){
+  const delta={x:b.x-a.x,z:b.z-a.z};
+  // Four separating axes in the worktop plane, matching the Rapier cuboids.
+  for(const angle of [yaw,otherYaw]){
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const turn=yaw-otherYaw,u=Math.abs(Math.cos(turn)),v=Math.abs(Math.sin(turn));
+    if(Math.abs(delta.x*c-delta.z*s)>=.317*(1+u)+.16*v ||
+       Math.abs(delta.x*s+delta.z*c)>=.16*(1+u)+.317*v)return false;
+  }
+  return true;
+}

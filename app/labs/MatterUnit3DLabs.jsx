@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Mission, TemperatureTrace } from './G4Mission.jsx';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
 import { DESIGN_FEET, DESIGN_WINDOWS, MATTER_SPECIMENS } from '../physics/matterUnit3d.js';
@@ -9,6 +10,7 @@ const loadMatterRuntime = () => import('./matterUnit3dRuntime.js');
 export function Matter3DShell({
   loadRuntime = loadMatterRuntime,
   mountName,
+  studioQuest,
   ariaLabel,
   loadingText,
   value = {},
@@ -28,6 +30,7 @@ export function Matter3DShell({
   const [fallback, setFallback] = useState(false);
   const [phase, setPhase] = useState('loading');
   const [hint, setHint] = useState('');
+  const [trace,setTrace]=useState([]);
   const [liveReading, setLiveReading] = useState('');
   const [handMode, setHandMode] = useState('idle');
 
@@ -58,6 +61,7 @@ export function Matter3DShell({
           initialValue: latest.current.value,
           onHint: (text) => { if (active) setHint(text); },
           onHandMode: (mode) => { if (active) setHandMode(mode); },
+          onTrace:next=>{if(active)setTrace(next);},
           onLiveReading: showLiveReading ? (text) => { if (active && !lost) setLiveReading(text); } : undefined,
           onChange: (next) => {
             if (!active) return;
@@ -86,15 +90,17 @@ export function Matter3DShell({
   const badge = HAND_MODE_LABELS[handMode];
 
   return (
-    <div className="air-scale-lab">
+    <div className={studioQuest?'air-scale-lab g4-studio':'air-scale-lab'}>
       {toolbar && toolbar(controlsRef)}
+      {studioQuest && !fallback && <Mission quest={studioQuest} value={value} rows={logItems} canvas={canvas} ready={phase==='ready'} />}
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />
       ) : (
         <div className="air-scale-surface">
           <canvas
             ref={canvas}
-            data-semester-lab={/^mount(Materials|Properties|SolidLiquid|AirCup|DesignBox|Earth|SaltWater|CoastTerrain|Tides|Mudflat|Sound|Health)/.test(mountName) ? 'second' : undefined}
+            data-studio={studioQuest}
+            data-semester-lab={/^mount(Materials|Properties|SolidLiquid|AirCup|DesignBox|Earth|SaltWater|CoastTerrain|Tides|Mudflat|Sound|Health|G4(?:Mag|Water|Bio|Land))/.test(mountName) ? 'second' : undefined}
             tabIndex={0}
             aria-label={ariaLabel}
             onKeyDown={(e) => {
@@ -108,11 +114,12 @@ export function Matter3DShell({
               }
             }}
           />
+          {studioQuest && <span className="studio-pin" aria-hidden="true" hidden>!</span>}
           {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
           {showLiveReading !== 'below' && phase === 'ready' && liveReading && <p className="lab-3d-live-reading">{liveReading}</p>}
           {phase === 'ready' && (
             <div className="lab-3d-overlay-btns">
-              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
+              <button type="button" className="lab-3d-reset-cam" onClick={() => {controlsRef.current?.resetApparatus?.();if(studioQuest){setTrace([]);controlsRef.current?.resetCamera?.();canvas.current?.dispatchEvent(new Event('studio-reset'));}}}>
                 {resetLabel}
               </button>
               <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
@@ -125,6 +132,8 @@ export function Matter3DShell({
       )}
       {showLiveReading === 'below' && phase === 'ready' && !fallback &&
         <p className="lab-3d-live-reading" style={{position:'static',maxWidth:'none',marginTop:'.35rem',fontVariantNumeric:'tabular-nums'}}>{liveReading}</p>}
+      {studioQuest==='freezing-measurement' && (trace.length>1||value?.waterSetup?.trace?.length>1) &&
+        <TemperatureTrace samples={trace.length?trace:value.waterSetup.trace}/>}
       <p className="air-scale-hint" role="status">{hint || defaultHint}</p>
       {!fallback && phase === 'ready' && activityControls?.(controlsRef)}
       {!fallback && (

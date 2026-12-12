@@ -375,12 +375,20 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
 
   const owned = [bench, wall, handRoot];
   const ownedTex = [woodTex, tileTex, ...finishes];
+  let removeNavigation;
+  const studio=Boolean(canvas.dataset.studio);
+  if(studio){
+    const {furnishStudio,studioNavigation}=await import('./g4Studio.js');
+    owned.push(furnishStudio(scene,bench,wall,ownedTex));
+    removeNavigation=studioNavigation(canvas,scene,cameraRig);
+  }
 
   function createWallBoard(x, y, z, width = 3.05, height = 0.72) {
     const boardCanvas = document.createElement('canvas');
-    boardCanvas.width = 768; boardCanvas.height = 224;
+    boardCanvas.width = studio?1536:768; boardCanvas.height = studio?448:224;
     const ctx = boardCanvas.getContext('2d');
     const tex = new THREE.CanvasTexture(boardCanvas);
+    if(studio)tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     tex.colorSpace = THREE.SRGBColorSpace;
     ownedTex.push(tex);
     const frame = new THREE.Mesh(
@@ -410,7 +418,8 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     return function paint(keyStr, drawFn) {
       if (keyStr === lastKey) return;
       lastKey = keyStr;
-      drawFn(ctx, boardCanvas.width, boardCanvas.height);
+      if(studio){ctx.save();ctx.scale(2,2);drawFn(ctx,768,224);ctx.restore();}
+      else drawFn(ctx, boardCanvas.width, boardCanvas.height);
       tex.needsUpdate = true;
     };
   }
@@ -487,6 +496,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   ro.observe(canvas);
 
   function dispose(extraRoots = []) {
+    removeNavigation?.();
     cameraRig.dispose();
     ro.disconnect();
     for (const obj of [...owned, ...extraRoots]) {
@@ -694,6 +704,14 @@ export function drawBoard(ctx, w, h, title, lines, accent = '#266573') {
   ctx.lineWidth = 10;
   ctx.strokeRect(8, 8, w - 16, h - 16);
   ctx.fillStyle = '#11252a';
+  if(ctx.canvas.width===1536){
+    ctx.font = 'bold 40px "Malgun Gothic", sans-serif';
+    ctx.fillText(title,30,60,w-60);
+    ctx.font = 'bold 29px "Malgun Gothic", sans-serif';
+    ctx.fillStyle='#1c3e45';
+    lines.forEach((line,idx)=>ctx.fillText(line,30,lines.length>2?103+idx*40:122+idx*56,w-60));
+    return;
+  }
   ctx.font = 'bold 34px "Malgun Gothic", sans-serif';
   ctx.fillText(title, 30, 56);
   ctx.font = 'bold 25px "Malgun Gothic", sans-serif';

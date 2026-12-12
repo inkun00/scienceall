@@ -40,13 +40,13 @@ export const pieces={
 };
 export const matches=(quest,id,zone)=>Boolean(zone && pieces[quest]?.[id]?.[1]===zone);
 export const lessons={
-  'river-trail':['흙 언덕의 물길','물뿌리개를 언덕 꼭대기로 옮겨 물을 뿌리고 모래를 따라가요.',{erosion:'깎이는 상류',transport:'이동하는 모래',deposit:'쌓이는 하류'}],
-  'pond-slide':['연못 물 현미경','프레파라트를 재물대에 놓고 초점을 조절해 두 생물을 관찰해요.',{Algae:'해캄',Ciliate:'짚신벌레'}],
+  'river-trail':['흙 언덕의 물길','물뿌리개를 들어 주둥이를 상류 모래 위에 맞추고 휠이나 두 번째 손가락으로 기울여 물을 뿌려요.',{erosion:'깎이는 상류',transport:'이동하는 모래',deposit:'쌓이는 하류'}],
+  'pond-slide':['연못 물 현미경','프레파라트를 재물대에 놓고 금색 손잡이를 좌우로 끌어 초점을 맞춰 두 생물을 관찰해요.',{Algae:'해캄',Ciliate:'짚신벌레'}],
 };
 for(const [quest,title,guide] of [
-  ['volcano-model','분출 흔적 복원','분출 버튼을 누르고 세 표지를 관찰한 물질에 놓아요.'],
+  ['volcano-model','분출 흔적 복원','오른쪽 금색 손잡이를 오른쪽으로 끌어 분출시키고 세 표지를 알맞은 칸에 놓아요.'],
   ['rock-samples','암석 보관함','돋보기를 표본 위로 옮겨 밝기와 결정 크기를 보고 각 표본을 보관함에 놓아요.'],
-  ['ground-alert','흔들리는 교실','흔들림 강도를 높여 교실을 관찰하고 세 상황에 알맞은 안전 표지를 놓아요.'],
+  ['ground-alert','흔들리는 교실','오른쪽 금색 손잡이를 끌어 교실을 관찰하고 세 상황에 알맞은 안전 표지를 놓아요.'],
   ['fungi-cabinet','균류 관찰 전시대','돋보기로 버섯과 곰팡이를 보고 분류해요. 환경 카드는 습한 숲에 놓아요.'],
   ['bacteria-cards','세균이 하는 일','역할 블록을 들어 그 일이 일어나는 장소에 놓아요.'],
   ['microbe-impacts','생활 속 미생물','세 장면을 살펴보고 표본 핀을 해당 생물이 활동하는 곳에 놓아요.'],
@@ -60,4 +60,26 @@ export function record(quest,saved){
   const keys=Object.keys(lessons[quest][2]);
   const entries=Object.fromEntries(keys.filter(k=>typeof saved?.entries?.[k]==='string' && saved.entries[k]).map(k=>[k,saved.entries[k]]));
   return {entries,ready:keys.every(k=>Boolean(entries[k]))};
+}
+
+// Coordinates are metres in the stream-table model. Water is emitted only
+// while the can is held; flow is a normalized tilt response, not a flowmeter.
+export function streamJet(p,tilt){
+  const x=p.x-.34*Math.cos(tilt)-.14*Math.sin(tilt);
+  const y=p.y-.34*Math.sin(tilt)+.14*Math.cos(tilt);
+  const flow=clamp01((tilt-.32)/.56);
+  const hits=x>=-1.27&&x<=-.78&&Math.abs(p.z+.16)<.20&&y>=bedHeight(x)+.012;
+  return {x,y,z:p.z,flow,hits};
+}
+export function inFocus(lens,sample){
+  const gap=lens.y-sample.y;
+  return gap>=.16 && gap<=.33 && Math.hypot(lens.x-sample.x,lens.z-sample.z)<=.13;
+}
+export function fitsSlide(p,stage,yaw){
+  return Math.abs(p.x-stage.x)<.11 && Math.abs(p.z-stage.z)<.083 &&
+    Math.abs(Math.sin(yaw))<.28 && p.y>=stage.y && p.y<stage.y+.18;
+}
+export function fitsSlot(p,station){
+  return Math.abs(p.x-station.x)<=.30 && Math.abs(p.z-station.z-.04)<=.24 &&
+    p.y>=station.y && p.y<=station.y+.50;
 }

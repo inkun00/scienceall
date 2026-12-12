@@ -6,26 +6,29 @@ const loadRuntime=()=>import('./g4Term1AUnit3dRuntime.js');
 const actions={
   'compass-bench':[['rotate','선택한 자석 또는 나침반 돌리기']],
   'magnetic-latch':[['wind','바람 시험']],
-  'freezing-measurement':[['freeze','냉동'],['thaw','해동']],
 };
 const extra={
   'metal-sort':'종이를 넘을 때는 자석을 높이 들고, 바구니 안에서는 낮춰 가장자리에 철 부품을 걸어 보세요.',
   'pole-inspection':'스티커를 자석 위에 놓아 보세요. 붙인 스티커도 다시 집어 옮길 수 있어요.',
-  'magnetic-latch':'재료를 높이 들어 손잡이 위 받침에 놓아요. 바람 시험을 다시 누르면 바람이 멈춰요.',
+  'magnetic-latch':'재료를 높이 들어 손잡이 위 받침에 놓아요. 선풍기의 빨간 다이얼을 좌우로 끌어 풍량을 75% 이상으로 맞춰요. 누르면 켜거나 꺼요.',
   'compass-bench':'도구를 잡고 Shift를 누른 채 좌우로 끌어 돌려요. 회전 버튼을 누르면 자석은 반 바퀴, 나침반은 45°씩 돌릴 수 있어요.',
   'water-forms':'수증기는 눈에 보이지 않아요. 움직이는 점은 수증기의 이동을 나타낸 모형이에요.',
-  'vapor-route':'움직이는 점은 수증기의 이동을 나타내요. 비커 안에서는 끓을 때 기포도 생겨요.',
-  'collector-design':'뚜껑을 바꿀 때마다 새 물로 다시 시험해요. 결과가 기록될 때까지 기다려요.',
+  'freezing-measurement':'열을 빠르게 빼거나 더하는 모형 저울이에요. 왼쪽은 비교용이에요. 오른쪽 실린더의 물은 새지 않아요.',
+  'vapor-route':'주황색 탐지기 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 움직이는 점은 보이지 않는 수증기를 나타내요. 가열 시간을 줄였어요.',
+  'condensation-trail':'컵과 수조의 앞쪽 벽에 주황색 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 얼음을 넣은 컵이 4 °C까지 식는 모형이에요.',
+  'collector-design':'6초가 지나면 뚜껑을 다시 잡아 앞쪽에 내려놓아요. 매번 같은 양의 새 물로 시험해요. 시간과 물방울 크기를 바꾼 모형이에요.',
 };
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const {entries}=record(quest,value);
+  const water=mountName.startsWith('mountG4Water');
   const save=mountName.startsWith('mountG4Mag')
     ? next=>change(current=>({...current,...next}))
     : change;
-  return <Matter3DShell {...{value,mountName,loadRuntime}} change={save} ariaLabel={title+' 3D 실험대'}
+  return <Matter3DShell studioQuest={quest} {...{value,mountName,loadRuntime}} change={save} ariaLabel={title+' 3D 실험대'}
     loadingText="실험 도구를 준비하고 있어요…" defaultHint={guide}
-    guideItems={[guide,extra[quest]].filter(Boolean)}
+    showLiveReading={water||quest==='compass-bench'||quest==='magnetic-latch'?'below':false}
+    guideItems={[guide,extra[quest],!water && '기구를 잡고 다른 손가락을 좌우로 움직여 돌리거나 위아래로 움직여 높이를 맞춰요.',water && '잡은 채 휠로 돌리고 Q·E 또는 Shift와 휠로 높이를 바꿔요. 터치할 때는 다른 손가락을 좌우나 위아래로 움직여요. 초록색 고리에서 놓아요.'].filter(Boolean)}
     logItems={Object.entries(labels).map(([id,label])=>({label,value:entries[id]??'관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
       {mountName.startsWith('mountG4Mag') && <label>도구를 들 높이

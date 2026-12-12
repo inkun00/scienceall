@@ -1,0 +1,49 @@
+.narrow-page:has(.g4-studio){width:min(100%,1060px)}
+.workbench:has(.g4-studio){padding:clamp(9px,1.6vw,20px);border-radius:20px}
+.workbench:has(.g4-studio) .picture-workbench-heading{background:#112e42;min-height:0;margin:0;border-radius:13px 13px 0 0}
+.workbench:has(.g4-studio) .workbench-heading-content h3{max-width:610px}
+.g4-studio .story-controls-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#e8f0f2;padding:8px 12px;margin:0}
+.g4-studio .story-controls-row button{flex:0 1 auto;margin:0;min-height:36px}
+.g4-studio .air-scale-surface{border-radius:0 0 12px 12px;border-color:#2f4a59;isolation:isolate}
+.g4-studio .air-scale-surface canvas{aspect-ratio:1.72}
+.g4-studio .air-scale-hint{background:#e2f2ef;border-inline-start:4px solid #16877e;border-radius:4px;padding:.72rem .92rem;line-height:1.55;font-size:.98rem;margin:.55rem 0}
+.g4-studio .air-scale-log{border:1px solid #d3e2e4;border-radius:12px;padding:.9rem 1rem}
+.g4-studio .air-scale-log>div{flex:1 1 auto}
+.g4-studio .air-scale-log dd{margin-inline-start:0}
+.g4-studio .lab-3d-overlay-btns{gap:7px}
+.g4-studio .lab-3d-reset-cam{background:#0e293ee8;min-height:36px}
+.g4-studio .lab-3d-live-reading{font-size:.925rem;line-height:1.55;padding:.56rem .87rem}
+.studio-pin{pointer-events:none;position:absolute;z-index:2;transform:translate(-50%,calc(-100% - 13px));background:#ffe470;color:#142d3f;width:25px;height:25px;line-height:21px;text-align:center;font-size:17px;font-weight:900;border:2px solid white;border-radius:50%;box-shadow:0 1px 7px #07213385}
+.studio-pin:after{position:absolute;content:'';width:3px;height:13px;top:22px;left:9px;background:#ffe470;box-shadow:0 1px 3px #13273084}
+.g4-mission{background:#173d51;color:#fff}
+.g4-mission button,.g4-mission select{font:inherit;font-size:.875rem;font-weight:650;border-radius:7px;min-height:40px;padding:6px 11px;display:inline-flex;gap:5px;align-items:center;background:#244f63;color:white;border:1px solid #54788b;cursor:pointer}
+.g4-mission select{max-width:100%;background-color:#fff;color:#12384a}
+.g4-mission button svg{width:16px;height:16px;flex:none}
+.g4-mission button:hover,.g4-mission button[aria-expanded=true]{background:#326478}
+.g4-mission button[aria-pressed=true]{color:#072f36;background:#76e5cd;border-color:#76e5cd}
+.g4-mission button:focus-visible,.g4-mission select:focus-visible{outline:3px solid #f7d15d;outline-offset:1px}
+.g4-progress,.g4-cameras,.g4-predict>div{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.g4-progress{padding:.6rem .9rem;gap:.85rem}
+.g4-cameras{background:#123346;padding:.48rem .9rem}
+.g4-count{font-size:1.06rem;background:#0c283a;border-radius:8px;color:#a4f7df;padding:.52rem .68rem;font-weight:bold;font-variant-numeric:tabular-nums}
+.g4-current{min-width:100px;flex:1;font-size:.95rem}
+.g4-dots{display:flex;gap:.27rem;max-width:400px;margin-top:7px}
+.g4-dots span{flex:1;background:#547385;border-radius:.5rem;height:5px}
+.g4-dots .g4-complete{background:#7aebce}
+.g4-predict{padding:.65rem .95rem;background:#eef5f8;color:#112e42}
+.g4-predict>div{margin:.65rem 0}
+.g4-predict p{font-size:.94rem;margin:.3rem 0;line-height:1.6}
+@media(max-width:600px){
+ .g4-mission button,.g4-mission select{font-size:.78rem;padding:6px;min-height:38px}
+ .g4-studio .air-scale-surface canvas{aspect-ratio:1.21}
+ .g4-cameras,.g4-progress{padding:.5rem;gap:.35rem}
+ .g4-count{padding:.45rem;font-size:.85rem}
+ .g4-current{font-size:.8rem}
+ .g4-progress svg:last-child{display:none}
+ .g4-studio .lab-3d-reset-cam{font-size:.72rem;min-height:31px}
+ .g4-studio .lab-3d-overlay-btns{top:5px;right:5px}
+}
+.g4-plot{margin:.5rem 0;padding:.7rem 1rem;background:#eff6f7;border:1px solid #c3d8da;border-radius:10px}
+.g4-plot figcaption{font-weight:700;font-size:.9rem}
+.g4-plot small{font-weight:500;margin-left:.55rem}
+.g4-plot svg{width:100%;display:block;max-height:145px}

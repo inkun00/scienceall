@@ -9,15 +9,14 @@ function Lab({quest,mountName,value,change}){
   const loader=React.useCallback(async()=>{
     const runtime=await import('./g4Term1BUnit3dRuntime.js');
     return {[mountName]:(canvas,options)=>runtime[mountName](canvas,{...options,
-      onReset(){if(slider.current)slider.current.value=0;}
+      onDial(value){if(slider.current)slider.current.value=Math.round(value*100);}
     })};
   },[mountName]);
-  const setting=quest==='pond-slide'?['focus','현미경 초점']:quest==='ground-alert'?['strength','흔들림 강도']:null;
-  return <Matter3DShell {...{value,change,mountName}} loadRuntime={loader}
+  const setting=quest==='pond-slide'?['focus','현미경 초점']:quest==='ground-alert'?['strength','흔들림 강도']:quest==='volcano-model'?['pressure','분출 세기']:null;
+  return <Matter3DShell studioQuest={quest} showLiveReading="below" {...{value,change,mountName}} loadRuntime={loader}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 도구를 준비하고 있어요…" defaultHint={guide}
-    guideItems={[guide]} logItems={Object.entries(labels).map(([id,label])=>({label,value:entries[id]??'관찰 전'}))}
+    guideItems={[guide, "도구를 잡고 휠로 회전하고 Shift와 휠로 높이를 맞춰요. 터치할 때는 두 번째 손가락을 좌우·위아래로 움직여요.", "설치한 물체는 다시 잡아 옮겨요. 화면 빈 곳을 끌면 시점이 바뀌어요."]} logItems={Object.entries(labels).map(([id,label])=>({label,value:entries[id]??'관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
-      {quest==='volcano-model' && <button type="button" onClick={()=>controls.current?.action('erupt')}>분출 시작</button>}
       {setting && <label>{setting[1]} <input ref={slider} type="range" min="0" max="100" defaultValue="0"
         onChange={e=>controls.current?.action(setting[0],Number(e.target.value)/100)}/></label>}
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
