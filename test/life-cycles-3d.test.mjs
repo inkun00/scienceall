@@ -77,11 +77,18 @@ test('seed germination requires both moisture and warm temperature for fair comp
   assert.equal(fair.completed, true);
 });
 
-test('growth chamber shows sunlit watered seedling grows much taller than shaded seedling', () => {
+test('first-week etiolated shoots are elongated, paler and thinner, with smaller leaves', () => {
   const fair = evaluateGrowthChamber({ leftWatered: true, rightWatered: true, rightShaded: true, days: 7 });
   assert.equal(fair.isFairLightTest, true);
   assert.equal(fair.completed, true);
-  assert.ok(fair.leftCm > fair.rightCm + 5, `Expected sunlit (${fair.leftCm}) >> shaded (${fair.rightCm})`);
+  const [green,pale]=fair.plants;
+  assert.ok(fair.rightCm > fair.leftCm && fair.diffCm > 2);
+  assert.ok(pale.thickness < green.thickness);
+  assert.ok(pale.leafArea < green.leafArea/3);
+  assert.ok(pale.pale > green.pale);
+  const same=evaluateGrowthChamber({days:7,leftDose:2,rightDose:2});
+  assert.equal(same.leftCm,same.rightCm);
+  assert.equal(same.completed,false);
 
   const unfair = evaluateGrowthChamber({ leftWatered: true, rightWatered: false, rightShaded: true, days: 7 });
   assert.equal(unfair.isFairLightTest, false);

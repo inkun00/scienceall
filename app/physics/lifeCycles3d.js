@@ -98,16 +98,17 @@ export function evaluateNurseryAnimal(animalIndex = 0, days = 0) {
   };
 }
 
-export function evaluateSeedDishes({ leftWet = false, rightWet = false, leftDose = leftWet ? 2 : 0, rightDose = rightWet ? 2 : 0, tempC = 22, days = 0 } = {}) {
+export function evaluateSeedDishes({ leftWet = false, rightWet = false, leftDose = leftWet ? 2 : 0, rightDose = rightWet ? 2 : 0, tempC = 22, days = 0, exposure } = {}) {
   const clampedDays = clamp(days, 0, 7);
   const warmEnough = tempC >= 16;
 
-  function dishGrowth(dose) {
-    if (!dose || !warmEnough || clampedDays < 1.2) {
+  function dishGrowth(dose, i) {
+    const effectiveDays=exposure?.warmWet[i] ?? (warmEnough ? clampedDays * clamp(dose/2,0,1) : 0);
+    if (effectiveDays < 1.2) {
       return { sproutedCount: 0, growth: 0, perSeed: [0, 0, 0, 0, 0] };
     }
     const thresholds = [1.5, 2.3, 3.1, 4.0, 4.9];
-    const perSeed = thresholds.map((start) => clamp((clampedDays * clamp(dose / 2, 0, 1) - start) / 2.0, 0, 1));
+    const perSeed = thresholds.map((start) => clamp((effectiveDays - start) / 2.0, 0, 1));
     const sproutedCount = perSeed.filter((g) => g >= 0.35).length;
     const growth = perSeed.reduce((a, b) => a + b, 0) / perSeed.length;
     return { sproutedCount, growth, perSeed };
@@ -115,8 +116,8 @@ export function evaluateSeedDishes({ leftWet = false, rightWet = false, leftDose
 
   leftWet = leftDose >= 2;
   rightWet = rightDose >= 2;
-  const left = dishGrowth(leftDose);
-  const right = dishGrowth(rightDose);
+  const left = dishGrowth(leftDose,0);
+  const right = dishGrowth(rightDose,1);
   const isFairWaterTest = leftWet !== rightWet && Math.min(leftDose, rightDose) === 0 && warmEnough;
 
   return {
@@ -132,16 +133,22 @@ export function evaluateSeedDishes({ leftWet = false, rightWet = false, leftDose
   };
 }
 
-export function evaluateGrowthChamber({ leftWatered = false, rightWatered = false, leftDose = leftWatered ? 2 : 0, rightDose = rightWatered ? 2 : 0, rightShaded = false, days = 0 } = {}) {
+export function evaluateGrowthChamber({ leftWatered = false, rightWatered = false, leftDose = leftWatered ? 2 : 0, rightDose = rightWatered ? 2 : 0, rightShaded = false, days = 0, exposure } = {}) {
   const clampedDays = clamp(days, 0, 7);
-  const leftLight = 450;
-  const rightLight = rightShaded ? 0 : 450;
-
-  // A full dose restores the original growth curve. Partial watering limits growth.
-  const dry = 3.0 + 0.25 * (1 - Math.exp(-clampedDays));
-  const height = (light, dose) => dry + (seedling(clampedDays * DAY, light) - dry) * clamp(dose / 2, 0, 1);
-  const leftCm = height(leftLight, leftDose);
-  const rightCm = height(rightLight, rightDose);
+  // First-week bean model. Stored reserves let etiolated shoots elongate
+  // while the blades expand little and remain pale. All rates are illustrative.
+  const plants=[leftDose,rightDose].map((dose,i)=>{
+    const wet=exposure?.wet[i] ?? clampedDays * clamp(dose/2,0,1);
+    const dark=exposure?.dark[i] ?? (i && rightShaded ? wet:0);
+    const light=wet-dark;
+    const dry=Math.max(0,clampedDays-wet);
+    const height=seedling(wet*DAY,450) + (10/7-1.05)*dark + .25*(1-Math.exp(-dry));
+    return {
+      height, leafArea:1.6+1.14*light+.042*dark, thickness:1.5+.19*light+.026*dark,
+      pale:clamp((dark+.64*dry)/7,0,1), wilt:dry/7,
+    };
+  });
+  const [leftCm,rightCm]=plants.map(p=>p.height);
   leftWatered = leftDose >= 2;
   rightWatered = rightDose >= 2;
   const isFairLightTest = leftWatered && rightWatered && leftDose === rightDose && rightShaded;
@@ -153,10 +160,36 @@ export function evaluateGrowthChamber({ leftWatered = false, rightWatered = fals
     rightShaded,
     leftCm,
     rightCm,
-    diffCm: Math.max(0, leftCm - rightCm),
+    plants,
+    diffCm: Math.abs(leftCm - rightCm),
     isFairLightTest,
     completed: isFairLightTest && clampedDays >= 7,
   };
+}
+
+// Store only boundaries at which a condition changed. Reading a new light,
+// temperature or moisture level never overwrites past growth.
+export function readLifeTrial(seeds,{days=0, doses=[0,0], tempC=22, rightShaded=false, placed=[true,true], spans=[]}={}) {
+  const end=clamp(days,0,7);
+  const exposure={warmWet:[0,0],wet:[0,0],dark:[0,0]};
+  let from=0;
+  const config={doses,tempC,rightShaded,placed};
+  const comparable = placed.every(Boolean) && spans.every(s=>
+    !s.moved && s.placed.every(Boolean) && s.doses.every((v,i)=>v===doses[i]) && (seeds?s.tempC===tempC:s.rightShaded===rightShaded));
+  for(const step of [...spans,{...config,until:end}]) {
+    const to=clamp(step.until,from,end);
+    for(let i=0;i<2;i++){
+      const wet=(to-from)*clamp(step.doses[i]/2,0,1);
+      exposure.wet[i]+=wet;
+      if(step.tempC>=16) exposure.warmWet[i]+=wet;
+      if(step.darkBeforeSwap?.[i] ?? (i===1 && step.placed[1] && step.rightShaded)) exposure.dark[i]+=wet;
+    }
+    from=to;
+  }
+  const result=(seeds?evaluateSeedDishes:evaluateGrowthChamber)({
+    leftDose:doses[0],rightDose:doses[1],days:end,tempC,rightShaded:rightShaded && !!placed[1],exposure,
+  });
+  return {...result,comparable,completed:result.completed && comparable};
 }
 
 export const SEASON_NAMES = ['봄', '여름', '가을', '겨울'];

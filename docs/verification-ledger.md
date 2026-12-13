@@ -930,3 +930,59 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - 주 작업자 PC 1350×885와 터치 모사 320×568에서 5건 모두 현장 단서 수집, 기구 설치→실험→각 4개 확대→시점 초기화→제출 가능. PC 체험 모드 전이와 재로드 보상 중복 없음. 현장 생략 대조군은 각 실험 목표가 차도 5건 모두 제출 잠김. 1280px 및 320px 회전 35단계 중앙값 17 ms, p95 17~18 ms, 가로 넘침 0, 정지 1.15초 1회 렌더. 스마트폰 하드웨어 실측과 유료 내부 화면은 범위 밖.
 - 근거 p5-{build,test}.log, root-p5{,t,touch,focus,perf,tperf}.log, sv-p5{m,pc}.log, lab-p5.log, freedom-p5*.log, gd-p5{p,t}.log. 로컬 근거 경로는 이 대장 앞의 작업 폴더 기준.
 - **충족** leaves·field·pond·desert·design. 03/32, 누적 15/149. 다음 g3-1-life-cycles 5개. 공개 배포는 보류.
+
+### 04/32 · g3-1-life-cycles 생물의 한살이 · 5개
+
+- 경로 `#quest/g3-1-life-cycles/{butterfly,animals,seeds,growth,plant-cycles}`. 기존 [활동 자료·사진](g3-life-qa.md) 및 [싱가포르 교육부 한살이 모형](https://iwant2study.moe.edu.sg/lookangejss/biology/ejss_model_lifecycleanimals_4cycle/index.html)과 대조. 기준 화면 root-l0-sheet-b0.jpg, root-l0t-sheet-butterfly-start.jpg. PC 기존 5건 이동, 320×676 모의 터치에서 덮개가 잡히지 않아 7일 뒤 두 화분 10.8 cm로 같고 제출 불가. 정지 1.15초에 69~70회 렌더. 현장 단서·직접 설치·날짜 역행·장착 해제·조작 취소·기록 복원·전체 초기화·근거와 보상, 기구·표본 확대를 각 활동에서 확인한다.
+- butterfly는 [배추흰나비 한 알씩의 산란·알의 세로 융기와 애벌레 등줄](https://veggiescout.mgcafe.uky.edu/imported-cabbageworm), [발달 단계 사진](https://cms.ctahr.hawaii.edu/ckm/Home/Insects-and-Other-Pests/Caterpillars/Pieris-rapae)과 비교. 기간은 10 °C 초과 적산 온도를 40·180·280 도일로 나눈 예시. animals는 [부화 전 닭의 발달](https://extension.msstate.edu/agriculture/livestock/poultry/stages-chick-embryo-development), [어린 개의 성장](https://www.vet.cornell.edu/departments-centers-and-institutes/riney-canine-health-center/canine-health-topics/how-long-should-puppies-stay-their-mother), [개구리 발생](https://bionumbers.hms.harvard.edu/files/frogdevelopment.pdf)에서 형태와 시기를 대조한다. 관찰 종료일이 성체가 되는 날짜를 뜻하지 않는다.
+- seeds는 [발아 접시 사진](g3-life-qa.md)과 [스포이트](https://www.thermofisher.com/order/catalog/product/334-11) 기준. 5개의 정상 씨에서 수분과 온도를 시간에 따라 누적하는 발아 모형이다. growth는 [플로리다대 콩의 웃자람 사진과 특성](https://propg.ifas.ufl.edu/02-environment/01-light/01-light-etiolation.html)을 근거로 어둠에서 초기 줄기가 길어도 잎이 작고 옅어지는 특징을 반영한다. 이전의 ‘밝은 쪽이 항상 5 cm 이상 크다’ 단정은 해당 시기의 비교에 맞지 않아 키·잎·굵기·수분 대조 시험으로 교정했다. 높이·잎 넓이·기간은 학습용 예측값이다.
+- plant-cycles는 [한해살이와 여러해살이](https://gardeningsolutions.ifas.ufl.edu/plants/ornamentals/annuals-perennials-and-bulbs/), [사과나무의 꽃과 열매](https://plants.ces.ncsu.edu/plants/malus-domestica/), [온도 기록계](https://www.vernier.com/product/go-direct-temperature-probe/)와 대조. 온대 계절의 빛·기온과 두 해의 열매·월동을 모형화했다. 3D 기구는 실물의 기능과 형식에 맞춘 수업용 그림이며 기기, 생물 간 크기가 단일 축척은 아니다.
+
+#### 1차 · 트리 `638b7fa4613e688b22e9731693e4ffcc91285f45`
+
+- grade3.js, LifeCycles3DLabs.jsx, index.js, lifeCycles3dRuntime.js, lifeCyclesDetails.js, lifeCycles3d.js, lifeEvidence.js, life-cycles-3d.test.mjs, life-evidence.test.mjs. 세부 형상·확대와 날짜 되돌리기, 시료 좌우 교환·회수, 취소와 기구 정리, 시간 구간별 수분·열·빛의 효과, 3D 날짜 손잡이와 기록계·센서, 퀘스트 목표별 판정, 유휴 렌더 절감. 빌드·49/49. 주 작업자 PC·모의 터치 각각 제출 준비 5/5, PC 예제 모드 5건 최초 보상 후 재접속 중복 없음. 유휴 1회. 개발 서버 동시 검사 중 탐색 6.2초 제한을 넘긴 경로는 빌드 5387에서 재검사.
+- 과학 **미충족** butterfly 및 growth. 돋보기 분리 후 재진입 4/4인데도 관찰 전이라고 표시. 7일 후 차광 13.5 cm의 잎 위쪽 잘림. 중간 차광 7→6→7일의 오른쪽 12.7→11.3→12.7 cm, 첫날 재시도 13.5 cm. animals, seeds, plant-cycles는 통과. 33/33.
+- Labster **미충족** butterfly·animals·growth·plant-cycles. 어른벌레 확대 시 가로대 가림, 병아리 발과 발가락 겹침, 어미 개의 다리 분리, PC에서 차광 식물의 잎 잘림, 나무의 열매가 가려짐. seeds는 0/5와 5/5, 스포이트·뿌리 확대 통과. 12/12.
+- 자유도 **미충족** animals. 병아리 42일째로 먼저 이동한 뒤 관찰경 설치→0일→알 분류 시 0/3으로 남음. 42일로 다시 가야 인정. 주 작업자도 직접 재현. 나비 역순 4/4, 시료 교환과 급수 취소, 7일째 가려도 이전 키 유지 후 새 비교, 센서 해제와 겨울→열매 역순 등 4건 통과. 12/12.
+- 총괄 **미충족** butterfly·animals·growth·plant-cycles. 비행 중 6장 중 3장에서 가로대가 보임. 병아리 42→0일 역순 증거 누락, 잎 잘림, 첫해 가을 190일에도 겨울눈 안내와 사과 가림. seeds는 통과, 뿌리 끝 여백 추가 권고. 예제 기지 복원과 중복 방지, 취소·복귀·초기화, 12/12.
+- 주 작업자 root-l1rev.log에서 42→0일 0/3, 42일 재방문 1/3. root-l1b.log 돋보기 4/4인데 관찰 전 표시와 5건 전체 초기화 확인. root-l1rev-sheet-stage0.jpg, root-l1album-sheet-chick-d0.jpg, root-l1rev-sheet-fall.jpg, root-l1-sheet-growth-done.jpg에서 가로대·다리·잎·사과 각각 재현.
+- 근거 root-l1{,t,edge,b,rev,album,perf,tperf}.log, sv-l1{m,pc,day}.log, lab-l1t.log, freedom-l1-*.log, gd-l1{p,t}.log.
+
+#### 2차 · 트리 `a06e7628aac51b0f66ec6c2631dab32078c0bed2`
+
+- lifeCycles3dRuntime.js, lifeCyclesDetails.js, lifeEvidence.js, life-evidence.test.mjs. 가로대와 확대 구도, 돋보기 분리 안내, 어미 개와 병아리의 발, 상단 잎과 사과 노출, 처음과 마지막 독립 판정, 계절 표기, 묶음 그리기 보완. 빌드·49/49, PC 5건 보상 재접속 중복 없음, 320×568 5건 제출 가능, PC 회전 중앙 17 ms, 대기 렌더 1회.
+- 과학 **미충족** animals만 42일→관찰경 장착→0일 알로 복귀 시 처음 모습을 보라는 안내가 남음. 역순 분류와 저장은 1/3 정상, 나머지 4건 통과. 33/33.
+- Labster **미충족** animals만 84→63일 강아지의 감은 눈이 머리 표면 안에 있음. 어미 다리와 병아리 발, 나비 확대와 분리 후 재진입 4/4, 발아 뿌리와 스포이트, 13.5 cm 잎 끝 및 190일 사과 확대 통과. 12/12.
+- 자유도 **미충족** animals만 양방향 날짜 전환 직후 안내가 관찰보다 한 단계 늦음. 역순 분류·저장, 나비 4/4와 취소 및 초기화, 저온 뒤 가온, 차광 취소와 재실험, 겨울 먼저 2/2 복구 정상. 12/12.
+- 총괄 **미충족** animals 안내 동일. 4건 통과, 나비 날개 끝과 차광군 자 가림 보완 권고. PC·모의 터치 오류 0건, 보상 5/5 확인. 12/12.
+- 직접 root-l2rev.log CHECK first, root-l2album-sheet-chick-d42.jpg, root-l2-sheet-growth-done.jpg에서 안내, 눈과 접힌 귀, 자 가림 확인. 근거 root-l2{,t,rev,edge,album,perf,tperf}.log, sv-l2m.log, lab-l2t-dam-d63.png, lab-l2ret.log, freedom-l2-1350-885-{wronghint,adult}.png, gd-l2{p,t}.log.
+
+#### 3차 · 트리 `8ff81ec6ced52a2888720657ac9ca9e063c6c45b`
+
+- lifeCycles3dRuntime.js, lifeCyclesDetails.js. 날짜 안내 계산 순서, 강아지 시선 방향과 얼굴 표면, 성충 날개, 화분 자 위치. 빌드 및 49/49, 5건 PC 중복 보상 없이 완료, 320×568 제출 준비 5/5. 회전 중앙 17 ms, 대기 1회. [어린 개 발달](https://vcahospitals.com/know-your-pet/puppy-raising) 기준 감은 눈과 귀 확인.
+- 과학 **미충족** animals. 안내와 3종 분류 등 정상이나 84일 앞다리 뒤 기존의 밝은 다리 모형 4개가 함께 표시됨. 4건 충족, 33/33. 직접 root-l3legs.log에서 glTF 원래 이름 및 로더에서 바뀐 이름과 기존 4개 표시 확인.
+- Labster **미충족** growth. 7일 오른쪽 자 0이 화분에 묻힘. 나비 성충 96프레임 위쪽 최소 여백 31.9 px, 새끼 감은 눈·접힌 귀 등 4건 충족. 12/12. 직접 root-l3-sheet-growth-done.jpg와 원본 비교.
+- 자유도 **충족** 5건. PC·320×568 터치에서 42→0일과 0→84일 모두 즉시 분류 안내, 오답·관찰 미완·취소 시 보류, 겨울부터 관찰·기구 회수·기록 유지·초기화 정상. 12/12.
+- 총괄 **충족** 5건. 두 방향 안내, 2/3 재접속 및 0/3 초기화 직접 확인. 나비 연속 6장 및 성장·발아·월동 관찰 기록, 5건 보상 대조 정상. 12/12.
+- 근거 root-l3{,t,rev,edge,album,legs,perf,tperf}.log, root-l3legs-sheet-pupFront.jpg, sv-l3pup.log, lab-l3pc-growth-detail-1.png, freedom-l3-*.log, gd-l3{p,t}.log.
+
+#### 4차 · 트리 `e512c9ac8f02ea892d9a5cc0079d78e3ee66c923`
+
+- lifeCycles3dRuntime.js, lifeCyclesDetails.js, life-evidence.test.mjs. 3D 파일 로더가 실제로 보존한 접두사로 네 다리를 숨기고 4관절, 앞발 교대와 뒷발 접지, 화분 자·눈금 방향·0 표시 보완. GLTFLoader로 저장된 GLB를 불러와 기존 4개 숨김, 새 4개 표시 회귀 추가. 빌드와 50/50, PC 5건 보상·재접속, 320×568 5건 제출 준비, 대기 렌더 1회.
+- 직접 root-l4legs.log에서 기존 4개 false, root-l4legs-sheet-pupFront.jpg 정면·측면과 root-l4{,t}-sheet-growth-detail-0.jpg 양쪽 자 판독. root-l4feedback.log에서 확대 중 오답 0/3 판정은 맞지만 안내 변화 없음. 확대 중 다른 동물을 선택해도 선택한 동물 대신 확대 중인 동물 모습만 설명함.
+- Labster **충족** 5건. 93프레임 발·관절과 63·84일 비교, PC에서 양쪽 0·5·10·15cm 확인. 나비 4/4, 7일 발아 5/0, 730→190일 2/2 대조. 13/13.
+- 자유도 **미충족** animals. 강아지 84일→관찰경 설치→확대 두 번→63일→‘알에서 깨어나요’ 오답 안내가 시점 초기화 후에 나타남. 분류와 취소·복귀, 화분 교차 배치와 7일 재대조 등 4건 충족. 13/13.
+- 과학 **충족** 5건. 3개 직접 검사에서 네 다리만 표시, 양쪽 자와 차광중 급수 차단·복구, 발아 5/0. 나비와 식물 한살이는 역순 및 재진입 대조. 34/34.
+- 총괄 **미충족** animals. PC와 320×568에서 확대 중 오답 무반응과 병아리로 전환해도 카메라와 계기에 강아지 그대로 남는 현상. 화분 교환 뒤 양쪽 자와 다른 활동·기지 복원 정상. 13/13.
+- 근거 root-l4{,t,rev,edge,album,legs,feedback,perf,tperf}.log, sv-l4{pc,pup}.log, lab-l4{ruler,dog,dogt}.png, freedom-l4-320-568.log, gd-l4p-{pup-wrong,wrong-bay}.png.
+
+#### 5차 · 트리 `0e2c57c6848c4ce7aa360376f7c352376c1ab6c0`
+
+- LifeCycles3DLabs.jsx, lifeCycles3dRuntime.js. 선택한 동물을 확대하고 선택 또는 관찰경 이동 시 확대 대상도 전환. 버튼 선택만으로 관찰경을 옮기지 않는다. 동물별 오답 단서와 분류·설치 안내를 즉시 반영한다. 직전 실패한 강아지 84일 관찰경→확대 두 번→63일 오답 0/3과 즉시 새 힌트→정답 1/3→병아리 0일 알과 관찰경 설치 안내를 PC·320×568에서 직접 재검사.
+- 빌드·관련 50/50. PC 5건 관찰 증거 제출, 예제 모드 적용·재진입 각 보상 1회, 터치 모의 5건 모두 제출 준비. 두 뷰포트 35프레임 회전 각각 중앙 17 ms, 95백분위 PC 17~31, 320 너비 17~18 ms. 정지 1.15초 1회, 문서 가로 넘침 0. 실제 저사양 휴대폰·실물과 완전히 같은 움직임까지 측정한 결과는 아니다.
+- 과학 **충족** 5건. 34/34. 동물별 오답 보류와 저장 3/3, 초기화 0/3. 나비 4/4, 발아 5알과 0알, 식물 키 10.8/13.5 cm, 두 시기 기록 유지. 개발 서버 병행 검사 49초 초과 1경로 빌드본 5387에서 재접속 정상.
+- Labster **충족** 5건. 13/13. PC·모의 터치에서 강아지 확대 중 오답 힌트, 정답과 병아리·개구리 전환, 강아지 재선택과 재진입 정상. 다른 4건은 직전 직접 검사와 5차 실행·캡처 대조.
+- 자유도 **충족** 5건. 13/13. 확대 오답 안내 즉시 및 690 ms 뒤 유지, 대상과 계기는 바뀌고 관찰경 고정. 직접 이동해 병아리 역순 분류, 재접속 2/3과 초기화 0/3. 나머지 4건 각 시점 3개 확대·복귀만으로 기록 생성되지 않음.
+- 총괄 **충족** 5건. 13/13. 오답과 정답·대상 선택 후 관찰경을 직접 옮기기 전 추가 기록 없음, 저장 1/3과 초기화 0/3. 4개 활동 이전 직접 검사 및 현 회차 완주 대조, 기지 복원과 보상 중복 없음.
+- 근거 root-l5{,t,rev,album,feedback1350,feedback320,perf,tperf}.log, sv-l5{build,retry}.log, lab-l5b-natural-wrong.png, lab-l5trans.png, freedom-l5-*.log, gd-l5-check.png, gd-l5{pr,tr}.log.
+- **한살이 5개 활동 모두 4인 충족**. 3학년 1학기 누계 20/149. 다음 05/32 g3-2-matter.

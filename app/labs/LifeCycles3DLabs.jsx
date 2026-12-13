@@ -2,7 +2,27 @@ import React, { useEffect, useRef, useState } from 'react';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
 import { BUTTERFLY_STAGES, NURSERY_ANIMALS } from '../physics/lifeCycles3d.js';
+import { lifeGoals } from '../physics/lifeEvidence.js';
+import { ResearchStrip } from './ResearchStrip.jsx';
 import './air-scale-lab.css';
+
+const purpose={
+  mountButterfly3D:['butterfly','한살이 확대','돋보기만 치워요. 사육 온도와 날짜, 본 단계는 남아요.'],
+  mountNursery3D:['animals','동물 확대','관찰경만 치워요. 자람과 분류 기록은 남아요.'],
+  mountSeeds3D:['seeds','싹과 뿌리 확대','솜과 도구를 정리하고 완료한 7일 비교는 남겨요.'],
+  mountGrowth3D:['growth','잎과 줄기 확대','화분과 도구를 정리하고 완료한 7일 비교는 남겨요.'],
+  mountSeasons3D:['plant-cycles','화단 확대','센서와 날짜를 처음으로 돌리고 두 시기 기록은 남겨요.'],
+};
+
+function Timeline({controlsRef,name,day,max}) {
+  return <label className="story-slider-row" style={{margin:0,flex:'1 1 215px'}}>
+    <span>관찰 날짜</span>
+    <input type="range" min={0} max={max} step="1" value={Math.floor(day)}
+      aria-label={name+' 관찰 날짜'} aria-valuetext={Math.floor(day)+'일째'}
+      onChange={e=>controlsRef.current?.setDays(Number(e.target.value))}/>
+    <output>{Math.floor(day)}일</output>
+  </label>;
+}
 
 function LifeCycles3DShell({
   mountName,
@@ -16,6 +36,7 @@ function LifeCycles3DShell({
   toolbar,
   resetLabel = '처음 자리로',
 }) {
+  const [quest,closeLabel,resetTitle]=purpose[mountName];
   const canvas = useRef(null);
   const latest = useRef({ value, change });
   latest.current = { value, change };
@@ -59,7 +80,15 @@ function LifeCycles3DShell({
         });
         if (!active || lost) { mounted.dispose(); return; }
         controls = mounted;
-        controlsRef.current = mounted;
+        const reveal=action=>(...args)=>{
+          const bounds=surface.getBoundingClientRect();
+          if(bounds.top<53 || bounds.bottom>window.innerHeight-30){
+            surface.scrollIntoView({block:'center',behavior:'instant'});
+          }
+          action?.(...args);
+        };
+        controlsRef.current={...mounted,closeView:reveal(mounted.closeView),
+          resetCamera:reveal(mounted.resetCamera),resetApparatus:reveal(mounted.resetApparatus)};
         setPhase('ready');
       } catch {
         if (active) setFallback(true);
@@ -83,7 +112,7 @@ function LifeCycles3DShell({
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />
       ) : (
-        <div className="air-scale-surface">
+        <div className="air-scale-surface research-scene life-lab">
           <canvas
             ref={canvas}
             tabIndex={0}
@@ -96,17 +125,8 @@ function LifeCycles3DShell({
               }
             }}
           />
-          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
-          {phase === 'ready' && (
-            <div className="lab-3d-overlay-btns">
-              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
-                {resetLabel}
-              </button>
-              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
-                시점 초기화
-              </button>
-            </div>
-          )}
+          <ResearchStrip controls={controlsRef} steps={lifeGoals(quest,value)}
+            closeLabel={closeLabel} resetTitle={resetTitle} resetLabel={resetLabel} badge={badge}/>
           {phase !== 'ready' && <div className="air-scale-overlay" role="status">{loadingText}</div>}
         </div>
       )}
@@ -116,7 +136,9 @@ function LifeCycles3DShell({
           <summary>기구 다루는 법</summary>
           <ul>
             {guideItems.map((item) => <li key={item}>{item}</li>)}
-            <li><strong>시점 바꾸기</strong>: 빈 곳 왼쪽 드래그로 회전, 오른쪽 드래그로 이동, 휠로 확대·축소, <code>R</code>로 초기화해요.</li>
+            <li>기구를 끌다가 취소하려면 Esc를 누르세요. {resetTitle} 모든 기록을 지울 때는 실험 초기화를 누르세요.</li>
+            <li>날짜와 측정값은 환경을 단순화해 계산한 모형의 예상값이에요. 실제로 자라는 빠르기는 달라요.</li>
+            <li><strong>시점 바꾸기</strong> · 빈 곳 왼쪽 드래그로 회전, 오른쪽 드래그로 이동, 휠로 확대·축소, <code>R</code>로 초기화해요.</li>
           </ul>
         </details>
       )}
@@ -185,7 +207,7 @@ export function Butterfly3DLab({ value = {}, change }) {
       )}
       guideItems={[
         '돋보기를 사육장 앞에 붙이지 않아도 관찰 시작을 누르면 사육 온도에 맞춰 배추흰나비가 알 → 애벌레 → 번데기 → 어른벌레로 자라요.',
-        '사육 온도를 높이거나 낮추면 온도계 눈금이 움직이고 자라는 기간이 달라져요.',
+        '온도 조절 눈금을 끌어 바꾸면 그때부터 자람 속도가 달라져요. 배추흰나비의 알과 어린 애벌레는 잘 보이도록 키웠어요.',
         '원하는 단계로 바로 이동할 수 있어요. 돋보기를 붙이면 그 단계가 기록돼요. 지난 단계로 돌아가면 그 뒤 날짜를 다시 계산해요.',
       ]}
       logItems={[
@@ -251,11 +273,14 @@ export function NurseryAnimals3DLab({ value = {}, change }) {
           >
             어미 몸에서 새끼로 태어나요
           </button>
+          <Timeline controlsRef={controlsRef} name={currentMeta.name} max={currentMeta.endDays} day={daysByAnimal[activeAnimal]??0}/>
         </div>
       )}
       guideItems={[
         '앞쪽 3D 관찰경을 잡아 병아리·강아지·개구리 칸 위에 올려놓으면 그 동물의 한살이 관찰이 시작돼요.',
-        '각 동물이 처음에 알에서 나오는지, 어미 몸에서 새끼로 태어나는지 확인한 뒤 알맞은 분류 버튼을 누르세요.',
+        '동물 확대를 누른 뒤 다른 동물의 이름을 고르면 그 칸으로 시점이 바뀌어요. 관찰경은 직접 옮겨야 해요.',
+        '처음이나 태어날 무렵의 모습과 마지막 모습을 관찰경으로 확인하면 분류할 수 있어요. 날짜를 직접 앞뒤로 움직여도 돼요.',
+        '동물마다 날짜를 세기 시작한 때가 달라요. 닭은 알을 품기 시작한 날, 개는 어미 배 속에서 자라기 시작한 때, 개구리는 물속의 수정된 알부터예요.',
       ]}
       logItems={[
         { label: '선택한 동물', value: `${currentMeta.name} (${Math.floor(daysByAnimal[activeAnimal] ?? 0)}일째)` },
@@ -274,9 +299,10 @@ function SampleControls({value,controlsRef}) {
     <button
       type="button" key={name}
       disabled={!value.doses?.[i]}
+      title="이쪽 시료를 교체하고 양쪽 관찰을 0일부터 다시 시작해요"
       onClick={() => controlsRef.current?.refresh(i)}
     >
-      {name} {value.placed?.[i] ? '물 '+value.doses[i]+'/2 · 새 시료' : '설치 전'}
+      {name} {value.placed?.[i] || value.doses?.[i] ? '물 '+value.doses[i]+'/2'+(value.doses?.[i]?' · 새 시료':'') : '설치 전'}
     </button>
   ));
 }
@@ -305,7 +331,7 @@ export function SeedsGermination3DLab({ value = {}, change }) {
             aria-pressed={tempC === 22}
             onClick={() => controlsRef.current?.setTemp?.(tempC === 22 ? 5 : 22)}
           >
-            온도: {tempC} °C ({tempC >= 18 ? '따뜻함' : '차가움'})
+            온도 {tempC} °C ({tempC >= 18 ? '따뜻함' : '차가움'})
           </button>
           <button
             type="button"
@@ -314,15 +340,17 @@ export function SeedsGermination3DLab({ value = {}, change }) {
           >
             {running ? '잠시 멈춤' : '7일 발아 관찰'}
           </button>
+          <Timeline controlsRef={controlsRef} name="발아" day={days} max={7}/>
         </div>
       )}
       guideItems={[
-        '콩 5알을 올린 솜 두 장을 각각 같은 쪽 유리 접시에 놓아요. 스포이트를 끌어 초록색 고리가 보일 때 놓으면 물 한 방울이 떨어져요.',
+        '콩 5알을 올린 솜 두 장을 빈 접시에 놓아요. 앞쪽의 원래 자리로 꺼낼 수도 있어요. 스포이트를 끌어 초록색 고리가 보일 때 놓으면 물 한 방울이 떨어져요.',
         '물의 영향을 공정하게 비교하려면 온도는 22 °C로 같게 두고 한쪽 접시만 촉촉하게 설정하세요.',
-        '7일 발아 관찰을 누르면 조건이 맞은 콩 씨에서 하얀 어린 뿌리와 초록 새싹이 자라요.',
+        '날짜를 옮기거나 7일 발아 관찰을 눌러 어린뿌리와 떡잎을 살펴요. 조건을 바꾼 시점부터 적용돼요. 날짜를 0일로 돌리면 현재 조건으로 새로 시작해요.',
       ]}
       logItems={[
         { label: '관찰 기간', value: `${days}일 / 7일` },
+        ...(value.comparison?.counts ? [{label:'남긴 7일 기록',value:'왼쪽 '+value.comparison.counts[0]+'알 · 오른쪽 '+value.comparison.counts[1]+'알'}]:[]),
         { label: '실험 온도', value: `${tempC} °C` },
         { label: '왼쪽 접시 싹틈', value: `${value.leftSprouted ?? 0} / 5알 (${leftWet ? '촉촉함' : value.doses?.[0] ? '조금 젖음' : '마름'})` },
         { label: '오른쪽 접시 싹틈', value: `${value.rightSprouted ?? 0} / 5알 (${rightWet ? '촉촉함' : value.doses?.[1] ? '조금 젖음' : '마름'})` },
@@ -355,7 +383,7 @@ export function PlantGrowth3DLab({ value = {}, change }) {
             aria-pressed={rightShaded}
             onClick={() => controlsRef.current?.toggleShade?.()}
           >
-            오른쪽 차광 상자: {rightShaded ? '덮음' : '열림'}
+            오른쪽 차광 상자 · {rightShaded ? '덮음' : '열림'}
           </button>
           <button
             type="button"
@@ -364,16 +392,19 @@ export function PlantGrowth3DLab({ value = {}, change }) {
           >
             {running ? '잠시 멈춤' : '7일 자람 관찰'}
           </button>
+          <Timeline controlsRef={controlsRef} name="자람" day={days} max={7}/>
         </div>
       )}
       guideItems={[
-        '먼저 화분을 같은 쪽 받침 위로 옮기세요. 물뿌리개를 흙으로 끌어 초록색 고리가 보일 때 놓으세요. 두 화분에 두 번씩 물을 주세요.',
-        '검은 차광 상자를 아래로 끌어 오른쪽만 가리세요. 물이나 빛을 바꾸면 첫날부터 다시 비교해요.',
-        '화분 옆 3D 자(cm)와 잎 색깔을 비교해 햇빛이 어린 식물의 자람에 주는 영향을 확인해 보세요.',
+        '화분을 원하는 빈 받침 위로 옮기세요. 원래 자리로 꺼낼 수도 있어요. 물뿌리개를 흙으로 끌어 초록색 고리가 보일 때 놓으세요. 두 화분에 두 번씩 물을 주세요.',
+        '차광 상자를 내리면 오른쪽만 어두워져요. 조건을 바꾼 시점부터 적용돼요. 날짜를 0일로 돌리면 현재 조건으로 새로 비교할 수 있어요.',
+        '흙 높이를 0 cm로 맞춘 자와 잎의 넓이·색을 보세요. 어두운 곳에서 처음 며칠 동안 줄기가 더 길어져도 튼튼한 것은 아니에요.',
       ]}
       logItems={[
         { label: '관찰 기간', value: `${days}일 / 7일 (22 °C)` },
-        { label: '햇빛 화분 키', value: `${value.leftCm ?? 3.0} cm (${leftWatered ? '물 줌' : value.doses?.[0] ? '물 부족' : '물 안 줌'})` },
+        ...(value.comparison?.heights ? [{label:'남긴 7일 기록',value:'빛 '+value.comparison.heights[0]+' cm · 차광 '+value.comparison.heights[1]+' cm'}]:[]),
+        {label:'잎 넓이', value:'왼쪽 '+(value.leafAreas?.[0]??1.6)+' cm² · 오른쪽 '+(value.leafAreas?.[1]??1.6)+' cm²'},
+        { label: '왼쪽 화분 키', value: `${value.leftCm ?? 3.0} cm (${leftWatered ? '물 줌' : value.doses?.[0] ? '물 부족' : '물 안 줌'})` },
         { label: '오른쪽 화분 키', value: `${value.rightCm ?? 3.0} cm (${rightShaded ? '차광' : '햇빛'} · ${rightWatered ? '물 줌' : value.doses?.[1] ? '물 부족' : '물 안 줌'})` },
       ]}
     />
@@ -417,11 +448,13 @@ export function PlantSeasons3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '기록계를 두 화단에 한 번씩 대세요. 2년 사계절 관찰을 누르거나 해를 좌우로 끌어 1년째와 2년째의 변화를 비교해 보세요.',
-        '앞쪽 3D 온실 기록계를 콩 화단이나 나무 화단 위로 옮기면 각 식물의 계절 기록을 확인할 수 있어요.',
+        '주황색 손잡이를 좌우로 끌어 날짜를 옮겨요. 기록계를 두 화단에 한 번씩 댄 뒤 첫해 두 식물의 열매와 둘째 겨울을 찾아 기록하세요. 순서는 자유예요.',
+        '기록계의 위쪽은 기온, 아래쪽은 낮 길이예요. 화단의 센서를 앞으로 끌어내면 빼낼 수 있어요.',
         '씨를 다시 뿌리지 않았을 때 2년째 봄에 다시 자라는 식물이 어느 쪽인지 살펴보세요.',
       ]}
       logItems={[
+        ...(value.comparisons?.fruit!=null ? [{label:'첫해 열매',value:Math.floor(value.comparisons.fruit)+'일째 · 꼬투리와 사과'}]:[]),
+        ...(value.comparisons?.winter===730 ? [{label:'두 번째 겨울',value:'730일째 · 같은 나무가 살아 있음'}]:[]),
         { label: '설치한 센서', value: (value.sensors?.length || 0) + ' / 2개' },
         { label: '온실 달력', value: value.calendar ?? '1년째 봄' },
         { label: '기온 / 낮 길이', value: `${value.temperatureC ?? 12.0} °C · ${value.daylightHours ?? 12.0}시간` },

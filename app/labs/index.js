@@ -1,3 +1,4 @@
+import { lifeReady } from '../physics/lifeEvidence.js';
 import { plantReady } from '../physics/plantEvidence.js';
 import { animalReady } from '../physics/animalEvidence.js';
 import { forceReady } from '../physics/forceEvidence.js';
@@ -449,30 +450,35 @@ const lifeCyclesUnit3DLabs = {
     title: '배추흰나비 3D 사육장',
     prompt: '사육 온도를 정하고 배추흰나비가 알·애벌레·번데기·어른벌레로 자라는 날짜를 기록해 보세요.',
     mode: '3D',
+    isReady:s=>lifeReady('butterfly',s),
     Component: Butterfly3DLab,
   },
   'g3-1-life-cycles/animals': {
     title: '사계절 관찰소 3D 보육실',
     prompt: '관찰경으로 병아리·강아지·개구리의 자람을 살펴보고 태어나는 방법의 차이를 비교해 보세요.',
     mode: '3D',
+    isReady:s=>lifeReady('animals',s),
     Component: NurseryAnimals3DLab,
   },
   'g3-1-life-cycles/seeds': {
     title: '콩 씨 3D 발아 비교 실험대',
     prompt: '스포이트로 한쪽 접시만 촉촉하게 적셔 물이 씨가 싹 트는 데 필요한지 확인해 보세요.',
     mode: '3D',
+    isReady:s=>lifeReady('seeds',s),
     Component: SeedsGermination3DLab,
   },
   'g3-1-life-cycles/growth': {
     title: '빛·물 3D 생장실',
-    prompt: '두 화분에 같은 물을 주고 차광 상자로 햇빛만 다르게 하여 7일 동안 자람을 비교해 보세요.',
+    prompt: '물을 같은 양으로 맞추고 빛만 바꿔요. 7일 뒤 줄기가 더 긴 쪽의 잎도 더 크고 푸를까요?',
     mode: '3D',
+    isReady:s=>lifeReady('growth',s),
     Component: PlantGrowth3DLab,
   },
   'g3-1-life-cycles/plant-cycles': {
     title: '사계절 3D 온실 달력',
-    prompt: '다시 씨를 뿌리지 않고 두 해를 보내며 한해살이 콩과 여러해살이 나무의 차이를 관찰해 보세요.',
+    prompt: '두 화단에 센서를 꽂아 첫해 두 식물의 열매와 두 번째 겨울을 기록해요. 새로 심지 않아도 살아 있는 식물을 찾으세요.',
     mode: '3D',
+    isReady:s=>lifeReady('plant-cycles',s),
     Component: PlantSeasons3DLab,
   },
 };
