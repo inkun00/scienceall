@@ -879,3 +879,54 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - 총괄 **충족**. 320×568 분류 100 XP 한 번, 5개 게임 목표·계기·완주 및 중복 방지 유지. 주 작업자 PC 1350×885 현장 경유·제출·보상 5건(재진입 중복 0), 320×675 터치 5건 제출 가능 재확인. 1280/320px 회전 35단계 중 렌더 간격 중앙값 17 ms, 95백분위 17~18 ms, 넘침 0. 정지 1.15초 기구 1회·동물 PC 23~24회, 터치 16~17회. Chrome 모사 결과이며 실기기 FPS 아님.
 - 근거 root-a4{,t,photo,delay,perf,tperf}.log, sv-a4{p,t}.log, lab-a4{pc,d}.log, freedom-a4*.log, gd-a4{d,cli,t}.log. 촬영 궤적과 항력·잠김·복귀는 교육 모형. 실제 개체별 운동·생리·원본 유료 화면과 정밀 일치, 실기기 성능은 미검증.
 - 다음 단원 03/32 g3-1-plants. 원격 배포 대기.
+
+### 03/32 · g3-1-plants 식물의 생활 · 5개
+
+[기존 활동별 근거](./g3-plants-qa.md), [동백나무 사진](https://commons.wikimedia.org/wiki/File:Starr_070906-8731_Camellia_japonica.jpg), [민들레](https://cals.cornell.edu/weed-science/weed-profiles/dandelion), [실험용 송풍 팬 설명서](https://cdn.pasco.com/product_document/012-15552B.pdf)와 [사진](https://www.metroteh.ba/proizvodi/mechanics/203/me-1242-16569/), [수생식물](https://ask.ifas.ufl.edu/publication/ag385), [부레옥잠](https://www.mdpi.com/2071-1050/13/15/8274), [선인장](https://www.nps.gov/sagu/learn/nature/cacti-and-desert-succulents.htm), [전자저울](https://www.thelabworldgroup.com/product/ohaus-scout-spx-balance/), [도꼬마리](https://ipm.ucanr.edu/weeds-identification-gallery/common-cocklebur/), [갈고리와 섬유](https://pmc.ncbi.nlm.nih.gov/articles/PMC11274542/), [전단 시험](https://daksystem.com/standards/method/astm-d5169-d5170) 대조. 기존 PC·터치 5개 조작 가능, 정지 1.15초에 69~70회 렌더, 취소가 일반 해제와 동일, 모바일 버튼이 관찰판 가림(root-p0{,t,perf}.log).
+
+#### 1차 · 트리 `bb0a08d18470450f95402a81eee530f294f09f75`
+
+- grade3.js, PlantUnit3DLabs.jsx, index.js, plantModelDetails.js, plantUnit3dRuntime.js, plantEvidence.js, plant-evidence.test.mjs. 관찰 목표·대상별 확대·기록 검증·취소 복원과 정지 렌더 절감. 민들레 뿌리·송풍기 보호망, 수조의 물결·바닥, 화분 전자저울·시간별 습도 적분·전날 미리 보기, 도꼬마리 확대 모형과 패드 회수 추가. 34/34, 빌드 정상. 주 작업자 PC 보상 4/5, 320px 모의 터치 제출 가능 5/5. 1.15초 유휴 1회, 회전 35단계 중앙값 약 17 ms.
+- 과학 **미충족**. 잎·들판·연못 통과. 사막 화분 반대편 배치 35%→40% 7일 예상 왼쪽 348.1→352.1 g, 오른쪽 396.7→396.9 g. 6일로 되돌리면 358.9 g과 397.4 g. 재진입 시 양쪽 화분이 올라가 있어도 처음 올리라는 안내. 고정장치 부착 후에도 다시 끼우라고 표시.
+- Labster **미충족**. 들판과 사막 통과. 잎 확대 대상 전환 시 동백 사진 잔류, 연못 부레옥잠 잎자루와 잔뿌리가 테두리에 가려지거나 단순함. 고정장치 15개 패드 장착 후 3·4회째 확대 시 접점 가림.
+- 자유도 **충족** 5/5. D→C→B→A 역순, 바람 먼저 켜고 송풍기 설치, 나사말 우선 배치, 화분 좌우 교체와 습도 조정, 15개부터 시험·취소·키보드. 전체 초기화 0. 주 작업자도 천·패드·손잡이 Esc 원복, 앞쪽 받침 회수 후 기록만 유지, 부레옥잠 꺼내기, 송풍기 취소 복구.
+- 총괄 **미충족**. 들판·연못·고정장치 주요 경로 통과. PC 1350×885 A→B→C→D에서 동백 사진의 출처 링크가 돋보기와 B·C 잎 가림. 320×568 사막 미리 보기와 확대 시 캔버스 상단 -271px, 시점 초기화 후 이전 설명 잔류.
+- 근거 root-p1{,t,edge,ret,moves,view,focus,perf,tperf}.log, root-p1focus-sheet-design-2.jpg, root-p1view-sheet-desert-0.jpg, sv-p1{p,m,d}.log, lab-p1{pc,t}.log, freedom-p1*.log, gd-p1{p,t}.log.
+
+#### 2차 · 트리 `232c0fae74490eea896b466e2186dd130b2231cd`
+
+- PlantUnit3DLabs.jsx, plantModelDetails.js, plantUnit3dRuntime.js, research-strip.css. 사진 출처 링크 분리, 확대 시 렌즈 닫기, 날짜 버튼 고정, 화면 복귀, 화분·패드 안내, 수조 가림 해소와 가는 뿌리·잎자루, 갈고리와 천 고리 단면. 빌드 34/34 검사 성공. PC 5/5 예제 보상 및 중복 방지, 터치 5/5 제출. 화면에 실시간·예상 날짜와 저울값 함께 표시.
+- 과학 **미충족**. leaves, desert, design 통과. 화분이 모두 비어 있을 때와 양쪽 저울 복원, 장착→부착→분리 6칸→탈거 각각 재진입 안내 정상. field 5 m/s 작동·2/2 완료 후 시점 초기화 시 빨간 스위치를 누르라는 오안내. pond 4/4 모두 수조 안인데 앞쪽 받침에서 식물을 넣으라는 오안내.
+- Labster **충족** 5건. 돋보기 A→B→C→D 연속 이동, 부레옥잠 잎·뿌리 관찰, 실시간과 7일 예상 저울값, 15개 장착 후 갈고리·천의 실제 단면 확인.
+- 자유도 **충족** 5건. 역순, 송풍기 작동 중 취소, 화분 교환과 다음날→전날→실시간, 패드 재부착과 재진입 정상.
+- 총괄 **미충족**. leaves, desert, design 통과. 320×568에서 확대 후 캔버스 y=156~392. field와 pond 설명 초기화 오류에 더해 부레옥잠 확대 중 배경 판에 나사말 설명 잔류. 모두 직접 재현.
+- 근거 root-p2{,t,after,focus,ret,perf,tperf}.log, root-p2focus-sheet-{design-2,pond-0}.jpg, sv-p2{b,f}.log, lab-p2t.log, freedom-p2b*.log, gd-p2{p,t,e}.log.
+
+#### 3차 · 트리 `9d319d343b7b75340e8975287436b63d915e1c2b`
+
+- PlantUnit3DLabs.jsx, plantModelDetails.js, plantUnit3dRuntime.js. 송풍기 전원과 수조 점유 상황별 안내, 대상 확대 중 판 숨기기, 실제 잎 사진을 대조해 가장자리별 굴곡·표면·곁맥 추가. 34/34와 빌드 통과. 주 작업자 PC 5건 예제 보상·재로드, 터치 5건 제출 가능, PC 회전 중앙값 17 ms·초과 폭 0. 직접 화면 확인 시 네 주맥에 틈이 있고 가지가 송풍기를 가림.
+- 과학 **미충족** leaves. 1350×885 동백 등 4종 확대 시 표면 굴곡에 비해 성긴 주맥이 중간에 묻힘. field·pond·desert·design 통과. 5 m/s 0.38·57 mm와 4종 수조의 현재 안내 복구.
+- Labster **미충족** leaves·field. 4종 주맥 끊김 및 흰 원 중앙에 둔 송풍기 네 번째 확대에서 스위치 가림. pond·desert·design 3건 통과.
+- 자유도 **충족** 5건. 4종→0종→1종 재배치해도 4/4, 취소 후 1종. 송풍기 꺼짐·켜짐, D부터 분류, 좌우 화분 교환, 15개 먼저 분리 후 취소, 재진입과 전체 초기화 정상.
+- 총괄 **미충족** leaves·field. A·C 주맥·전원 가림 PC와 터치 모두 재현. pond·desert·design 통과, 확대 시 나사말 잔상 해소. 5/5 예제 보상 검증.
+- 근거 root-p3{,t,edge,perf,tperf}.log, root-p3-sheet-leaves-detail-0.jpg, sv-p3{pc,m}.log, lab-p3{pc,t}.log, freedom-p3*.log, gd-p3{p,e,t}.log.
+
+#### 4차 · 트리 `d868f65e8487da926c143bea4e52f2fbd8b7f954`
+
+- plantModelDetails.js와 plantUnit3dRuntime.js. 잎 중앙 49점을 따라 주맥을 잇고, 발생기의 위치에 따라 시선을 바깥쪽으로 변경. 34/34와 빌드 성공. 주 작업자 PC 1350×885·터치 모사 320×568 각 5/5 정상 조작·오류 복구·모든 확대와 시점 복귀·제출 활성 확인. PC 체험 모드 이유 입력·전이 문제·보상 후 새로고침 5/5 중복 없음. 확대 중 5 m/s 꺼짐→켜짐, 두 화면에서 눈금과 스위치 일치.
+- 과학 **충족** 5건. 주맥·오분류·4/4, 전원 및 시점 복귀·2/2, 낮은 투입 거부와 물살에 따른 이동 차이, 7일 96.4·44.1 g, 걸림 2칸·6칸. 독립 검사 32/32.
+- Labster **충족** 5건. PC와 터치 모두 A~D 중앙 주맥 연속, 바람발생기 보호망과 전원 노출 및 작동, 잎자루와 뿌리, 화분 교차 배치 348.1·396.7 g, 15개 패드와 천 접점 확인.
+- 자유도 **충족** 5건. D→A 역순과 재진입, 송풍기 좌우 재배치·취소, 수조 벽 아래 실패와 재배치, 습도 선조정과 미리 보기 복귀, 빗나간 패드 장착과 교체 후 측정. 6/6.
+- 총괄 **미충족** pond. leaves, field, desert, design 4건 충족. 마지막 나사말이 가라앉기 전 3/4에서 바로 부레옥잠을 확대하면 4/4가 되면서 계기는 부레옥잠이지만 아래 힌트만 나사말로 덮임. 320×568에서 주 작업자도 plantFocus.mjs pond로 재현. 총괄 검사 30/30과 5건 보상 중복 방지 정상.
+- 근거 root-p4{,t,focus,perf,tperf}.log, root-p4t-sheet-{field-detail-3,leaves-detail-0}.jpg, sv-p4{pc,m}.log, lab-p4*.log, freedom-p4*.log, gd-p4{p,t,e}.log, gd-p4t-pond-2.png.
+
+#### 5차 · 트리 `04d4ee9744d889801aa961089ecc5d38add758f4`
+
+- plantUnit3dRuntime.js의 비동기 안내만 수정. 확대 중 뒤늦게 다른 대상의 관찰이 완료되는 경우 해당 기록·수치만 갱신. 34/34, 빌드 정상. 320×568에서 root-p5focus-pond-2.png 3/4→4/4 완료에도 계기·메시지가 부레옥잠으로 일치.
+- 과학 **충족** 5건. 3/4 전환과 다음 확대, 민들레 확대 중 0→2 및 4 m/s 휨 0.24·36.5 mm, 화분 안정화 전 선인장 설명, 잎 1개만 돋보기로 본 뒤 네 장 확대해도 기록 1개, 15개 패드 부착 단면. 32/32.
+- Labster **충족** 5건. 연못·숲가·사막 3건의 확대와 지연 기록 직접 재검사. 잎·고정장치는 변경이 없어 4차의 직접 대조 결과 유지. 27/27.
+- 자유도 **충족** 5건. 연못 3/4→4/4 도중 확대 후 복귀, 소나무 설명·5 m/s 전원 재조작, 선인장 확대 중 7일 비교, 잎 오분류 수정, 빗나간 고정장치 보정과 패드 교체 2·6칸. 6/6.
+- 총괄 **충족** 5건. 320×568에서 3.2초 더 기다린 후에도 설명과 기록 유지, 시점 복귀 4/4. 송풍기 전환·선인장 실시간 복귀 확인. 잎·고정장치 포함 5건 기지 복원까지의 PC 보상 기록 대조, 30/30.
+- 주 작업자 PC 1350×885와 터치 모사 320×568에서 5건 모두 현장 단서 수집, 기구 설치→실험→각 4개 확대→시점 초기화→제출 가능. PC 체험 모드 전이와 재로드 보상 중복 없음. 현장 생략 대조군은 각 실험 목표가 차도 5건 모두 제출 잠김. 1280px 및 320px 회전 35단계 중앙값 17 ms, p95 17~18 ms, 가로 넘침 0, 정지 1.15초 1회 렌더. 스마트폰 하드웨어 실측과 유료 내부 화면은 범위 밖.
+- 근거 p5-{build,test}.log, root-p5{,t,touch,focus,perf,tperf}.log, sv-p5{m,pc}.log, lab-p5.log, freedom-p5*.log, gd-p5{p,t}.log. 로컬 근거 경로는 이 대장 앞의 작업 폴더 기준.
+- **충족** leaves·field·pond·desert·design. 03/32, 누적 15/149. 다음 g3-1-life-cycles 5개. 공개 배포는 보류.

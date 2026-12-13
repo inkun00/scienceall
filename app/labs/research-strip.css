@@ -92,3 +92,17 @@
 @media (max-height:500px) {
   .workbench.is-maximized .research-scene .animal-photo-loupe { grid-area:1/1; }
 }
+
+.workbench .plant-clock { display:flex; align-items:center; gap:6px; margin:4px 0; }
+.workbench .plant-clock button {
+  background:#15415b; color:#ffecb6; border:1px solid #c69d59; border-radius:9px;
+  min-height:40px; padding:5px 12px; font-weight:750;
+}
+.workbench .plant-clock button:disabled { color:#49606a; background:#e9eeed; border-color:#c2d0d1; opacity:1; }
+.workbench .plant-clock button:enabled:hover { background:#235976; }
+.workbench .plant-photo-source { font-size:12px; display:block; margin:4px 0; }
+.workbench .plant-photo-source a { color:inherit; text-decoration:underline; }
+@media (max-width:650px) {
+  .workbench .plant-clock button { min-height:42px; flex:1 0 auto; font-size:13px; padding:4px; }
+  .workbench .plant-photo-source { font-size:11px; }
+}
