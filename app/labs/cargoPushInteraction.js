@@ -1,3 +1,5 @@
+import { checkpointBodies, touchPick, closeView } from './benchTools.js';
+import { cargoSample, differentBins, recordCargo } from '../physics/forceEvidence.js';
 import { elapsedSeconds } from './frameTime.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -67,6 +69,11 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   const { canvas, camera, cameraRig } = view;
 
   let state = createCargoPushState(initialState);
+  for (const id of ['heavy','empty']) {
+    if (!cargoSample(state,id) || !['empty','heavy'].includes(state[id+'Bin'])) {
+      state[id+'StartForce'] = state[id+'Sample'] = state[id+'Bin'] = null;
+    }
+  }
   const physics = createWarehousePhysics(state.emptyPose, state.heavyPose);
 
   const bundleRest = {x:-.59,y:.3,z:.61};
@@ -74,8 +81,10 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     .setTranslation(bundleRest.x,bundleRest.y,bundleRest.z));
   function syncBooks() {
     bundleStop.setEnabled(!state.booksLoaded);
-    physics.heavy.collider(0).setMass(state.booksLoaded ? CRATES.heavy.mass : CRATES.empty.mass);
-    physics.heavy.recomputeMassPropertiesFromColliders();
+    for (const id of ['empty','heavy']) {
+      physics[id].collider(0).setMass(loadKind(id) === 'heavy' ? CRATES.heavy.mass : CRATES.empty.mass);
+      physics[id].recomputeMassPropertiesFromColliders();
+    }
   }
   syncBooks();
   let doorAngle = state.doorAngle;
@@ -84,6 +93,16 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   let drawerVel = 0;
 
   let held = null;
+  let restore;
+  function loadKind(part) {
+    return state.booksLoaded && state.bookBin === part ? 'heavy' : 'empty';
+  }
+  function setBundle(bin) {
+    state = {...state, booksLoaded:Boolean(bin), bookBin:bin || state.bookBin};
+    syncBooks();
+    onHint?.(bin ? `${bin === 'heavy' ? 'B' : 'A'} 상자에 책을 실었어요. 두 상자의 출발 힘을 비교하세요.`
+      : '책 묶음을 탁자에 내려놓았어요. 어느 쪽에도 다시 실을 수 있어요.');
+  }
   let hovered = null;
   let handMode = 'idle';
   let dirty = false;
@@ -136,7 +155,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   }
 
   function publish(force = false) {
-    if ((!dirty && !force) || (!force && performance.now() - lastPublish < 240)) return;
+    if (restore || (!dirty && !force) || (!force && performance.now() - lastPublish < 240)) return;
     dirty = false;
     lastPublish = performance.now();
     const nextState = {
@@ -147,9 +166,17 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       heavyPose: bodyPos('heavy'),
     };
     state = nextState;
-    onChange?.(nextState, readCargoPush(nextState));
+    const reading = readCargoPush(nextState);
+    onChange?.(nextState, reading);
+    if (differentBins(state) && !held && force && reading.ready) explainComparison();
   }
 
+  function explainComparison() {
+    const min = n => forceToMarks(n).toFixed(1);
+    const name = id => id === 'empty' ? 'A' : 'B';
+    const bins = `빈 ${name(state.emptyBin)} · 책을 실은 ${name(state.heavyBin)}`;
+    onHint?.(`${bins} 비교 완료! 최소 힘(계산)은 ${min(state.emptyStartForce)}·${min(state.heavyStartForce)}칸, 출발 때 준 힘은 ${min(state.emptySample)}·${min(state.heavySample)}칸이에요.`);
+  }
   const gestureHints = {
     door: '손바닥으로 보관함 윗문을 안쪽(위쪽)으로 밀어 내 몸에서 멀어지게 열어 보세요.',
     drawer: '서랍 손잡이를 잡아 몸쪽(아래쪽)으로 당겨 열어 보세요.',
@@ -188,8 +215,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
 
     if (event.pointerType === 'mouse' && event.button !== 0) return;
 
-    setRay(event);
-    const picked = pickPart();
+    const picked = touchPick(event,setRay,pickPart);
 
     // Left button on empty space -> Orbit camera viewing angle!
     if (!picked) {
@@ -204,16 +230,21 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     canvas.setPointerCapture(event.pointerId);
 
     let { part, point } = picked;
-    if (part === 'books' && state.booksLoaded) part = 'heavy';
+    const rewind = checkpointBodies([physics.empty,physics.heavy]);
+    const before = { ...state, doorAngle, drawerExt };
+    const velocities = [doorOmega,drawerVel];
+    restore = () => {
+      state = before;
+      doorAngle = before.doorAngle;
+      drawerExt = before.drawerExt;
+      [doorOmega,drawerVel] = velocities;
+      rewind();
+      syncBooks();
+    };
     if (part === 'books') {
-      held = {part,id:event.pointerId,target:{...bundleRest}};
+      held = {part,id:event.pointerId,target:state.booksLoaded ? bodyPos(state.bookBin) : {...bundleRest}};
       setHandMode('grab');
-      onHint?.('책 묶음을 오른쪽 책 상자 위로 옮겨 놓으세요.');
-      return;
-    }
-    if (part === 'heavy' && !state.booksLoaded) {
-      canvas.releasePointerCapture(event.pointerId);
-      onHint?.('먼저 앞쪽 책 묶음을 오른쪽 책 상자에 실어 보세요.');
+      onHint?.('책 묶음을 A 또는 B 상자 위로 옮겨 보세요. 밖에 놓으면 다시 내릴 수 있어요.');
       return;
     }
     if (part === 'empty' || part === 'heavy') {
@@ -248,7 +279,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       };
       setHandMode('pull');
     }
-    onHint?.(gestureHints[part] || '');
+    onHint?.(gestureHints[part in CRATES ? loadKind(part) : part] || '');
   }
 
   function pointerMove(event) {
@@ -280,10 +311,14 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     if (held.part === 'books') {
       const hit = intersectFloor(.47);
       if (hit) {
-        const bin = bodyPos('heavy');
-        held.above = Math.abs(hit.x-bin.x)<.46 && Math.abs(hit.z-bin.z)<.53;
-        held.target = {x:held.above ? bin.x : clamp(hit.x,-2.52,2.52),
-          y:1.02,z:held.above ? bin.z : clamp(hit.z,-1,1)};
+        held.moved = true;
+        held.above = ['empty','heavy'].find(id => {
+          const pos = bodyPos(id);
+          return Math.abs(hit.x-pos.x)<.46 && Math.abs(hit.z-pos.z)<.53;
+        });
+        const bin = held.above && bodyPos(held.above);
+        held.target = {x:bin ? bin.x : clamp(hit.x,-2.52,2.52),
+          y:1.02,z:bin ? bin.z : clamp(hit.z,-1,1)};
       }
       return;
     }
@@ -318,28 +353,33 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     if (event && canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
-    if (held.part === 'books') {
-      if (held.above && event?.type === 'pointerup') {
-        state.booksLoaded = true;
-        syncBooks();
-        onHint?.('책을 실었어요. 두 상자를 같은 바닥에서 움직여 보세요.');
-      } else onHint?.('오른쪽 책 상자 안에 들어가도록 다시 옮겨 보세요.');
-    }
+    if (event && event.type !== 'pointerup') {
+      restore?.();
+      onHint?.('조작을 취소했어요. 물체와 기록을 원래대로 돌렸어요.');
+    } else if (held.part === 'books' && held.moved) setBundle(held.above);
+    else if (held.part in CRATES && !held.breakForce) onHint?.('상자를 더 멀리 밀거나 당겨 출발시켜 보세요.');
+    restore = null;
     held = null;
+    boardTarget = '현재 손으로 준 힘';
+    boardStatus = '손을 놓았어요 · 출발 힘은 아래에 기록해요';
+    boardForce = 0;
     activeForceArrow = null;
     setHandMode(hovered ? 'ready' : 'idle');
     publish(true);
   }
 
-  let kbTarget = 'empty';
+  const cancel = () => { if (held) release({type:'abort',pointerId:held.id}); };
+  const escape = e => { if (e.key === 'Escape' && held) { e.stopPropagation(); cancel(); } };
+  let kbTarget = 'heavy';
   function operate(key) {
     if (key === 'r' || key === 'R') {
       cameraRig.reset();
       onHint?.('카메라 시점을 처음 위치로 되돌렸어요.');
       return;
     }
+    if (held && !held.keyboard) return;
     if (key === '1') {
-      doorOmega = 3.2;
+      doorOmega = doorAngle >= CABINET.doorOpenThreshold ? -10 : 10;
       boardTarget = '보관함 문 (밀기)';
       boardForce = 6.5;
       boardStatus = '안쪽으로 밀어 여는 중';
@@ -349,7 +389,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       return;
     }
     if (key === '2') {
-      drawerVel = 1.6;
+      drawerVel = drawerExt >= CABINET.drawerOpenThreshold ? -4.5 : 4.5;
       boardTarget = '보관함 서랍 (당기기)';
       boardForce = 5.2;
       boardStatus = '몸쪽으로 당겨 여는 중';
@@ -359,24 +399,17 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       return;
     }
     if (key === '5' && !held) {
-      state.booksLoaded = true;
-      syncBooks();
-      onHint?.('책 상자에 책을 실었어요.');
+      setBundle(state.booksLoaded && state.bookBin === kbTarget ? null : kbTarget);
       publish(true);
       return;
     }
     if (key === '3' || key === '4') {
       kbTarget = key === '3' ? 'empty' : 'heavy';
-      onHint?.(`${CRATES[kbTarget].label}를 선택했어요. 방향키로 밀거나 당겨 보세요.`);
+      onHint?.(`${kbTarget === 'heavy' ? 'B' : 'A'} 상자를 선택했어요. 방향키로 밀거나 당겨 보세요.`);
       return;
     }
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
     if (!dir) return;
-    if (kbTarget === 'heavy' && !state.booksLoaded) {
-      onHint?.('5번 키로 책을 먼저 실으세요.');
-      return;
-    }
-    if (held && !held.keyboard) return;
     const pos = bodyPos(kbTarget);
     held = {part:kbTarget,keyboard:true,remaining:30,startPose:pos,
       target:{x:pos.x+dir[0]*1.4,z:pos.z+dir[1]*1.4}};
@@ -422,7 +455,8 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
 
     activeForceArrow = null;
     for (const part of ['empty', 'heavy']) {
-      const spec = CRATES[part];
+      const kind = loadKind(part);
+      const spec = CRATES[kind];
       const body = physics[part];
       const pos = body.translation();
       const vel = body.linvel();
@@ -438,7 +472,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       }
 
       const result = stepCrateMotion({
-        mass: part==='heavy' && !state.booksLoaded ? CRATES.empty.mass : spec.mass,
+        mass: spec.mass,
         vx: vel.x,
         vz: vel.z,
         fx,
@@ -470,19 +504,16 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
           broke: result.moving,
         };
 
-        if (displaced >= SLIDE_RECORD_DISTANCE && held.breakForce) {
-          // Record the static limit as an estimate and the first actual sample separately.
-          const recordedForce = fLimit;
-          state[part+'Sample'] ??= held.breakForce;
-          const marks = forceToMarks(recordedForce).toFixed(1);
-          if (part === 'empty' && state.emptyStartForce === null) {
-            state = { ...state, emptyStartForce: recordedForce };
-            dirty = true;
-            onHint?.(`빈 상자는 힘 눈금 약 ${marks}칸의 작은 힘으로도 출발했어요! 이제 책 상자를 움직여 비교해 보세요.`);
-          } else if (part === 'heavy' && state.heavyStartForce === null) {
-            state = { ...state, heavyStartForce: recordedForce };
-            dirty = true;
-            onHint?.(`책 상자는 힘 눈금 약 ${marks}칸의 훨씬 큰 힘을 주어야 출발했어요!`);
+        if (displaced >= SLIDE_RECORD_DISTANCE && held.breakForce && !held.recorded && !differentBins(state)) {
+          held.recorded = true;
+          const other = kind === 'empty' ? 'heavy' : 'empty';
+          state = recordCargo(state,kind,part,held.breakForce);
+          dirty = true;
+          if (state[other+'Bin'] === part) {
+            onHint?.('같은 상자에 책을 싣고 내린 결과예요. 비교 기록에는 다른 상자도 움직여 보세요.');
+          } else {
+            if (differentBins(state)) explainComparison();
+            else onHint?.(`${spec.label}의 최소 힘은 계산하면 ${forceToMarks(fLimit).toFixed(1)}칸, 출발할 때 준 힘은 ${forceToMarks(held.breakForce).toFixed(1)}칸이에요. 다른 상자도 비교해 보세요.`);
           }
         }
       }
@@ -520,11 +551,16 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     ) {
       boardForce = 0;
       boardMoving = false;
+      boardTarget = '현재 손으로 준 힘';
+      boardStatus = state.booksLoaded ? `${state.bookBin === 'heavy' ? 'B' : 'A'} 상자에 책을 실었어요` : '두 상자가 모두 비어 있어요';
     }
 
     // Compute physical 3D hand contact pose on door push plate, drawer bar, or crate side
     let hand3d = null;
-    if (held?.part === 'door') {
+    if (held?.part === 'books') {
+      const p = held.target;
+      hand3d = {pose:'grab', x:p.x, y:p.y+.34, z:p.z};
+    } else if (held?.part === 'door') {
       // Door hinge world pivot at (CABINET.x - 0.63, 1.07, CABINET.z + 0.44), push plate at local +1.08 along door
       const hx = CABINET.x - 0.63;
       const hz = CABINET.z + 0.44;
@@ -574,7 +610,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     view.render({
       doorAngle,
       drawerExt,
-      bookPose: held?.part==='books' ? held.target : state.booksLoaded ? bodyPos('heavy') : bundleRest,
+      bookPose: held?.part==='books' ? held.target : state.booksLoaded ? bodyPos(state.bookBin) : bundleRest,
       empty: bodyPos('empty'),
       heavy: bodyPos('heavy'),
       forceArrow: activeForceArrow,
@@ -594,6 +630,8 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   canvas.addEventListener('pointerdown', pointerDown);
   canvas.addEventListener('pointermove', pointerMove);
   canvas.addEventListener('pointerup', release);
+  window.addEventListener('blur',cancel);
+  window.addEventListener('keydown',escape,true);
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('lostpointercapture', release);
 
@@ -602,6 +640,18 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   return {
     operate,
     resetCamera: () => cameraRig.reset(),
+    closeView: () => closeView(cameraRig, 1.05,.52,0,.58,1.04),
+    resetApparatus() {
+      cancel();
+      doorAngle = drawerExt = drawerVel = doorOmega = 0;
+      for (const id of ['empty','heavy']) {
+        physics[id].setTranslation(CRATES[id].start,true);
+        physics[id].setLinvel({x:0,y:0,z:0},true);
+      }
+      setBundle(null);
+      publish(true);
+      onHint?.('문과 서랍, 책과 두 상자를 제자리에 놓았어요. 관찰한 기록은 남겨 두었어요.');
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
@@ -611,6 +661,8 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       canvas.removeEventListener('pointerdown', pointerDown);
       canvas.removeEventListener('pointermove', pointerMove);
       canvas.removeEventListener('pointerup', release);
+      window.removeEventListener('blur',cancel);
+      window.removeEventListener('keydown',escape,true);
       canvas.removeEventListener('pointercancel', release);
       canvas.removeEventListener('lostpointercapture', release);
       applyHandCursor(canvas, 'idle');

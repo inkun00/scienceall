@@ -1,3 +1,5 @@
+import { panDirections, springSample, rampSample, goodLift } from '../physics/forceEvidence.js';
+import { ResearchStrip } from './ResearchStrip.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
@@ -14,7 +16,7 @@ function Force3DShell({
   guideItems,
   logItems,
   toolbar,
-  showResetApparatus = true,
+  steps, closeLabel,
   resetLabel = '기구 제자리',
 }) {
   const canvas = useRef(null);
@@ -85,7 +87,7 @@ function Force3DShell({
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />
       ) : (
-        <div className="air-scale-surface">
+        <div className="air-scale-surface research-scene">
           <canvas
             ref={canvas}
             tabIndex={0}
@@ -98,19 +100,7 @@ function Force3DShell({
               controlsRef.current?.operate?.(e.key);
             }}
           />
-          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
-          {phase === 'ready' && (
-            <div className="lab-3d-overlay-btns">
-              {showResetApparatus && (
-                <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
-                  {resetLabel}
-                </button>
-              )}
-              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
-                시점 초기화
-              </button>
-            </div>
-          )}
+          <ResearchStrip steps={steps} controls={controlsRef} badge={badge} closeLabel={closeLabel} resetLabel={resetLabel}/>
           {phase !== 'ready' && <div className="air-scale-overlay" role="status">{loadingText}</div>}
         </div>
       )}
@@ -134,19 +124,21 @@ function Force3DShell({
 }
 
 export function Balance3DLab({ value = {}, change }) {
-  const checks = value.panChecks ?? [];
+  const checks = panDirections(value);
   return (
     <Force3DShell
       mountName="mountBalance3D"
+      steps={[['수평',checks.includes(0)],['왼쪽 아래',checks.includes(1)],['오른쪽 아래',checks.includes(-1)]]}
+      closeLabel="바늘 확대"
       ariaLabel="받침대와 양팔저울, 추 3개가 놓인 3차원 무게 검사대"
       loadingText="산마루 무게 검사대를 준비하고 있어요…"
       value={value}
       change={change}
       defaultHint="황동 추를 잡아 왼쪽과 오른쪽 접시에 올려 수평, 왼쪽 기울기, 오른쪽 기울기를 모두 관찰해 보세요."
       guideItems={[
-        '접시의 고리를 각각 저울대 끝에 걸어요. 키보드는 좌우 방향키로 접시를 걸고 1, 2, 3으로 추를 옮겨요.',
+        '접시 고리를 2·3·4 중 한 곳에 걸어요. 좌우 방향키로 각 접시의 걸이를 바꾸고 1·2·3으로 추를 옮겨요. Esc로 잡기를 취소해요.',
         '책상 위의 추(1눈금, 2눈금, 1눈금)를 잡아 양팔저울 접시 위로 끌어 놓으세요.',
-        '양쪽 접시에 모두 추를 올린 상태에서 수평일 때, 왼쪽이 내려갈 때, 오른쪽이 내려갈 때 3가지를 모두 확인해요.',
+        '양쪽 접시를 같은 칸에 걸고 두 쪽에 추를 올려 세 가지 결과를 모아요. 빈 접시의 무게를 뺀 모형이에요. 무거운 쪽 접시를 가운데로 옮겨 보세요.',
       ]}
       logItems={[
         { label: '수평 관찰', val: checks.includes(0) ? '확인함' : '관찰 전' },
@@ -158,13 +150,14 @@ export function Balance3DLab({ value = {}, change }) {
 }
 
 export function Spring3DLab({ value = {}, change, toolIds = [] }) {
-  const selected = value.selected ?? [];
   const lengths = value.springReadings ?? {};
-  const measured = (i) => selected.includes(i) && Number.isFinite(lengths[i]);
+  const measured = (i) => springSample(value,i);
   const both = measured(0) && measured(1);
   return (
     <Force3DShell
       mountName="mountSpring3D"
+      steps={[['저울 걸기',value.installed || measured(0) || measured(1)],['천',measured(0)],['쇠',measured(1)]]}
+      closeLabel="눈금 확대"
       ariaLabel="용수철저울과 천 꾸러미, 작은 쇠 꾸러미가 놓인 3차원 배송 저울대"
       loadingText="산마루 용수철저울을 준비하고 있어요…"
       value={value}
@@ -188,13 +181,15 @@ export function Lever3DLab({ value = {}, change }) {
   return (
     <Force3DShell
       mountName="mountLever3D"
+      steps={[['받침',value.leverSupport || goodLift(value.leverReading)],['막대',value.leverBeam || goodLift(value.leverReading)],['열기',goodLift(value.leverReading)]]}
+      closeLabel="접점 확대"
       ariaLabel="무거운 점검 뚜껑과 받침대, 긴 막대가 놓인 3차원 화물 점검구"
       loadingText="산마루 화물 점검구를 준비하고 있어요…"
       value={value}
       change={change}
       defaultHint="삼각형 받침대를 막대 밑에 놓고, 긴 막대의 왼쪽 끝을 아래로 눌러 무거운 뚜껑을 들어 올려 보세요."
       guideItems={[
-        '나무 받침대를 잡아 뚜껑 가까이나 멀리 옮겨 보세요.',
+        '나무 받침대와 막대를 옮겨 보세요. 키보드 1은 받침, 2는 막대, 아래 방향키는 손잡이 누르기예요. 힘 1칸은 5 N이에요.',
         '긴 막대를 뚜껑 밑으로 끼운 뒤 왼쪽 손잡이를 아래로 꾹 밀어 뚜껑을 들어 올려요.',
         '받침대가 뚜껑에 가까울 때와 멀 때 필요한 힘 눈금(칸)이 어떻게 달라지는지 비교해 보세요.',
       ]}
@@ -209,10 +204,12 @@ export function Lever3DLab({ value = {}, change }) {
 }
 
 export function Ramp3DLab({ value = {}, change }) {
-  const checks = value.forceChecks ?? {};
+  const checks = Object.fromEntries(['steep','long'].filter(id=>rampSample(value,id)).map(id=>[id,value.forceChecks[id]]));
   return (
     <Force3DShell
       mountName="mountRamp3D"
+      steps={[['짧은 판 도착',checks.steep],['긴 판 도착',checks.long]]}
+      closeLabel="수레 확대"
       ariaLabel="높이 1미터 출입문과 두 경사판, 6자유도 화물 수레가 놓인 3차원 산마루 기지"
       loadingText="산마루 경사로 실험대를 준비하고 있어요…"
       value={value}
@@ -223,13 +220,12 @@ export function Ramp3DLab({ value = {}, change }) {
         <div className="story-controls-row" style={{ marginBottom: 8 }} role="group" aria-label="경사판 빠른 배치">
           <button type="button" onClick={() => controlsRef.current?.swapPlank?.('steep')}>짧은 판(2 m) 놓기{checks.steep ? ' ✓' : ''}</button>
           <button type="button" onClick={() => controlsRef.current?.swapPlank?.('long')}>긴 판(5 m) 놓기{checks.long ? ' ✓' : ''}</button>
-          <button type="button" onClick={() => controlsRef.current?.resetApparatus?.()}>수레 바로 세우기</button>
         </div>
       )}
       guideItems={[
         '바닥에 놓인 짧은 경사판(2 m)과 긴 경사판(5 m)을 직접 3D에서 끌어 출입문에 연결하거나 옮길 수 있어요.',
         '화물 수레를 잡고 출입문 쪽으로 밀어 올려 보세요. 중간에 손을 놓으면 중력으로 굴러 내려와 바닥을 계속 구르거나 넘어질 수 있어요.',
-        '판을 바꿀 때는 수레 바로 세우기로 출발점에 되돌리세요. 두 판의 높이는 같아요.',
+        '판을 바꿀 때는 수레 바로 세우기로 출발점에 되돌리세요. 두 판의 높이는 같아요. 1·2는 판 놓기, 좌우 방향키는 수레 밀기와 당기기예요. 1칸은 5 N이에요.',
         '아래로 끄는 힘은 중력 중 경사면을 따라 작용하는 성분이에요. 손으로 민 최대 힘은 얼마나 빨리 미는지에 따라서도 달라져요.',
       ]}
       logItems={[

@@ -203,9 +203,13 @@ export function createCargoPushState(saved = {}) {
   const emptyStartForce = Number.isFinite(s.emptyStartForce) ? s.emptyStartForce : null;
   const heavyStartForce = Number.isFinite(s.heavyStartForce) ? s.heavyStartForce : null;
   return {
+    cargoTrials: {...s.cargoTrials},
+    emptyBin: s.emptyBin,
+    heavyBin: s.heavyBin,
     emptySample: finite(s.emptySample,null),
     heavySample: finite(s.heavySample,null),
     booksLoaded: s.booksLoaded ?? (heavyStartForce !== null),
+    bookBin: s.bookBin === 'empty' ? 'empty' : 'heavy',
     doorAngle,
     drawerExt,
     doorMoved: Boolean(s.doorMoved || doorAngle >= CABINET.doorOpenThreshold),
@@ -227,7 +231,7 @@ export function readCargoPush(state) {
   return {
     doneCount,
     totalCount: 4,
-    ready: doneCount === 4,
+    ready: doneCount === 4 && (!state.emptyBin && !state.heavyBin || state.emptyBin !== state.heavyBin),
     forceDifference: state.emptyStartForce !== null && state.heavyStartForce !== null
       ? Math.max(0, state.heavyStartForce - state.emptyStartForce)
       : null,

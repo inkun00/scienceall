@@ -1,3 +1,4 @@
+import { benchRenderer, tiledWall, liveInstrument } from './benchTools.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -77,7 +78,7 @@ export async function createCargoPushScene(canvas) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#d2e0de');
@@ -199,11 +200,7 @@ export async function createCargoPushScene(canvas) {
   const wallTile = material('#a7bab6', 0.04, 0.68);
   const steel = material('#6f848c', 0.42, 0.38);
   box(scene, 13.5, 3.4, 0.14, 0, 1.55, -1.68, wallBase);
-  for (let x = -7; x <= 7; x++) {
-    for (let y = 0; y < 5; y++) {
-      box(scene, 0.975, 0.495, 0.04, x + (y % 2) * 0.5, 0.25 + y * 0.515, -1.59, wallTile);
-    }
-  }
+  tiledWall(scene,wallTile,resources,{rows:6, size:.988, z:-1.59});
   box(scene, 13.5, 0.1, 0.14, 0, 0.05, -1.55, steel);
 
   // Wall-mounted 3rd-grade Force Gauge Display (산마루 힘 눈금판 — 칸 단위!)
@@ -300,8 +297,8 @@ export async function createCargoPushScene(canvas) {
   plaque(cabNode, '산마루 보관함', 0.86, 0.16, 0, CABINET.height + 0.02, CABINET.halfD + 0.066, '#f4edd6', '#213a43', 50);
   plaque(doorHinge, '밀어서 열기', 0.56, 0.14, 0.55, 0.22, 0.044, '#f9f3e1', '#3b2c1d', 52);
   plaque(drawerSlide, '당겨서 열기', 0.54, 0.13, 0, -0.10, 0.425, '#eef6f8', '#1d3c47', 50);
-  plaque(emptyCrate, '빈 상자', 0.54, 0.17, 0, 0.03, 0.428, '#fbf4df', '#233840', 60);
-  plaque(heavyCrate, '책 상자', 0.54, 0.17, 0, 0.03, 0.428, '#fbf4df', '#233840', 60);
+  plaque(emptyCrate, 'A 상자', 0.54, 0.17, 0, 0.03, 0.428, '#fbf4df', '#233840', 60);
+  plaque(heavyCrate, 'B 상자', 0.54, 0.17, 0, 0.03, 0.428, '#fbf4df', '#233840', 60);
 
   // Store drawer base local Z from Blender export
   const drawerBaseZ = drawerSlide.position.z;
@@ -374,6 +371,8 @@ export async function createCargoPushScene(canvas) {
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
 
+  const draw = benchRenderer(renderer,scene,camera);
+  const displayForce = liveInstrument(canvas);
   function render(frame) {
     const b = frame.bookPose;
     books.position.set(b.x,b.y,b.z);
@@ -429,10 +428,14 @@ export async function createCargoPushScene(canvas) {
       Boolean(frame.boardMoving),
     );
 
-    renderer.render(scene, camera);
+    displayForce(`${frame.boardTarget} · ${forceToMarks(frame.boardForce).toFixed(1)}칸`);
+    const pose = [frame.doorAngle,frame.drawerExt,b.x,b.y,b.z,frame.empty.x,frame.empty.z,
+      frame.heavy.x,frame.heavy.z,frame.boardForce].map(n=>n.toFixed(4));
+    draw([pose,frame.highlight,frame.boardTarget,frame.boardStatus,frame.boardMoving], Boolean(frame.hand3d));
   }
 
   function dispose() {
+    draw.dispose();
     cameraRig.dispose();
     observer.disconnect();
     for (const r of [glbRoot, handRoot, books, emptyCrate, heavyCrate, cabNode]) {

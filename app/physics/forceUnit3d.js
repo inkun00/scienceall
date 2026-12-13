@@ -27,12 +27,29 @@ export function balanceTorque(loads, leftNotch = 4, rightNotch = 4) {
   return { leftMass, rightMass, torque, direction: Math.sign(torque) };
 }
 
+// A loose weight rolling on the bench cannot affect a reading. Include
+// approaching weights and the rim (outer radius + radius of the weight).
+export function canLoadDish(point, radius, pan) {
+  return point.y + radius >= pan.y - .812 &&
+    Math.hypot(point.x-pan.x, point.z-pan.z) < .39 + radius;
+}
+
+// The hand uprights a gripped weight in WORLD space. A yawed cylinder's
+// local Euler angles are not the axes about which Rapier takes angular speeds.
+export function gripAngularVelocity({x,y,z,w}, spin) {
+  const ux = 2*(x*y-z*w), uy = 1-2*(x*x+z*z), uz = 2*(y*z+x*w);
+  const s = Math.hypot(ux,uz);
+  if (s < 1e-7) return {x:uy < 0 ? 14 : 0, y:spin*.45, z:0};
+  const rate = Math.min(14, 26*Math.atan2(s,uy)) / s;
+  return {x:-uz*rate, y:spin*.45, z:ux*rate};
+}
+
 export function stepBalanceBeam({ angle, omega, torque, dt = 1 / 60 }) {
   const maxAngle = 0.24;
   const target = clamp(torque * 0.048, -maxAngle, maxAngle);
-  const stiffness = 34;
-  const damping = 5.4;
-  const alpha = stiffness * (target - angle) - damping * omega;
+  // Damped beam with a limited initial angular acceleration. At the outer
+  // notch (1.52 m) the descending dish must not outrun its free-falling load.
+  const alpha = clamp(25 * (target - angle) - 8.4 * omega, -3.65, 3.65);
   const nextOmega = omega + alpha * dt;
   const nextAngle = clamp(angle + nextOmega * dt, -maxAngle, maxAngle);
   return {

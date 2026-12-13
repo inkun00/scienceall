@@ -1,3 +1,4 @@
+import { forceReady } from '../physics/forceEvidence.js';
 import { siteFor } from './fieldSites.js';
 import React from 'react';
 import { gasPilotKey } from '../storage.js';
@@ -329,30 +330,35 @@ const earthSeaUnit3DLabs = {
 
 const forceUnit3DLabs = {
   'g3-1-force/move': {
+    isReady: forceReady.move,
     title: '산마루 화물창고 실험대',
-    prompt: '문을 밀고 서랍을 당겨 보세요. 오른쪽 상자에 책을 싣고 두 상자를 움직여 힘을 비교하세요.',
+    prompt: '문을 밀고 서랍을 당겨 보세요. 한 상자에 책을 싣고 두 상자를 움직여 힘을 비교하세요.',
     mode: '3D',
     Component: CargoPushLab,
   },
   'g3-1-force/level': {
+    isReady: forceReady.level,
     title: '산마루 무게 검사대',
-    prompt: '접시를 저울대 양끝에 건 뒤 추를 올려 수평과 기울기를 비교하세요.',
+    prompt: '두 접시를 같은 칸에 걸고 양쪽에 추를 올려 수평과 두 방향 기울기를 관찰하세요.',
     mode: '3D',
     Component: Balance3DLab,
   },
   'g3-1-force/spring': {
+    isReady: forceReady.spring,
     title: '산마루 용수철저울',
     prompt: '스탠드에 저울을 걸고 천과 쇠 꾸러미를 하나씩 달아 눈금을 비교하세요.',
     mode: '3D',
     Component: Spring3DLab,
   },
   'g3-1-force/lever': {
+    isReady: forceReady.lever,
     title: '산마루 화물 점검구',
     prompt: '받침대와 긴 막대를 놓고 반대쪽 손잡이를 눌러 무거운 뚜껑을 들어 올려 보세요.',
     mode: '3D',
     Component: Lever3DLab,
   },
   'g3-1-force/ramp': {
+    isReady: forceReady.ramp,
     title: '산마루 경사로 출입문',
     prompt: '가파른 길과 완만한 길에서 화물 수레를 직접 밀어 올려 필요한 힘을 비교해 보세요.',
     mode: '3D',
