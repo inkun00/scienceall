@@ -2,7 +2,7 @@ import React from 'react';
 import { Check, Crosshair, RotateCcw, ScanSearch } from 'lucide-react';
 import './research-strip.css';
 
-export function ResearchStrip({ steps, controls, closeLabel, resetLabel, badge }) {
+export function ResearchStrip({ steps, controls, closeLabel, resetLabel, resetTitle = '관찰 기록을 남기고 기구만 되돌려요', badge }) {
   const count = steps.filter(([,done]) => done).length;
   return <>
     <div className="research-progress" aria-label="퀘스트 관찰 목표">
@@ -18,7 +18,7 @@ export function ResearchStrip({ steps, controls, closeLabel, resetLabel, badge }
     <div className="research-view" role="group" aria-label="기구 살펴보기">
       <button type="button" onClick={()=>controls.current?.closeView?.()}><ScanSearch/>{closeLabel}</button>
       <button type="button" onClick={()=>controls.current?.resetCamera?.()}><Crosshair/>시점 초기화</button>
-      {resetLabel && <button type="button" title="관찰 기록을 남기고 기구만 되돌려요"
+      {resetLabel && <button type="button" title={resetTitle}
         onClick={()=>controls.current?.resetApparatus?.()}><RotateCcw/>{resetLabel}</button>}
     </div>
   </>;

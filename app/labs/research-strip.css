@@ -58,3 +58,37 @@
   .workbench.is-maximized .research-view button { width:100%; min-height:30px; }
   .workbench.is-maximized .research-view svg { display:none; }
 }
+
+.research-scene .animal-photo-loupe {
+  grid-area: 2/1;
+  width: min(98%, 448px);
+  top:50%;
+  gap:6px;
+}
+.research-scene .photo-pair {
+  display:flex;
+  gap:clamp(8px,3cqw,20px);
+  align-items:center;
+  justify-content:center;
+}
+.research-scene .photo-pair .animal-photo-loupe-lens {
+  width:clamp(112px,43cqw, min(214px,27dvh));
+  height:clamp(112px,43cqw, min(214px,27dvh));
+  box-sizing:border-box;
+}
+.research-scene .photo-pair figure {
+  width:clamp(90px,35cqw, min(174px,25dvh));
+  margin:0;
+  color:#fff9dd;
+  background:#142f32;
+  border:2px solid #f0c573;
+  border-radius:9px;
+  box-shadow:0 5px 14px #0005;
+  overflow:hidden;
+}
+.research-scene .photo-pair img { display:block; width:100%; height:auto; }
+.research-scene .photo-pair figcaption { font-size:12px; font-weight:700; text-align:center; padding:3px; }
+.research-scene .animal-photo-loupe-tag { white-space:normal; text-align:center; }
+@media (max-height:500px) {
+  .workbench.is-maximized .research-scene .animal-photo-loupe { grid-area:1/1; }
+}

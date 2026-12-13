@@ -247,6 +247,16 @@ export function paddleForce(areaCm2, slipMs) {
   return .5 * 1000 * areaCm2 / 10000 * slipMs * Math.abs(slipMs);
 }
 
+// A one-second motor cycle. Sweep 38 cm in 0.38 s, lift completely
+// before the return, then lower in place. Linear timing is an ideal drive.
+export function motorStroke(t) {
+  const u=t%1;
+  if (u<=.38) return { x:-u, height:.60 };
+  if (u<=.50) return { x:-.38, height:.60+.42*(u-.38)/.12 };
+  if (u<=.88) return { x:u-.88, height:1.02 };
+  return { x:0, height:1.02-.42*(u-.88)/.12 };
+}
+
 export function bladeLoad(areaCm2, bladeSpeed, sledSpeed, submerged) {
   return paddleForce(areaCm2 * clamp(submerged, 0, 1), bladeSpeed - sledSpeed);
 }

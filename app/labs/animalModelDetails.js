@@ -114,7 +114,7 @@ export function detailLand(mole,rabbit,worm) {
   paint(mole.getObjectByName('MoleHead'),'#413732',.91);
 }
 
-export function detailAquarium(fish,duck,butterfly,probe) {
+export function detailAquarium(fish,duck,butterfly) {
   const tail = fish.getObjectByName('FishTail');
   replace(tail,'FishTailTop');
   replace(tail,'FishTailBot');
@@ -149,14 +149,7 @@ export function detailAquarium(fish,duck,butterfly,probe) {
     }
     ridge(butterfly,'#362018',.002,[.107,.012,0],[.145,.042,.025*side],[.18,.055,.05*side]);
   }
-  const grip=probe.getObjectByName('ProbeGrip');
-  grip.scale.x *= 1.65;
-  grip.scale.z *= 1.65;
-  paint(grip,'#05777a');
-  for(let i=0;i<4;i++) {
-    const a = i*Math.PI/2;
-    oval(probe.getObjectByName('ProbeRotor'),'#e66c24',[.031*Math.cos(a),.031*Math.sin(a),0],[.018,.007,.004]).rotation.z=a;
-  }
+
 }
 
 function coat(mesh, base, belly, tip, tailLength) {
@@ -236,4 +229,35 @@ export function detailPaddles(bare,glove,sled) {
   const grip=sled.getObjectByName('SledKnob');
   grip.scale.multiplyScalar(1.6);
   paint(grip,'#532612');
+}
+
+// Three's material clone does not copy shader hooks. Keep the moving animal's
+// own pigment coordinates and add overlapping scales or feather vanes at close range.
+export function coatSpecimen(mesh, part) {
+  const base=mesh.material, m=base.clone();
+  if (!mesh.name.endsWith(' surface') || !m.vertexColors || m.transparent) return m;
+  const relief = part==='fish' ? `
+    vec2 tile = hidePosition.xy * vec2(31., 26.);
+    tile.x += .5 * mod(floor(tile.y),2.);
+    vec2 cell = fract(tile) - .5;
+    float seam = abs(cell.x - .63 * cell.y*cell.y + .23);
+    float blend = smoothstep(.0,.12,seam);
+    diffuseColor.rgb *= .82+.18*blend;
+    diffuseColor.rgb += vec3(.09,.13,.14)*(1.-smoothstep(.05,.23,abs(cell.x+.04)))*
+      smoothstep(.05,.31,hidePosition.y);` : part==='duck' ? `
+    vec2 vane = vec2(hidePosition.x-hidePosition.y*.6,hidePosition.y)*vec2(18.,31.);
+    vane.x+=.5*mod(floor(vane.y),2.);
+    vec2 edge=fract(vane)-.5;
+    float filaments=sin(21.*(edge.x-.35*abs(edge.y)));
+    diffuseColor.rgb*=.97+.05*filaments+.08*smoothstep(.23,.47,abs(edge.y));` : '';
+  m.customProgramCacheKey=()=>base.customProgramCacheKey()+'-bench-'+part;
+  m.onBeforeCompile=(shader,renderer)=>{
+    base.onBeforeCompile(shader,renderer);
+    if (relief && shader.fragmentShader.includes('varying vec3 hidePosition;')) {
+      shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+        relief+'\n#include <roughnessmap_fragment>');
+    }
+  };
+  if(part==='fish' || part==='frog' || part==='snail') m.roughness=.45;
+  return m;
 }

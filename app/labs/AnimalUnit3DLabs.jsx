@@ -1,3 +1,5 @@
+import { ResearchStrip } from './ResearchStrip.jsx';
+import { animalGoals } from '../physics/animalEvidence.js';
 import { InstrumentDial } from './InstrumentDial.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
@@ -6,7 +8,7 @@ import { CLASSIFY_SPECIMENS, HABITAT_SPECS, LAND_ANIMALS, WATER_AIR_ANIMALS } fr
 import './air-scale-lab.css';
 
 function Animal3DShell({
-  mountName,
+  mountName, quest, closeLabel, resetTitle,
   ariaLabel,
   loadingText,
   value = {},
@@ -87,7 +89,7 @@ function Animal3DShell({
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />
       ) : (
-        <div className="air-scale-surface">
+        <div className="air-scale-surface research-scene animal-lab">
           <canvas
             ref={canvas}
             tabIndex={0}
@@ -101,17 +103,8 @@ function Animal3DShell({
             }}
           />
           {overlay}
-          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{badge}</span>}
-          {phase === 'ready' && (
-            <div className="lab-3d-overlay-btns">
-              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetApparatus?.()}>
-                {resetLabel}
-              </button>
-              <button type="button" className="lab-3d-reset-cam" onClick={() => controlsRef.current?.resetCamera?.()}>
-                시점 초기화
-              </button>
-            </div>
-          )}
+          <ResearchStrip controls={controlsRef} steps={animalGoals(quest,value)}
+            badge={badge} closeLabel={closeLabel} resetLabel={resetLabel} resetTitle={resetTitle}/>
           {phase !== 'ready' && <div className="air-scale-overlay" role="status">{loadingText}</div>}
         </div>
       )}
@@ -134,6 +127,16 @@ function Animal3DShell({
   );
 }
 
+// Keep the actual specimen under the crosshair. The image aspect ratio
+// and the offset of the animal in each source photograph are different.
+function photoPosition(info) {
+  const [x,y,aspect]={dragonfly:[.558,.415,1181/1280],snail:[.508,.515,.75],
+    frog:[.485,.613,.75]}[info.id];
+  const center=(v,scale)=>Math.min(100,Math.max(0,(scale*v-.5)*100/(scale-1))).toFixed(1)+'%';
+  const m=info.magnification;
+  return center(x+info.offsetX*.34,m)+' '+center(y+info.offsetY*.32,m*aspect);
+}
+
 export function AnimalClassify3DLab({ value = {}, change }) {
   const sorted = value.sorted ?? {};
   const [mag, setMag] = useState(value.setting ?? 3);
@@ -151,10 +154,8 @@ export function AnimalClassify3DLab({ value = {}, change }) {
       return;
     }
     if (loupeLensRef.current) {
-      const posX = (50 + info.offsetX * 36).toFixed(1);
-      const posY = (50 + info.offsetY * 36).toFixed(1);
       loupeLensRef.current.style.backgroundSize = `${info.magnification * 100}%`;
-      loupeLensRef.current.style.backgroundPosition = `${posX}% ${posY}%`;
+      loupeLensRef.current.style.backgroundPosition = photoPosition(info);
     }
     if (info.id !== lastInspectIdRef.current || info.magnification !== lastMagRef.current) {
       lastInspectIdRef.current = info.id;
@@ -165,7 +166,7 @@ export function AnimalClassify3DLab({ value = {}, change }) {
 
   return (
     <Animal3DShell
-      mountName="mountClassify3D"
+      mountName="mountClassify3D" quest="classify" closeLabel="표본 확대" resetTitle="분류를 다시 해요. 돋보기 관찰은 남아요."
       ariaLabel="잠자리, 달팽이, 개구리 표본과 돋보기, 두 분류 상자가 놓인 3차원 관찰대"
       loadingText="동물 관찰실 분류대를 준비하고 있어요…"
       value={value}
@@ -173,24 +174,27 @@ export function AnimalClassify3DLab({ value = {}, change }) {
       extraOptions={{ onInspect: handleInspect.current }}
       overlay={inspect && (
         <div className="animal-photo-loupe" role="region" aria-label={`${inspect.label} 실제 사진 ${inspect.magnification}배 확대`}>
-          <div
-            ref={loupeLensRef}
-            className="animal-photo-loupe-lens"
-            style={{
-              backgroundImage: `url('${inspect.photoUrl}')`,
-              backgroundSize: `${inspect.magnification * 100}%`,
-              backgroundPosition: `${(50 + inspect.offsetX * 36).toFixed(1)}% ${(50 + inspect.offsetY * 36).toFixed(1)}%`,
-            }}
-          >
-            <span className="animal-photo-loupe-cross" aria-hidden="true" />
+          <div className="photo-pair">
+            <div ref={loupeLensRef} className="animal-photo-loupe-lens"
+              style={{
+                backgroundImage: `url('${inspect.photoUrl}')`,
+                backgroundSize: `${inspect.magnification * 100}%`,
+                backgroundPosition: photoPosition(inspect),
+              }}>
+              <span className="animal-photo-loupe-cross" aria-hidden="true" />
+            </div>
+            <figure>
+              <img alt={inspect.label+' 전체 모습'} src={inspect.photoUrl} />
+              <figcaption>전체 모습</figcaption>
+            </figure>
           </div>
           <div className="animal-photo-loupe-tag">
-            <strong>🔍 {inspect.label} 실제 사진 ({inspect.magnification}배)</strong>
+            <strong>{inspect.label} 실사진 {inspect.magnification}배</strong>
             <span>날개 {inspect.wings}장 · 다리 {inspect.legs}개</span>
           </div>
         </div>
       )}
-      defaultHint="돋보기를 들어 동물 위에 대면 화면 가운데에 실제 동물 사진이 배율과 위치에 따라 확대되어 보여요!"
+      defaultHint="돋보기를 들어 동물 위에 대면 실제 동물 사진이 배율과 위치에 따라 확대되어 보여요!"
       toolbar={(controlsRef) => (
         <div className="g31-controls" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
@@ -240,12 +244,12 @@ export function LandAnimals3DLab({ value = {}, change }) {
   const records = value.records ?? {};
   return (
     <Animal3DShell
-      mountName="mountLand3D"
-      ariaLabel="숲길과 땅속 단면 수조 속 두더지, 토끼, 지렁이와 운동 추적기 3차원 관찰대"
+      mountName="mountLand3D" quest="land" closeLabel="동물 확대"
+      ariaLabel="숲길과 땅속 단면 수조 속 두더지, 토끼, 지렁이와 관찰 카메라 3차원 관찰대"
       loadingText="숲길과 땅속 단면 관찰대를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="운동 추적기를 끌어 두더지·토끼·지렁이 위에 놓고 동물을 눌러 움직임을 관찰해 보세요. 지렁이 모형은 5배로 확대했어요."
+      defaultHint="동물을 누르면 움직여요. 기록하려면 카메라를 동물 위로 끌어 놓고 다시 누르세요. 지렁이 모형은 5배예요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" aria-label="관찰할 땅 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
           <EffortDial controls={controlsRef} value={value} />
@@ -262,9 +266,9 @@ export function LandAnimals3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '추적기를 연결하고 세기를 조절한 뒤 동물을 누르세요. 측정 중 바꾼 세기는 다음 측정에 적용돼요.',
-        '앞쪽에 놓인 청록색 운동 추적기를 들어 땅속 두더지, 풀밭 토끼, 지렁이 가까이 대고 놓아 보세요.',
-        '두더지의 넓은 앞발 굴착, 토끼의 뒷다리 도약, 지렁이의 마디 움직임을 3D 단면에서 직접 관찰할 수 있어요.',
+        '세기를 바꿔도 촬영 중인 움직임은 그대로예요. 다음 움직임부터 달라져요.',
+        '앞쪽의 카메라를 동물 위에서 놓으면 고정대에 걸리고 그 동물을 추적해요. 지렁이의 이동 거리는 확대 전 기준이에요.',
+        '카메라로 위치를 비교해 이동 거리를 구해요. 두더지의 파기 힘은 움직임 세기로 계산한 모형 값이에요.',
       ]}
       logItems={Object.values(LAND_ANIMALS).map((a) => ({
         label: a.label,
@@ -278,12 +282,12 @@ export function WaterAirAnimals3DLab({ value = {}, change }) {
   const records = value.records ?? {};
   return (
     <Animal3DShell
-      mountName="mountWaterAir3D"
-      ariaLabel="유리 수조 속 물고기, 수면 위 오리, 공중 나비와 유속 센서 3차원 관찰대"
+      mountName="mountWaterAir3D" quest="water-air" closeLabel="동물 확대"
+      ariaLabel="유리 수조 속 물고기, 수면 위 오리, 공중 나비와 관찰 카메라 3차원 관찰대"
       loadingText="수면 위·아래 생태 수조를 준비하고 있어요…"
       value={value}
       change={change}
-      defaultHint="유속 센서를 물고기·오리·나비 위에 놓고 동물을 눌러 지느러미·물갈퀴·날개의 움직임을 관찰해 보세요."
+      defaultHint="동물을 눌러 물갈퀴와 날개를 보세요. 기록하려면 카메라를 동물 위로 끌어 놓고 다시 누르세요."
       toolbar={(controlsRef) => (
         <div className="g31-controls" aria-label="관찰할 동물 선택" style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
           <EffortDial controls={controlsRef} value={value} />
@@ -300,13 +304,13 @@ export function WaterAirAnimals3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '센서를 연결하고 세기를 조절한 뒤 동물을 누르세요. 세기가 약하면 나비가 더 올라가지 못해요. 힘 눈금은 나비의 작은 힘을 확대해 보여 줘요.',
-        '유속 센서를 마우스로 들어 물속 물고기, 수면 오리, 공중 나비 가까이 가져가 놓아 보세요.',
+        '카메라를 놓고 동물을 누르면 고정된 시야 안에서 이동 거리를 재요. 나비의 작은 힘은 따로 확대했어요.',
+        '카메라를 옮기거나 다른 동물을 선택하면 촬영이 끊겨요. 끝까지 촬영한 기록만 남아요. 힘은 모형으로 계산한 값이에요.',
         '카메라를 회전해 수면 아래에서 오리의 물갈퀴가 물을 미는 모습과 물고기의 꼬리지느러미를 자세히 볼 수 있어요.',
       ]}
       logItems={Object.values(WATER_AIR_ANIMALS).map((a) => ({
         label: a.label,
-        val: records[a.id] ? `${Math.round((records[a.id].effort ?? 1)*100)}% · ${records[a.id].distCm} cm · ${a.id === 'butterfly' ? '상승 '+records[a.id].riseCm+' cm' : '힘 '+records[a.id].pushMarks+'칸'}` : '관찰 전',
+        val: records[a.id] ? `${Math.round((records[a.id].effort ?? 1)*100)}% · ${records[a.id].distCm} cm · ${a.id === 'butterfly' ? '상승 '+records[a.id].riseCm+' cm' : '모형 힘 '+records[a.id].pushMarks+'칸'}` : '관찰 전',
       }))}
     />
   );
@@ -316,7 +320,7 @@ export function AnimalHabitats3DLab({ value = {}, change }) {
   const scouted = value.scouted ?? [];
   return (
     <Animal3DShell
-      mountName="mountHabitats3D"
+      mountName="mountHabitats3D" quest="habitats" closeLabel="발·귀 확대" resetTitle="세 동물을 꺼내 서식지 배치를 다시 해요."
       ariaLabel="바위산, 극지방, 사막 3차원 서식지 지형과 사막여우, 산양, 북극여우 모형"
       loadingText="3대 서식지 디오라마를 준비하고 있어요…"
       value={value}
@@ -340,7 +344,7 @@ export function AnimalInvention3DLab({ value = {}, change }) {
 
   return (
     <Animal3DShell
-      mountName="mountInvention3D"
+      mountName="mountInvention3D" quest="invention" closeLabel="장갑 확대"
       ariaLabel="생체모방 수영 수조, 레일 썰매, 맨손과 물갈퀴 장갑 모형 3차원 시험대"
       loadingText="생체모방 수영 시험 수조를 준비하고 있어요…"
       value={value}

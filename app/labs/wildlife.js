@@ -12,7 +12,7 @@ function sculpt(name){
   root.name='Living:'+name;
   const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,side:T.DoubleSide});
   // Fine pigment variation is anchored to the mesh, so it moves with the limb.
-  const furred=['rabbit','goral','arctic','fennec'].includes(name);
+  const furred=['rabbit','goral','arctic','fennec','mole'].includes(name);
   finish.customProgramCacheKey=()=>furred?'coat-1':'skin-1';
   finish.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 hidePosition;\n'+shader.vertexShader
@@ -176,6 +176,51 @@ function rabbit(k){
   });
 }
 
+function mole(k) {
+  const {root:r,profile,joint,oval,branch,vein,eye,motion,fur,patch}=k;
+  profile(r,0x372d29,[[-.48,.18,.021,.024],[-.41,.21,.115,.13],[-.22,.23,.191,.205],
+    [.051,.23,.198,.214],[.208,.194,.166,.159],[.25,.18,.103,.122]],0x65564a);
+  fur(r,[0x312825,0x463934,0x685346],-.079,.229,0,.366,.189,.204,740,.032);
+  const head=joint(r,'Snout',.18,.205,0);
+  profile(head,0x382f2e,[[-.103,0,.03,.05],[-.015,.024,.153,.169],
+    [.142,.014,.119,.135],[.241,-.014,.065,.089],[.305,-.025,.035,.063]],0x805f51);
+  oval(head,0xc38c79,.309,-.023,0,.043,.041,.063);
+  vein(r,0x644e4a,[[-.41,.17,0],[-.53,.129,0],[-.61,.091,.04],[-.671,.11,.091]],.018);
+  for(const s of sides) {
+    eye(head,.134,.051,.123*s,.011);
+    oval(head,0x724439,.34,-.011,.025*s,.009,.012,.011);
+    for(let i=0;i<5;i++) vein(head,0xe9d4b5,[[.243,.003-i*.009,s*.063],
+      [.264-.012*i,-.016,s*.105],[.285-.025*i,-.051+i*.018,s*.177]],.0017);
+    const paw=joint(r,'Digging paw '+s,.124,.204,.118*s);
+    branch(paw,0x594039,[0,0,0],[-.07,-.046,.094*s],.069,.078);
+    branch(paw,0xad7360,[-.07,-.046,.094*s],[.076,-.075,.114*s],.067,.055);
+    oval(paw,0xc18472,.101,-.075,.133*s,.098,.102,.031);
+    for(let j=-2;j<=2;j++) {
+      const tip=[.241-.016*j*j,-.093+.053*j,.162*s];
+      branch(paw,0xc28f79,[.122,-.071+.026*j,.137*s],tip,.025,.014);
+      const bend=[tip[0]+.041,tip[1]-.005,.156*s];
+      branch(paw,0xd6bea3,tip,bend,.015,.011);
+      branch(paw,0xf7e6c2,bend,[bend[0]+.027,bend[1]-.023,.149*s],.011,.001);
+      if(j<2)patch(paw,0xb57d6f,[[.105,-.059,.147*s],tip,[.208,-.04+.053*j,.159*s]]);
+    }
+    const rear=joint(r,'Hind paw '+s,-.269,.134,.135*s);
+    oval(rear,0x604942,0,-.018,0,.095,.096,.067);
+    branch(rear,0x875645,[.008,0,0],[-.052,-.115,.021*s],.041,.017);
+    for(let j=-2;j<=2;j++)branch(rear,0xc48b71,[-.05,-.113,.021*s],[.036-.007*j*j,-.118,(.019+.013*j)*s],.008,.004);
+    motion((t,power)=>{
+      const phase=(t*2.5)%1;
+      const sweep=phase<.38?-1+phase/.38*1.55:.55-(phase-.38)/.62*1.55;
+      paw.rotation.y=s*(power ? -.69+sweep*1.04 : -.29+.017*sin(3*t));
+      paw.rotation.z=power?sweep*.18:0;
+      rear.rotation.z=power ? .086*sin(5*Math.PI*t+s):0;
+    });
+  }
+  motion((t,power)=>{
+    head.rotation.y=(power ? .16:.06)*sin(8.5*t);
+    head.rotation.z=-.04+.048*cos(6*t);
+  });
+}
+
 function mammal(k,kind){
   const {root:r,profile,oval,branch,eye,joint,motion,fur,vein}=k;
   const goat=kind==='goral',fox=kind==='fennec',snow=kind==='arctic';
@@ -215,11 +260,25 @@ function mammal(k,kind){
     }
     for(const i of sides){
       const x=.326*i,z=.128*s;
-      const h=y*.48;
-      oval(r,c,x,y*.76,z,.109,y*.461,.086,i*.197);
+      const h=y*.53;
+      oval(r,c,x,y*.83,z,i===-1 ? .112:.087,y*.363,.081,i*.197);
       branch(r,c,[x,h+.071,z],[x+.056*i,.164,z],.058,.032);
       branch(r,goat?0x443a30:c,[x+.056*i,.164,z],[x+.047*i,.059,z],.033,.028);
-      for(const toe of sides)oval(r,goat?0x25211c:down,x+.047*i+.028,.039,z+toe*.019,.062,.04,.02,.19);
+      if(goat) {
+        for(const toe of sides){
+          const dz=toe*.035;
+          oval(r,0x1f1d1c,x+.047*i+.026,.044,z+dz,.079,.047,.027,-.21,-.16*toe);
+          branch(r,0x6a5541,[x+.047*i+.004,.063,z+dz],[x+.047*i+.08,.047,z+dz*1.18],.009,.004);
+        }
+      } else {
+        const px=x+.047*i;
+        oval(r,down,px+.021,.056,z,.077,.05,.058);
+        for(let j=-1.5;j<=1.5;j++){
+          const toe=px+.077-.006*j*j;
+          oval(r,down,toe,.029,z+j*.028,.034,.026,.016);
+          branch(r,0x594a3d,[toe+.023,.03,z+j*.028],[toe+.037,.018,z+j*.028],.007,.002);
+        }
+      }
     }
     motion(t=>ear.rotation.x=s*((goat?.91:.34)+.094*sin(t*2+s)));
   }
@@ -293,12 +352,22 @@ function duck(k){
     const foot=joint(r,'Webbed foot '+s,-.152,-.062,s*.099);
     const hub=[-.056,-.152,.016*s];
     branch(foot,0xe99724,[0,0,0],hub,.021,.016);
-    const toe=i=>[.139-.019*abs(i),-.194,(i*.089+.025)*s];
+    const web=joint(foot,'Toe fan '+s,...hub);
+    const toe=i=>[.198-.031*abs(i),-.032,(i*.101+.009)*s];
     for(let i=-1;i<=1;i++){
-      if(i<1)patch(foot,0xe88c25,[hub,toe(i),[.103,-.185,(i+.5)*.089*s],toe(i+1)]);
-      branch(foot,0xf9ad38,hub,toe(i),.012,.003);
+      if(i<1)patch(web,0xde7317,[[0,0,0],toe(i),[.155,-.027,((i+.5)*.101+.009)*s],toe(i+1)]);
+      branch(web,0xffb338,[0,0,0],toe(i),.012,.005);
     }
-    motion((t,effort)=>foot.rotation.z=-.26+s*.66*sin(4.8*t+effort));
+    // Spread the web during the backward power stroke. A pitched,
+    // narrower web presents less area on its way back to the breast.
+    motion((t,effort)=>{
+      const a=4.8*t+effort;
+      const push=(1+s*cos(a))*.5;
+      foot.rotation.z=-.15-s*.66*sin(a);
+      foot.rotation.y=.22*s;
+      web.rotation.z=-.28-push*.96;
+      web.scale.z=.44+.66*push;
+    });
   }
   vein(r,0x192421,[[-.535,.214,0],[-.597,.25,0],[-.545,.293,0],[-.531,.266,0]],.014);
   motion(t=>{head.rotation.y=.29*sin(t*1.29);head.rotation.z=-.09+.07*sin(t*2.17);});
@@ -507,6 +576,7 @@ export function wildlife(kind){
   const k=sculpt(kind);
   switch(kind){
     case 'rabbit':rabbit(k);break;
+    case 'mole':mole(k);break;
     case 'fennec':case 'arctic':case 'goral':mammal(k,kind);break;
     case 'frog':frog(k);break;
     case 'snail':snail(k);break;
@@ -524,7 +594,7 @@ export function wildlife(kind){
 
 // Fit a detailed body to the existing specimen's local space. Keep the named
 // parent, sensors and physics bodies, so saved measurements use the same frame.
-export function dress(node,kind,yaw=0){
+export function dress(node,kind,yaw=0,floorY){
   if(!node)return ()=>{};
   node.updateWorldMatrix(true,true);
   const inverse=node.matrixWorld.clone().invert(),bounds=new T.Box3();
@@ -547,7 +617,7 @@ export function dress(node,kind,yaw=0){
   const scale=span(bounds)/span(b);
   frame.scale.setScalar(scale);
   frame.position.copy(bounds.getCenter(v())).addScaledVector(b.getCenter(v()),-scale);
-  frame.position.y=kind==='duck'?0:bounds.min.y-b.min.y*scale;
+  frame.position.y=kind==='duck'?0:(floorY??bounds.min.y)-b.min.y*scale;
   node.add(frame);
   return (time,effort)=>rig.animate(time,effort);
 }

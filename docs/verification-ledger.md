@@ -839,3 +839,43 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 | ramp | 충족 | 충족 | 충족 | 충족 | 수레 먼저 이동, 겹침만 차단. 긴 판 먼저 도착 가능, 밀기와 중력 성분 분리, 2/2 |
 
 증거 `root-f5{,t,roll,perf}.log`, `sv-5{m,p,ghost}.log`, `lab-u5{roll,reg,g}.log`, `freedom-*-v5.log`, `gd-f5{,-resume}.log`와 대응 화면. 550 XP와 기지 복원 후 다음 단원 안내. 현재 **5/149**. 다음은 02/32 g3-1-animals 다섯 활동. 전체 전까지 원격 배포 보류.
+
+### 02/32 · g3-1-animals 동물의 생활 · 5개
+
+기존 [활동별 사진·모형 출처](./g3-animals-qa.md), [Labster 생물 다양성](https://www.labster.com/simulations/biodiversity), [Vernier 영상 분석](https://www.vernier.com/blog/five-tips-for-collecting-high-quality-video-to-analyze-in-vernier-video-analysis/), [실물 소형 카메라](https://helpguide.sony.net/dsc/1910/v1/en/print.pdf#page=12), [유체 항력](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/), [두더지](https://animaldiversity.org/accounts/Talpa_europaea/), [사막여우](https://nationalzoo.si.edu/animals/news/how-does-fennec-fox-survive-desert-and-other-questions-answered) 대조. 기존 5개 PC 직접 완료(root-a0p.log). 카메라 없는 관찰이 막히고 나비에 유속 센서가 따라감. 정지 1.15초 69~70프레임(root-a0{,t}perf.log).
+
+#### 1차 · 트리 `4183e812e171df2a99326aa2dc27a436f011e034`
+
+- 관찰용 소형 카메라와 삼각대·비교자, 촬영과 맨눈 관찰 분리, 표면·물결·장갑 잠긴 비율, 터치·취소·확대·증거 기반 진행 추가. AnimalUnit3DLabs.jsx, ResearchStrip.jsx, animalModelDetails.js, animalUnit3dRuntime.js, fieldInstruments.js, index.js, animalEvidence.js, animal-evidence.test.mjs. 빌드·43/43 통과. PC 현장 경유 예제·전이 보상 5건, 320×690 모의 터치 5건 기록 완료. 현장 단서 미수집 네 건은 단서 전까지 제출 잠금. 정지 시 기구 1회, 동물 23회/1.15초.
+- 과학·Labster·자유도·총괄 모두 공통 판독 줄 공백으로 **미충족**. 뒤늦게 생성된 출력 요소가 연결되지 않음. 확대 후 직전 대상이 설명에 남음. 개별 조작과 재현 결과는 아래와 같다.
+- classify 표본 먼저 배치하고 관찰하면 0→1→2→3/3 및 Esc 복원 성공. 돋보기 취소 뒤 다시 들면 달팽이가 뒤집힘(주 작업자 재현). 실사진 초점 수정 필요.
+- land, water-air 맨눈 미기록, 카메라를 옮겨 중단·재촬영 정상. 다른 동물 누르다가 Esc로 취소 시 원래 촬영까지 취소됨. 땅 모형 힘 구분 누락, 맨눈 중 보드에 수치 노출. 두더지 접지·발톱과 지렁이 마디, 오리 물갈퀴 시야 미흡.
+- habitats 역순·오배치·복구 가능. 사막여우 발이 땅속에 묻히고 산양 발굽이 겹쳐 보임. invention 역순·교체 취소 성공. 250 cm² 모터 5칸 85 cm→넓이만 350으로 바꾸자 85 cm 잔류, 실제 다시 측정 7칸 73 cm. 물속에서 돌아오는 행정이 저항을 키움. 장착 장갑의 측면만 보임.
+- 근거 root-a1{,t,edge,pose,cancel,dial,perf}.log, root-a1pose-snail.png, sv-a1*.log, lab-a1*.log, lab-a1species.png, freedom-a1*.log, gd-a1*.log. 1단원 기구 버튼과 계기 유지.
+
+#### 2차 · 트리 `16b252d9f265787d0ab832bc0966a09d7560b00e`
+
+- [오리 발 동작](https://pmc.ncbi.nlm.nih.gov/articles/PMC12079667/), [두더지 앞발](https://pmc.ncbi.nlm.nih.gov/articles/PMC6832175/), [지렁이](https://wormwatch.d.umn.edu/worm-id/learn-worm-anatomy-and-biology) 추가 대조. 동물 모형·시야·표시 줄, 취소 복원과 접지, 모터 복귀 행정, 넓이 변경 시 계기 초기화 수정. 빌드와 45/45 통과. PC 1350×885 현장→보상 5건, 중복 0, 320×675 모의 터치 5건 제출 가능.
+- 과학 **미충족**. classify, habitats, invention 통과. water-air 물고기→오리→물고기 재촬영 후 재진입하면 최근 물고기 127 cm가 오리 124.7 cm로 바뀜. land 토끼→두더지→토끼 294 cm도 두더지 3.2 cm로 바뀜. 카메라와 임무 문구 불일치.
+- Labster **미충족**. classify 취소 후 달팽이 자세는 정상이나 렌즈 안쪽 전체 사진이 잘리고 늦게 표시됨. land, water-air, habitats, invention 통과. 지렁이 마디, 발톱·물갈퀴·발굽과 사막여우 접지, 장갑 정면 확인.
+- 자유도 **충족** 5건. 촬영 중 다른 동물 선택 취소 후 원래 기록 완료, 역순·정리·전체 초기화. 맨손 2칸 115 cm, 장갑 250 cm² 5칸 143 cm. 350으로 바꾸면 현재 계기만 0, 다시 측정 7칸 150 cm. 작동 중 325 변경 시 중단, 이전 기록 유지.
+- 총괄 **미충족**. classify, habitats 통과. 두더지 확대에 토끼 294 cm, 오리에 나비 321.7 cm, 맨손에 장갑 250 cm² 결과가 붙음. 미촬영과 대상별 기록 표시 필요.
+- 근거 root-a2{,t,pose,cancel,dial,edge,latest,landlatest}.log, root-a2t-sheet-classify-DF_Thorax.jpg, root-a2-water-air-detail-0-715.jpg, sv-a2{m,p,latest}.log, lab-a2pc.log, lab-a2tspecies.png, freedom-a2*.log, gd-a2{p,t}.log.
+
+#### 3차 · 트리 `bb74b9cc63b01b8956bc4ac8c1bef8724ecdb87e`
+
+- grade3.js, AnimalUnit3DLabs.jsx, animalUnit3dRuntime.js, research-strip.css, specimenPhotos.js, animalEvidence.js, animal-evidence.test.mjs. 실제 카메라 임무, 확대 대상별 계기, 마지막 촬영 키, 디코딩 후 기록 및 전체 사진 분리. 빌드 및 46/46, PC 보상 5/5 중복 없음, 터치 5/5 제출 가능.
+- 과학 **충족** 5건. land 재진입 최근 토끼 294 cm, water-air 물고기 127 cm. 다른 동물 확대 시 해당 기록·촬영 전 구분. habitats 오배치·회복 3/3, invention 장갑과 맨손 측정 구분, classify 요청 차단 시 기록 없음.
+- 자유도 **충족** 5건. 역순·잘못된 순서·취소 후 복원·기구만 정리·재진입·초기화. 사진 실패→복구→촬영 인정→Esc 원복.
+- Labster **미충족** 및 총괄 **미충족** 각각 4/5. 전체 사진 잘림과 다른 대상의 계기 잔류는 해소. classify에서 달팽이·잠자리 사진 응답 지연 중 렌즈가 벗어나도 ‘그대로 두세요’가 남음. 7.6초 지연을 주고 손을 뗀 뒤 8.05초 대기해 동일 재현. 허위 기록 0, 재관찰 가능.
+- 근거 root-a3{,t,photo,delay,latest,landlatest,edge}.log 및 root-a3-sheet-classify-DF_Thorax.jpg, sv-a3{latest,m,retry}.log, freedom-a3*.log, lab-a3{d,pc}.log, gd-a3{p,t}.log.
+
+#### 4차 · 트리 `1c6e1d2ec88cd29ee60f61fdc10d602af24968c8` · 5/5 충족 · 누계 10/149
+
+- animalUnit3dRuntime.js, specimenPhotos.js, animal-evidence.test.mjs. 기다리던 사진을 치우거나 손을 떼면 재관찰을 안내하고 Esc 시 취소 문구를 보존. 빌드 및 47/47.
+- 과학 **충족**. 분류 PC 잠자리 7.6초 지연과 320px 달팽이 터치 해제, 다운로드 후 0/3, 재관찰 1/3, Esc 원복. 다른 네 활동의 함수 차이 없음.
+- Labster **충족**. 미완료 안내 전환과 확대·전체 사진 표시. 땅 앞발·마디, 물과 공중 물갈퀴, 서식지 배치·취소, 발명 측정 대상 구분 유지.
+- 자유도 **충족**. 취소 후 늦게 도착한 사진도 미기록, 재관찰·역순 분류·3/3 복원과 초기화. 두 맨눈 경로에 정량 기록 없음. 북극여우 먼저 1/3, 장갑 먼저 측정 후 맨손 계기 구분.
+- 총괄 **충족**. 320×568 분류 100 XP 한 번, 5개 게임 목표·계기·완주 및 중복 방지 유지. 주 작업자 PC 1350×885 현장 경유·제출·보상 5건(재진입 중복 0), 320×675 터치 5건 제출 가능 재확인. 1280/320px 회전 35단계 중 렌더 간격 중앙값 17 ms, 95백분위 17~18 ms, 넘침 0. 정지 1.15초 기구 1회·동물 PC 23~24회, 터치 16~17회. Chrome 모사 결과이며 실기기 FPS 아님.
+- 근거 root-a4{,t,photo,delay,perf,tperf}.log, sv-a4{p,t}.log, lab-a4{pc,d}.log, freedom-a4*.log, gd-a4{d,cli,t}.log. 촬영 궤적과 항력·잠김·복귀는 교육 모형. 실제 개체별 운동·생리·원본 유료 화면과 정밀 일치, 실기기 성능은 미검증.
+- 다음 단원 03/32 g3-1-plants. 원격 배포 대기.

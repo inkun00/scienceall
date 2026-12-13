@@ -1,3 +1,4 @@
+import { animalReady } from '../physics/animalEvidence.js';
 import { forceReady } from '../physics/forceEvidence.js';
 import { siteFor } from './fieldSites.js';
 import React from 'react';
@@ -368,30 +369,35 @@ const forceUnit3DLabs = {
 
 const animalUnit3DLabs = {
   'g3-1-animals/classify': {
+    isReady:s=>animalReady('classify',s),
     title: '동물 관찰실 분류대',
     prompt: '돋보기로 잠자리·달팽이·개구리의 날개를 관찰하고 같은 기준으로 분류 상자에 넣어 보세요.',
     mode: '3D',
     Component: AnimalClassify3DLab,
   },
   'g3-1-animals/land': {
+    isReady:s=>animalReady('land',s),
     title: '숲길과 땅속 단면 관찰대',
-    prompt: '운동 추적기를 대어 두더지·토끼·지렁이가 몸의 어떤 부분으로 이동하는지 관찰해 보세요.',
+    prompt: '두더지·토끼·지렁이를 눌러 움직임을 보고 카메라로 세 동물의 이동을 기록하세요.',
     mode: '3D',
     Component: LandAnimals3DLab,
   },
   'g3-1-animals/water-air': {
+    isReady:s=>animalReady('water-air',s),
     title: '수면 위·아래 생태 수조',
-    prompt: '유속 센서를 대어 물고기·오리·나비가 물과 공중에서 어떻게 이동하는지 비교해 보세요.',
+    prompt: '물고기·오리·나비의 움직임을 보고 카메라로 이동 거리를 비교하세요.',
     mode: '3D',
     Component: WaterAirAnimals3DLab,
   },
   'g3-1-animals/habitats': {
+    isReady:s=>animalReady('habitats',s),
     title: '3대 서식지 디오라마 지도',
     prompt: '사막여우·산양·북극여우를 바위산·극지방·사막 중 알맞은 서식지로 옮겨 보세요.',
     mode: '3D',
     Component: AnimalHabitats3DLab,
   },
   'g3-1-animals/invention': {
+    isReady:s=>animalReady('invention',s),
     title: '생체모방 수영 수조 시험대',
     prompt: '맨손과 오리 물갈퀴 장갑을 수조 썰매에 끼워 같은 빠르기로 물을 저어 비교해 보세요.',
     mode: '3D',
