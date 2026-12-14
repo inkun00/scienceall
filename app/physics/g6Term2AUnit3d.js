@@ -1,4 +1,6 @@
 import { seasonRecord,isSeason,daylight } from './seasonBench.js';
+import { lessons as combustionLessons,combustionRecord } from './combustionReadings.js';
+export { freshCandle,stepCandle,gasSample } from './combustionReadings.js';
 export { sunPath } from './g6Term1BUnit3d.js';
 
 export const lessons = {
@@ -6,10 +8,7 @@ export const lessons = {
   daylength: ['계절별 남중 고도와 낮 길이', '지구본을 네 계절 자리에 옮겨요. 북위 37.5°에서 남중 고도와 낮 길이를 비교하세요.', ['봄', '여름', '가을', '겨울']],
   'heating-angle': ['같은 빛을 받는 두 지표', '램프를 손으로 움직여 각도를 바꾸고, 두 지표에 같은 시간 동안 비춰 보세요.', ['왼쪽 지표 중심의 온도 변화', '오른쪽 지표 중심의 온도 변화']],
   'axis-tilt': ['자전축과 계절 변화', '지구본을 여름과 겨울 자리에 놓아요. 북위 37.5°에서 축을 23.5°와 0°로 바꿔 비교해요.', ['23.5° 여름', '23.5° 겨울', '0° 여름', '0° 겨울']],
-  'material-change': ['표본의 변화 전후', '렌즈를 각 표본대에 놓고 확대 화면에서 변화 전후를 비교하세요.', ['얼음과 물', '철과 종이']],
-  'oxygen-cover': ['덮개 속 가상 불꽃', '가상 촛불을 덮으세요. 덮개를 위아래로 끌어 틈을 바꾸고 놓으세요. 꺼지면 옆으로 치우세요.', ['틈을 열었을 때', '완전히 덮었을 때', '꺼진 뒤 열었을 때']],
-  products: ['연소 전후 기체 분석', '두 시료병에 탐침을 놓고 물방울과 석회수 반응을 비교하세요.', ['연소 전', '연소 후']],
-  'air-impact': ['같은 밝기로 마을 비추기', '두 자리에 발전기를 놓으세요. 화석 전원을 청정 전원으로 바꿔 보세요.', ['화석 전원 포함', '청정 전원만']],
+  ...combustionLessons,
 };
 export const toolsByQuest = {
   'solar-shadow': ['Time'], daylength: ['Earth'], 'heating-angle': ['Lamp'],
@@ -18,13 +17,13 @@ export const toolsByQuest = {
 };
 export const stationLabels = {
   'solar-shadow': [], daylength: lessons.daylength[2], 'heating-angle': [],
-  'axis-tilt': ['여름', '겨울'], 'material-change': lessons['material-change'][2],
+  'axis-tilt': ['여름', '겨울'], 'material-change': ['얼음과 물', '철과 종이'],
   'oxygen-cover': ['촛불'], products: lessons.products[2], 'air-impact': ['발전기 1', '발전기 2'],
 };
 export function record(quest, value) {
-  if(isSeason(quest)&&quest!=='heating-angle')return seasonRecord(quest,value);
-  const entries = quest==='heating-angle' ? heatingObservationEntries(value?.heat) :
-    lessons[quest][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
+  if(!isSeason(quest))return combustionRecord(quest,value);
+  if(quest!=='heating-angle')return seasonRecord(quest,value);
+  const entries=heatingObservationEntries(value?.heat);
   const old = value?.entries;
   const previous = quest==='heating-angle' && (value?.previous ??
     (Array.isArray(old) && old.some((v,i)=>v && !entries[i]) ? old : undefined));
@@ -331,26 +330,8 @@ export function materialChange(sample) {
   if (sample === 'ice') return { newSubstance: false, evidence: '얼음 → 물 · 상태가 변해도 같은 물질' };
   return { newSubstance: true, evidence: sample === 'iron' ? '철 → 산화 철' : '종이 → 재와 기체' };
 }
-export const freshCandle = () => ({ oxygen: 21, lit: true });
-export function stepCandle({ oxygen, lit }, cover, seconds) {
-  const supply = typeof cover==='number' ? clamp(cover,0,1) : cover === 'sealed' ? 0 : cover === 'ajar' ? 1 : 3;
-  const consumption = lit && cover !== 'open' ? 1.2 : 0;
-  if(!(seconds>0 && Number.isFinite(seconds)))return {oxygen,lit};
-  // Integrate dO/dt = supply*(21-O)-consumption until extinction.
-  // Use the remaining time for ventilation without consumption.
-  const deficit=consumption-6*supply;
-  if(lit && deficit>0){
-    const crossing=supply?Math.log1p((oxygen-15)*supply/deficit)/supply:(oxygen-15)/consumption;
-    if(seconds+1e-10>=crossing)
-      return {oxygen:21-6*Math.exp(-supply*Math.max(0,seconds-crossing)),lit:false};
-  }
-  const dt=supply?-Math.expm1(-supply*seconds)/supply:seconds;
-  return {oxygen:clamp(oxygen+dt*(supply*(21-oxygen)-consumption),15,21),lit};
-}
-export function gasSample(after) {
-  const water = after ? 4 : 1, co2 = after ? 3 : 0.04;
-  return { water, co2, droplets: water >= 2, cloudy: co2 >= 1 };
-}
+// Legacy worksheet assumes two equal 5 Wh sources. The adjustable
+// generation bench uses supply() and an explicit fuel emission factor.
 export function generation(sources) {
   const energy = sources.length * 5;
   const emissions = sources.filter(s => s === 'Fossil').length * 5 * 0.84;

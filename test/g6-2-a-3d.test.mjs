@@ -115,7 +115,7 @@ test('all eight labs override upperLabs, load the named apparatus, and require e
     assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=s.lessons[q][2].map(()=> '기록');
-    assert.equal(s.record(q,{entries}).ready,!season);
+    assert.equal(s.record(q,{entries}).ready,false);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });
