@@ -1443,3 +1443,37 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |efficient-home|LED·백열 각 800lm, 동시 1시간 9·60Wh. 역순 백열 단독 포함 누적 77.4Wh, 확대에서 구분. 1.98바퀴 미접촉 0W와 두 바퀴 9W, 풀고 분리. 전기 접촉 깊이는 교육용 교구 기준, 실제 제품의 교체 절차에 사용하지 않음.|
 
 **과학** 4개 충족, 전력·입사각·2자리 조임과 가림 재검. **Labster** 4개 충족, 단자 연결·시야·누적량·계기 확인. **자유도** 4개 충족, 터치 역순·회전·회수와 복귀 확인. **총괄** 4개 충족, 안내·보상 및 제어대 직접 조작 확인. review-al2.md, al2-test.log, root-al2{,t,edge,edget,turn,turnt,perf,perft}.log와 PNG, sv-al2*, lab-al2*, freedom-al2*, gd-al2*. 누계 114/149. 다음 25 g6-1-acids.
+
+### 25 · g6-1-acids · am1 · 첫 검사 미충족
+
+근거와 비교 사진은 [Labster 산과 염기](https://www.labster.com/simulations/acids-and-bases)·[적정](https://www.labster.com/simulations/titration), [ACS 지시약](https://www.acs.org/middleschoolchemistry/lessonplans/chapter6/lesson6.html)·[붉은 양배추](https://www.acs.org/education/activities/red-cabbage-indicator.html), [Texas A&M 지시약 전이 범위](https://www.chem.tamu.edu/class/majors/chem102h/chem/Topic_6H%20-%20Acid-Base%20Titrations.pdf#page=8), [ACS 탄산칼슘](https://www.acs.org/education/whatischemistry/adventures-in-chemistry/experiments/fate-of-calcium-carbonate.html), [산·염기 적정](https://open.maricopa.edu/chemistryfundamentals/chapter/acid-base-titrations-2/), [ACI 세정 원리](https://www.cleaninginstitute.org/understanding-products/science-soap/chemistry-cleaning)·[세정제별 작용](https://pubs.nmsu.edu/_g/G304/), [EPA 산성 유입](https://www.epa.gov/acidrain/effects-acid-rain)·[USGS 호수 완충](https://www.usgs.gov/water-science-school/science/alkalinity-and-water), [유리 전극](https://www.vernier.com/manuals/gdx-gph/), [DWK 비커](https://www.dwk.com/laboratory-products/duran-beaker-low-form-with-spout), [질량 보존](https://www.acs.org/education/resources/k-8/inquiryinaction/fifth-grade/chapter-4/conservation-of-mass.html), [Samco 전이 피펫](https://documents.thermofisher.com/TFS-Assets/LPD/brochures/Samco-Transfer%20Pipette-Brochure.pdf#page=6), [세제 펌프 일체형 손솔](https://www.oxo.com/oxo-gg-soap-pump-palm-brush.html), [USGS 민물고기](https://www.usgs.gov/media/images/freshwater-fish-a-creek). 기존 root-am0trial*. 닫힌 풍선 덮개를 통과한 조각에서 CO₂가 발생한 root-am0closed 경로를 우선 재현했다.
+
+검사 트리 `88238e3a686e9c8582aa423d907f896790f12d56`, review-am1.md 6개 파일. 지시약 3종·1mL 스포이트·세척조, 유리 비커와 덮개·저울, 남은 양과 누적량이 구분되는 분주기·비행 시간·열수지, 세제 솔과 격자 얼룩, 탐침·유입 밸브·석회석·유영을 구현하고 기록 근거를 검사. 빌드와 am1-test.log 82/82, PC·모의 터치 기본 10/10·오류 경로 10/10, PC 체험 보상과 기지 복귀 5/5. root-am1{,t,edge,edget,detail,detailt,stack,perf,perft}.log.
+
+**과학** 4/5. 닫힌 덮개에 2g 두 개를 나란히 놓으면 154g, 겹치면 152g. 직접 3D와 Rapier의 위아래 접촉은 확인됨. 간접 하중 누락. **Labster** 2/5. 지시약·세정 충족. 탄산칼슘 기포가 흐림, 혼합 계기 아랫부분이 외함에 묻힘, 호수 판독과 측정 위치가 어긋남. 같은 시점의 기포 경로 5장 명암 변화 평균/최대 1.81/12(PC)·1.71/9(터치), 32 초과 픽셀 0개. **자유도** 5/5, 취소·헹굼·부분 세정·회복 확인. **총괄** 퀘스트·보상 5/5이나 확대 판독 5개 미충족. 물 저울에서 식초 CO₂, 식초 비커에서 직전 물, 타일 확대에서 분주 횟수, 솔에서 타일 진행률, 탐침 없는 수조에서 이웃 수조 pH가 보임. sv-am1stack*, lab-am1*, freedom-am1*, gd-am1*. 해당 경로와 5개 전체 재검사 전 통과 보류. 누계 114/149.
+
+### 25 · g6-1-acids · am2 · 침수 경계 재검 필요
+
+검사 트리 `6261167202f766b49662b2dbffc7f16a53e91513`, review-am2.md 5개 파일. 덮개 접촉 하중 합산, 기포 윤곽과 수조 시점, LCD를 받침 위로 이동, 15시점별 대상 판독과 전극 기록 일치, 세정액 50mL, 유영 대기 프레임 절약. 빌드·자동 검사 84/84, 보상·기지 복귀 5/5, 터치 복귀 5/5, 양쪽 예외 10/10. **과학·총괄 각각** 4/5. 덮개와 물속 2개 겹침·나란히 모두 154g, 하나 들어 올리면 152g 정상. 다만 손으로 든 물속 조각이 바닥에서 0.004432(장면 단위) 떨어져 있고 접촉 충격량 0인데 150.74g에서 152g으로 바뀜. 바닥에서 미리 0.008을 더한 판정이 원인. 3D와 물리 모형으로 재현. **Labster** 5/5. 기포 경로의 5장 밝기 변화 평균/최대 40.97/170(PC)·37.30/161(터치), PC·터치 각 15개 판독 통과. **자유도** 5/5. 혼합 지시약 보류·유입·세정액 소진 및 복원 확인. root-am2{,t,stack,detail,detailt,low,contact,edge,edget,perf,perft}.log, sv-am2{low,dist}*, lab-am2*, freedom-am2*, gd-am2*. 다음은 실제 지지 접촉 경계와 수중 적층 재검사. 누계 114/149.
+
+### 25 · g6-1-acids · am3 · 바닥에 누르는 경우 재검 필요
+
+검사 트리 `2fcef9f034e84c32ea52fad59829d69236db5c6a`. review-am3.md의 런타임·시험. 바닥의 실제 간극·접촉 충격량, 수중 적층 지지 확인, 기포 생성점과 크기 분산 및 호수 렌더 전환 지연. 빌드와 자동 검사 85/85. PC·모의 터치 완료·복귀 10/10, 오조작·취소 10/10. **과학** 4/5, 합격한 간극에서 손으로 들면 150.74g, 놓으면 152g. 밀폐 1,150스텝 보존. **Labster** 4/5, 기포와 판독 해소. **자유도** 4/5, 두 조각을 누를 때 154→152.74g. **총괄** 4/5, 5개 보상·기지와 15시점 통과. 공통 미충족은 탄산칼슘을 눌렀을 때의 역하락. 목표 높이 .11→.098→.078에서 152→150.74→150.74g. 겹침 보정 속도가 .055를 초과하면 양의 지지 충격량을 무시했다. root-am3{,t,low,contact,detail,detailt,press,press-ui,edge,edget,perf,perft}.log, sv-am3press*, lab-am3force*, freedom-am3press*, gd-am3*. 누계 114/149.
+
+### 25 · g6-1-acids · am4 · 적층 가장자리 재검 필요
+
+검사 트리 `421f45fb619b50bab5c7a131974c6a60401073d8`, review-am4.md 4개 파일. 보정 속도 절단을 제거하고, 접촉 뒤 가상 손잡이가 더 내려가면 추가 힘을 표기. 손잡이는 0.01m 유격 뒤 2N/m, 1mN 해상도 가정. 빌드·자동 검사 86/86, 기지·보상과 재진입 5/5, PC·터치 예외 검사 10/10. **자유도** 5/5, 포개 눌러 154.00→165.11g, 취소 복귀. **과학·Labster·총괄 각각** 4/5, 한 조각을 누르면 152→155.16→157.50→161.89g 정상. 두 조각을 누른 .164→.145 경로 중 161.24→152.74g으로 하중 누락. 화면을 직접 재현하니 아래 조각 x=.6235, 위 조각 x=.6777에서 상향 충격량 .0027824와 접촉 4점에도 충돌 보정 뒤 간격 .0013641이 별도 판정 .00095를 초과함. 중앙 적층 위주 31,712표본에는 나오지 않아 가장자리 조건을 별도 검사한다. root-am4{,t,edge,edget,perf,perft,low,press,press-ui,stack-ui,contact,detail,detailt,sweep,diag}.log, sv-am4hold*, gd-am4*, lab-am4*, freedom-am4*. 누계 114/149.
+
+### 25 · g6-1-acids · am5 · 재검사
+
+검사 트리 `8b1e3c817f8ed9fc5eed4f1c8ee0461f77c5c4cb`, review-am5.md 런타임·테스트. 물리 계산이 끝난 시점의 접촉 법선과 충격량을 따라 지지 경로를 판정. 가장자리와 실제 미끄러짐을 구별해 안내한다. 브라우저에서 캡처한 이동으로 amRepro를 수정 전 실패·수정 후 통과로 확인. 시간 변형 140개에서 하중 전달 12,948시점 중 누락 7,999→0. 별도 위치·각도 조건 24,329개 지지 시점 누락 0. 빌드와 자동 검사 88/88, PC 체험 퀘스트·보상 1회·기지 5/5, 320×568 모의 터치 역순·저장 복귀 5/5, 오조작·복귀·취소 10/10, 시점 15개씩 직접 비교.
+
+|활동|조작·관찰값과 범위|
+|---|---|
+|indicator|병 3개와 충전, 물·식초·베이킹소다 물에 BTB 초록·노랑·파랑. 수동 1.00→0.95mL. 오염 시 기록 제외, 헹굼 물에 담근 뒤 재분주, 지시약 혼합은 3/4에서 보류. 한 방울 0.05mL와 대표색·접촉 지점 확산은 근사.|
+|carbonate|유리 바닥 직전 150.74g, 내려놓으면 152g. 겹친 두 조각을 누르면 161.24→165.11g(손의 모형 힘 0.109N), 접촉이 풀리거나 손을 떼면 154g. 풍선 밀폐·개방 CO₂ 질량. 가상 손의 변위에 따른 준정적 저울값으로 실제 기기 압력은 아님. 기포는 발생량 표시용, 22°C·1기압 기체 부피, 용해 기체와 풍선 탄성은 생략.|
+|mixing|피스톤 누적량과 비커 도달량 분리. 같은 농도 0.01M 10+10mL에서 pH 7.00, 22.07°C, 25+25에서 넘침 10mL. 역순과 헹굼 전 기록 복구. 완전 반응과 물에 가까운 비열 가정.|
+|daily-use|잘못된 도구로 번짐, 손솔로 한 부분만 닦으면 62%에서 미완료. 세제 8회면 49.60mL, 타일 전체를 닦은 뒤 두 기록. 접촉 거리와 격자 잔량으로 단순화.|
+|acidification|직접 밸브 조절 140%, 물에 담근 전극의 pH만 판독. 대조 7.00, 모형 유입 후 왼쪽 5.50, 석회석 완충 뒤 7.00. 활력은 대표 pH 지수이며 실제 종별 생존율과 구별. 유입 100%에서 1초를 1시간으로 환산.|
+
+과학 5/5 충족(하중 전달·질량과 부피·기록 조건), Labster 5/5 충족(실물 기구·미끄러짐/가장자리의 화면 피드백과 확대 판독), 자유도 5/5 충족(역순·혼입·적층·취소/복원), 총괄 5/5 충족(PC 보상 1회·터치 기록/기지 복귀·적층). 회전 프레임 PC 중앙 17ms p95 17~18ms, 390 모의 터치 17/17ms, 정지 1.15초 렌더 0회(호수 생물 34/35회), 넘침 0. 실제 휴대전화 성능 미검증. 근거 review-am5.md, am5-test.log, root-am5{,t,edge,edget,detail,detailt,contact,press,press-ui,stack-ui,low,route,force,repro,perf,perft}.log와 화면, sv-am5*,lab-am5*,freedom-am5*,gd-am5*. 누계 119/149. 다음 26 g6-1-motion.

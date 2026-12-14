@@ -379,3 +379,288 @@ test('lifting the probe before any inflow clears the live pH but keeps the contr
     assert.deepEqual(lab.state.buffer,[0,0]);
     assert.equal(lab.state.inletActive,false);
   }));
+
+
+test('pipette metering, discarded old sample, finite capacity and rinse by immersion',()=>
+  experiment('indicator',lab=>{
+    lab.toggleAuto();
+    lift(lab,'Dropper');
+    move(lab,-.9,.67,-.2,105);
+    assert.equal(lab.state.drops.length,0);
+    lab.squeezeDropper();advance(lab,3);
+    assert.equal(lab.state.colors[0],null);
+    lab.selectIndicator(2);lab.selectIndicator(0);
+    advance(lab,40);
+    assert.equal(lab.state.colors[0],null);
+    move(lab,-.9,.31,-.2);
+    lab.rinseDropper();
+    assert.equal(lab.state.tipPH,7);
+    move(lab,-.9,.71,-.2);
+    move(lab,1.083,.71,.466,80);move(lab,1.083,.16,.466);
+    assert.equal(lab.state.tipPH,null);
+    move(lab,1.083,.73,.466);
+    move(lab,0,.67,-.2,60);
+    for(let j=0;j<21;j++){lab.squeezeDropper();advance(lab,20);}
+    assert.equal(lab.state.counts[1],20);
+    assert.equal(lab.state.remaining,0);
+    lab.selectIndicator(0);
+    assert.equal(lab.state.remaining,20);
+    assert.equal(lab.state.counts[1],20);
+  }));
+
+test('closed cover supports chalk without reaction, holding it in water only transfers buoyancy',()=>
+  experiment('carbonate',lab=>{
+    lab.toggleCap();
+    deposit(lab,'Chalk0',-.68);
+    assert.ok(lab.items.Chalk0.body.translation().y>.51);
+    assert.equal(lab.state.escapedCO2+lab.state.retainedCO2,0);
+    assert.deepEqual(lab.state.saved.entries,['','']);
+    near(lab.state.masses[0],152,.001);
+    lab.toggleCap();
+    advance(lab,90);
+    assert.ok(lab.state.escapedCO2>0);
+    lift(lab,'Chalk1');move(lab,.68,.73,-.2);
+    move(lab,.68,.265,-.2,60);
+    near(lab.state.masses[1],150+2/2.71,.005);
+    lab.release();advance(lab,60);
+    near(lab.state.masses[1],152,.005);
+    assert.ok(lab.state.saved.ready);
+  }));
+
+test('liquid in transit is separate from arrived volume and rinsing clears both',()=>
+  experiment('mixing',lab=>{
+    lab.grab('Piston0');move(lab,-.83,.48,-.2,9);
+    const a=lab.state;
+    assert.ok(a.pending.length && a.acidMl>1);
+    assert.deepEqual(a.arrived,[0,0]);
+    assert.equal(a.pH,null);
+    lab.rinseBeaker();
+    advance(lab,60);
+    assert.deepEqual(a.arrived,[0,0]);
+    assert.equal(a.pending.length,0);
+    piston(lab,1,.43);piston(lab,0,.43);
+    assert.deepEqual(a.arrived,[25,25]);
+    assert.equal(a.spillMl,10);
+    assert.equal(a.saved.entries[1],'');
+  }));
+
+test('dry brushing and rubbing a single corner leave the rest of the surface intact',()=>
+  experiment('daily-use',lab=>{
+    lab.toggleAuto();
+    lift(lab,'Cleaner1');
+    move(lab,.5,.45,-.2);
+    move(lab,.5,.211,-.2);
+    for(let i=0;i<8;i++)move(lab,i%2?.46:.54,.211,-.2,20);
+    assert.equal(lab.state.stains[1],1);
+    lab.spray();advance(lab,40);
+    for(let i=0;i<12;i++)move(lab,i%2?.46:.54,.211,-.2,20);
+    assert.ok(lab.state.stains[1]>.28&&lab.state.stains[1]<.90);
+    assert.ok(lab.state.residue[1].every(c=>c.x<.12 || c.remaining===1));
+    assert.equal(lab.state.saved.entries[1],'');
+  },{directGrip:true}));
+
+test('closing the inlet, physically adding limestone and resetting leave no phantom dose',()=>
+  experiment('acidification',lab=>{
+    const a=lab.state;
+    lab.toggleValve();lab.toggleValve();
+    lab.adjustFlow(4);
+    assert.equal(a.rate,2);
+    deposit(lab,'Inlet',-.84);
+    assert.equal(a.exposure[0],0);
+    lab.toggleValve();advance(lab,120);lab.toggleValve();
+    near(a.exposure[0],4,.00001);
+    const before=a.lakes[0].pH;
+    deposit(lab,'Limestone',-.58);
+    advance(lab,300);
+    assert.ok(a.lakes[0].pH>before+1&&a.lakes[0].pH>6.95);
+    near(a.neutralized[0],4,.00001);
+    assert.equal(a.doseLake,0);
+    assert.ok(!lab.items.Limestone.body.isEnabled());
+    lab.reset();advance(lab,45);
+    assert.ok(lab.items.Limestone.body.isEnabled());
+    assert.equal(lab.state.doseLake,-1);
+    assert.deepEqual(lab.state.exposure,[0,0]);
+  }));
+
+test('both lid and submerged stack transmit the upper load, but a lifted piece does not',()=>
+  experiment('carbonate',lab=>{
+    for(const closed of [true,false]){
+      for(const x of [.68,.70,.83]){
+        lab.reset();advance(lab,35);
+        if(closed)lab.toggleCap();
+        deposit(lab,'Chalk1',.68);
+        deposit(lab,'Chalk0',x);
+        advance(lab,105);
+        const top=lab.items.Chalk0,bottom=lab.items.Chalk1;
+        assert.equal(lab.physics.isSupportedOn(top,bottom.collider),x<.8);
+        near(lab.state.masses[1],154,.001);
+        lift(lab,'Chalk0');
+        near(lab.state.masses[1],152,.001);
+        lab.release();
+      }
+    }
+  },{directGrip:true}));
+
+test('the reading stored during active inflow is the value on the immersed electrode',()=>
+  experiment('acidification',lab=>{
+    deposit(lab,'Probe',.68);
+    lift(lab,'Inlet');
+    move(lab,.9,.62,-.19,25);
+    for(let i=0;i<240 && !lab.state.saved.entries[1];i++)lab.step();
+    const {reading,saved}=lab.state;
+    assert.ok(reading.ready && reading.lake===1);
+    assert.equal(saved.entries[1],'pH '+reading.pH.toFixed(2)+' · 모형 활력 '+Math.round(100*reading.activity));
+    assert.ok(!saved.ready);
+  }));
+
+test('positive clearance above a floor or a supported block transfers buoyancy only',()=>
+  experiment('carbonate',lab=>{
+    for(const stack of [false,true]){
+      lab.reset();advance(lab,30);
+      if(stack)deposit(lab,'Chalk0',.68);
+      lift(lab,'Chalk1');move(lab,.68,.68,-.2);
+      const below=stack?lab.items.Chalk0.collider:lab.vessels[1].floor;
+      const offset=stack?.074:0;
+      const mass=stack?152:150;
+      for(const y of [.14,.138,.136]){
+        move(lab,.68,y+offset,-.2,60);
+        const d=lab.items.Chalk1.collider.contactCollider(below,.01);
+        assert.ok(d && d.distance>0);
+        near(lab.state.masses[1],mass+2/2.71,.0001);
+      }
+      move(lab,.68,.129+offset,-.2,60);
+      near(lab.state.masses[1],mass+2,.0001);
+      move(lab,.68,.142+offset,-.2,60);
+      near(lab.state.masses[1],mass+2/2.71,.0001);
+      lab.release();advance(lab,90);
+      near(lab.state.masses[1],mass+2,.0001);
+    }
+  },{directGrip:true}));
+
+test('compressing the gripper increases balance readings through the lid, floor and wet stack',()=>
+  experiment('carbonate',lab=>{
+    for(const kind of ['floor','stack','lid']){
+      lab.reset();advance(lab,45);
+      if(kind==='lid')lab.toggleCap();
+      if(kind==='stack')deposit(lab,'Chalk0',.68);
+      lift(lab,'Chalk1');move(lab,.68,.69,-.2);
+      const origin=kind==='stack'?.074:kind==='lid'?.402:0;
+      const base=kind==='stack'?154:152;
+      const stable=[];
+      for(const level of [.13,.11,.098,.078]){
+        move(lab,.68,origin+level,-.2,66);
+        let lowest=Infinity;
+        for(let j=0;j<120;j++){
+          lab.step();
+          const a=lab.state,force=a.handForce[1];
+          assert.equal(a.handForce[0],0);
+          near(a.masses[1],base+1000*force/9.81,.0001);
+          lowest=Math.min(lowest,a.masses[1]);
+        }
+        stable.push(lowest);
+      }
+      near(stable[0],base,.001);
+      assert.ok(stable.every((n,i)=>i===0 || n>stable[i-1]),JSON.stringify(stable));
+      move(lab,.68,origin+.15,-.2);
+      assert.equal(lab.state.handForce[1],0);
+      near(lab.state.masses[1],base-2+(kind==='lid'?0:2/2.71),.001);
+      lab.release();advance(lab,75);
+      near(lab.state.masses[1],base,.001);
+    }
+  },{directGrip:true}));
+
+test('off-centre pressure keeps the load while the stack transmits an upward impulse',()=>
+  experiment('carbonate',lab=>{
+    function supporting(top,below){
+      let up=0;
+      lab.physics.world.contactPair(below,top.collider,(m,flip)=>{
+        const n=m.normal().y*(flip?-1:1);
+        if(n>.85)for(let i=0;i<m.numContacts();i++)up+=n*m.contactImpulse(i);
+      });
+      return up>.0001;
+    }
+    let checked=0,edge=0;
+    for(const offset of [.018,.0263,.0269,.0281,.0287,.029]){
+      lab.reset();advance(lab,33);
+      const lo=lab.items.Chalk0,hi=lab.items.Chalk1;
+      lab.grab('Chalk0');
+      const p=lo.body.translation();
+      move(lab,p.x,.827,p.z,20);
+      move(lab,.68-offset,.827,-.2,38);
+      lab.release();advance(lab,105);
+      lab.grab('Chalk1');
+      move(lab,.68,.63,-.2,32);
+      let previous=.63;
+      for(const y of [.24434,.21721,.20558,.1862,.17457,.16682,.14744]){
+        for(let k=1;k<=5;k++)move(lab,.68,previous+(y-previous)*k/5,-.2,1);
+        previous=y;advance(lab,18);
+        for(let frame=0;frame<(y===.14744?104:22);frame++){
+          lab.step();
+          const point=hi.body.translation(),bottom=lo.body.translation();
+          if(y>.183||point.y<=bottom.y+.06||point.y<=y+.015)continue;
+          if(!supporting(hi,lo.collider)||!supporting(lo,lab.vessels[1].floor))continue;
+          checked++;
+          if(lab.state.edge)edge++;
+          assert.ok(lab.state.masses[1]>154 && lab.state.handForce[1]>0);
+        }
+      }
+    }
+    assert.ok(checked>250 && edge>0);
+  },{directGrip:true}));
+
+test('a loaded contact near the slipping edge survives the solver separation correction',()=>
+  experiment('carbonate',lab=>{
+    // Projected coordinates from a PC drag. Move the lower piece from
+    // the opposite corner, let it settle, then push the upper one down.
+    let frame=6;
+    function until(next){advance(lab,next-frame);frame=next;}
+    const sweep=points=>points.forEach(([x,z])=>{
+      move(lab,x,.63,z,1);frame++;
+    });
+    until(40);lab.grab('Chalk0');until(47);
+    sweep([
+      [-0.469816668,0.375844195],
+      [-0.254162168,0.267841307],
+      [-0.031692270,0.156425243],
+      [0.197920937,0.041431634],
+      [0.435027665,-0.077314164],
+      [0.680000052,-0.199999861]
+    ]);
+    until(73);lab.release();
+    until(121);lab.grab('Chalk1');until(127);
+    sweep([
+      [0.680878382,0.377374487],
+      [0.680715527,0.270373886],
+      [0.680546600,0.159373363],
+      [0.680371590,0.044144829],
+      [0.680189411,-0.075557402],
+      [0.680000033,-0.200000127]
+    ]);
+    let from=.63;
+    const x=.680000033,z=-.200000127;
+    for(const [end,y] of [[170,.242403101],[226,.215271318],[281,.203643411],
+        [338,.184263566],[397,.172635659],[454,.164883721],[511,.145503876]]){
+      until(end-4);
+      for(let j=1;j<=5;j++){
+        move(lab,x,from+(y-from)*j/5,z,1);
+        frame++;
+      }
+      from=y;
+    }
+    let loaded=0;
+    const {Chalk0:lo,Chalk1:hi}=lab.items;
+    for(let j=0;j<85;j++){
+      lab.step();
+      const gap=hi.collider.contactCollider(lo.collider,.005)?.distance;
+      if(!gap || gap<.00095 || hi.body.translation().y<.205)continue;
+      let up=0;
+      lab.physics.world.contactPair(lo.collider,hi.collider,(m,flip)=>{
+        for(let k=0;k<m.numContacts();k++)up+=m.contactImpulse(k)*(flip?-1:1)*m.normal().y;
+      });
+      if(up>.001){
+        loaded++;
+        assert.ok(lab.state.masses[1]>160 && lab.state.handForce[1]>.06);
+      }
+    }
+    assert.ok(loaded>0,'test motion must reach a post-contact separation');
+  },{directGrip:true}));

@@ -107,7 +107,8 @@ test('nine assets, completion records and explicit 3D registry overrides',()=>{
     assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=labels.map(()=> '측정값');
-    assert.ok(s.record(q,{entries}).ready);
+    // Arbitrary display strings do not substitute for a chemical observation.
+    assert.equal(s.record(q,{entries}).ready,unit==='motion');
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   });
 });
@@ -116,4 +117,23 @@ test('colors from different indicators remain visible but cannot be compared as 
   const entries=['초록색','노란색','페놀프탈레인 · 분홍색'];
   assert.deepEqual(s.record('indicator',{entries}),{entries,ready:false});
   assert.ok(s.record('indicator',{entries:['초록색 · pH 7','노란색','파란색']}).ready);
+});
+
+test('validity follows each solution and selected agent, dose, capacity and role',()=>{
+  for(const [quest,entries] of [
+    ['indicator',['보라색','분홍색','청록색'].map(c=>'붉은 양배추 · '+c)],
+    ['carbonate',['1.8 g · CO₂ 발생','2.0 g · 기포 없음']],
+    ['mixing',[[1,0],[18,18],[1,2]].map(([a,b])=>s.mixingVolumes(a,b))],
+    ['daily-use',['식초로 제거','주방 세제로 제거']],
+    ['acidification',['pH 7.00 · 모형 활력 100','pH 5.50 · 모형 활력 50']]
+  ]){
+    assert.ok(s.record(quest,{entries}).ready);
+    assert.ok(!s.record(quest,{entries:[...entries].reverse(),ready:true}).ready);
+    entries.forEach((_,i)=>assert.ok(!s.record(quest,{entries:entries.map((e,k)=>i===k?'—':e)}).ready));
+  }
+  close(s.dropVolume(20),1);
+  close(s.gasMl(s.carbonate(20).co2Grams),483.95,.08);
+  close(s.apparentLoad(2,.5,false),1/2.71);
+  assert.deepEqual(s.usedVolume(22,23),{cup:40,spill:5});
+  close(s.transition(7.1,7.1),.5);
 });
