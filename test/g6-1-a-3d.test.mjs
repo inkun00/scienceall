@@ -107,8 +107,8 @@ test('nine assets, completion records and explicit 3D registry overrides',()=>{
     assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=labels.map(()=> '측정값');
-    // Arbitrary display strings do not substitute for a chemical observation.
-    assert.equal(s.record(q,{entries}).ready,unit==='motion');
+    // Arbitrary display strings do not substitute for a measured observation.
+    assert.equal(s.record(q,{entries}).ready,false);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   });
 });

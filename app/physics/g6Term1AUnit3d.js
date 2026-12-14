@@ -6,9 +6,89 @@ export const lessons = {
   acidification: ['두 호수의 산성화 비교', '유입관을 한쪽 호수에 놓고 탐침으로 두 호수를 측정하세요.', ['비교 호수','산성 유입 뒤 시험 호수']],
   'position-time': ['시간에 따른 수레 위치', '수레를 궤도 방향으로 밀면서 놓으세요. 0.25초 간격으로 위치를 기록해요.', ['출발 위치','0.25초 위치','0.50초 위치와 평균 속력']],
   'speed-gates': ['광센서로 속력 재기', '두 문을 궤도에 떨어뜨려 놓고 바깥쪽에서 수레를 밀어 두 문을 통과시키세요.', ['센서 사이 거리','통과 시간 차','평균 속력']],
-  compare: ['두 수레의 빠르기', '두 속력을 정하고 출발판을 위로 올리세요. 다시 달리려면 처음 자리로 돌리세요.', ['0.5초 이동 거리','완주 시간','판정']],
-  braking: ['높이와 제동 거리', '출발 높이를 골라 차를 놓으세요. 두 정지 위치를 비교하고 안전선을 옮기세요.', ['낮은 받침','높은 받침','안전선']],
+  compare: ['두 수레의 빠르기', '두 다이얼로 속력을 정하고 출발판을 들어 올려요. 두 수레가 빠져나갈 때까지 기다려요.', ['0.5초 이동 거리','완주 시간','판정']],
+  braking: ['높이와 제동 거리', '안전선을 옮겨 두 비탈에서 차를 놓으세요. 높은 받침 꼭대기에서 출발해도 원뿔을 쓰러뜨리지 않는 위치를 찾아요.', ['낮은 받침','높은 받침','안전선']],
 };
+
+const between=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+const pairTimes=/^A (\d+\.\d{2}) s \/ B (\d+\.\d{2}) s$/;
+const pairDistances=/^A (\d+\.\d) cm \/ B (\d+\.\d) cm$/;
+const brakeEntry=/^높이 (\d+\.\d) cm · 진입 (\d+\.\d{2}) m\/s · 정지 (\d+\.\d{2}) m$/;
+export function motionEntry(q,i,v){
+  if(typeof v!=='string'||!v)return false;
+  switch(q){
+    case 'position-time': {
+      const m=(i<2?/^(-?\d+\.\d) cm$/:/^(-?\d+\.\d) cm · (\d+\.\d) cm\/s$/).exec(v);
+      return !!m && between(+m[1],-1,101) && (i<2 || between(+m[2],.1,110));
+    }
+    case 'speed-gates': {
+      const m=[/^(\d+\.\d) cm$/, /^(\d+\.\d{3}) s$/, /^(\d+\.\d) cm\/s$/][i]?.exec(v);
+      return !!m&&between(+m[1],[.1,.001,.1][i],[101,180,110][i]);
+    }
+    case 'compare': {
+      if(i===2)return ['같은 빠르기','A가 더 빠름','B가 더 빠름'].includes(v);
+      const m=(i===0?pairDistances:pairTimes).exec(v);
+      return !!m && m.slice(1).every(n=>between(+n,0.01,i===0?41:15));
+    }
+    case 'braking': {
+      if(i===2){
+        const m=/^안전선까지 (\d+\.\d{2}) m 여유$/.exec(v);
+        return !!m&&between(+m[1],0,1.6);
+      }
+      const m=brakeEntry.exec(v);
+      return !!m&&between(+m[1],.1,i===0?14.6:32.6)&&between(+m[2],.01,2.6)&&between(+m[3],0,1.66);
+    }
+    default: return false;
+  }
+}
+
+// Rounded display readings reopened from a notebook must still agree within
+// their last significant digits. Keep the text visible if the set is incomplete.
+export function motionEvidence(q,entries){
+  if(!entries.every((v,i)=>motionEntry(q,i,v)))return false;
+  if(q==='speed-gates'){
+    const [d,t,v]=entries.map(parseFloat);
+    return Math.abs(d-t*v)<=.051+t*.05+v*.0005;
+  }
+  if(q==='position-time'){
+    const [x0,x1,x2]=entries.map(parseFloat),v=parseFloat(entries[2].split(' · ')[1]);
+    const a=Math.abs(x1-x0),b=Math.abs(x2-x1),path=.5*v;
+    // Up to 2.5 scene units per second. In one half-second at most
+    // one bumper can be reached. Only a reversal can hide extra distance.
+    if(a>26.3||b>26.3||path>52.2||path+.226<a+b)return false;
+    if(Math.abs(path-(a+b))<=.226 && (x1-x0)*(x2-x1)>=0)return true;
+    return [-.21,100.21].some(x=>{
+      const first=Math.abs(x-x0)+Math.abs(x-x1),second=Math.abs(x-x1)+Math.abs(x-x2);
+      // At 60 Hz the contact turn can fall within one sample interval.
+      return (first<26.7&&Math.abs(first+b-path)<3.8) ||
+        (second<26.7&&Math.abs(second+a-path)<3.8);
+    });
+  }
+  if(q==='compare'){
+    const [,a,b]=pairTimes.exec(entries[1]);
+    const travel=pairDistances.exec(entries[0]).slice(1).map(Number);
+    const finishes=[+a,+b];
+    for(const [i,d] of travel.entries()){
+      // Once the motor has accelerated (under 0.2 s), it covers the
+      // remaining track at the selected multiple of 10 cm/s.
+      const v=(98.6-d)/(finishes[i]-.5);
+      const setpoint=Math.round(v/10)*10;
+      if(!between(setpoint,10,80)||!between(v,setpoint-2.5,setpoint+2.5)||
+        !between(d,setpoint*.5-9,setpoint*.5+.6))return false;
+    }
+    if((travel[0]-travel[1])*(a-b)>.04)return false;
+    if(entries[2]==='같은 빠르기')return Math.abs(a-b)<.010001;
+    return entries[2]===(+a<+b?'A가 더 빠름':'B가 더 빠름')&&+a!==+b;
+  }
+  const [[low,v0,d0],[high,v1,d1]]=entries.slice(0,2).map(e=>brakeEntry.exec(e).slice(1).map(Number));
+  if(high<30.8||high<=low||v1<=v0||d1<=d0||d1+parseFloat(entries[2].slice(6))>=1.61)return false;
+  // Bound entry by available gravitational energy, allowing a small
+  // height error at the joint. Compare stops under one surface only.
+  if(v0>Math.sqrt(2*gravity*(low+.6)/100)+.02 ||
+     v1>Math.sqrt(2*gravity*(high+.6)/100)+.02 || v1<1.8)return false;
+  return [.25,.12].some(mu=>Math.abs(d0-v0*v0/(2*mu*gravity))<.105 &&
+    Math.abs(d1-v1*v1/(2*mu*gravity))<.105);
+}
 
 export function record(q, value) {
   const entries = lessons[q][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
@@ -18,13 +98,15 @@ export function record(q, value) {
     if (times && times[1]===times[2] && entries[2] && entries[2]!=='같은 빠르기') {
       previousVerdict=entries[2];entries[2]='같은 빠르기';
     }
-    if (previousVerdict) return {entries,ready:entries.every(Boolean),previousVerdict};
+    return {entries,ready:motionEvidence(q,entries),...(previousVerdict && {previousVerdict})};
   }
   if (q==='braking') {
     const previousBrake=value?.previousBrake;
-    return {entries,ready:entries.every(Boolean),flatBrake:value?.flatBrake??!entries.some(Boolean),
+    const flatBrake=value?.flatBrake??!entries.some(Boolean);
+    return {entries,ready:flatBrake&&motionEvidence(q,entries),flatBrake,
       ...(previousBrake && {previousBrake})};
   }
+  if(q==='speed-gates'||q==='position-time')return {entries,ready:motionEvidence(q,entries)};
   const comparable=()=>entries.every((text,i)=>chemistryEntry(q,i,text));
   if (q === 'carbonate') {
     const mass=/^([\d.]+) g/.exec(entries[1]);

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Ray, Vector3 } from 'three';
-import { brakeDragPoint, createMotionApparatus } from '../app/labs/g6Motion3dRuntime.js';
+import { brakeDragPoint, createMotionApparatus, motionReport } from '../app/labs/g6Motion3dRuntime.js';
+import { record } from '../app/physics/g6Term1AUnit3d.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
 
 async function simulate(quest,check) {
@@ -239,4 +240,133 @@ test('changing pavement during braking invalidates the trial and reset restores 
     lab.launchBrake();advance(lab,360);
     assert.ok(lab.state.saved.entries[0]);
     assert.equal(lab.state.saved.ready,false);
+  }));
+
+test('cancelling a gate grip recovers both bodies and the running clock between beam crossings',()=>
+  simulate('speed-gates',lab=>{
+    drag(lab,'Gate0',-.69,.23,-.20);
+    drag(lab,'Gate1',.72,.23,-.20);
+    lab.pushCart();advance(lab,52);
+    const {t,stamps}=lab.state.run;
+    const pos=lab.carts[0].body.translation().x;
+    assert.ok(stamps[0]>0&&stamps[1]===null);
+    lab.grab('Gate0');lab.move({x:-.97,y:.69,z:.33});advance(lab,75);
+    lab.release(0,true);
+    near(lab.gates[0].body.translation().x,-.69,.012);
+    near(lab.carts[0].body.translation().x,pos,.001);
+    assert.equal(lab.state.run.t,t);
+    advance(lab,90);assert.ok(lab.state.saved.ready);
+    const prior=lab.state.saved;
+    lab.newTrial();
+    assert.deepEqual(lab.state.saved,prior);
+    assert.ok(lab.state.run===null);
+    near(lab.gates[1].body.translation().x,.72,.016);
+  }));
+
+test('motor changes affect a moving cart, and a new heat keeps the settings without merging times',()=>
+  simulate('compare',lab=>{
+    const lift=()=>{advance(lab,72);lab.grab('Barrier');lab.move({x:-1.02,y:.60,z:-.13});
+      advance(lab,57);lab.release();};
+    lift();lab.adjustSpeed(0,40);advance(lab,20);
+    assert.ok(lab.state.race.changed && lab.carts[0].body.linvel().x>1.60);
+    advance(lab,185);assert.equal(lab.state.saved.ready,false);
+    lab.newTrial();assert.deepEqual(lab.state.speeds,[70,50]);lift();advance(lab,192);
+    assert.ok(lab.state.saved.ready);assert.equal(lab.state.saved.entries[2],'A가 더 빠름');
+    lab.adjustSpeed(1,40);assert.deepEqual(lab.state.speeds,[70,80]);
+    lab.newTrial();assert.ok(lab.state.saved.ready);
+    lab.reset();assert.deepEqual(lab.state.speeds,[30,50]);
+  }));
+
+test('a cancelled start does not grant a score even when the bar was held past the finish',async()=>{
+  const writes=[];
+  const lab=await createMotionApparatus('compare',{onChange:v=>writes.push(v)});
+  try{
+    advance(lab,65);lab.grab('Barrier');lab.move({x:-1.02,y:.57,z:-.13});
+    advance(lab,303);assert.ok(lab.state.saved.ready);
+    lab.release(0,true);assert.equal(lab.state.saved.ready,false);assert.equal(lab.state.race,null);
+    assert.ok(!writes.some(v=>v.ready));
+  }finally{lab.physics.dispose();}
+});
+
+test('only grounded cart trials count, and samples use the same clock as the graph',()=>
+  simulate('position-time',lab=>{
+    lab.grab('Cart');lab.move({x:-.8,y:.57,z:-.2});advance(lab,80);lab.release(1.2);advance(lab,58);
+    assert.ok(!lab.state.saved.ready);
+    lab.pushCart();advance(lab,36);
+    assert.ok(lab.state.saved.ready);
+    const {run,marks}=lab.state;
+    for(const [j,x] of marks.entries())near(x,run.trace[j*15],1e-8);
+    lab.grab('Cart');lab.move({x:.57,y:.45,z:-.2});advance(lab,38);lab.release(0,true);
+    assert.equal(lab.state.run.t,run.t);
+    assert.deepEqual(lab.state.marks,marks);
+  }));
+
+test('ramp height excludes grip and seam clearances, line and recorded distance survive a new trial',()=>
+  simulate('braking',lab=>{
+    drag(lab,'Line',1.24,.19,-.20);
+    for(const i of [1,0]){
+      lab.chooseHeight(i);lab.launchBrake();near(lab.state.brake.height,i?.32:.14,1e-7);
+      advance(lab,279);
+      const result=lab.state.brakeResult;
+      assert.ok(!result.crash&&!result.bumper);
+      near(result.distance,result.entrySpeed**2/(2*.25*9.81),.073);
+    }
+    assert.ok(lab.state.saved.ready);lab.newTrial();
+    near(lab.items.Line.body.translation().x,1.24,.012);
+    assert.ok(lab.state.saved.ready);
+  }));
+
+test('plausible-looking motion readings must also agree across fields',()=>{
+  for(const [q,entries] of [
+    ['position-time',['0.0 cm','56.5 cm','30.0 cm · 34.5 cm/s']],
+    ['speed-gates',['40.0 cm','0.500 s','25.0 cm/s']],
+    ['compare',['A 14.1 cm / B 22.0 cm','A 3.33 s / B 2.07 s','A가 더 빠름']],
+    ['braking',['높이 14.0 cm · 진입 1.56 m/s · 정지 0.53 m','높이 13.5 cm · 진입 1.51 m/s · 정지 0.50 m','안전선까지 0.83 m 여유']]
+  ])assert.equal(record(q,{entries,ready:true,flatBrake:true}).ready,false);
+});
+
+test('releasing the bar onto a slow cart after a second invalidates the race',async()=>{
+  const l=await createMotionApparatus('compare',{directGrip:true});
+  try{
+    for(const b of [10,50,80])for(const steps of [67,103]){
+      l.reset();l.adjustSpeed(0,-20);l.adjustSpeed(1,b-50);
+      advance(l,76);l.grab('Barrier');l.move({x:-1.02,y:.61,z:-.13});advance(l,steps);
+      l.release();advance(l,660);
+      assert.equal(!!l.state.race.interrupted,steps===67);
+      assert.equal(l.state.saved.ready,steps!==67);
+      if(steps===103)assert.equal(l.state.saved.entries[2],b===10?'같은 빠르기':'B가 더 빠름');
+    }
+  }finally{l.physics.dispose();}
+});
+
+test('moving the line after a crash and changing pavement separate old data from the next condition',()=>
+  simulate('braking',l=>{
+    drag(l,'Line',-.22,.19,-.2);l.chooseHeight(1);l.launchBrake();advance(l,310);
+    assert.equal(l.state.crash,true);
+    drag(l,'Line',1.25,.19,-.2);
+    assert.equal(l.state.crash,false);assert.match(l.state.message,/옮겼/);
+    l.toggleSurface();l.chooseHeight(0);l.launchBrake();advance(l,350);
+    assert.ok(l.state.brakeResult.distance>1);
+    l.toggleSurface();
+    assert.equal(l.state.entrySpeed,null);assert.equal(l.state.brakeResult,null);
+    assert.equal(l.state.saved.ready,false);
+  }));
+
+test('motion notes exclude unreachable reversals, incompatible motor data and gains in ramp energy',()=>{
+  for(const [q,entries] of [
+    ['position-time',['50.0 cm','50.0 cm','50.0 cm · 100.0 cm/s']],
+    ['compare',['A 3.0 cm / B 36.0 cm','A 1.30 s / B 10.00 s','A가 더 빠름']],
+    ['braking',['높이 14.0 cm · 진입 2.59 m/s · 정지 1.55 m','높이 32.0 cm · 진입 0.01 m/s · 정지 0.01 m','안전선까지 0.00 m 여유']]
+  ])assert.equal(record(q,{entries,ready:true,flatBrake:true}).ready,false);
+});
+
+test('after braking the result is a measurement and only a fresh setup offers retry instructions',()=>
+  simulate('braking',l=>{
+    drag(l,'Line',1.28,.19,-.2);
+    for(const lane of [0,1]){
+      l.chooseHeight(lane);l.launchBrake();advance(l,320);
+    }
+    assert.match(motionReport('braking',l.state),/^기록 완료 · 제동 거리 [\d.]+ m$/);
+    l.newTrial();
+    assert.equal(motionReport('braking',l.state),'기록 완료 · 다시 측정하려면 비탈 위에서 차를 놓으세요');
   }));

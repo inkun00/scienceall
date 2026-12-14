@@ -1477,3 +1477,30 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |acidification|직접 밸브 조절 140%, 물에 담근 전극의 pH만 판독. 대조 7.00, 모형 유입 후 왼쪽 5.50, 석회석 완충 뒤 7.00. 활력은 대표 pH 지수이며 실제 종별 생존율과 구별. 유입 100%에서 1초를 1시간으로 환산.|
 
 과학 5/5 충족(하중 전달·질량과 부피·기록 조건), Labster 5/5 충족(실물 기구·미끄러짐/가장자리의 화면 피드백과 확대 판독), 자유도 5/5 충족(역순·혼입·적층·취소/복원), 총괄 5/5 충족(PC 보상 1회·터치 기록/기지 복귀·적층). 회전 프레임 PC 중앙 17ms p95 17~18ms, 390 모의 터치 17/17ms, 정지 1.15초 렌더 0회(호수 생물 34/35회), 넘침 0. 실제 휴대전화 성능 미검증. 근거 review-am5.md, am5-test.log, root-am5{,t,edge,edget,detail,detailt,contact,press,press-ui,stack-ui,low,route,force,repro,perf,perft}.log와 화면, sv-am5*,lab-am5*,freedom-am5*,gd-am5*. 누계 119/149. 다음 26 g6-1-motion.
+
+### 26 · g6-1-motion · an1
+
+사전 조작 root-an0trial에서 기존 4개 퀘스트 완료 확인. root-an0checks에서 광센서 취소 위치 불복귀, 주행 중·후 모터 변경 무시 재현. [Labster 힘·속력](https://www.labster.com/simulations/newtons-second-law-of-motion-speed-and-acceleration), [PhET 위치·시간 그래프](https://phet.colorado.edu/en/simulations/moving-man/activities), [OpenStax 거리와 평균 속력](https://openstax.org/books/college-physics-2e/pages/2-3-time-velocity-and-speed)·[위치 그래프](https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs), [PASCO 수레](https://www.pasco.com/products/smart-cart)·[트랙](https://www.pasco.com/products/lab-apparatus/mechanics/carts-and-tracks/pastrack)·[구동 바퀴](https://www.pasco.com/products/lab-apparatus/mechanics/smart-cart-motor)·[광센서 문](https://www.pasco.com/products/lab-apparatus/mechanics/timers/wireless-smart-gate)·[문 두 개와 타이머](https://help.pasco.com/software/pasco-capstone/configure-sensors-and-hardware/timer-setup/two-photogates), [Vernier 광 차단 측정](https://www.vernier.com/manuals/vpg-btd/), [The Physics Classroom 미끄러짐과 일](https://www.physicsclassroom.com/mmedia/energy/cs.cfm), [PASCO 광센서 설치도](https://cdn.pasco.com/product_document/Wireless-Smart-Gate-PS-3225-Manual.pdf#page=4). 동일 기종의 내부 동작이나 자산 복제 없이 판독·조작 원리와 공개 사진을 대조했다. 1m 구간 눈금과 수레 중심 추적, 발광부·수광부·차단판과 양방향 시간차, 모터 다이얼과 출발판, 중력 경사로·마찰·안전선, 확대 3시점씩, 재출발·취소·저장 추가.
+
+검사 트리 `89f410211fb0b4b09655b5831be0bb6b77f0a3cb` review-an1.md의 6파일. 빌드·113/113. 첫 실행 전 위치 그래프가 run.start를 읽어 정지. 나머지 PC·320 터치 3개 완료, 오류·역순·복구 6개. 과학 1/4(광센서만 충족), Labster 1/4(비교만 충족), 자유도 2/4(광센서·비교 충족). 총괄 1/4(제동 충족). 나머지 각각 미충족. 직접 재현한 경로는 중앙 정지에 100 cm/s 등 모순 노트 3세트 승인, B 기둥이 통과 시간과 속력 단위 가림, 측정 후 재진입 안내 회귀, 10/10 cm/s 67스텝 출발판 낙하로 9.57/9.50초 B승 오판, 14cm 받침 표지 가림, 충돌 후 안전선 1.71m 이동해도 옛 충돌 안내 잔존, 노면 변경 후 직전 젖음 실측 1.09m와 마른 길 이론값 0.50m 혼합이다. 위치·시간 보상 미검증. 근거 an1-test, root-an1*, root-an1other{,t,edge,edget}, root-an1{probe,compare,sweep}, sv-an1*, lab-an1*, gd-an1*, freedom-an1*. 첫 화면·기록 제약·바 접촉·표시/시점 수정 후 4개 전부 재검사.
+
+### 26 · g6-1-motion · an2
+
+검사 트리 `d9611f8900e5f3133ac9f8b7425f3d24b53d7b3d` review-an2.md 4파일. 초기 그래프 보호, 저장 시 0.25초 위치·반전 가능성·모터 시간·중력 에너지 검토, 낙하 접촉, 현재/이전 안내와 시점 수정. 빌드·116/116, PC 완료·보상·기지 4/4, 320 터치 복귀 4/4, 취소와 오류·복원 8/8. 초기 접근·모순 3세트·10/10 간섭·판독·안내·제동 경고 해소. 정상 출발 128/128, 양방향 수레 260/260, 중간 높이 29/29. 과학 3/4·총괄 3/4(비교 미충족), Labster 3/4(위치 시간 미충족), 자유도 4/4 충족. PC·터치 첫 확대에서 수레 중심이 중앙 범위에 든 시점이 각각 3/21. 위치 −0.0 cm도 확인. A 10/B 50 또는 80 cm/s로 67스텝 출발판을 들었다 놓으면 접촉 직후 A 위치 −0.8282가 필터를 벗어나 9.02초 저장. 근거 an2-test, root-an2{,t,edge,edget,follow,followt,probe,compare,contact,sweep,perf,perft}, sv-an2*, lab-an2*, freedom-an2*, gd-an2*. 접촉 판정과 추적 시점, 복귀 안내 보완 후 4개 재검사.
+
+### 26 · g6-1-motion · an3
+
+검사 트리 `35d80a648f37c624b40dc0e45053d87d5e240fe2` review-an3.md 2파일. 출발판과 매니폴드 접촉 시 좌표 필터 제거, 이동 중 수레 추적과 수동 해제, 음의 영 정리. 빌드·116/116, PC/모의 터치 각 4/4, 예외 8/8, 주행 417/417, 10/10·10/50·10/80의 6접촉 기록 제외·9비접촉 허용, 첫 확대 수레 중앙 각각 21/21과 수동 이동. Labster·자유도·총괄 각각 4/4 충족, 과학 물리 4/4이나 제동 피드백 미충족. 직전 값 뒤에 재측정 접두사를 붙여 “다시 측정하려면 제동 거리 0.95 m”로 읽힘(root-an3.log 57행·root-an3t.log 63행). 결과와 복귀 안내를 분리해 재검사. 근거 root-an3{,t,edge,edget,perf,perft,follow,followt,contact,probe,compare,sweep} 화면·로그, sv-an3*, lab-an3*, freedom-an3*, gd-an3*.
+
+### 26 · g6-1-motion · an4
+
+검사 트리 `b18c4774269d1ce5ae789f6170d2e3a4cb07920b` review-an4.md 2파일. 복귀 시 동작 안내와 결과를 분리. 빌드·117/117 통과. PC 1350×885 체험 퀘스트 4/4 보상 각 1회·기지, 320×568 모의터치 반대 순서·기록 복원 4/4, 취소·조건 변경·재출발·초기화 8/8, 양쪽 각각 세 시점 직접 관찰. 회전 프레임 간격 중앙 17ms, p95 PC 18~19ms·390 모의터치 18~20ms. 넘침과 정지 1.15초 추가 렌더 0, 실제 휴대전화 성능 미검증.
+
+|활동|검증과 수치|
+|---|---|
+|position-time|260개 초기 위치·속력, 수레 들기/취소·그래프 시간 0.25초 간격·0.5초 평균. 반동 포함 81.04→표시 81.0 cm/s. PC·터치 각각 21/21 중앙에 추적, 수동 이동하면 추적 해제, 초기 0.0 cm.|
+|speed-gates|문 간격 49.5 cm, 0.567→1.729초, 42.6 cm/s. 역방향·센서 이동 취소·복귀. 적외선은 경로 설명용 색으로 표시하며 차단판 중심 통과 시각을 두 프레임 사이에 보간.|
+|compare|속력 조합 64×2 출발 128건. 두 모터와 출발판 직접 조작, 주행 중 변경 후 재출발·동률. A 10과 B 10/50/80 cm/s에서 출발판이 떨어져 닿은 6회 제외, 비접촉 9회 모두 기록. 1m 눈금 수레는 궤도 유도, 구동 속력까지 가속을 제한하고 시간 차 0.01초 미만을 동률로 처리.|
+|braking|중간 출발 29건. 실제 접촉 모형에서 건조 14/32 cm → 0.53/0.95m, 여유 0.64m. 주행 도중 조건 변경 시 무효. 원뿔 충격 뒤 선 이동과 젖음 14cm→1.09m, 건조 전환 시 측정 전 표시. 평지 이론식 v²/(2μg)과 마찰·이음매가 있는 실측 모형을 분리. PC 결과 ‘제동 거리 0.95 m’, 터치 역순 0.53 m, 복귀 시에만 ‘다시 측정하려면 비탈 위에서 차를 놓으세요’.|
+
+과학 4/4 충족(417건·모순 기록과 간섭 차단, 결과/안내 구분), Labster 4/4 충족(4종 기구·판독·역순), 자유도 4/4 충족(추적·접촉·조작 해제와 재설정), 총괄 4/4 충족(복원·보상·제동 안내). 근거 an4-test, root-an4{,t,edge,edget,perf,perft,follow,followt,probe,compare,contact,sweep} 로그·화면, sv-an4*,lab-an4*,freedom-an4*,gd-an4*. 누계 123/149. 다음 27 g6-1-plant-structures.
