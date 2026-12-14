@@ -16,8 +16,15 @@ export function optics(v={}){
 export const sampleRadius=2300;
 export const strandAngle=-.31, strandPitch=385;
 export function swimmerPose(i,j,time){
-  const a=time*.44+2*i+j;
-  return [i*570+78*Math.sin(a),j*550+51*Math.cos(a),Math.atan2(-51*Math.sin(a),78*Math.cos(a))];
+  // Individual paths in a thin wet mount. The central swimmer stays
+  // findable at high power. Vary speed and phase without teleporting.
+  const k=i*17+j*31,phi=2*i+j;
+  const w=.82+.33*Math.sin(4.37*k),a=time*w+phi;
+  const r=86+25*Math.cos(k*4.12),h=52+14*Math.sin(k*1.8);
+  const x=i*570+88*Math.sin(k*37.2)+r*Math.sin(a)+13*Math.sin(3*a);
+  const y=j*550+94*Math.sin(k*9.9)+h*Math.cos(a)+14*Math.sin(2*a);
+  const heading=Math.atan2(-h*Math.sin(a)+28*Math.cos(2*a),r*Math.cos(a)+39*Math.cos(3*a));
+  return [x,y,heading];
 }
 export function tissueCell(leaf,row,col){
   const dx=leaf?118:295,dy=leaf?76:104;
@@ -57,6 +64,13 @@ function hasStructure(id,x,y,r,time){
     }
   }
   return false;
+}
+// The smallest structures are deliberately drawn only in the enlarged
+// views. Describe the recorded field, including when a saved slide is replayed.
+export function featureInField(id,objective){
+  if(id==='Ciliate'&&objective!==40)return '타원형 몸 하나가 스스로 헤엄치는 모습';
+  if(id==='Algae'&&objective===4)return '초록색 실처럼 길게 이어진 모습';
+  return samples[id]?.feature??'';
 }
 export function opticalField(id,v={},time=0){
   const state=optics(v),{objective,focus,light,x,y}=state;

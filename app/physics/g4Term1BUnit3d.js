@@ -25,7 +25,7 @@ export const classifyRock = (light,grain) => light<.4 && grain<1 ? 'Basalt'
 export const samples={ A:[.23,.3], B:[.71,3], C:[.64,2], D:[.19,.5] };
 export const shake=(time,strength)=>.072*clamp01(strength)*Math.sin(time*28);
 export const fungalGrowth=(humidity,temp)=>clamp01((humidity-40)/50)*clamp01(1-Math.abs(temp-22)/22);
-import {opticalField} from './microscope.js';
+import {opticalField,featureInField} from './microscope.js';
 export function microscope(id,focus,objective=4) {
   const {clarity,sharp,magnification}=opticalField(id,{focus,objective});
   return {clarity,sharp,magnification};
@@ -50,6 +50,33 @@ export const pieces={
     Soap:['비누 모형','Hygiene'],Loaf:['빵 모형','Bread'],Tank:['정화조 모형','Filter']},
 };
 export const matches=(quest,id,zone)=>Boolean(zone && pieces[quest]?.[id]?.[1]===zone);
+// A scrub wheel replays a recorded *model* at two or more times.
+// Each scene has its own time scale. Rates and initial values are illustrative,
+// not measurements, microbial counts or instructions for growing organisms.
+export const chronicles={
+  'fungi-cabinet':{label:'균사가 덮은 넓이 비교',unit:'%',subject:'빵의 균사 피복률'},
+  'bacteria-cards':{label:'낙엽의 잔량 비교',unit:' g',subject:'남은 낙엽'},
+  'microbe-impacts':{label:'반죽 부피 비교',unit:' mL',subject:'반죽 부피'},
+  'science-exhibit':{label:'정화 전후의 비교',unit:'%',subject:'남은 유기물 비율'}
+};
+export function sceneFrame(t){
+  t=clamp01(Number.isFinite(t)?t:.5);
+  // First-order loss of litter and organic matter, different time bases.
+  // Dough has a fixed matrix and a growing gas volume (constant T and P).
+  const gas=90*(-Math.expm1(-2.3*t));
+  return {t,litter:100*Math.exp(-1.57*t),gas,volume:120+gas,
+    remaining:100*Math.exp(-2*t),coverage:5+64*t*t,
+    marks:Math.round(20*Math.exp(-2.4*t)),milk:1-Math.exp(-3.7*t*t)};
+}
+export function readingAt(quest,t){
+  const {litter,volume,remaining,coverage}=sceneFrame(t);
+  return Math.round(({'fungi-cabinet':coverage,'bacteria-cards':litter,
+    'microbe-impacts':volume,'science-exhibit':remaining})[quest])+chronicles[quest].unit;
+}
+export function capturePhase(pair,value){
+  const {t}=sceneFrame(value);
+  return {early:t<=.20?t:pair?.early,late:t>=.80?t:pair?.late};
+}
 export const lessons={
   'river-trail':['흙 언덕의 물길','물뿌리개 주둥이를 상류 모래 위에 맞추고 휠이나 두 번째 손가락으로 기울여요. 모래가 어디에 쌓일까요?',{erosion:'깎이는 상류',transport:'이동하는 모래',deposit:'쌓이는 하류'}],
   'pond-slide':['연못 물 현미경','프레파라트를 재물대에 놓고 금색 손잡이를 좌우로 끌어 초점을 맞춰 두 생물을 관찰해요.',{Algae:'해캄',Ciliate:'짚신벌레'}],
@@ -58,18 +85,23 @@ for(const [quest,title,guide] of [
   ['volcano-model','분출 흔적 복원','금색 다이얼로 분출 세기를 바꿔요. 용암, 화산재, 기체의 움직임을 비교하고 표지 세 개를 놓아요.'],
   ['rock-samples','암석 보관함','돋보기를 표본 위로 옮겨 밝기와 결정 크기를 보고 각 표본을 보관함에 놓아요.'],
   ['ground-alert','흔들리는 교실','금색 다이얼로 교실을 흔들었다가 멈춰 책이 어떻게 되는지 살펴요. 안전 표지는 먼저 놓아도 돼요.'],
-  ['fungi-cabinet','균류 관찰 전시대','돋보기로 버섯과 곰팡이를 보고 분류해요. 환경 카드는 습한 숲에 놓아요.'],
-  ['bacteria-cards','세균이 하는 일','역할 블록을 들어 그 일이 일어나는 장소에 놓아요.'],
-  ['microbe-impacts','생활 속 미생물','세 장면을 살펴보고 표본 핀을 해당 생물이 활동하는 곳에 놓아요.'],
-  ['science-exhibit','생명과학 전시관','각 부스에 생물 특성 자료판과 활용 모형을 하나씩 놓아요.'],
+  ['fungi-cabinet','균류 관찰 전시대','돋보기로 두 표본을 살피고 분류해요. 숲 환경을 고르고 금색 다이얼로 처음과 끝도 비교해요.'],
+  ['bacteria-cards','세균이 하는 일','세균의 역할 카드를 놓고 금색 다이얼로 처음과 끝의 낙엽 양을 비교해요.'],
+  ['microbe-impacts','생활 속 미생물','표본 핀을 어울리는 곳에 꽂고 금색 다이얼로 처음과 끝의 반죽 부피를 비교해요.'],
+  ['science-exhibit','생명과학 전시관','세 부스에 자료판과 모형을 하나씩 놓고 금색 다이얼로 정화 전후를 비교해요.'],
 ]){
   const labels=Object.fromEntries(Object.entries(pieces[quest]).map(([id,[label]])=>[id,label]));
+  if(chronicles[quest])labels.compare=chronicles[quest].label;
   if(quest==='ground-alert')labels.vibration='교실의 흔들림';
   lessons[quest]=[title,guide,labels];
 }
 export function record(quest,saved){
   const keys=Object.keys(lessons[quest][2]);
   const entries=Object.fromEntries(keys.filter(k=>typeof saved?.entries?.[k]==='string' && saved.entries[k]).map(k=>[k,saved.entries[k]]));
+  if(quest==='pond-slide')for(const key of keys){
+    const mag=/^(40|100|400)× · /.exec(entries[key]);
+    if(mag)entries[key]=mag[0]+featureInField(key,Number(mag[1])/10);
+  }
   return {entries,ready:keys.every(k=>Boolean(entries[k]))};
 }
 

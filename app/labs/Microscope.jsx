@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Focus,Maximize,Microscope as Lens,Minus,Plus,RotateCcw,X} from 'lucide-react';
-import {opticalField,objectives,samples,shiftStage} from '../physics/microscope.js';
+import {opticalField,objectives,samples,shiftStage,featureInField} from '../physics/microscope.js';
 import {createFieldPainter} from './g4Optics.js';
 import './observatory.css';
 
@@ -98,7 +98,7 @@ function Eyepiece({field,update}){
       <button type="button" onClick={()=>update({x:0,y:0})}><Focus size={15}/>재물대 중앙</button>
       <button type="button" onClick={()=>update({x:0,y:0,objective:4,focus:0,light:.84})}><RotateCcw size={15}/>광학 초기화</button>
       <div>시야 지름 {width.toLocaleString()} µm · 재물대 {Math.round(x)}, {Math.round(y)} µm</div>
-      <strong role="status">{!id?'빈 재물대':samples[id].name+' · '+(light<=.08?'조명을 올려요':!visible?'특징이 보이도록 재물대를 옮겨요':sharp?'선명해요 · '+samples[id].feature:'선명도 '+Math.round(100*clarity)+'%')}</strong>
+      <strong role="status">{!id?'빈 재물대':samples[id].name+' · '+(light<=.08?'조명을 올려요':!visible?'특징이 보이도록 재물대를 옮겨요':sharp?'선명해요 · '+featureInField(id,objective):'선명도 '+Math.round(100*clarity)+'%')}</strong>
     </div>
   </div>;
 }

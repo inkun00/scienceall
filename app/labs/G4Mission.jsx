@@ -18,11 +18,11 @@ const stations={
   'volcano-model':['Dial 조절부|Magma 분화구|Melt 붉은띠|Dust 재|Steam 기체|Wind 바람','산비탈을 따라 흘러내리는 붉은 띠는 무엇을 나타낼까요?','용암','화산재','지표로 흘러나온 마그마가 용암이에요. 작은 화산재와 기체는 공기 중에 퍼져요.'],
   'rock-samples':['Lens 돋보기|A 표본A|B 표본B|C 표본C|D 표본D','천천히 식은 암석에서 더 잘 보이는 것은 무엇일까요?','큰 결정','작은 결정','마그마가 천천히 식으면 결정이 자랄 시간이 길어요. 이 표본들은 밝기와 알갱이 크기를 함께 비교해요.'],
   'ground-alert':['Dial 조절부|Book 책|Cover 보호|Leave 대피|Shelter 실내','책상과 책이 다르게 움직일 수 있는 이유는 무엇일까요?','책이 원래 운동을 유지하려 해요','책의 무게가 사라져요','책상은 바닥을 따라 움직이지만 책에는 관성이 있어요. 마찰이 충분하지 않으면 미끄러져요.'],
-  'fungi-cabinet':['Lens 돋보기|Cap 버섯|BreadMold 곰팡이|Damp 환경','빵 표면의 솜털처럼 얽힌 부분은 무엇일까요?','균사','잎맥','곰팡이는 가느다란 균사가 얽혀 있어요. 버섯도 곰팡이와 같은 균류예요.'],
-  'pond-slide':['Algae 표본가|Ciliate 표본나|Dial 초점|Screen 관찰창','나선 모양의 초록색 띠가 보이는 생물은 어느 것일까요?','해캄','짚신벌레','해캄은 초록색 세포가 이어져 있어요. 짚신벌레는 섬모로 헤엄치는 한 개의 세포예요.'],
-  'bacteria-cards':['Decay 낙엽|Wash 손씻기|Ferment 식품','모든 세균이 해로울까요?','아니요','네','일부 세균은 병을 일으키지만 다른 세균은 낙엽을 분해하거나 식품을 만드는 데 도움을 줘요.'],
-  'microbe-impacts':['Milk 세균|Yeast 효모|Plankton 원생생물|Dough 반죽','효모가 반죽 속에 만드는 것은 무엇일까요?','기체','모래','효모가 만든 기체가 반죽 속에 갇혀 부풀어요. 바다의 작은 생물은 먹이사슬을 이어요.'],
-  'science-exhibit':['Breakdown 분해|Bubbles 기체|Study 연구|Soap 비누|Loaf 빵|Tank 정화조','물 정화에 활용되는 작은 생물의 특징은 무엇일까요?','오염 물질 분해','빛 반사','정화 시설은 작은 생물이 일부 오염 물질을 분해하는 작용을 이용해요.']
+  'fungi-cabinet':['Lens 돋보기|Cap 버섯|BreadMold 곰팡이|Damp 습한기록|Dry 건조한기록|Dial 시점','빵 표면의 솜털처럼 얽힌 부분은 무엇일까요?','균사','잎맥','곰팡이는 가느다란 균사가 얽혀 있어요. 버섯도 곰팡이와 같은 균류예요.'],
+  'pond-slide':['Algae 표본가|Ciliate 표본나|Dial 초점|Turret 대물렌즈|Lamp 조명|Screen 관찰창','나선 모양의 초록색 띠가 보이는 생물은 어느 것일까요?','해캄','짚신벌레','해캄은 초록색 세포가 이어져 있어요. 짚신벌레는 섬모로 헤엄치는 한 개의 세포예요.'],
+  'bacteria-cards':['Decay 낙엽|Wash 손씻기|Ferment 식품|Dial 시점','모든 세균이 해로울까요?','아니요','네','일부 세균은 병을 일으키지만 다른 세균은 낙엽을 분해하거나 식품을 만드는 데 도움을 줘요.'],
+  'microbe-impacts':['Milk 세균|Yeast 효모|Plankton 원생생물|Dial 시점|Dough 반죽','효모가 반죽 속에 만드는 것은 무엇일까요?','기체','모래','효모가 만든 기체가 반죽 속에 갇혀 부풀어요. 바다의 작은 생물은 먹이사슬을 이어요.'],
+  'science-exhibit':['Breakdown 분해|Bubbles 기체|Study 연구|Soap 비누|Loaf 빵|Tank 정화조|Dial 시점','물 정화에 활용되는 작은 생물의 특징은 무엇일까요?','오염 물질 분해','빛 반사','정화 시설은 작은 생물이 일부 오염 물질을 분해하는 작용을 이용해요.']
 };
 
 function nextTool(q,v,index,tools){
@@ -41,6 +41,7 @@ function nextTool(q,v,index,tools){
   if(q==='ground-alert')return !v.entries?.vibration?'Dial':index===1&&v.apparatus?.level?'Dial':tools[index+2]?.[0];
   if(q==='magnetic-latch')return v.entries?.wind?'Handle':v.magnetKit?.experiment?.windLevel?'FanSwitch':'Magnet';
   if(q==='metal-sort')return index<2?'Magnet':tools[index]?.[0];
+  if(q==='fungi-cabinet'&&index===3)return 'Dial';
   if(q==='rock-samples'||q==='fungi-cabinet'){
     const sample=tools[index+1]?.[0];
     return sample==='Damp'||v.apparatus?.inspected?.includes(sample)?sample:'Lens';

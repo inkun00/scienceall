@@ -287,7 +287,7 @@ export function createFieldPainter(){
         strand??=filament(177,51,density);
         c.rotate(strandAngle);
         for(let i=-6;i<=6;i++)for(let j=-4;j<=4;j++)
-          c.drawImage(strand,j*695-347.5,i*strandPitch-61.5,695,123);
+          c.drawImage(strand,j*695-347.5+157*sin(i*8),i*strandPitch-61.5,695,123);
       }else if(id==='Ciliate'){
         swimmer??=ciliate(density);
         for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
@@ -295,7 +295,7 @@ export function createFieldPainter(){
           if(Math.hypot(u-x,v-y)>width/2+132)continue;
           c.save();c.translate(u,v);c.rotate(heading);c.scale(.5,.5);
           c.drawImage(swimmer.body,-274,-153,548,306);
-          if(width<2000)movingParts(c,swimmer.hairs,time);
+          if(width<2000)movingParts(c,swimmer.hairs,time+12+i*1.41+j*.89);
           c.restore();
         }
       }else epidermis(c,field);

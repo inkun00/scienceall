@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {livingScenes} from './g4LivingExhibit.js';
 import {flank} from '../physics/g4Term1BUnit3d.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -50,21 +51,36 @@ function scope(model,n){
   box(body,ink,0,.008,0,.56,.02,.38);
   pipe(body,white,[[0,.04,-.13],[0,.24,-.20],[0,.48,-.18],[0,.56,.02]],.062);
   cyl(body,ink,0,.115,0,.096,.11);
-  cyl(body,0xffffbd,0,.172,0,.078,.015);
-  cyl(body,steel,0,.495,0,.116,.039);
-  for(let i=-1;i<=1;i++){
-    const t=group(body,'Objective'+i,i*.085,.48,.015);t.rotation.z=i*.50;
-    cyl(t,steel,0,-.042,0,.029,.085);cyl(t,ink,0,-.087,0,.023,.022);
-    cyl(t,[brass,0xc13228,teal][i+1],0,-.073,0,.031,.012);
+  const light=cyl(body,new T.MeshBasicMaterial({color:0xfff9d7}),0,.172,.01,.078,.015);
+  light.name='Illuminator';
+  ring(body,steel,0,.175,.01,.078,.005);
+  // The three sockets rotate about a point behind the optical axis.
+  const nose=group(model,'Turret',0,.557,-.263);
+  cyl(nose,ink,0,.013,0,.121,.036);ring(nose,steel,0,.016,0,.121,.004);
+  for(let i=0;i<3;i++){
+    const a=i*tau/3,h=[.091,.116,.144][i];
+    const t=group(nose,'Objective'+[4,10,40][i],.073*Math.sin(a),-.005,.073*Math.cos(a));
+    t.rotation.y=a;
+    cyl(t,steel,0,-.5*h,0,.032,h,.027);
+    for(let j=0;j<4;j++)ring(t,ink,0,-.009-j*.005,0,.031,.0016);
+    cyl(t,ink,0,-h,0,.024,.012,.018);
+    cyl(t,[0xe03926,0xffce15,0x176bca][i],0,-h+.021,0,.031,.012);
+    cyl(t,0x344761,0,-h-.007,0,.012,.004);
   }
   const eye=group(body,'Eyepiece',0,.58,0);eye.rotation.z=.55;
   cyl(eye,white,0,.05,0,.067,.12);cyl(eye,ink,0,.15,0,.044,.11);
   ring(eye,steel,0,.196,0,.044,.005);cyl(eye,0x223b65,0,.208,0,.034,.008);
   n('Stage').material=new T.MeshStandardMaterial({color:ink});
+  const clips=group(model,'StageClips',0,.34,-.19);
   for(const s of [-1,1]){
-    box(model,steel,s*.155,.38,-.245,.019,.012,.118);
-    cyl(model,brass,s*.155,.39,-.29,.018,.009);
+    box(clips,steel,s*.155,.043,-.055,.019,.008,.118);
+    cyl(clips,brass,s*.155,.034,-.10,.018,.033);
   }
+  cyl(clips,0xeef5fd,0,.0181,0,.07,.002).name='StageLamp';
+  box(clips,steel,.213,-.021,0,.061,.012,.22);
+  for(let k=0;k<=16;k++)box(clips,white,-.20+k*.025,.018,.104,.002,.002,k%4?.015:.028,0);
+  cyl(clips,ink,0,-.052,0,.087,.055);
+  ring(clips,steel,0,-.077,0,.087,.006);
   for(const [i,id] of ['Algae','Ciliate'].entries()){
     const slide=n(id);slide.clear();
     box(slide,glass(0xdfedf5,.68),0,0,0,.39,.018,.15);
@@ -73,6 +89,9 @@ function scope(model,n){
     egg(slide,i?0xb58966:0x709637,0,.011,0,.052,.005,.04);
     box(slide,glass(),0,.017,0,.115,.005,.115);
   }
+  box(model,ink,.84,.13,-.20,.35,.103,.35,.02);
+  dial(model,.84,.211,-.20,'Lamp');
+  pipe(model,ink,[[.82,.09,-.35],[.46,.11,-.406],[.18,.14,-.39]],.009);
   box(model,ink,.417,.13,-.20,.35,.103,.35,.02);
   dial(model,.417,.211,-.20);
   pipe(model,ink,[[.275,.14,-.20],[.16,.195,-.26],[0,.24,-.34]],.019);
@@ -349,45 +368,18 @@ function fungi(n){
 }
 function stationLife(n,quest){
   if(quest==='bacteria-cards'){
-    for(const s of [-1,1]){
-      const x=.12*s;
-      cyl(n('Food'),s<0?white:0xab4a2c,x,.116,-.07,.074,.174,.065);
-      cyl(n('Food'),s<0?teal:brass,x,.211,-.07,.077,.019);
-      cyl(n('Food'),s<0?0x89c7de:0xf3d3ab,x,.121,-.07,.074,.055);
-    }
-    box(n('Soil'),0x5c4031,0,.054,-.07,.61,.062,.25);
-    for(let j=0;j<12;j++){
-      const x=.22*Math.sin(j*4),z=-.071+.07*Math.cos(j);
-      egg(n('Soil'),[0xb59836,0x9e542b,0x637530][j%3],x,.091+j*.001,z,.071,.009,.034).rotation.y=j;
-    }
     const sink=n('Sink');
-    for(const c of sink.children.slice(4))c.visible=false;
+    for(const c of sink.children)if(/^Detail\d+$/.test(c.name))c.visible=Number(c.name.slice(6))<16;
     box(sink,white,0,.074,-.09,.32,.094,.18,.032);
     egg(sink,0x8cbdc6,0,.118,-.09,.122,.01,.065);
     pipe(sink,steel,[[0,.094,-.17],[0,.234,-.17],[0,.25,-.10],[0,.214,-.08]],.014);
     cyl(sink,0x78a586,.216,.091,-.08,.044,.129);
     box(sink,ink,.216,.175,-.08,.068,.014,.017);
   }
-  if(quest==='microbe-impacts'){
-    const fish=n('Fish');
-    const tail=part(n('Sea'),new T.ConeGeometry(.048,.066,3),0xe9983e,0,.13,-.06);
-    tail.rotation.z=-Math.PI/2;tail.name='Tail';
-    egg(n('Sea'),ink,0,.14,-.028,.007,.007,.007).name='Eye';
-    box(n('Sea'),glass(0x4285b2,.34),0,.117,-.07,.62,.19,.27);
-    ring(n('Bakery'),steel,0,.083,-.07,.196,.012);
-    cyl(n('Bakery'),0x985129,0,.06,-.07,.194,.06,.177);
-    for(let i=-1;i<=1;i++){
-      const x=.155*i;
-      cyl(n('Dairy'),white,x,.098,-.106,.056,.149);
-      cyl(n('Dairy'),steel,x,.186,-.106,.036,.03);
-      cyl(n('Dairy'),teal,x,.102,-.106,.058,.079);
-    }
-    fish.material=new T.MeshStandardMaterial({color:0xe89b32});
-  }
   if(quest==='science-exhibit'){
     for(const [i,id] of ['Bread','Filter','Hygiene'].entries()){
       const b=n(id);
-      for(const c of b.children.slice(4))c.visible=false;
+      for(const c of b.children)if(/^Detail\d+$/.test(c.name))c.visible=Number(c.name.slice(6))<16;
       box(b,ink,0,.16,-.17,.52,.252,.021);
       box(b,[0xd58729,teal,0x629455][i],0,.16,-.152,.487,.213,.012);
       for(const x of [-.235,.235])cyl(b,steel,x,.16,-.181,.013,.285);
@@ -404,7 +396,7 @@ function stationLife(n,quest){
         for(const x of [-.046,0,.046])box(item,0xe7ac62,x,.153,0,.011,.008,.057).rotation.y=.32;
       }else if(id==='Tank'){
         cyl(item,glass(),0,.127,0,.071,.181);
-        for(let i=0;i<3;i++)cyl(item,[0x514944,0x9d8462,0x6497aa][i],0,.063+i*.049,0,.061,.046);
+        cyl(item,0x514944,0,.057,0,.061,.041);
         ring(item,steel,0,.215,0,.07,.006);
       }else{
         box(item,0xf3f0cf,0,.073,0,.151,.07,.10,.03);
@@ -511,5 +503,7 @@ export function dressExhibit(model,quest,textures){
   }
   stationLife(n,quest);
   printCards(n,quest,textures);
+  const living=livingScenes(model,n,quest,textures,{box,egg,ring,cyl,part,group,pipe,glass,dial,ink,brass,teal,white,steel,tau});
   model.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=!m.material.transparent;});
+  return living;
 }
