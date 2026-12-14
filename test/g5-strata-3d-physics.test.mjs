@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   advancePour, bedHeight, compact, depositionRecord,
-  maxPourRate, settle, settlingSpeed, stirColumn,
+  maxPourRate, collectSpills, settle, settlingSpeed, stirColumn,
 } from '../app/physics/g5Sediment.js';
 
 const site={x:0,z:-.22};
@@ -30,9 +30,9 @@ test('grain diameter and submerged density control terminal velocity',()=>{
   assert.ok(positions[1]<positions[0]);
 });
 
-test('reversed beds, a miss, and an unstirred packed bed leave submission locked',()=>{
+test('a reversed bed can be sampled but incomplete settling, a miss and packing alone earn no credit',()=>{
   const reversed=buildColumn([2,1,0]);
-  assert.equal(stirColumn(reversed,site),false);
+  assert.equal(stirColumn(reversed,site),true);
   compact(reversed,site,1);
   assert.equal(depositionRecord(reversed).ready,false);
   const normal=buildColumn([0,1,2]);
@@ -58,4 +58,40 @@ test('stirring transfers a real sample, records arrivals across reload, then req
   assert.equal(depositionRecord(resumed).ready,false);
   compact(resumed,site,1);
   assert.equal(depositionRecord(resumed).ready,true);
+});
+
+test('all six pouring orders allow a fresh sample, timed settling and compaction',()=>{
+  for(const seq of [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]]) {
+    let s=buildColumn(seq);
+    for(let trial=0;trial<2;trial++){
+      assert.ok(stirColumn(s,site));
+      assert.equal(depositionRecord(s).ready,false);
+      settle(s,.8);
+      s=depositionRecord(JSON.parse(JSON.stringify(s)));
+      settle(s,6000);
+      assert.deepEqual(s.sortArrival,[0,1,2]);
+      assert.ok(s.swirl.arrivals[0].t<s.swirl.arrivals[1].t && s.swirl.arrivals[1].t<s.swirl.arrivals[2].t);
+      compact(s,site,1);
+      s=depositionRecord(s);
+      assert.ok(s.ready);
+      assert.deepEqual(s.remaining,[57,57,57]);
+    }
+  }
+});
+test('one soil can be stirred without a comparison, and the scoop only recovers real spills',()=>{
+  let s=buildColumn([1]);
+  assert.ok(stirColumn(s,site));
+  settle(s,20);
+  assert.deepEqual(s.swirl.arrivals.map(a=>a.i),[1]);
+  assert.deepEqual(s.sortArrival,[]);
+  assert.equal(depositionRecord(s).ready,false);
+  const cup={i:2,position:{x:.67,y:.78,z:site.z},tilt:90,credit:0};
+  const point={x:.90,z:site.z};
+  advancePour(s,.1,cup);
+  assert.ok(s.spilled[2]>0);
+  assert.deepEqual(collectSpills(s,[point]),[0,0,0]);
+  settle(s,2);
+  assert.deepEqual(collectSpills(s,[site]),[0,0,0]);
+  assert.equal(collectSpills(s,[point])[2],1.5);
+  assert.deepEqual(depositionRecord(s).remaining,[60,57,60]);
 });

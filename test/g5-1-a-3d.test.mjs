@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {dockShape,instrumentFloor,workingHeight} from '../app/physics/g5StrataGeology.js';
 import * as fossil from '../app/physics/g5Fossil.js';
 import * as tank from '../app/physics/g5Sediment.js';
 import * as s from '../app/physics/g5Term1AUnit3d.js';
@@ -62,6 +63,77 @@ test('only revealed specimens with matching independent evidence count',()=>{
     matches[i]=(matches[i]+1)%3;
     assert.equal(s.record('clues',{...evidence,matches}).ready,false);
   }
+});
+test('glass and the dropper cannot occupy the same space or send a drop through an obstacle',()=>{
+  const lens={x:1.02,y:.34,z:-.25},drop={...lens,y:.37};
+  const held=workingHeight('Dropper',drop,{Lens:lens});
+  assert.ok(held.y-.09>lens.y+.033);
+  assert.equal(held.obstacle,'Lens');
+  assert.equal(workingHeight('Dropper',{...drop,y:.72},{Lens:lens}).obstacle,'Lens');
+  assert.equal(workingHeight('Dropper',drop,{Lens:{...lens,x:-.34}}).obstacle,null);
+  assert.ok(workingHeight('Lens',lens,{Dropper:drop}).y-.025>drop.y+.187);
+  assert.ok(workingHeight('RubPad',{...lens,y:.27},{Lens:lens}).obstacle);
+});
+test('an instrument cannot be driven through the tray, rock matrix or raised grains',()=>{
+  const p={x:0,z:0};
+  const samples=[{position:{x:0,y:.16,z:0},particles:[],rx:.3,rz:.19}];
+  for(const [id,lower] of [['Dropper',.094],['Lens',.036],['RubPad',.028],['Tag1',.030]]){
+    close(instrumentFloor(id,p,samples),.245+lower);
+    close(instrumentFloor(id,{x:1,z:0},samples),.079+lower);
+  }
+  samples[0].particles.push({position:{x:0,y:.082,z:0},scale:{x:.04,y:.021,z:.044}});
+  close(instrumentFloor('RubPad',p,samples),.16+.082+.021+.028);
+  close(instrumentFloor('Lens',{x:0,z:-.242},samples),.16+.082+.021+.036);
+});
+test('the cap and foot of each unoccupied dock also constrain other instruments',()=>{
+  const holders=[dockShape('Lens',{x:-1.24,y:.34,z:.26}),dockShape('RubPad',{x:-.43,y:.267,z:.48}),
+    dockShape('Dropper',{x:.43,y:.37,z:.48})];
+  close(instrumentFloor('Dropper',holders[0],[],holders),.398);
+  for(const h of holders){
+    for(const [id,bottom] of [['Lens',.036],['RubPad',.028],['Dropper',.094],['Tag1',.030]])
+      close(instrumentFloor(id,h,[],holders)-bottom,h.top);
+  }
+  close(instrumentFloor('RubPad',{x:.62,z:.48},[],holders),.097+.028);
+});
+test('restoring a prediction after uncovering refers to the actual match',()=>{
+  const clues=s.record('clues',{evidenceVersion:1,dust:[1,0,0],guesses:[2,-1,-1]});
+  assert.match(s.strataHint('clues',clues),/1점의 대조를 마쳤/);
+  assert.match(s.strataHint('mold',s.record('mold',{stage:2,pressedY:.25,liftedY:.50,poured:299})),/299 \/ 1631 mL/);
+});
+test('horizontal plaster surface fills the sampled cavity before the base',()=>{
+  for(const depth of [.25,.255,.26]){
+    const total=fossil.castVolume(depth);
+    let last=-Infinity;
+    for(let j=0;j<=120;j++){
+      const ml=total*j/120;
+      const level=fossil.plasterLevel(depth,ml);
+      assert.ok(level>last && level<=.005);
+      let volume=0;
+      for(let x=0;x<48;x++)for(let z=0;z<48;z++){
+        const d=fossil.shellDepth(((x+.5)/48-.5)*.32,-.097+((z+.5)/48-.5)*.3,depth);
+        volume+=Math.max(0,d+level)*.32*.3/48**2*1e6;
+      }
+      close(volume,ml,.501);
+      last=level;
+    }
+  }
+});
+test('predictions are reversible and require spatial evidence',()=>{
+  const guess=s.record('grains',{predicted:[0,1,2]});
+  assert.equal(guess.ready,false);
+  assert.deepEqual(s.record('grains',{...guess,seen:[true,true,true]}).tags,[0,1,2]);
+  let v=s.record('clues',{guesses:[2,0,1]});
+  for(let k=0;k<20;k++)fossil.brushSediment(v,1,{x:-.03,z:-.13},{x:.03,z:-.13});
+  assert.ok(v.dust[1]>0 && v.dust[1]<.9 && v.dust[0]===0);
+  const resumed=s.record('clues',JSON.parse(JSON.stringify(v)));
+  assert.deepEqual(resumed.cover,v.cover);
+  assert.deepEqual(resumed.matches,[-1,-1,-1]);
+  for(let i=0;i<3;i++){
+    const a={x:(i-1)*.89-.255,z:-.13},b={...a,x:a.x+.51};
+    fossil.brushSediment(resumed,i,a,b);fossil.brushSediment(resumed,i,b,a);
+  }
+  assert.ok(s.record('clues',resumed).ready);
+  assert.equal(s.record('clues',{...resumed,guesses:[2,-1,1]}).ready,false);
 });
 test('sample illumination and occlusion require an aligned lamp',()=>{
   const lit=optics('visibility',{lamp:0,block:.4});

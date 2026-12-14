@@ -93,13 +93,19 @@ export function gradedColumn(stack) {
 // Lift a small representative sample into suspension. Removing sediment from
 // the actual bed keeps the solid inventory constant even across save/resume.
 export function stirColumn(state,point) {
-  if (state.sinking.length || state.sortArrival.length) return false;
+  if (state.sinking.some(p=>p.mixed || p.swirled)) return false;
   const k=cellIndex(point.x,point.z);
-  if (k<0 || !gradedColumn(state.cells[k])) return false;
+  if (k<0) return false;
   const near=[k,...neighbors[k].map(n=>n.index)];
   const amount=i=>near.reduce((sum,j)=>sum+state.cells[j].reduce((n,l)=>n+(l.i===i?l.n:0),0),0);
-  if (indices.some(i=>amount(i)<pourUnit)) return false;
-  for (const i of indices) {
+  // A paddle samples the material actually under it, independent of the order
+  // in which it was poured. One- and two-material trials stay observable.
+  const materials=indices.filter(i=>amount(i)>=pourUnit);
+  if (!materials.length) return false;
+  const mixed=materials.length===3;
+  if (mixed) {state.sortArrival=[];state.compared=false;}
+  state.swirl={k,materials,elapsed:0,arrivals:[]};
+  for (const i of materials) {
     let need=pourUnit;
     for (const j of near) {
       for (const layer of state.cells[j]) {
@@ -112,11 +118,23 @@ export function stirColumn(state,point) {
       state.cells[j]=state.cells[j].filter(l=>l.n>0);
       if (!need) break;
     }
-    state.sinking.push({i,n:pourUnit,...cellCenter(k),y:waterY,v:0,mixed:true});
+    state.sinking.push({i,n:pourUnit,...cellCenter(k),y:waterY,v:0,...(mixed?{mixed:true}:{swirled:true})});
   }
   state.comparison=null;
   state.pressBefore=0;
   return true;
+}
+
+// A scoop recovers only settled spills, never grains still in flight.
+export function collectSpills(state,points) {
+  const returned=[0,0,0];
+  state.spills=state.spills.filter(p=>{
+    if(p.y>spillY || !points.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<.213))return true;
+    returned[p.i]+=p.n;
+    return false;
+  });
+  returned.forEach((n,i)=>{state.remaining[i]+=n; state.spilled[i]-=n;});
+  return returned;
 }
 
 export function depositionRecord(saved={}) {
@@ -167,7 +185,7 @@ export function depositionRecord(saved={}) {
       const {n=1}=p; // Older particles represented a whole bundle.
       if ((n!==pourUnit && n!==1) || n>state.remaining[p.i]) continue;
       if (key==='sinking' && cellIndex(p.x,p.z)<0) continue;
-      state[key].push({i:p.i,n,x:p.x,y:p.y,z:p.z,v:finite(p.v,0),...(p.mixed===true && key==='sinking'?{mixed:true}:{})});
+      state[key].push({i:p.i,n,x:p.x,y:p.y,z:p.z,v:finite(p.v,0),...(p.mixed===true && key==='sinking'?{mixed:true}:p.swirled===true && key==='sinking'?{swirled:true}:{})});
       state.remaining[p.i]-=n;
       if (key==='spills') state.spilled[p.i]+=n;
     }
@@ -182,7 +200,22 @@ export function depositionRecord(saved={}) {
   state.entries.push(state.pressBefore ? cm(before)+' → '+cm(height) : '');
   if (Array.isArray(saved.sortArrival) && saved.sortArrival.length<=3 &&
       saved.sortArrival.every((v,i)=>v===i)) state.sortArrival=[...saved.sortArrival];
-  const sorted=state.sortArrival.length===3 && state.cells.some(gradedColumn);
+  const sample=saved.swirl;
+  if(Number.isInteger(sample?.k) && sample.k>=0 && sample.k<size &&
+      Array.isArray(sample.materials) && sample.materials.length>0 && sample.materials.length<=3 &&
+      sample.materials.every((id,index,a)=>indices.includes(id) && a.indexOf(id)===index) &&
+      Array.isArray(sample.arrivals) && sample.arrivals.length<=sample.materials.length &&
+      Number.isFinite(sample.elapsed) && sample.elapsed>=0 &&
+      sample.arrivals.every((r,j,a)=>r && r.i===sample.materials[j] &&
+        r.t>=(a[j-1]?.t??0) && Number.isFinite(r.t) && r.t<=sample.elapsed)) {
+    state.swirl={k:sample.k,materials:[...sample.materials],elapsed:sample.elapsed,
+      arrivals:sample.arrivals.map(({i,t})=>({i,t}))};
+  }
+  const completed=state.swirl?.arrivals.length===3 && state.swirl.materials.length===3;
+  // Keep the last completed comparison while exploring a single material.
+  state.compared=completed || (saved.compared===true && state.sortArrival.length===3) ||
+    (state.sortArrival.length===3 && !saved.swirl && state.cells.some(gradedColumn));
+  const sorted=state.sortArrival.length===3 && state.compared && counts.every(n=>n>=pourUnit);
   state.entries.push(sorted ? '혼합 시료 도착 · 자갈 → 모래 → 진흙' : '');
   state.ready = state.entries.every(Boolean);
   return state;
@@ -294,6 +327,7 @@ export function settle(state,dt,speed=1) {
       if (t<contact) {contact=t;first=j;}
     });
     const step = Math.min(dt,contact);
+    if (state.swirl && state.swirl.arrivals.length<state.swirl.materials.length) state.swirl.elapsed+=step;
     state.sinking.forEach(p=>advanceParticle(p,step,speed,state.sandDensity));
     // The classroom animation has no single physical time multiplier.
     if (speed===classroomSpeed) state.classroomElapsed+=step;
@@ -303,6 +337,10 @@ export function settle(state,dt,speed=1) {
     const particle=state.sinking.splice(first,1)[0];
     deposit(state,particle);
     if (particle.mixed) state.sortArrival.push(particle.i);
+    if ((particle.mixed||particle.swirled) && state.swirl) {
+      state.swirl.arrivals.push({i:particle.i,t:state.swirl.elapsed});
+      if (particle.mixed && state.swirl.arrivals.length===3) state.compared=true;
+    }
   }
   return state.sinking.length<count;
 }

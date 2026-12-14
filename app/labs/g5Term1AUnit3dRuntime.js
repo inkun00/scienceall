@@ -1,7 +1,9 @@
+import { liveInstrument } from './benchTools.js';
+import { finishTray,prepareStone } from './g5FieldKit.js';
 import { experimentLoop, moving } from './experimentLoop.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clamp, lessons, record } from '../physics/g5Term1AUnit3d.js';
+import { clamp, lessons, record, strataHint } from '../physics/g5Term1AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
 import { createObservations } from './g5StrataObservations.js';
 import { createTank } from './g5StrataTank.js';
@@ -22,7 +24,7 @@ async function mount(canvas,quest,options={}) {
   const bounds=tank ? new THREE.Box3(vec(-1.30,0,-.77),vec(1.30,.96,.83))
     : new THREE.Box3(vec(-1.56,0,-1.40),vec(1.56,1.34,.87));
   const bench=await createMatterWorkshop(canvas,bounds,
-    {direction:tank?vec(0,6,6.7):vec(.65,5,6.7),minZoom:.35,maxPolar:1.565});
+    {direction:tank?vec(0,6,6.7):vec(.65,5,6.7),minZoom:.13,maxPolar:1.565,station:true,boardY:1.07});
   const effects=new THREE.Group();
   bench.scene.add(model,effects);
   const node=id=>model.getObjectByName(id) ?? effects.getObjectByName(id);
@@ -31,9 +33,11 @@ async function mount(canvas,quest,options={}) {
     homes[id]=node(id).position.clone();
     bench.preparePart(node(id),id,targets,highlights);
   }
+  finishTray(bench,node('Tray'),effects);
+  if(quest==='clues')node('Brush').position.set(1.35,.13,.054);
   toolsByQuest[quest].forEach(register);
   const [title,guide]=lessons[quest];
-  const board=tank ? null : bench.createWallBoard(0,1.03,-1.33,2.55,.48);
+  const board=tank ? null : bench.createWallBoard(0,1.07,-1.33,3.34,.72);
   // The short material names need to fill their labels even on a phone.
   // Keep the workshop's ownership and disposal of the mesh and texture.
   function plaque(label,x,y,z,width) {
@@ -60,24 +64,27 @@ async function mount(canvas,quest,options={}) {
     bounds:{xMin:-1.52,xMax:1.52,zMin:-1.05,zMax:.80},
   });
   const createActivity=tank ? createTank : geology ? createGeology : createObservations;
+  const stone=tank?null:await prepareStone(bench);
+  const readout=liveInstrument(canvas);
   const activity=createActivity(
-    {quest,node,move,home,vec,plaque,options,bench,effects,targets,highlights,physics,register});
+    {quest,stone,node,move,home,vec,plaque,options,bench,effects,targets,highlights,physics,register});
 
-  let state,held=null,lastStep,lastSave,dirty=false;
+  let state,held=null,lastStep,lastSave,dirty=false,undo,turn=0,viewIndex=0;
+  const maxHeight=quest==='layers'?1.18:.96;
   const target=vec(),hit=vec(),offset=vec(),plane=new THREE.Plane();
   function refresh(message) {
     if (tank) canvas.toggleAttribute('data-strata-cup-held', Boolean(held && held!=='Hand'));
     const reading=activity.view(state,held);
     const lines=[message || reading,'기록 '+state.entries.filter(Boolean).length+' / '+state.entries.length];
     board?.(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    options.onLiveReading?.(reading);
+    readout(reading);
   }
   function publish(message) {
     state=record(quest,state);
     dirty=false;
     lastSave=performance.now();
     refresh(message);
-    if (message) options.onHint?.(message);
+    if(message || !held) options.onHint?.(message || strataHint(quest,state));
     // Runtime changes between frames must never mutate React's saved snapshot.
     options.onChange?.(structuredClone(state));
   }
@@ -97,23 +104,38 @@ async function mount(canvas,quest,options={}) {
     tick();
     hit.add(offset);
     const old=target.clone();
-    target.set(clamp(hit.x,-1.36,1.36),clamp(hit.y,.08,.96),clamp(hit.z,-.66,.68));
+    target.set(clamp(hit.x,-1.36,1.36),clamp(hit.y,.08,maxHeight),clamp(hit.z,-.66,.68));
     activity.drag(state,held,target,old);
     refresh();
   }
-  function release(cancelled) {
+  function release(cancelled,e) {
+    if(e){
+      const r=canvas.getBoundingClientRect();
+      cancelled ||= e.clientX<r.left || e.clientY<r.top || e.clientX>r.right || e.clientY>r.bottom;
+    }
     if (!held) return;
     tick();
-    const message=activity.release(state,held,target,cancelled);
+    let message=activity.release(state,held,target,cancelled);
+    if(cancelled){
+      if(undo){
+        if(tank)activity.resume(undo.value,(performance.now()-undo.time)/1000);
+        state=undo.value;
+        activity.reset(state);
+      }
+      message='이번 동작을 취소했어요. 다른 기록은 유지돼요.';
+    }
+    undo=null;
     held=null;
     bench.showHand(null);
+    if(!cancelled && quest==='mold' && (state.stage===3 || state.ready))message=undefined;
     publish(message);
   }
   function changeHeight(direction) {
     if (!held || held==='Hand') return;
     tick();
     const old=target.clone();
-    target.y=clamp(target.y+direction*.04,.08,.96);
+    target.y=clamp(target.y+direction*.04,.08,maxHeight);
+    if(activity.limitHeight)target.y=activity.limitHeight(held,target);
     if (activity.height) activity.height(state,held,target.y-old.y,target);
     else activity.drag(state,held,target,old);
     offset.y+=target.y-old.y;
@@ -133,11 +155,25 @@ async function mount(canvas,quest,options={}) {
   window.addEventListener('keydown',heightKey);
   canvas.addEventListener('wheel',heightWheel,{capture:true,passive:false});
   const handlers={
+    nearby:true,checkpoint:()=>()=>release(true),
+    onItemAdjust(dx,dy){
+      if(!held)return;
+      if(Math.abs(dy)>0)changeHeight(-dy*.115);
+      turn+=dx;
+      const steps=Math.trunc(turn/12);
+      for(let i=0;i<Math.abs(steps);i++) handlers.onItemWheel(Math.sign(steps)*100);
+      turn-=steps*12;
+    },
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick) {
       tick();
       if (dirty) publish();
       const id=pick.part;
+      turn=0;
+      // Hold one transaction for pours, swirls and contact tools. Keep unrelated
+      // running timers (settling and curing) independent of a cancelled grip.
+      undo=(tank || quest==='mold' && state.stage!==3 || quest==='clues' || id.startsWith('Rock'))?
+        {value:structuredClone(state),time:performance.now()}:null;
       const mode=activity.start(state,id,pick);
       if (mode==='locked') return {mode:'locked',cursor:'idle'};
       held=id;
@@ -179,7 +215,8 @@ async function mount(canvas,quest,options={}) {
   window.addEventListener('blur',interrupt);
   document.addEventListener('visibilitychange',visibilityChanged);
   function reset(saved) {
-    held=null;
+    held=undo=null;
+    viewIndex=0;
     bind();
     lastStep=performance.now();
     state=record(quest,saved);
@@ -192,7 +229,7 @@ async function mount(canvas,quest,options={}) {
     const wasSinking=state.sinking?.length;
     tick();
     // Surface gestures are provisional until release. Cancel restores the bed.
-    if (dirty && held==='Hand') {
+    if (dirty && held) {
       refresh();
       dirty=false;
     } else if (dirty) {
@@ -218,7 +255,7 @@ async function mount(canvas,quest,options={}) {
       publish();
     },
     setSpeed(speed) {
-      if (!tank || held==='Hand' || !speedOptions.includes(speed)) return;
+      if (!tank || held || !speedOptions.includes(speed)) return;
       tick();
       state.speed=speed;
       publish();
@@ -227,7 +264,18 @@ async function mount(canvas,quest,options={}) {
       ? {azimuth:0,polar:1.13,distanceRatio:.56,targetWorld:{x:0,y:.23,z:-.22}}
       : {azimuth:.12,polar:1.47,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
     overhead(){bench.cameraRig.setView({azimuth:0,polar:.24,distanceRatio:.49,targetWorld:{x:0,y:.24,z:-.22}});},
-    resetCamera:bench.cameraRig.reset,
+    closeView(){
+      const views={
+        deposition:[[0,.35,-.22,.55,1.29],[0,.19,-.22,.52,.265],[0,.18,.45,.806,.98]],
+        layers:[[0,.51,.14,.697,1.47],[-.76,.39,.22,.36,1.26],[.79,.49,.22,.375,1.25]],
+        grains:[[-.75,.23,-.23,.49,.54],[.715,.23,-.23,.49,.54],[0,.205,.36,.58,.84]],
+        mold:[[0,.25,-.217,.198,.41],[.88,.219,-.217,.192,.58],[.44,.253,-.217,.528,1.044]],
+        clues:[[-.89,.25,-.195,.283,.31],[0,.25,-.195,.283,.31],[.89,.25,-.195,.283,.31]]
+      }[quest];
+      const [x,y,z,distanceRatio,polar]=views[viewIndex++%views.length];
+      bench.cameraRig.setView({azimuth:0,polar,distanceRatio,targetWorld:{x,y,z}});
+    },
+    resetCamera(){viewIndex=0;bench.cameraRig.reset();},
     resetApparatus(){reset();options.onHint?.(guide);},
     dispose(){
       if (tank) canvas.removeAttribute('data-strata-cup-held');

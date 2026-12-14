@@ -1282,3 +1282,30 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |climate-plan|마을 버스와 카드 양쪽 창·문 확인, 주민 의견 예상과 정정, 예산 부족 거절 및 2→5개 환급. 두 안 5개 사용·4개 사용 각 3/3과 완료 문구 복원.|
 
 빌드와 ad3-test.log 55/55. root-ad3.log PC 전 활동 체험 보상 각 once true와 기지 복원. root-ad3t.log 320×568 전 활동 직접 조작·완료 재진입. root-ad3edge, zero 및 sv-ad3*, lab-ad3*, freedom-ad3*, gd-ad3*, review-ad3.md 참고. root-ad3perf·perft.log PC/390 모사 각각 카메라 입력 35프레임 중앙 17 ms, p95 17~19 ms, 가로 넘침·대기 1.15초 렌더 0. 실기기 별도. 다음 17 g5-1-strata.
+
+### 17 지층과 화석 · ae1 · 5개 중 2개 공통 충족, 3개 재검사
+검사 트리 `0182fbe78cde18e15b719f05296eee7e7d85bfe3`. 8da2f987 대비 13개 파일. 1차 이전 ae0 PC 5개 가능, 터치에서 진흙부터 넣으면 세 재료가 모두 있어도 재부유 불가. 실험 안내와 물리적 접촉을 분리하고 초 단위 도착·유출 회수·터치 취소, 이동식 경계자와 손잡이, 입자 실영상 확대와 예상 이름표, 음각과 수평 반죽 수면, 붓의 이동 면적과 추론 표식을 도입.
+
+- 조사. 퇴적 [Ferguson·Church 침강식](https://geoweb.uwyo.edu/geol5330/FergusonChurch_GrainSettling_JSR04.pdf), [침강 실습](https://thushanch.github.io/civillab/apps/en2-sedimentation/index.html). 지층 [NPS 단면](https://www.nps.gov/care/learn/nature/geology.htm), [층서 관찰](https://serc.carleton.edu/earthlabs/climatedetectives/lab4.html). 암석 [USGS 입경](https://pubs.usgs.gov/of/1993/of93-683/3-sed-min/1-grain-size/grain-size.html)·[탄산염](https://pubs.usgs.gov/of/2001/of01-041/htmldocs/methods/acid.htm). 모형 [음각과 양각](https://www.nps.gov/articles/000/mold-casts-and-steinkerns.htm). 단서 [옥스퍼드 J.04324](https://oumrp.nsms.ox.ac.uk/cgi-bin/jurassic.cgi?detail_oid=J.04324)·[식물 인상](https://www.nps.gov/articles/000/impressions-and-compressions.htm)·[흔적](https://home.nps.gov/subjects/fossils/dinosaurs-in-the-fossil-record.htm). [Labster 지질 모형](https://www.labster.com/simulations/plate-tectonics-boundaries-and-crustal-features) 공개 기준. 원본 복제 없이 직접 모델링, 기존 CC0 암석 표면.
+- 64/64 자동검사, 빌드, PC 체험판 5개 보상 once true, 터치 5개 성공. root-ae1{,t,edge,apparatus,glass}.log. 수조로 이미 들어간 0.125묶음은 별도 보존하고 바닥에 흘린 흙만 회수. 전체 초기화 시 현장 수첩도 지워짐을 확인, 기구·기록만 초기화한 뒤 역순 5/5 제출 가능. 19·34·56 cm와 변형 복원.
+- 과학 5/5 충족. Labster 3/5, 총괄 2/5, 자유도 4/5. 직접 재현한 퇴적암 돋보기 y=0.368 m와 관 y=0.28~0.46 m 관통에도 산 60 µL 인정, 석고 양각 x=0.40부터 틀 안에 겹침, 299/1631 mL 복원 뒤 처음 안내, 표본 대조 1/3 뒤 다시 대조하라는 지시, 붓과 건열 표지 겹침. 2차에 접촉 거절·진행별 안내·받침과 표지 분리 후 같은 경로 재검사. 아직 76/149 확정.
+
+#### 17 · ae2 · 퇴적암 하강 한계 재검 필요
+트리 `7817acfb539360e7964adbb6bef6236bc27f66b0` 일치. 도구별 높이·낙하 통로 차단, 석고판 독립 받침·확대, 붓 오른쪽 거치, 재방문·예측 안내, 순서 자율 문구, 트레이와 표본 재질 수정. 기구 초기화와 취소·예측 후 해제·완료 후 복귀 포함 5개 PC 보상 1회, 320×568 터치 5개 성공, 빌드 및 관련 테스트 66/66. root-ae2{,t,edge,ret,down}.log.
+자유도 5/5, 과학·Labster·총괄 각 4/5. 퇴적·지층·석고·단서 모두 충족. 유리 높이 0.368 m에서 관 하단 0.376 m로 멈춰 미기록, 치운 뒤 60 µL. 부분 주입 300/1631 mL 안내 및 완성 후 양각 전체, 건열 표지, 예측 확인 뒤 1/3 안내 복원. 추가 미충족 직접 재현. Q 6회 시 관 하단 0.04 m로 트레이(0.079) 밑까지 하강, 사암 돋보기 0.10 m, 완료 후 계기 초깃말. 트레이·표본·입자 돌출을 따른 하한과 완료 계기를 수정하고 같은 경로 및 두 손가락 재검.
+
+#### 17 · ae3 · 빈 거치대 관통 추가 재검
+트리 `c1b548533ff3e668f5ba709248191a81e32fa56a`. 퇴적암 도구 아래면, 트레이와 표본 행렬·알갱이 돌출 접촉, 공구 받침·완료 시 수치 복원을 반영. 67/67, PC 체험 보상 각 1회 및 터치 완주. 과학·자유도·총괄 5/5, Labster 4/5. Q 8회 및 320px 연속 두 손가락 하강 시 석회암 윗면 0.245 m 위 관 끝 0.249, 사암 위 돋보기 하단 0.251, 역암 위 패드 0.265. 손가락을 두 연결로 나눠 보낼 때 패드가 실제로 원위치여서 첫 검사 무효, 단일 세션으로 5개 위치·높이 재확인. 돌을 0.16→0.32 m 들면 돋보기 0.34→0.447, 취소 시 함께 복귀. 새로 추가한 거치대가 비었을 때 스포이트를 아주 낮추고 이동하면 중심이 0.173 m에 머물러 받침 관통. root-ae3{,t,edge,down,touch,lift,dock,ret,perf,perft}.log에서 재현. 4차에 거치대 3개와 낙하 경로·도구 위치 분리 후 회귀 검사.
+
+#### 17 · ae4 · 5/5 충족 · 누적 81/149
+검사 트리 `84eef8dd872fe4243bc5d78be85407e464b7b0cd` 주 작업자 직접 일치, 과학·Labster·자유도·총괄 모두 5/5 충족. 스포이트·돋보기·패드 거치대 원기둥 3단과 이름표 홈, 표본과의 접촉을 반영. PC 실조작 체험판 전 활동 최초 보상·재방문 중복 없음, 320×568 두 손가락 포함 직접 조작, 확대와 초기화. 빌드와 68/68, 1350px PC·390px 터치 모사 회전 35회 중앙 17 ms, p95 17~18 ms, 대기 1.15초 렌더 0, 가로 넘침 0. 실기기 별도.
+
+|활동|최종 실조작 결과|
+|---|---|
+|deposition|역순 주입, 물 밖에서 회수, 다시 교반·다지기 5/5. 수업용 속도에서 자갈·모래·진흙 차례로 0.672·1.478·2.143초에 도착. 손 아래 13.08→10.88 cm와 재료량 보존. 1배·600배와 구별.|
+|layers|19·34·56 cm 경계, 단층과 습곡 5/5. 먼저 변형한 뒤 자 위치·깊이와 2/5 복원. 기하 변형 모형.|
+|grains|대표 입경 0.012·0.45·8 mm와 패드 접촉, 석회암 1방울 60 µL 이론값, 4/4 복원. 320px에서 스포이트를 비어 있는 돋보기 거치대로 옮겨도 높이 0.398 m 유지와 추가 반응 차단. 돌을 들고 취소하면 돋보기·표본 좌표 모두 복구.|
+|mold|눌렀다 한 번에 빼기·취소·부분 주입 295/1631 mL 복원. 압입 깊이 35 mm, 수평 채움과 20분 모형 경화, 양각을 별도 받침에 놓고 음각·양각 개별 확대 5/5.|
+|clues|예측→쓸기 취소 0/3, 재시도 1/3 안내, 개별 해제. 암모나이트·고사리·세 발가락 자국을 자료와 대조하고 3/3. 화석 형태는 대표 조형물, 실측 스캔 아님.|
+
+근거 review-ae4.md, ae4-test.log, root-ae4{,t,ret,edge,dock,down,lift,perf,perft}.log와 화면, sv-ae4*, lab-ae4*, freedom-ae4*, gd-ae4*. 다음 18 g5-1-light.

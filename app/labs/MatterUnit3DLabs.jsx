@@ -120,7 +120,7 @@ export function Matter3DShell({
             ref={canvas}
             data-station={station?.[0]}
             data-studio={studioQuest}
-            data-semester-lab={/^mount(Materials|Properties|SolidLiquid|AirCup|DesignBox|Earth|SaltWater|CoastTerrain|Tides|Mudflat|Sound|Health|G4(?:Mag|Water|Bio|Land|Sky|Eco))/.test(mountName) ? 'second' : undefined}
+            data-semester-lab={/^mount(Materials|Properties|SolidLiquid|AirCup|DesignBox|Earth|SaltWater|CoastTerrain|Tides|Mudflat|Sound|Health|G4(?:Mag|Water|Bio|Land|Sky|Eco)|G5Strata)/.test(mountName) ? 'second' : undefined}
             tabIndex={0}
             aria-label={ariaLabel}
             onKeyDown={(e) => {

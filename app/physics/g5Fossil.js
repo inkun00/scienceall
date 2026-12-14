@@ -14,17 +14,39 @@ export function shellDepth(x,z,y) {
   }
   return depth;
 }
-const volumes=new Map();
-export function castVolume(y) {
-  if(volumes.has(y))return volumes.get(y);
-  const {width,length,z,thickness}=castBase,n=48;
-  let sum=0;
+// Sample the same rib profile used to render the plate. The sorted depths
+// and their prefix sums give a monotone volume-to-height conversion.
+const profiles=new Map();
+function profile(y) {
+  if(profiles.has(y))return profiles.get(y);
+  const {width,length,z}=castBase,n=48;
+  const floor=[];
   for(let i=0;i<n;i++)for(let j=0;j<n;j++)
-    sum+=shellDepth(((i+.5)/n-.5)*width,z+((j+.5)/n-.5)*length,y);
-  const ml=Math.round(1e6*width*length*(thickness+sum/(n*n)));
-  if(volumes.size>64)volumes.clear();
-  volumes.set(y,ml);
-  return ml;
+    floor.push(-shellDepth(((i+.5)/n-.5)*width,z+((j+.5)/n-.5)*length,y));
+  floor.sort((a,b)=>a-b);
+  const sum=[0];
+  for(const h of floor)sum.push(sum.at(-1)+h);
+  const data={floor,sum,cell:width*length/(n*n)};
+  if(profiles.size>=24)profiles.clear();
+  profiles.set(y,data);
+  return data;
+}
+export function plasterLevel(y,ml){
+  const {floor,sum,cell}=profile(y);
+  if(ml<=0)return floor[0];
+  if(ml>=castVolume(y))return castBase.thickness;
+  const area=ml/(cell*1e6);
+  let lo=1,hi=floor.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(floor[mid]*mid-sum[mid]<area)lo=mid+1;
+    else hi=mid;
+  }
+  return Math.min(castBase.thickness,(area+sum[lo])/lo);
+}
+export function castVolume(y) {
+  const {floor,sum,cell}=profile(y);
+  return Math.round(1e6*cell*(castBase.thickness*floor.length-sum.at(-1)));
 }
 export function moldRecord(saved={}) {
   let y=finite(saved.pressedY),lift=finite(saved.liftedY);
@@ -72,9 +94,34 @@ export const fossilConclusions=[
   '시상화석으로 환경 대조 · 식물 화석과 석탄층은 주변에 식물이 무성한 습지가 있었음을 뒷받침해요.',
   '흔적 화석과 퇴적 구조 대조 · 물에 젖었다가 마르는 무른 땅이었을 수 있어요.',
 ];
+// A brush sweeps a finite band through the covering sediment, with partial
+// coverage retained per strip so repeating one short stroke cannot clear a slab.
+export const dustCols=20,dustRows=5;
+export function brushSediment(s,i,from,to) {
+  const dx=to.x-from.x,dz=to.z-from.z,span=Math.hypot(dx,dz);
+  if(!(span>0) || !s.cover[i]) return;
+  const area=s.cover[i];
+  for(let k=0;k<area.length;k++){
+    const x=(k%dustCols-(dustCols-1)/2)*.027+.89*(i-1);
+    const z=(Math.floor(k/dustCols)-(dustRows-1)/2)*.047-.178;
+    const t=clamp(((x-from.x)*dx+(z-from.z+.05)*dz)/(span*span),0,1);
+    const d=Math.hypot((x-from.x-t*dx)/.124,(z-from.z+.05-t*dz)/.166);
+    if(d<=1)area[k]=Math.min(1,area[k]+Math.min(.17,span)*5.4);
+  }
+  s.dust[i]=area.reduce((a,b)=>a+b,0)/area.length;
+}
 export function cluesRecord(saved={}) {
   const dust=fossils.map((_,i)=>i===0 && saved.evidenceVersion!==1 ? 0:clamp(finite(saved.dust?.[i]),0,1));
-  const matches=fossils.map((_,i)=>dust[i]===1 && saved.matches?.[i]===fossilMatches[i]?fossilMatches[i]:-1);
+  const cover=dust.map((d,i)=>{
+    const a=saved.cover?.[i];
+    const cells=Array.isArray(a)&&a.length===dustCols*dustRows && saved.evidenceVersion===1
+      ? a.map(v=>clamp(finite(v),0,1)) : Array(dustCols*dustRows).fill(d);
+    dust[i]=cells.reduce((sum,v)=>sum+v,0)/cells.length;
+    return cells;
+  });
+  const guesses=fossils.map((_,i)=>dust[i]<1 && saved.guesses?.[i]===fossilMatches[i]?fossilMatches[i]:-1);
+  const matches=fossils.map((_,i)=>dust[i]===1 &&
+    (saved.matches?.[i]===fossilMatches[i]||saved.guesses?.[i]===fossilMatches[i])?fossilMatches[i]:-1);
   const entries=matches.map((m,i)=>m>=0?fossilConclusions[i]:'');
-  return {evidenceVersion:1,dust,matches,entries,ready:entries.every(Boolean)};
+  return {evidenceVersion:1,cover,dust,guesses,matches,entries,ready:entries.every(Boolean)};
 }

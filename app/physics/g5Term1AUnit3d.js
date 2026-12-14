@@ -3,6 +3,45 @@ import { moldSteps, moldRecord, cluesRecord } from './g5Fossil.js';
 export { moldSteps,moldHeights,fossils,fossilClues,fossilConclusions } from './g5Fossil.js';
 import { depositionRecord } from './g5Sediment.js';
 
+export function strataHint(quest,s){
+  const count=s.entries.filter(Boolean).length;
+  if(s.ready)return ({
+    deposition:'세 재료의 도착 순서와 다진 뒤의 두께를 확인했어요.',
+    layers:'세 경계와 단층·습곡을 모두 기록했어요. 끊어진 경계와 이어진 경계를 비교해요.',
+    grains:'세 표본의 알갱이와 석회암 반응을 기록했어요. 기록에서 크기와 촉감을 비교해요.',
+    mold:'석고판을 분리했어요. 가까이 보기로 찰흙의 음각과 석고의 양각을 비교해요.',
+    clues:'표본 세 점의 대조를 마쳤어요. 지층의 시대를 알려 준 단서를 찾아보세요.'
+  })[quest];
+  if(quest==='mold'){
+    if(s.stage===4)return '석고가 굳었어요. 흰 석고판을 위로 들어 찰흙과 분리하세요.';
+    if(s.stage===3)return '반죽을 채웠어요. 석고가 굳는 동안 모형 시간을 확인해요.';
+    if(s.stage===2)return '석고 '+Math.round(s.poured)+' / '+s.capacity+' mL · 자국 위에서 컵을 기울여 남은 부분을 채워요.';
+    if(s.stage===1)return '자국이 났어요. 껍데기를 잡고 위로 들어 올리세요.';
+    if(s.aligned)return '자리를 맞췄어요. 껍데기를 아래로 누르고 들어 올리세요.';
+  }else if(quest==='clues'){
+    const free=s.dust.filter((d,i)=>d===1 && s.matches[i]<0).length;
+    if(free)return '무늬를 드러낸 표본 중 아직 짝이 없는 '+free+'점을 앞줄 자료와 대조하세요.';
+    if(s.guesses.some(i=>i>=0))return '노란 표시를 한 표본의 흙을 더 털어 예상이 맞는지 확인해요.';
+    if(count)return count+'점의 대조를 마쳤어요. 남은 표본의 흙을 붓으로 털어요.';
+    if(s.dust.some(d=>d>0))return '아직 흙이 남은 곳을 붓으로 쓸어 무늬를 드러내세요.';
+  }else if(quest==='grains'){
+    if(s.predicted.some(i=>i>=0))return '예상한 표본을 돋보기로 관찰하고, 돋보기를 옆으로 옮겨 패드로 문질러요.';
+    if(s.entries.slice(0,3).every(Boolean))return '석회암 위를 비우고 스포이트 끝을 표본 가까이 내려 한 방울을 떨어뜨려요.';
+    if(count || s.seen.some(Boolean) || s.rub.some(Boolean))
+      return '남은 표본의 입경·촉감·이름표를 확인해요. 다른 도구를 쓰려면 돋보기를 옆으로 옮기세요.';
+  }else if(quest==='deposition'){
+    if(s.sinking.length)return '가라앉는 알갱이를 관찰하세요. 세 재료를 같이 저었다면 도착 순서도 기록돼요.';
+    if(!count && s.spilled.some(Boolean))return '흘린 흙에 흙삽을 대서 다시 컵으로 돌려보내세요.';
+    if(s.entries[4])return '도착 순서를 기록했어요. 쌓인 흙 위에서 손을 움직이지 않고 꾹 눌러요.';
+    if(s.entries.slice(0,3).every(Boolean))return '세 재료가 모인 곳에서 혼합 막대를 좌우로 저어 보세요.';
+    if(count)return '남은 재료를 같은 자리로 부어 모아 보세요. 순서는 자유예요.';
+  }else if(quest==='layers' && count){
+    return s.entries.slice(0,3).every(Boolean)?(s.entries[3]?'왼쪽 손잡이를 안으로 밀어 이어진 층을 구부려요.':'오른쪽 손잡이를 들어 단층 양쪽을 비교하세요.'):
+      '지층의 경계 중 기록에 없는 곳에 자의 빨간 선을 맞춰요. 휘거나 어긋난 곳도 측정할 수 있어요.';
+  }
+  return lessons[quest][1];
+}
+
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const rad = Math.PI / 180;
 export const sediments = ['자갈', '모래', '진흙'];
@@ -45,9 +84,9 @@ export const incidentAngle = x => Math.atan2(-x,.54)/rad;
 export const reflectedX = x => .56 * Math.tan(rad*reflectionAngle(incidentAngle(x)));
 
 export const lessons = {
-  deposition: ['수조에 쌓이는 층','컵을 수조 쪽으로 밀어 기울여요. 입구 아래 초록 원을 옆으로 옮기며 부어요. 컵을 당겨 세우거나 놓으면 멈춰요. 흙이 가라앉으면 손으로 밀어 펴고 꾹 눌러요.',[...sediments,'다지기 전후','혼합 시료 도착 순서']],
+  deposition: ['수조에 쌓이는 층','자갈·모래·진흙을 같은 곳에 부어요. 순서는 자유예요. 막대로 저어 가라앉는 순서를 보고 손으로 꾹 눌러요.',[...sediments,'다지기 전후','혼합 시료 도착 순서']],
   mold: ['조개껍데기 석고 본뜨기','껍데기를 찰흙 가운데 놓고 눌렀다가 들어 올려요. 석고 컵을 자국 위로 밀어 기울인 채 채우세요. 굳으면 흰 석고판을 위로 들어 분리해요.',moldSteps,['압입 깊이는 껍데기 아래쪽이 찰흙에 닿은 뒤 내려간 거리예요. 찰흙이 되튀지 않는다고 가정해요.','패인 공간의 부피에 두께 5 mm인 받침판 부피를 더해 필요한 석고 반죽의 양을 계산해요. 컵을 많이 기울일수록 빨리 흘러요.','수업 모형에서는 반죽을 채운 뒤 20분을 200배로 빠르게 보여 줘요. 실제 경화 시간은 석고 종류와 물의 비율, 온도에 따라 달라져요.']],
-  clues: ['지층의 시대와 환경 대조','붓으로 흙을 좌우로 쓸어 표본을 드러내요. 표본을 잡아 앞줄의 알맞은 자료 위에 놓고 시대와 퇴적 환경을 추리하세요.',sampleLabels,['왼쪽 앞에는 식물 조각을 포함한 석탄층, 가운데에는 마른 진흙이 갈라진 건열, 오른쪽에는 다른 지역의 쥐라기 후기 암모나이트 표본이 있어요.','짧은 기간 여러 지역에 살았던 생물은 지층의 시대를 대조하는 표준화석이 될 수 있어요. 특정 환경에 살았던 생물의 시상화석은 당시 환경을 추리하는 단서예요.','한 표본의 생김새만으로 시대나 장소를 확정하기 어려워요. 이 실험에서는 표본의 동정과 함께 발견된 퇴적물 정보를 제공해요.']],
+  clues: ['지층의 시대와 환경 대조','붓으로 흙을 쓸고 앞줄 자료로 표본을 옮겨요. 먼저 예상하거나 뒤로 끌어 다시 맞출 수 있어요.',sampleLabels,['왼쪽 앞에는 식물 조각을 포함한 석탄층, 가운데에는 마른 진흙이 갈라진 건열, 오른쪽에는 다른 지역의 쥐라기 후기 암모나이트 표본이 있어요.','짧은 기간 여러 지역에 살았던 생물은 지층의 시대를 대조하는 표준화석이 될 수 있어요. 특정 환경에 살았던 생물의 시상화석은 당시 환경을 추리하는 단서예요.','한 표본의 생김새만으로 시대나 장소를 확정하기 어려워요. 이 실험에서는 표본의 동정과 함께 발견된 퇴적물 정보를 제공해요.']],
   ...geologyLessons,
   visibility: ['어두운 상자 속 표본','손전등으로 표본의 눈 쪽 면을 비추세요. 불투명한 판으로 빛길을 막았을 때와 비교하세요.',
     ['눈까지 빛이 닿을 때','불투명판으로 빛길을 막을 때'],[
