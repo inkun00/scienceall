@@ -1067,3 +1067,28 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - 자유도 **충족**. 블록 둘 먼저 올린 뒤 취소와 재조사·복귀 때 75칸 안내 유지. 바닷물 건조부터 진행해 민물 단독 가열 후 교차 배치 3/3. 현장 단서 수집을 건너뛴 검사에서 제출 표시 대기 제한 발생. 단서 수집 포함해 재실행한 freedom-e4field, root-e4timed에서 제출·복원·초기화 정상.
 
 **06 판정** 네 검사 역할 6/6 충족. 누적 31/149. 다음은 07/32 `g3-2-sound` 소리의 성질 5개.
+
+### 07/32 · g3-2-sound 소리의 성질 · 5개
+
+- [비교 사진·실험](g3-second-sound-qa.md)과 [PhET 음파](https://phet.colorado.edu/en/simulations/sound-waves)·[자바실험실](https://javalab.org/ko/sound_wave/). `vibrate` [원형 막의 고유모드](https://www.acs.psu.edu/drussell/demos/membranecircle/circle.html)·[쌀알 관찰](https://www.htjce.co.uk/news/?nid=1&pid=3&storyid=61), `volume` [자 사진](https://eisca.org/wp-content/uploads/2022/02/EIS_Physics_Straw_Clarinets_20MAY2020.pdf#page=2), `pitch` [외팔보](https://emweb.unl.edu/Mechanics-Pages/Scott-Whitney/325hweb/Beams.htm)·[금속판](https://instructional-resources.physics.uiowa.edu/3d4018-musical-ruler-musical-strips), `medium` [소리의 속력](https://openstax.org/books/physics/pages/14-1-speed-of-sound-frequency-and-wavelength)·[음향 기기](https://cdn.pasco.com/product_document/Resonance-Tube-Manual-WA-9612.pdf#page=19), `noise` [소음계](https://www.vernier.com/manuals/SLS-BTA)·[차음 비교](https://www.nuffieldfoundation.org/sites/default/files/files/Sound%20control%20-%20merged%20PDF%281%29.pdf#page=10).
+- 북막 기본모드의 J₀ 근사와 낙하 속도·위치별 쌀알 운동, 외팔보 길이의 제곱에 반비례하는 진동수(12 cm에 220 Hz로 설정), 나무·물·공기 대표 속력과 거리별 도착 시간, 음원 세기와 판별 감쇠 차이를 다룬다. 전파는 1,200배 감속 시각화, 계기·진동·소음은 모형값이며 소리 출력은 Web Audio 합성값이다. 실물 음압·재료별 주파수 응답·고차 모드는 측정하지 않는다.
+- 검사 자료는 `.superpowers/sdd/2026-12-14-review`의 sPlayC·sEdgeB·sAirB·sAngle·freedom-s1resume 및 root-s* 로그·화면. 이전 5개 기본 동작은 가능했으나 세기·높낮이의 독립 변인, 소리 먼저 보내기, 복원과 확대 개선이 필요했다.
+
+#### 1차 · 트리 `2970b3c42220f90fe2fd6477fe17ec21bd06757b`
+
+- 입체 도구·계기, 소리·운동·측정과 기록, 직접 조작과 비교 목표·복원, 유휴 렌더 최적화. 빌드·42/42, root-s1pc 5개 체험 제출·보상 재진입 1회, root-s1t 5개 제출 가능. PC 최초 QA 도구의 소리 계측 스크립트는 체험 모드 진입 후 새 문서에서 등록되도록 바꾸어 재실행했다.
+- 과학 **미충족**. 떨림·크기·높낮이·소음 통과. 공기에서 단발로 보낸 뒤 251 ms 만에 58 cm에 측정기를 놓았으나 3.3초 후에도 0/3. 같은 자리에 다시 전송하면 1.68 ms, 1/3. 집는 순간 신호 삭제를 root-s1air로 재현.
+- Labster **미충족**. 떨림·높낮이 통과. 자 끝이 220 Hz의 맨 앞 2를 가리고 빈 판이 스피커를 가린다. 42 cm 0.11·0.28·1.22 ms 저장 뒤 현재 통로에 신호 대기. 세 번째 확대 화면에서도 확인.
+- 자유도 **미충족**. 떨림·전달 통과. root-s1resume에서 12 cm 강하게 기록 뒤 8 cm에 재장착·재진입하면 같은 길이라고 안내, 누르면 2/3. 높낮이 3/4에서 나사를 풀고 재접속하면 조여야 하는데 먼저 탭 안내. root-s1edge·edget에서 스펀지 이동 취소 시 58 dB 재생 중인데 켜라고 안내.
+- 총괄 **미충족**. 떨림·크기 충족. 위 전달·소음 오류와 높낮이 4/4 후 자를 제거하면 ‘받침에 먼저 끼우세요’·‘나온 길이 16 cm’가 남음. root-s1t에서 자 제거 후 다시 장착 안내를 확인.
+
+#### 2차 · 트리 `4c68e18b69aa3697f66e196a094df0a26c16be8e`
+
+- 측정기 이동 중 전파 시각 보존과 도착 전후 판별, 신호와 저장 위치의 좌표원 통일, 계측기 높이 및 두 확대 시점, 자·재생 상태별 안내 수정. 빌드와 관련 검사 44/44 통과. root-s2·root-s2t 5/5 제출 가능, PC 체험 단서 1→5, 각 보상 1회와 방송국 복원. root-s2edge·edget에서 역순·취소·다시 놓기·재진입·0으로 초기화. root-s2air·resume·angle·anglet에서 직전 실패를 재검사했다.
+- 과학 **충족**. 단발 524 ms에 측정기 이동 완료 후 58 cm·1.68 ms 수신, 다음 신호가 지나간 26 cm로 이동하면 기존 기록 보존, 그다음 도착 전 46 cm로 옮겨 1.33 ms 수신. 북 가운데 약·강, 강한 가장자리에서 쌀알 최고점 y 0.524·0.804·0.491(장면 단위). 12 cm·220 Hz 세기 26→86 %에 기본음 이득 0.0416→0.1376. 8·12·16 cm에서 495·220·123.75 Hz.
+- Labster **충족**. PC·모의 터치에서 계측기 세 길이 모두 판독. 음량 조절 단추와 스피커 콘 가림 제거. 42 cm 나무·물·공기 비교 기록 0.11·0.28·1.22 ms와 현재 계기 일치, 복귀 3/3.
+- 자유도 **충족**. 12 cm 기록 후 8 cm 재장착할 때 두 길이를 구분해 안내, 8 cm 재비교 3/3. 3/4 나사 풀림 재접속에서 조인 뒤 70 %로 4/4 회복. 듣기 중 취소 시 스펀지 72→58 dB와 재생 상태 복귀. 재생 먼저·센서 먼저 모두 기록.
+- 총괄 **충족**. 자를 빼도 미장착·기록 보존·제출 가능 표시, 음량 다르면 4/5로 복귀했다가 72 dB로 맞추면 5/5. 떨림 3/3·크기 3/3·높낮이 4/4·전달 3/3·소음 5/5 모두 완주·보상 확인.
+- root-s2perf·perft 시점 회전 중 프레임 중앙 17 ms, 95백분위 17~18 ms. 방치 1.15초에 각 활동 렌더 69~70회→1회. 가로 넘침 0. Chrome 모의 터치이며 실기기 체감 음량과 전력은 미측정.
+
+**07 판정** 네 검사 역할 5/5 충족. 누적 36/149. 다음은 08/32 `g3-2-health` 감염병과 건강한 생활 4개.

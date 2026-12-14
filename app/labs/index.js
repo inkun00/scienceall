@@ -56,6 +56,7 @@ import {
   EarthSurface3DLab, EarthArea3DLab, SaltWater3DLab, CoastTerrain3DLab, Tides3DLab, Mudflat3DLab,
 } from './EarthSeaUnit3DLabs.jsx';
 
+import { soundRecord } from '../physics/soundEvidence.js';
 import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab, SoundNoise3DLab } from './SoundUnit3DLabs.jsx';
 
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
@@ -317,11 +318,11 @@ const healthUnit3DLabs = {
 };
 
 const soundUnit3DLabs = {
-  'g3-2-sound/vibrate': { title: '움직임으로 소리 찾기', prompt: '북채로 악기를 두드리고 떨리는 곳을 찾아보세요.', mode: '3D', version: 'sound-3d', Component: SoundVibrate3DLab },
-  'g3-2-sound/volume': { title: '작게 울리는 방송 신호', prompt: '같은 자를 약하게, 세게 튕겨 소리 크기를 비교하세요.', mode: '3D', version: 'sound-3d', Component: SoundVolume3DLab },
-  'g3-2-sound/pitch': { title: '높은 음의 암호', prompt: '자의 길이를 바꾸며 같은 세기로 튕겨 보세요.', mode: '3D', version: 'sound-3d', Component: SoundPitch3DLab },
-  'g3-2-sound/medium': { title: '소리가 건넌 길', prompt: '측정기를 나무와 물, 공기 통로에 대 보세요.', mode: '3D', version: 'sound-3d', Component: SoundMedium3DLab },
-  'g3-2-sound/noise': { title: '옆방을 위해 볼륨 내리기', prompt: '방음재를 끼워 옆방의 소리를 비교하세요.', mode: '3D', version: 'sound-3d', Component: SoundNoise3DLab },
+  'g3-2-sound/vibrate': { isReady:value=>soundRecord('vibrate',value).ready, title: '움직임으로 소리 찾기', prompt: '북채로 악기를 두드리고 떨리는 곳을 찾아보세요.', mode: '3D', version: 'sound-3d', Component: SoundVibrate3DLab },
+  'g3-2-sound/volume': { isReady:value=>soundRecord('volume',value).ready, title: '작게 울리는 방송 신호', prompt: '같은 자를 약하게, 세게 튕겨 소리 크기를 비교하세요.', mode: '3D', version: 'sound-3d', Component: SoundVolume3DLab },
+  'g3-2-sound/pitch': { isReady:value=>soundRecord('pitch',value).ready, title: '높은 음의 암호', prompt: '자의 길이를 바꾸며 같은 세기로 튕겨 보세요.', mode: '3D', version: 'sound-3d', Component: SoundPitch3DLab },
+  'g3-2-sound/medium': { isReady:value=>soundRecord('medium',value).ready, title: '소리가 건넌 길', prompt: '측정기를 나무와 물, 공기 통로에 대 보세요.', mode: '3D', version: 'sound-3d', Component: SoundMedium3DLab },
+  'g3-2-sound/noise': { isReady:value=>soundRecord('noise',value).ready, title: '옆방을 위해 볼륨 내리기', prompt: '방음재를 끼워 옆방의 소리를 비교하세요.', mode: '3D', version: 'sound-3d', Component: SoundNoise3DLab },
 };
 
 const earthSeaUnit3DLabs = {
