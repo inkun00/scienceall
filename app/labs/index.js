@@ -82,11 +82,11 @@ const g6Term2BLabs={
 };
 
 import * as g6Term2A from './G6Term2AUnit3DLabs.jsx';
-import { lessons as g6Term2ALessons } from '../physics/g6Term2AUnit3d.js';
+import { lessons as g6Term2ALessons, record as g6Term2ARecord } from '../physics/g6Term2AUnit3d.js';
 
 function g6Term2AEntry(quest,Component) {
   const [title,prompt]=g6Term2ALessons[quest];
-  return {title,prompt,mode: '3D',version:quest==='heating-angle' ? 'g6-radiation-thermal-3d' : 'g6-2-a-3d',Component};
+  return {title,prompt,mode: '3D',isReady:value=>g6Term2ARecord(quest,value).ready,version:quest==='heating-angle' ? 'g6-radiation-thermal-3d' : 'g6-2-a-3d',Component};
 }
 const g6Term2ALabs={
   'g6-2-seasons/solar-shadow': g6Term2AEntry('solar-shadow',g6Term2A.G6SeasonShadow3DLab),

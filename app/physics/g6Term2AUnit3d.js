@@ -1,10 +1,11 @@
+import { seasonRecord,isSeason,daylight } from './seasonBench.js';
 export { sunPath } from './g6Term1BUnit3d.js';
 
 export const lessons = {
-  'solar-shadow': ['태양 고도와 그림자 재기', '태양시 손잡이를 움직여 8시, 12시, 16시 눈금 위에서 각각 놓으세요.', ['8시', '12시', '16시']],
-  daylength: ['계절별 남중 고도와 낮 길이', '지구를 네 계절 받침에 놓아 보세요.', ['봄', '여름', '가을', '겨울']],
+  'solar-shadow': ['태양 고도와 그림자 재기', '8시·12시·16시에 자의 고리를 그림자 끝에 맞춰요. 막대 높이는 같게 두세요.', ['8시', '12시', '16시']],
+  daylength: ['계절별 남중 고도와 낮 길이', '지구본을 네 계절 자리에 옮겨요. 북위 37.5°에서 남중 고도와 낮 길이를 비교하세요.', ['봄', '여름', '가을', '겨울']],
   'heating-angle': ['같은 빛을 받는 두 지표', '램프를 손으로 움직여 각도를 바꾸고, 두 지표에 같은 시간 동안 비춰 보세요.', ['왼쪽 지표 중심의 온도 변화', '오른쪽 지표 중심의 온도 변화']],
-  'axis-tilt': ['자전축과 계절 변화', '각 지구본을 여름과 겨울 받침에 모두 놓아 보세요.', ['23.5° 여름', '23.5° 겨울', '0° 여름', '0° 겨울']],
+  'axis-tilt': ['자전축과 계절 변화', '지구본을 여름과 겨울 자리에 놓아요. 북위 37.5°에서 축을 23.5°와 0°로 바꿔 비교해요.', ['23.5° 여름', '23.5° 겨울', '0° 여름', '0° 겨울']],
   'material-change': ['표본의 변화 전후', '렌즈를 각 표본대에 놓고 확대 화면에서 변화 전후를 비교하세요.', ['얼음과 물', '철과 종이']],
   'oxygen-cover': ['덮개 속 가상 불꽃', '가상 촛불을 덮으세요. 덮개를 위아래로 끌어 틈을 바꾸고 놓으세요. 꺼지면 옆으로 치우세요.', ['틈을 열었을 때', '완전히 덮었을 때', '꺼진 뒤 열었을 때']],
   products: ['연소 전후 기체 분석', '두 시료병에 탐침을 놓고 물방울과 석회수 반응을 비교하세요.', ['연소 전', '연소 후']],
@@ -21,6 +22,7 @@ export const stationLabels = {
   'oxygen-cover': ['촛불'], products: lessons.products[2], 'air-impact': ['발전기 1', '발전기 2'],
 };
 export function record(quest, value) {
+  if(isSeason(quest)&&quest!=='heating-angle')return seasonRecord(quest,value);
   const entries = quest==='heating-angle' ? heatingObservationEntries(value?.heat) :
     lessons[quest][2].map((_, i) => typeof value?.entries?.[i] === 'string' ? value.entries[i] : '');
   const old = value?.entries;
@@ -64,11 +66,8 @@ export function season(index, tilt = 23.5) {
 }
 // Horizontal unit vector from Earth toward Sun projected onto the tilt plane.
 export function orbitReading(towardSun, tilt) {
-  const declination = Math.asin(Math.max(-1,Math.min(1,towardSun))*Math.sin(tilt*rad))/rad;
-  return {
-    altitude: 90 - Math.abs(37.5 - declination),
-    daylight: 24 / Math.PI * Math.acos(-Math.tan(37.5 * rad) * Math.tan(declination * rad)),
-  };
+  const {altitude,daylight:hours}=daylight(37.5,tilt,towardSun);
+  return {altitude,daylight:hours};
 }
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -79,13 +78,27 @@ export const HEATING_MIN_TIME=2;
 export const HEATING_START_TOLERANCE=.05;
 const HEATING_COOLING=.085, HEATING_K=1/500, HEATING_DIFF=5;
 const distanceOf=t=>t.distance??1;
+// The regular scale reads hundredths. Old trials may carry a finer span.
+function calibratedValue(value,digits){
+  const text=value.toFixed(digits);
+  return Number(text)===value?text:String(value);
+}
+export const heatDistance=d=>calibratedValue(d,2);
+export const heatAngle=a=>calibratedValue(a,1);
 // At 1.4×, the smallest allowed beam difference (85° vs 90°) gives
 // 0.00388 °C/s. Limit extra cooling to 0.085 × 0.04 = 0.0034 °C/s.
 const startTolerance=t=>distanceOf(t)>1 ? .04 : HEATING_START_TOLERANCE;
+function finalTemperatureMatches(t){
+  const beam=heatingBeam(t.angle,true,distanceOf(t));
+  const end=heatPlateStep(t.start,beam.irradiance,t.elapsed);
+  // Early fixed-distance logs kept hundredths, with an implied unit distance.
+  return Math.abs(t.end-end)<1e-7||(distanceOf(t)===1&&t.end===Number(end.toFixed(2)));
+}
 const validHeatingTrial=t=>t && (t.plate===0||t.plate===1) &&
   [t.angle,t.start,t.elapsed,t.end].every(Number.isFinite) &&
   Number.isFinite(distanceOf(t))&&distanceOf(t)>=1&&distanceOf(t)<=1.4&&t.angle>=15&&t.angle<=90&&t.elapsed>=HEATING_MIN_TIME-1e-8&&
-  Math.abs(t.start-HEATING_AMBIENT)<=startTolerance(t);
+  Math.abs(t.start-HEATING_AMBIENT)<=startTolerance(t) &&
+  finalTemperatureMatches(t);
 
 function validHeatingPair(a,b){
   return validHeatingTrial(a)&&validHeatingTrial(b)&&a.plate!==b.plate&&distanceOf(a)===distanceOf(b)&&
@@ -95,7 +108,7 @@ function validHeatingPair(a,b){
 export function heatingObservationEntries(value) {
   const ref=value?.reference, pair=value?.matched;
   const entries=['',''];
-  const format=t=>(distanceOf(t)===1?'':'거리 '+t.distance.toFixed(2)+'배 · ')+t.angle.toFixed(1)+'° · '+t.elapsed.toFixed(1)+'초 · '+t.start.toFixed(1)+' → '+t.end.toFixed(1)+' °C (+'+(t.end-t.start).toFixed(1)+' °C)';
+  const format=t=>(distanceOf(t)===1?'':'거리 '+heatDistance(t.distance)+'배 · ')+heatAngle(t.angle)+'° · '+t.elapsed.toFixed(2)+'초 · '+t.start.toFixed(2)+' → '+t.end.toFixed(2)+' °C (+'+(t.end-t.start).toFixed(4)+' °C)';
   if(validHeatingTrial(ref)) entries[ref.plate]=format(ref);
   if(validHeatingPair(ref,pair)) entries[pair.plate]=format(pair);
   return entries;
@@ -131,7 +144,7 @@ export function createHeatingBench(value) {
   function setAim(next,aligned,distance=state.distance){
     if(Number.isFinite(distance))state.distance=clamp(distance,1,1.4);
     const a=Number.isFinite(next)?clamp(next,...HEATING_ANGLES):angle();
-    state.angles[state.selected]=a;state.aligned=aligned;
+    state.angles[state.selected]=a;state.aligned=!!aligned;
   }
   function step(seconds){
     if(!(Number.isFinite(seconds)&&seconds>0)) return;
@@ -184,6 +197,136 @@ export function createHeatingBench(value) {
   }
   return {state,select,setAim,step,togglePower,snapshot};
 }
+
+// A telescoping arm is free to travel past the calibrated graduation.
+// The cut-out opens there. D is the distance divided by the reference span.
+// Restoring a saved arm is not a drag. Apply only the mechanical limits:
+// rounding either coordinate can even turn a dark, off-scale pose into a lit one.
+function boundedArm(angle,distance){
+  angle=clamp(angle,7,111);
+  distance=clamp(distance,.6,1.56);
+  return {angle,distance,aligned:angle>=15&&angle<=90&&distance>=1&&distance<=1.4};
+}
+export function armPose(angle,d,detent=false,reference=1,fixedDistance=false){
+  const snap=(x,target,t)=>detent&&Math.abs(target-x)<t?target:x;
+  angle=clamp(snap(snap(angle,15,5),90,6),7,111);
+  angle=Math.round(angle*10)/10;
+  if(!fixedDistance){
+    // A saved graduation takes priority over a nearby mechanical stop.
+    d=detent&&Math.abs(d-reference)<.041?reference:snap(snap(d,1,.032),1.4,.032);
+  }
+  if(!fixedDistance&&(!detent||d!==reference))d=Math.round(d*100)/100;
+  return boundedArm(angle,d);
+}
+export const heatModes=[0,.5,1,2,4];
+export function radiantTrial(source,emit){
+  let lab,arm,history,rate,previous,hold,pending=0,message='';
+  function pose(){
+    const {angles,distance,selected}=lab.state;
+    return arm??{angle:angles[selected],distance,aligned:true};
+  }
+  function save(force=false){
+    if(hold||!force&&pending<.45)return;
+    const heat={...lab.snapshot(),arm,rate};
+    const data={...record('heating-angle',{heat,previous}),heat};
+    pending=0;
+    const key=JSON.stringify(data);
+    if(force||history!==key){history=key;emit?.(data);}
+  }
+  function reset(data){
+    hold=null;
+    lab=createHeatingBench(data?.heat);
+    previous=record('heating-angle',data).previous;arm=null;
+    const s=data?.heat;
+    if(s?.aligned===false){
+      const a=s.arm;
+      arm=a&&Number.isFinite(a.angle)&&Number.isFinite(a.distance)?boundedArm(a.angle,a.distance):armPose(12,.8);
+      if(arm.aligned)arm=armPose(12,.8);
+    }
+    rate=heatModes.includes(s?.rate)?s.rate:1;
+    message=s?.power?'전원 꺼짐 · 다시 켜면 새로 시간을 재요.':'';
+    pending=0;save(true);
+  }
+  function aim(angle,distance,drag=false,match=false){
+    if(![angle,distance].every(Number.isFinite))return;
+    // The pointer pivots. Only the lamp and the sleeve can telescope.
+    // Keep the exact span captured on pickup, even beyond the scale.
+    const fixed=hold?.id==='Needle'||hold?.id==='angle';
+    if(fixed)distance=hold.a?.distance??hold.lab.distance;
+    let a=match?boundedArm(angle,distance):armPose(angle,distance,drag&&!fixed,lab.state.reference?.distance??1,fixed);
+    if(hold?.id==='Extend'||hold?.id==='distance'){
+      const initial=hold.a?.angle??hold.lab.angles[hold.lab.selected];
+      a=boundedArm(initial,a.distance);
+    }
+    arm=a.aligned?null:a;
+    lab.setAim(a.angle,a.aligned,a.distance);
+  }
+  function begin(id){
+    if(hold)return false;
+    const t=lab.state.active;
+    hold={id,a:arm,elapsed:0,lab:{...lab.state,angles:[...lab.state.angles],temperatures:[...lab.state.temperatures],
+      illuminated:[...lab.state.illuminated],active:t?{...t}:null}};
+    message='';return true;
+  }
+  function finish(cancel){
+    if(!hold)return;
+    if(cancel){
+      arm=hold.a;
+      // Restore the previous arm. A lit plate still received energy while
+      // the observer was holding it, even if the displacement is cancelled.
+      Object.assign(lab.state,hold.lab);
+      lab.step(hold.elapsed);
+      message='조작을 취소했어요. 온도는 원래 조건에서 지난 시간만큼 변했어요.';
+    }else if(arm)message='눈금 밖에서는 램프가 꺼져요. 각도 15~90°와 거리 1~1.4배 안으로 돌려요.';
+    else if(lab.state.active&&!lab.state.active.valid)message='unstable';
+    hold=null;save(true);
+  }
+  function preview(key,v){
+    if(!Number.isFinite(v)||!hold)return;
+    const p=pose();
+    if(key==='angle')aim(v,p.distance);
+    if(key==='distance')aim(p.angle,v);
+  }
+  function operate(key,n){
+    if(hold)finish(true);
+    message='';
+    const s=lab.state,p=pose();
+    if(key==='plate'&&(n===0||n===1)){
+      if(n!==s.selected){lab.select(n);arm=null;}
+    }else if(key==='power')message=lab.togglePower();
+    else if(key==='rate'&&heatModes.includes(n))rate=n;
+    else if(key==='match')aim(clamp(p.angle,15,90),s.reference?.distance??1,false,true);
+    else if(key==='angle'||key==='distance'){
+      begin(key);preview(key,n);finish(false);return;
+    }else if(key==='new'){
+      const {distance,selected,angles,aligned,reference,matched}=s;
+      lab=createHeatingBench({selected,distance,angles,aligned,reference,matched});
+      message='두 지표를 20 °C인 새 판으로 교체했어요. 비교 기록은 남았어요.';
+    }else if(key==='clear'){
+      const heat=lab.snapshot();
+      previous=null;lab=createHeatingBench({...heat,reference:null,matched:null});
+      message='비교 기록을 비웠어요. 판의 온도와 기구 위치는 그대로예요.';
+    }
+    save(true);
+  }
+  function advance(seconds){
+    if(!Number.isFinite(seconds)||seconds<=0||!rate)return;
+    const dt=seconds*rate;
+    if(hold)hold.elapsed+=dt;
+    lab.step(dt);pending+=seconds;
+    if(!lab.state.power&&lab.state.temperatures.every(t=>t<20.0005)){
+      if(lab.state.temperatures.some(t=>t!==20)){lab.state.temperatures=[20,20];save(true);}
+    }else save();
+  }
+  reset(source);
+  return {begin,aim,preview,finish,operate,advance,reset,
+    get active(){return !!(hold||rate&&(lab.state.power||lab.state.temperatures.some(t=>t>20.0005)));},
+    get state(){
+      const heat=lab.snapshot();
+      return {...heat,rate,held:hold?.id,arm:pose(),message,reading:heatingBeam(pose().angle,heat.power&&heat.aligned,pose().distance)};
+    }};
+}
+
 export function materialChange(sample) {
   if (sample === 'ice') return { newSubstance: false, evidence: '얼음 → 물 · 상태가 변해도 같은 물질' };
   return { newSubstance: true, evidence: sample === 'iron' ? '철 → 산화 철' : '종이 → 재와 기체' };

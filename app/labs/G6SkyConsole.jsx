@@ -24,7 +24,7 @@ function useGesture(controls,setting){
   return {gesture,start,end};
 }
 
-function Measurement({controls,setting,label,value,min,max,step=1,formatted,locked}){
+export function Measurement({controls,setting,label,value,min,max,step=1,formatted,locked}){
   const {gesture,start,end}=useGesture(controls,setting);
   function change(e){
     const v=e.currentTarget.valueAsNumber;

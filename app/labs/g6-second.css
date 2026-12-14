@@ -9,3 +9,11 @@
     font-size: .8rem;
   }
 }
+.season-console svg {display:block;width:min(100%,30rem);height:auto;min-width:0;font-variant-numeric:tabular-nums;}
+.season-console .sky-switch button {min-height:44px;}
+.season-console figure {grid-template-columns:minmax(0,1fr);}
+.season-console figcaption {line-height:1.5;}
+.season-console .season-snapshot {
+  display:grid;gap:.25rem;background:#122634;border:1px solid #308079;
+  width:100%;padding:.68rem;border-radius:12px;color:#a6f4db;font-variant-numeric:tabular-nums;
+}
