@@ -110,7 +110,7 @@ export function Matter3DShell({
     <div className={studioQuest?'air-scale-lab g4-studio':'air-scale-lab'}>
       {focusStatus && <div className="focus-status" role="status">{focusStatus}</div>}
       {toolbar && toolbar(controlsRef)}
-      {studioQuest && !fallback && <Mission quest={studioQuest} value={value} rows={logItems} canvas={canvas} ready={phase==='ready'} />}
+      {studioQuest && !fallback && <Mission quest={studioQuest} value={value} rows={logItems} canvas={canvas} ready={phase==='ready'} embedded={Boolean(objectives)}/>}
       {gripControls && phase==='ready' && !fallback && gripControls(controlsRef,grip)}
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />

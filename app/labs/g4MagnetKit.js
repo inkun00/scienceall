@@ -10,7 +10,21 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
   const nickel=material(0xc5ccd0,.78,.29), brass=material(0xe6ab4d,.64,.27);
   const ink=material(0x182d39,.19,.49), enamel=material(0x1d7281,.14,.27);
   const red=material(0xd52322,.16,.25), blue=material(0x154fa6,.17,.25);
-  const wood=material(0xf7cf9d,.015,.55,{map:bench.owned.find(o=>o.material?.map)?.material.map??null});
+  // The worktop has its own flecked resin finish. Reuse the actual oak
+  // veneer captures at the scale of a small piece of timber instead.
+  function veneer(suffix) {
+    const photo=bench.ownedTex.find(t=>t.image?.src?.includes('oak_veneer_01_'+suffix));
+    if(!photo)return null;
+    const map=photo.clone();
+    map.center.set(.5,.5);
+    map.rotation=Math.PI/2;
+    map.repeat.set(.35,.55);
+    map.needsUpdate=true;
+    bench.ownedTex.push(map);
+    return map;
+  }
+  const wood=material(0xffefd8,.015,.57,{map:veneer('diff')??bench.ownedTex[0],
+    normalMap:veneer('nor_gl'),normalScale:new THREE.Vector2(.58,.58)});
   const mesh=(owner,geometry,finish,x=0,y=0,z=0)=>{
     const obj=new THREE.Mesh(geometry,finish);
     obj.position.set(x,y,z);
@@ -79,26 +93,68 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
     block(tray,nickel,sign*1.505,.041,0,.03,.044,1.51);
     for(const end of [-1,1]) disc(tray,ink,end*1.47,.064,sign*.765,.009,.002);
   }
+  // The cutting mat is a single, true-scale printed surface. A horizontal
+  // division spans 10 model centimetres. It stays fixed when the dial turns.
+  const mat=print(1024,ctx=>{
+    ctx.scale(1024/2.98,1024/1.5);
+    for(let i=-14;i<=14;i++) {
+      ctx.fillStyle=i%5?'#a0dacc34':'#c0fbed69';
+      ctx.fillRect(i*.10-.001,-.726,.002,1.452);
+      if(i%5===0){
+        ctx.fillStyle='#e0fff5';
+        ctx.save();ctx.translate(i*.1,.708);ctx.scale(.001,.001);
+        ctx.font='bold 41px Arial';ctx.fillText((i*10+150).toString(),0,0);
+        ctx.restore();
+      }
+    }
+    for(let i=-7;i<=7;i++){
+      ctx.fillStyle=i%5?'#a0dacc34':'#c0fbed69';
+      ctx.fillRect(-1.465,i*.10-.001,2.93,.002);
+    }
+    for(let i=-72;i<=72;i++){
+      ctx.fillStyle='#f7f0d0bb';ctx.fillRect(i*.02,.654,.003,i%5?.012:.024);
+    }
+    ctx.fillStyle='#edffe9';
+    ctx.save();ctx.scale(.001,.001);ctx.font='bold 39px Arial';ctx.fillText('cm',-1415,709);ctx.restore();
+    if(q==='compass-bench'){
+      ctx.fillStyle='#ffe0bb';
+      ctx.save();ctx.scale(.001,.001);
+      ctx.font='bold 93px Arial';ctx.fillText('N',-1310,-539);
+      ctx.beginPath();ctx.moveTo(-1310,-702);ctx.lineTo(-1260,-590);ctx.lineTo(-1310,-610);
+      ctx.lineTo(-1360,-590);ctx.closePath();ctx.fill();ctx.restore();
+    }
+  });
+  const imprint=mesh(tray,new THREE.PlaneGeometry(2.98,1.5),
+    material(0xffffff,0,.83,{map:mat,transparent:true,depthWrite:false}),0,.0313);
+  imprint.rotation.x=-Math.PI/2;
   function clip(id) {
     const points=[];
-    for(const [x,r,start] of [[.04,.032,-.5],[-.043,.026,.5],[.036,.020,-.5]]) {
+    for(const [x,r,start] of [[.04,.032,-.5],[-.043,.024,.5],[.036,.016,-.5]]) {
       for(let i=0;i<=16;i++) {
         const a=(start+i/16)*Math.PI;
         points.push(new THREE.Vector3(x+Math.cos(a)*r,0,Math.sin(a)*r+(.032-r)*(start>0?1:0)));
       }
     }
     points.unshift(new THREE.Vector3(-.05,0,-.032));
-    points.push(new THREE.Vector3(-.024,0,.020));
-    wire(replace(id),nickel,points,.0058);
+    points.push(new THREE.Vector3(-.024,0,.016));
+    const body=replace(id);
+    wire(body,nickel,points,.0038);
+    for(const end of [points[0],points.at(-1)]){
+      mesh(body,new THREE.SphereGeometry(.0038,8,6),nickel,end.x,end.y,end.z);
+    }
   }
   if(q==='pole-inspection') {
     // Deliberately unmarked until the learner locates both ends.
-    block(replace('Magnet'),material(0x585d68,.53,.28),0,0,0,.44,.08,.11);
+    const blank=replace('Magnet');
+    block(blank,material(0x414650,.52,.37),0,0,0,.44,.08,.11);
+    for(const sign of [-1,1])block(blank,nickel,sign*.219,0,0,.002,.073,.10,.001);
     for(let i=0;i<8;i++) clip('Clip'+i);
     for(const id of ['Mark0','Mark1']) {
       const label=replace(id);
       disc(label,material(0xffce3c),0,0,0,.072,.018);
-      ring(label,material(0xad5e14),0,.009,0,.058,.002).rotation.x=Math.PI/2;
+      const rim=material(0xad5e14);
+      ring(label,rim,0,.009,0,.058,.002).rotation.x=Math.PI/2;
+      for(const x of id==='Mark0'?[0]:[-.019,.019])disc(label,rim,x,.009,0,.011,.001);
     }
   } else if(q==='metal-sort') {
     bar('Magnet',.44,.08,.11);clip('Clip');
@@ -118,7 +174,17 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
       ring(can,nickel,0,y,0,.071,.005).rotation.x=Math.PI/2;
       disc(can,nickel,0,y,0,.069,.003);
     }
-    disc(can,enamel,0,-.035,0,.08,.025);
+    const wrapper=print(512,ctx=>{
+      ctx.fillStyle='#197887';ctx.fillRect(-256,-256,512,512);
+      for(const y of [-194,185]){
+        ctx.fillStyle='#aedfcd';ctx.fillRect(-256,y,512,9);
+        ctx.fillStyle='#75bab2';ctx.fillRect(-256,y+16,512,5);
+      }
+      ctx.save();ctx.scale(1,2.7);ctx.fillStyle='white';ctx.font='bold 70px Arial';ctx.fillText('Al',0,-9);
+      ctx.font='bold 19px Arial';ctx.fillText('ALUMINIUM',0,38);ctx.restore();
+    });
+    mesh(can,new THREE.CylinderGeometry(.0794,.0794,.148,56,1,true),material(0xffffff,.3,.38,{map:wrapper}));
+    ring(can,nickel,0,.097,0,.061,.0018).rotation.x=Math.PI/2;
     disc(can,ink,0,.097,.035,.021,.001);
     ring(can,nickel,0,.100,-.012,.017,.005).rotation.x=Math.PI/2;
     const button=replace('Button');
@@ -134,6 +200,10 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
     ring(button,coral,0,.007,0,.071,.007).rotation.x=Math.PI/2;
     block(replace('Wood'),wood,0,0,0,.19,.08,.11);
     const basket=part('Basket');
+    for(const sign of [-1,1]) {
+      const foot=block(paper,brass,sign*.71,-.062,0,.04,.004,.048);
+      foot.rotation.y=.05*sign;
+    }
     bench.preparePart(basket);
     for(const sign of [-1,1]) {
       block(basket,enamel,sign*.27,.12,0,.034,.019,.4);
@@ -171,6 +241,12 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
     }
     disc(needle,brass,0,0,0,.022,.023);
     disc(needle,ink,0,.012,0,.008,.002);
+    for(let i=0;i<4;i++){
+      const a=.7854+i*Math.PI*.5;
+      const x=.225*Math.cos(a),z=.225*Math.sin(a);
+      disc(dial,brass,x,.049,z,.008,.004);
+      block(dial,ink,x,.051,z,.011,.001,.002).rotation.y=a;
+    }
     disc(dial,material(0xbdd9ef,.1,.08,{transparent:true,opacity:.09}),0,.06,0,.217,.003);
   } else {
     const door=part('Door');
@@ -202,7 +278,13 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
     part('Keeper').material=red;
     for(const y of [.387,.476]) disc(root,brass,.34,y,-.139,.011,.009).rotation.x=Math.PI/2;
     bar('Magnet',.19,.065,.13);
-    block(replace('Plate'),nickel,0,0,0,.19,.065,.13);
+    const plate=replace('Plate');
+    block(plate,nickel,0,0,0,.19,.065,.13);
+    for(const sign of [-1,1]){
+      disc(plate,ink,sign*.067,.032,0,.015,.002);
+      disc(plate,nickel,sign*.067,.033,0,.012,.002);
+      block(plate,ink,sign*.067,.034,0,.018,.001,.003).rotation.y=sign*.52;
+    }
     block(replace('Wood'),wood,0,0,0,.19,.065,.13);
     const rubber=replace('Rubber');
     block(rubber,material(0x353436,0,.98),0,0,0,.19,.065,.13);
@@ -227,6 +309,13 @@ export function finishMagnetKit(root,bench,q,{ledge,ledgeHalf}) {
       const notch=block(root,nickel,-1+Math.sin(angle)*.096,.124,-.31-Math.cos(angle)*.096,.006,.005,.017);
       notch.rotation.y=-angle;
     }
+    const scale=print(256,ctx=>{
+      ctx.strokeStyle='#d6f6ed';ctx.lineWidth=6;
+      ctx.beginPath();ctx.arc(0,0,114,-Math.PI/2-1.2,-Math.PI/2+.60);ctx.stroke();
+      ctx.strokeStyle='#ffce48';ctx.beginPath();ctx.arc(0,0,114,-Math.PI/2+.60,-Math.PI/2+1.2);ctx.stroke();
+      ctx.fillStyle='white';ctx.font='bold 23px Arial';ctx.fillText('0',-101,3);ctx.fillText('100',100,3);
+    });
+    mesh(root,new THREE.PlaneGeometry(.28,.28),material(0xffffff,0,.5,{map:scale,transparent:true,depthWrite:false}),-1,.123,-.31).rotation.x=-Math.PI/2;
     const symbol=ring(button,nickel,0,.019,0,.043,.005);
     symbol.rotation.x=Math.PI/2;
     block(button,nickel,0,.023,-.034,.012,.01,.051);

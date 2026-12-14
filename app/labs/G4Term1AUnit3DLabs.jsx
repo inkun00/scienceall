@@ -5,14 +5,20 @@ import { lessons, record, defaultMagnetGripHeight } from '../physics/g4Term1AUni
 
 const loadRuntime=()=>import('./g4Term1AUnit3dRuntime.js');
 const actions={
-  'compass-bench':[['rotate','선택한 자석 또는 나침반 돌리기']],
+  'compass-bench':[['rotate','선택한 자석 또는 나침반 돌리기'],['field','자기장 표시 전환']],
   'magnetic-latch':[['wind','바람 시험']],
 };
+const goals={
+  'metal-sort':['부품 확대','클립','나사','캔','단추','나무'],
+  'pole-inspection':['양 끝 확대','처음 왼쪽 극','처음 오른쪽 극'],
+  'compass-bench':['나침반·자석 확대','당김','밀어냄','자침'],
+  'magnetic-latch':['잠금쇠 확대','바람 견디기','손으로 열기'],
+};
 const extra={
-  'metal-sort':'종이를 넘을 때는 자석을 높이 들고, 바구니 안에서는 낮춰 가장자리에 철 부품을 걸어 보세요.',
-  'pole-inspection':'스티커를 자석 위에 놓아 보세요. 붙인 스티커도 다시 집어 옮길 수 있어요.',
-  'magnetic-latch':'재료를 높이 들어 손잡이 위 받침에 놓아요. 선풍기의 빨간 다이얼을 좌우로 끌어 풍량을 75% 이상으로 맞춰요. 누르면 켜거나 꺼요.',
-  'compass-bench':'도구를 잡고 Shift를 누른 채 좌우로 끌어 돌려요. 회전 버튼을 누르면 자석은 반 바퀴, 나침반은 45°씩 돌릴 수 있어요.',
+  'metal-sort':'가림막을 그대로 두어도 돼요. 부품 확대의 투시 화면에서 가려진 클립과 나사를 볼 수 있어요. 종이를 넘을 때는 자석을 높이 들고, 바구니 안에서는 낮춰 가장자리에 철 부품을 걸어 보세요.',
+  'pole-inspection':'스티커를 자석 위에 놓아 보세요. 붙인 스티커도 다시 집어 옮길 수 있어요. 양 끝을 확대하면 투시 화면에서 스티커 아래 클립도 보여요.',
+  'magnetic-latch':'재료를 높이 들어 손잡이 위 받침에 놓아요. 같은 재료로 손잡이와 바람을 어떤 순서로든 시험할 수 있어요. 선풍기의 빨간 다이얼을 좌우로 끌어 풍량을 75% 이상으로 맞춰요. 누르면 켜거나 꺼요.',
+  'compass-bench':'노란 화살표는 자침의 N극이 향할 방향이에요. 힘은 두 자석의 중심을 잇는 방향의 모형 값이에요. 도구를 잡고 Shift를 누른 채 좌우로 끌어 돌려요. 회전 버튼을 누르면 자석은 반 바퀴, 나침반은 45°씩 돌릴 수 있어요.',
   'water-forms':'수증기는 눈에 보이지 않아요. 움직이는 점은 수증기의 이동을 나타낸 모형이에요.',
   'freezing-measurement':'열을 빠르게 빼거나 더하는 모형 저울이에요. 왼쪽은 비교용이에요. 오른쪽 실린더의 물은 새지 않아요.',
   'vapor-route':'주황색 탐지기 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 움직이는 점은 보이지 않는 수증기를 나타내요. 가열 시간을 줄였어요.',
@@ -20,18 +26,22 @@ const extra={
   'collector-design':'6초가 지나면 뚜껑을 다시 잡아 앞쪽에 내려놓아요. 매번 같은 양의 새 물로 시험해요. 시간과 물방울 크기를 바꾼 모형이에요.',
 };
 function GripBar({controls,grip,initial}) {
-  const {lift=false,held=false,carrying=false,goal}=grip??{};
+  const {lift=false,held=false,active=false,carrying=false,goal}=grip??{};
   const height=held?goal:initial;
   const tip=carrying?'이제 원하는 곳으로 옮기고 놓아요.':
     lift?'위아래로 끌어요. 옆으로 꺾으면 옮겨요.':
     held?'휠이나 두 번째 손가락으로 높이를 바꿔요.':
     '위로 올리려면 ‘들기’를 누른 뒤 물체를 위로 끌어요.';
   return <div className="g4-grip">
-    <div role="group" aria-label="물체를 끄는 방법">
-      <button type="button" disabled={held} aria-pressed={!lift||carrying}
+    <div role="group" aria-label="물체를 끄는 방법" style={{position:'relative'}}>
+      <button type="button" disabled={active} aria-pressed={!lift||carrying}
         onClick={()=>controls.current?.setLiftMode(false)}><Move/>옮기기</button>
-      <button type="button" disabled={held} aria-pressed={lift&&!carrying}
+      <button type="button" disabled={active} aria-pressed={lift&&!carrying}
         onClick={()=>controls.current?.setLiftMode(true)}><ArrowUpDown/>들기</button>
+      {active && <button type="button" aria-label="잡기 취소" title="잡기 취소 (Esc)"
+        style={{position:'absolute',inset:2,color:'white',background:'#90402e',minHeight:0,touchAction:'none'}}
+        onPointerDown={e=>{e.preventDefault();controls.current?.cancelGrip();}}
+        onClick={()=>controls.current?.cancelGrip()}>잡기 취소</button>}
     </div>
     <label>{held?'목표 높이':'잡을 높이'}
       <input type="range" min="10" max="90" value={height}
@@ -51,8 +61,10 @@ function Lab({quest,mountName,value,change}) {
     : change;
   return <Matter3DShell studioQuest={quest} {...{value,mountName,loadRuntime}} change={save} ariaLabel={title+' 3D 실험대'}
     loadingText="실험 도구를 준비하고 있어요…" defaultHint={guide}
-    showLiveReading={water||quest==='compass-bench'||quest==='magnetic-latch'?'below':false}
-    guideItems={[guide,extra[quest],!water && '한 손으로 들려면 들기를 누른 뒤 물체를 위로 끌어요. 옆으로 꺾어 옮긴 뒤 놓으면 떨어져요. 옮기기에서는 앞뒤와 좌우로 움직여요.',!water && '물체를 잡은 채 휠이나 다른 손가락을 위아래로 움직여도 돼요. Q로 높이고 E로 낮춰요. 빈 곳에서는 확대할 수 있어요.',water && '잡은 채 휠로 돌리고 Q·E 또는 Shift와 휠로 높이를 바꿔요. 터치할 때는 다른 손가락을 좌우나 위아래로 움직여요. 초록색 고리에서 놓아요.'].filter(Boolean)}
+    research={goals[quest] && {close:goals[quest][0],
+      steps:Object.keys(labels).map((id,i)=>[goals[quest][i+1],Boolean(entries[id])])}}
+    showLiveReading={water?'below':false}
+    guideItems={[guide,extra[quest],!water && '한 손으로 들려면 들기를 누른 뒤 물체를 위로 끌어요. 옆으로 꺾어 옮긴 뒤 놓으면 떨어져요. 옮기기에서는 앞뒤와 좌우로 움직여요.',!water && '물체를 잡은 채 휠이나 다른 손가락을 위아래로 움직여도 돼요. Q로 높이고 E로 낮춰요. Esc 또는 잡기 취소로 되돌려요. 종이 외에는 Shift를 누르고 좌우로 끌거나 두 번째 손가락으로 좌우로 돌릴 수 있어요.',water && '잡은 채 휠로 돌리고 Q·E 또는 Shift와 휠로 높이를 바꿔요. 터치할 때는 다른 손가락을 좌우나 위아래로 움직여요. 초록색 고리에서 놓아요.'].filter(Boolean)}
     logItems={Object.entries(labels).map(([id,label])=>({label,value:entries[id]??'관찰 전'}))}
     gripControls={!water && ((controls,grip)=><GripBar controls={controls} grip={grip}
       initial={Math.round((value?.gripHeight??defaultMagnetGripHeight(quest))*100)}/>)}

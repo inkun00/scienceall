@@ -5,10 +5,10 @@ import './g4Mission.css';
 // Tool IDs are scene nodes. The last two strings explain the observation in
 // either branch of a prediction, independently of the student's graded answer.
 const stations={
-  'metal-sort': ['Magnet 클립·나사|Paper 종이|Can 캔|Button 단추|Wood 나무','종이 한 장을 사이에 두면 철에 작용하는 힘이 사라질까요?','남아요','사라져요','종이가 맞닿는 것을 막아도 자기력은 종이를 지나 철에 작용해요.'],
+  'metal-sort': ['Magnet 자석|Paper 종이|Can 캔|Button 단추|Wood 나무|Clip 클립|Screw 나사','종이 한 장을 사이에 두면 철에 작용하는 힘이 사라질까요?','남아요','사라져요','종이가 맞닿는 것을 막아도 자기력은 종이를 지나 철에 작용해요.'],
   'pole-inspection':['Magnet 막대자석|Mark0 표지①|Mark1 표지②','클립이 더 많이 모이는 곳은 어디일까요?','양 끝','가운데','막대자석의 두 극 부근에서 클립을 끌어당기는 힘이 더 커요.'],
   'compass-bench':['BarA 자석①|BarB 자석②|Compass 나침반','마주 보는 두 극이 같다면 어떻게 될까요?','멀어져요','가까워져요','같은 극은 밀고 다른 극은 당겨요. 자침의 방향도 주변 자기장에 따라 변해요.'],
-  'magnetic-latch':['Magnet 자석|FanSwitch 풍량|Handle 손잡이','같은 바람에서 자석에 더 잘 붙는 재료는 무엇일까요?','철판','나무','철판은 자석에 끌려 문을 붙잡아요. 바람이 미는 힘보다 잠금 힘이 커야 닫혀 있어요.'],
+  'magnetic-latch':['Magnet 자석|FanSwitch 풍량|Handle 손잡이|Plate 철판|Wood 나무|Rubber 고무','같은 바람에서 자석에 더 잘 붙는 재료는 무엇일까요?','철판','나무','철판은 자석에 끌려 문을 붙잡아요. 바람이 미는 힘보다 잠금 힘이 커야 닫혀 있어요.'],
   'water-forms':['Ice 얼음|Beaker 비커|Kettle 주전자','주전자에서 나온 수증기 자체가 눈에 보일까요?','안 보여요','보여요','수증기는 보이지 않는 기체예요. 하얀 김은 작은 물방울이고 화면의 점은 이동을 나타내요.'],
   'freezing-measurement':['Tare 영점|Sample 실린더|Switch 온도|Scale 저울','새지 않는 물이 얼 때 무엇이 늘어날까요?','부피','무게','같은 양의 물이 얼면 무게는 그대로이고 부피가 커져요. 실린더 눈금과 저울 표시를 함께 읽어요.'],
   'vapor-route':['Beaker 비커|Switch 열판|Probe 탐지기|Cloth 젖은천','젖은 천은 물이 끓지 않아도 마를까요?','말라요','끓어야 해요','증발은 물의 표면에서 일어나요. 끓을 때는 물속에서도 수증기 기포가 생겨요.'],
@@ -48,10 +48,10 @@ function nextTool(q,v,index,tools){
   return tools[index]?.[0];
 }
 
-export function Mission({quest:q,value:v,rows,canvas,ready}){
+export function Mission({quest:q,value:v,rows,canvas,ready,embedded=false}){
   const [toolset,prompt,yes,no,why]=stations[q];
   const tools=toolset.split('|').map(pair=>pair.split(' '));
-  const [picked,select]=useState(null),[show,setShow]=useState(true);
+  const [picked,select]=useState(null),[show,setShow]=useState(!embedded);
   const [question,toggle]=useState(false),[answer,respond]=useState(null);
   const pending=rows.findIndex(row=>row.value==='관찰 전');
   const count=rows.filter(row=>row.value!=='관찰 전').length;
@@ -60,7 +60,7 @@ export function Mission({quest:q,value:v,rows,canvas,ready}){
   const send=(mode,object=id,on=show)=>canvas.current?.dispatchEvent(new CustomEvent('studio-view',{detail:{mode,id:object,show:on}}));
   useEffect(()=>{if(ready)send('track',id,show&&(picked||pending!==-1));},[ready,id,show,picked,pending]);
   useEffect(()=>{
-    const reset=()=>{select(null);respond(null);toggle(false);setShow(true);};
+    const reset=()=>{select(null);respond(null);toggle(false);setShow(!embedded);};
     const node=canvas.current;
     node?.addEventListener('studio-reset',reset);
     return ()=>node?.removeEventListener('studio-reset',reset);
@@ -68,7 +68,7 @@ export function Mission({quest:q,value:v,rows,canvas,ready}){
   const reversed=q.length%2===0;
   return <section className="g4-mission" aria-label="탐구 길잡이">
     <div className="g4-progress"><span className="g4-count">{count} / {rows.length}</span>
-      <div className="g4-current"><strong>{pending===-1?'관찰을 마쳤어요. 아래 기록을 비교해요.':'다음 관찰 · '+rows[pending].label}</strong>
+      <div className="g4-current"><strong>{pending===-1?'관찰을 마쳤어요. 아래 기록을 비교해요.':'관찰 제안 · '+rows[pending].label}</strong>
         <div className="g4-dots">{rows.map(row=><span key={row.label} className={row.value==='관찰 전'?'':'g4-complete'}/>)}</div>
       </div>
       <button type="button" onClick={()=>toggle(!question)} aria-expanded={question}><CircleHelp/>생각해 보기<ChevronDown/></button>

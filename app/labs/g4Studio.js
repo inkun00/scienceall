@@ -122,8 +122,8 @@ export function studioNavigation(canvas,scene,rig){
     if(rig.state.distance>rig.state.homeDistance*.65)closeup=false;
     marker.hidden=closeup||!p||Math.abs(p.x)>.96||Math.abs(p.y)>.9||Math.abs(p.z)>1||canvas.hasAttribute('data-apparatus-held')||canvas.dataset.pickedItem!=null;
     if(!marker.hidden){
-      marker.style.left=(p.x+1)*50+'%';
-      marker.style.top=(1-p.y)*50+'%';
+      marker.style.left=(canvas.offsetLeft+(p.x+1)*canvas.clientWidth/2)+'px';
+      marker.style.top=(canvas.offsetTop+(1-p.y)*canvas.clientHeight/2)+'px';
     }
   }
   function navigate(e){

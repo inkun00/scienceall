@@ -67,6 +67,7 @@ export function benchStation(room, canvas, views, bodies = []) {
     };
   }
   return {
+    get viewIndex(){return current;},
     render, checkpoint,
     dirty() { serial++; },
     controls(unbind) {

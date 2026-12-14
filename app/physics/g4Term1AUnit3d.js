@@ -4,11 +4,11 @@ import { clamp, waterPhase, vaporStep, condensationStep, collectorStep, latchSte
 export const lessons = {
   'metal-sort': ['철 부품 분류대','자석을 종이 양쪽에서 움직여 다섯 물체를 시험하고, 붙은 부품을 바구니로 옮겨요.',
     {Clip:'철 클립 수집',Screw:'철 나사 수집',Can:'알루미늄 캔 시험',Button:'플라스틱 단추 시험',Wood:'나무 조각 시험'}],
-  'pole-inspection': ['자석의 양 끝','자석으로 클립을 모으고, 클립이 붙은 두 끝에 스티커를 하나씩 놓아요.',
+  'pole-inspection': ['자석의 양 끝','두 끝에 클립과 스티커가 함께 붙게 해요. 어느 쪽부터 붙여도 돼요.',
     {left:'왼쪽 극 표시',right:'오른쪽 극 표시'}],
   'compass-bench': ['나침반 관찰대','자석을 가까이 옮기고 돌려 두 힘을 비교해요. 자석을 자침 가까이에 가져가 보세요.',
     {attract:'다른 극의 끌어당김',repel:'같은 극의 밀어냄',turn:'자침의 방향 변화'}],
-  'magnetic-latch': ['바람을 견디는 문','재료를 문손잡이 옆에 끼워 바람 시험을 하고 손잡이를 앞으로 당겨요.',
+  'magnetic-latch': ['바람을 견디는 문','손잡이 위 받침에 재료를 놓아요. 풍량 75% 이상에서 견디고 손으로 열리는지 두 가지를 시험해요.',
     {wind:'바람에 닫힘',pull:'손으로 열림'}],
   'water-forms': ['온실의 물 표본','얼음과 비커, 주전자를 잡아 물의 상태에 맞는 받침에 내려놓아요.',
     {Ice:'고체 · 얼음',Beaker:'액체 · 물',Kettle:'기체 · 수증기'}],

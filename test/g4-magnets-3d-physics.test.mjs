@@ -251,7 +251,7 @@ test('turning a held compass changes the housing without earning a pole observat
     assert.equal(yaw(app.items.Compass.body),0);
   }));
 
-test('pulling the handle before a successful wind test earns no release record',()=>
+test('an empty handle before a successful wind test earns no release record',()=>
   simulate('magnetic-latch',app=>{
     const p=app.grab('Handle');
     app.move(point(p.x,p.y,p.z+.6));advance(app,60);
@@ -271,3 +271,68 @@ test('side-by-side bars exert forces without recording a face-to-face pole trial
     assert.equal(app.state.saved.entries.attract,undefined);
     assert.equal(app.state.saved.entries.repel,undefined);
   }));
+
+test('a pull trial survives release and reentry, and only the same insert can complete it',async()=>{
+  let value;
+  const app=await createMagnetsApparatus('magnetic-latch',{onChange:v=>{value=v;}});
+  try{
+    fixture(app,'Plate',point(.18,.60,-.112));advance(app,100);
+    const g=app.grab('Handle');
+    app.move(point(g.x,g.y,g.z+.56));advance(app,60);
+    app.release();
+    assert.deepEqual(value.magnetKit.experiment.pulls,['Plate']);
+    assert.match(value.entries.pull,/철판/);
+    assert.equal(value.ready,false);
+    app.reset(value);
+    assert.match(value.entries.pull,/철판/);
+    assert.deepEqual(value.magnetKit.experiment.pulls,['Plate']);
+    fixture(app,'Plate',point(-.50,.12,.45));
+    fixture(app,'Door',point(-.52,.09,-.22));
+    fixture(app,'Magnet',point(.18,.60,-.112));advance(app,100);
+    app.setWind(1);advance(app,140);
+    assert.match(value.entries.wind,/자석/);
+    assert.equal(value.entries.pull,undefined);
+    assert.equal(value.ready,false);
+    app.setWind(0);
+    fixture(app,'Magnet',point(-.87,.12,.45));
+    fixture(app,'Plate',point(.18,.60,-.112));advance(app,90);
+    app.setWind(.85);advance(app,140);
+    assert.equal(value.ready,true);
+    for(const v of Object.values(value.entries))assert.match(v,/철판/);
+    app.reset();
+    assert.deepEqual(value.magnetKit.experiment.pulls,[]);
+    assert.equal(value.ready,false);
+  }finally{app.dispose();}
+});
+
+test('manual yaw operates on the iron bar, cancellation restores its pose and grip height',()=>simulate('pole-inspection',app=>{
+  const bar=app.items.Magnet.body;
+  app.grabAtGripHeight('Magnet');app.setHeight(.68);advance(app,20);
+  app.rotateHeld(.6);advance(app,24);
+  assert.ok(yaw(bar)>.12);
+  app.release(true);
+  assert.equal(yaw(bar),0);
+  app.grabAtGripHeight('Magnet');
+  assert.equal(app.state.target.y,.18);
+  app.release();
+}));
+test('a running fan continues to save the moving door after a release',async()=>{
+  let last;
+  const a=await createMagnetsApparatus('magnetic-latch',{onChange:v=>{last=v;}});
+  try {
+    a.setWind(1);
+    advance(a,530);
+    const angle=yaw(a.items.Door.body);
+    assert.ok(-angle>1);
+    a.reset(last);
+    assert.ok(Math.abs(angle-yaw(a.items.Door.body))<.025);
+  }finally{a.dispose();}
+});
+
+for(const [q,id] of [['metal-sort','Button'],['pole-inspection','Mark0'],['pole-inspection','Mark1']]){
+  test('an undisturbed '+id+' remains at rest on the level mat',()=>simulate(q,a=>{
+    advance(a,130);const p=position(a,id);
+    advance(a,770);
+    assert.ok(distance(p,position(a,id))<.001);
+  }));
+}
