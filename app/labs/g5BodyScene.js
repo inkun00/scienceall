@@ -23,6 +23,23 @@ export function bench(scene){
           outgoingLight=mix(outgoingLight,vec3(.06,.24,.32),edge)+glint;
           #include <opaque_fragment>`)
       }
+      if(color===steel||color===brass||color==='#9cbcc7'||color==='#85aaba'){
+        mat.shininess=105
+        mat.specular.setHex(color===brass?0xfed489:0xb3cdda)
+        mat.onBeforeCompile=shader=>{
+          shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+            vec3 reflected=reflect(normalize(-vViewPosition),normal);
+            float stripe=smoothstep(.82,1.,cos(9.*reflected.x+2.6*reflected.y));
+            outgoingLight=outgoingLight*(.78+.19*reflected.y)+.23*stripe;
+            #include <opaque_fragment>`)
+        }
+      }
+      if(color===rubber||color===orange)mat.shininess=13
+      if(water){
+        mat.opacity=.74
+        mat.specular.setHex(0xfbdac9)
+        mat.shininess=89
+      }
       const timber=['#b47543','#b67c4c','#bc8550','#e3b77e'].includes(color)
       if(timber||['#eaa948','#c69853','#f4d69f'].includes(color)){
         mat.shininess=9
@@ -83,6 +100,7 @@ export function bench(scene){
       m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize())
     }
     place(a,b)
+    place.mesh=m
     return place
   }
   const marks=new Map()
@@ -128,8 +146,34 @@ export function bench(scene){
     m.rotation.x=-Math.PI/2
     m.renderOrder=-2
   }
-  function grip(id,m){handles[id]=m;return m}
-  return {scene,mesh,group,box,cylinder,turn,ring,ball,tube,rod,cup,print,shadow,grip,handles,material,dispose(){
+  function grip(id,m){handles[id]=m;m.name='Grip-'+id;return m}
+  function station(level){
+    const top=box(scene,240,level-5,0,800,10,560,'#c7d9d8')
+    top.material.shininess=12
+    top.material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec2 board;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nboard=position.xz;')
+      shader.fragmentShader='varying vec2 board;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 cell=fract(board/24.+.5);
+        float grid=1.-smoothstep(0.,.047,min(abs(cell.x-.5),abs(cell.y-.5)));
+        diffuseColor.rgb*=1.-.083*grid-.10*smoothstep(85.,244.,-board.y);
+      `)
+    }
+    const wall=box(scene,240,178,-241,800,520,5,'#c7dce1')
+    wall.receiveShadow=false
+    wall.material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec2 wallUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwallUV=position.xy;')
+      shader.fragmentShader='varying vec2 wallUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 xy=wallUV+vec2(.26*wallUV.y,0.);
+        float light=smoothstep(-186.,190.,xy.y)*(.12+.11*smoothstep(.1,.88,cos(.031*xy.x)));
+        diffuseColor.rgb*=.83+light-.14*length(wallUV/vec2(280.,204.));
+      `)
+    }
+    box(scene,240,level+9,-233,800,18,8,steel)
+    box(scene,240,level+21,-233,800,4,9,'#f4fcfb')
+  }
+  return {scene,station,mesh,group,box,cylinder,turn,ring,ball,tube,rod,cup,print,shadow,grip,handles,material,dispose(){
     geometries.forEach(g=>g.dispose())
     materials.forEach(m=>m.dispose())
     marks.forEach(m=>{m.map.dispose();m.dispose()})

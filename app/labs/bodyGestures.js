@@ -64,6 +64,16 @@ export function gestures(el,{begin,view,orbit}){
     }}
   for(const [k,fn] of Object.entries(events))el.addEventListener(k,fn,{passive:false})
   const blur=()=>{cancel();fingers.clear()}
+  const escape=e=>{
+    if(e.key!=='Escape'||!fingers.size)return
+    e.preventDefault()
+    e.stopPropagation()
+    blur()
+  }
+  const owner=el.ownerDocument
+  const hidden=()=>{if(owner?.hidden)blur()}
+  window.addEventListener('keydown',escape,true)
+  owner?.addEventListener('visibilitychange',hidden)
   window.addEventListener('blur',blur)
   const reset=()=>{cancel();fingers.clear();transform(0,{x:.5,y:.5})}
   const unregister=registerApparatusZoom(el.querySelector('canvas')??el,{
@@ -77,9 +87,16 @@ export function gestures(el,{begin,view,orbit}){
     }
   })
   return {zoom:f=>transform(f,{x:.5,y:.5}),reset,
+    frame(cx,cy,magnification){
+      if(fingers.size)return
+      z=1;x=0;y=0
+      transform(magnification,{x:cx,y:cy},{x:.5,y:.5})
+    },
     dispose(){
       unregister()
       cancel()
+      window.removeEventListener('keydown',escape,true)
+      owner?.removeEventListener('visibilitychange',hidden)
       window.removeEventListener('blur',blur)
       for(const [k,fn] of Object.entries(events))el.removeEventListener(k,fn)
     }}

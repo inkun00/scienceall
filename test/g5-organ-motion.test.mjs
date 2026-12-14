@@ -202,6 +202,9 @@ test('only releasing a deliberate downward food drag swallows',async()=>{
     }
     send('down');send('move',0,50);send('cancel')
     send('down');send('move',0,50);input.reset();send('up',0,50)
+    send('down');send('move',0,50)
+    window.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key:'Escape'}))
+    send('up',0,50)
     send('down');send('move',0,50);send('down',80,50,2);send('up',0,50);send('up',80,50,2)
     send('down');send('move',3,42)
     assert.equal(count,0)

@@ -16,7 +16,7 @@ export const sources = {
 
 export const inputs={
   breathing:['vent','membrane'],circulation:['valve','pump','release'],
-  muscles:['굽힘','폄','load'],digestion:['pestle','bag','cup','sock'],excretion:['tap',...excretion.groups]
+  muscles:['굽힘','폄','load'],digestion:['pestle','bag','zip','carry','cup','sock'],excretion:['tap',...excretion.groups]
 }
 export const clamp=x=>Math.max(0,Math.min(1,x))
 export const start=q=>({...models[q].initial(),trace:[],ticks:0})

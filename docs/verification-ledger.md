@@ -1347,3 +1347,20 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |compare|평형 뒤 2% 35.7cm, 24% 30.6cm. 20°C 소금물 밀도 보간과 일정 단면 42cm 추 달린 빨대 가정. 역순·복귀와 현재값/기록 구분.|
 
 부피는 물 1g/mL 기준에 밀도표·온도 보정, 넘침은 용액이 고르게 섞인 가정. 입자는 대표 표시, 교반·열전달은 수업용 속도. review-ag2.md, ag2-test.log, root-ag2{,t,again,edge,dial,depth,perf,perft}.log와 화면, sv-ag2*, lab-ag2*, freedom-ag2*, gd-ag2*. 다음 20 g5-1-human-body.
+
+### 20 · g5-1-human-body 우리 몸의 구조와 기능 · 5개
+[Labster 인체](https://www.labster.com/simulation-courses/anatomy-and-physiology)·[근육](https://www.labster.com/simulations/muscle-tissues)·[호흡](https://www.labster.com/simulations/introduction-to-pulmonary-ventilation-process-of-respiration-and-physiology-of-the-respiratory-system)·[콩팥](https://www.labster.com/simulations/renal-physiology). 기관은 [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), 기능은 [긴장과 지레](https://openstax.org/books/anatomy-and-physiology-2e/pages/11-1-interactions-of-skeletal-muscles-their-fascicle-arrangement-and-their-lever-systems), [소화](https://www.niddk.nih.gov/health-information/digestive-diseases/digestive-system-how-it-works), [호흡](https://www.nhlbi.nih.gov/health/lungs/breathing-benefits), [혈류](https://www.nhlbi.nih.gov/health/heart/blood-flow), [배설](https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work) 대조. 기구는 [빅토리아 박물관 팔 모형](https://museumsvictoria.com.au/media/1847/sportsworks-activities-forces-and-physics.pdf#page=12), [미시간 대학교 소화 모형](https://www.uofmhealth.org/camp-little-victors/diy-digestion-activity), [보스턴 대학교 폐 모형](https://www.bu.edu/gk12/olga/lung_modeling.html), [로런스 과학관 심장 모형](https://lawrencehallofscience.org/wp-content/uploads/2021/03/diy_hb_have_a_heart.pdf), [Ingrid Science 거름과 분류](https://www.ingridscience.ca/node/769) 참조. 수정 전 root-ah0trial·model 기구와 인체 5개 각각 작동. 물컵·지퍼·줄별 분류 조작 순서와 탭 보존·확대 개선 필요.
+#### 20 · ah1 · 미충족
+검사 트리 `35d14727df8ea58581e843eb43b8470a30083795`. 장치별 실물 부품·눈금·지지대와 기관별 표면, 투영 렌즈, 단서 조건과 재시도, Esc·탭 복원, 지퍼와 이동 분리·물 먼저 붓기 및 중간 분류. 빌드와 기구 PC 보상 5/5·320 터치 5/5 및 역순·복구 모두 통과, 인체 직접 조작·취소 5개와 24부위. 과학은 근육·호흡·순환·배설 충족, 삼키기 회귀 미충족(84/85), 자유도는 실화면 5개 충족 및 동일 회귀 미충족. Labster·총괄 모두 확대 5개 미충족, 퀘스트와 인체 조작 정상. 주 검사자도 문서 없는 이벤트 검사 오류와 글자 잘림 34개 화면, 거름체 확대 시 꼭지 중심이 165px 화면 아래 166px에 위치함을 확인. 호흡 탭 왕복은 손을 놓은 뒤 날숨으로 초기 크기에 복귀. 키보드로 가로막을 내린 채 1.25배 그대로 복원됨을 총괄·주 검사자가 재확인. review-ah1.md, ah1-test.log, root-ah1{,t,model,edge,tabs,hold,zoom}.log, lab-ah1*, freedom-ah1*, sv-ah1*, gd-ah1*.
+
+#### 20 · ah2 · 5/5 충족 · 누적 96/149
+검사 트리 `4dcec5d117d29f23d94386369bcad8caf54a6d19`. 실험 화면의 문서에서만 가시성 이벤트 구독, 삼키기 Esc 취소 회귀 추가. 확대와 이동 중 이름표 중심이 시야 안이면 글자를 온전히 재배치하고 벗어나면 감춤. 거름체 확대에서 꼭지 중심이 165px 안 125px. 빌드·관련 시험 85/85. **과학** 5개 충족, 확대 중 실제 측정·삼키기와 보존량. **Labster** 5개 충족, 확대 이름표와 가로 넘침 0건. **자유도** 5개 충족, 확대 조작 취소·탭 보존·재시도. **총괄** 5개 충족, 퀘스트 1회 보상·기지 복원 5/5·단서. PC 1350 및 320×568 터치 모사 각 60개 확대·이동 상태와 정상 완료, PC 역순·틀린 조건·기록 1/2와 2/2 재접속·초기화, 인체 모형 24부위 확대와 5개 직접 동작·취소, 좁은 화면 5개 탭 왕복. 실물 휴대기기 미측정. 기구별 24회 입력 시 390 터치 모사에서 이벤트→다음 WebGL 렌더 호출 중앙값 2~3ms, p95 3~37ms. 조작 렌더 간격 중앙값 PC 17ms·390 모사 17~33ms, 정지 1.15초 모두 0회. 디스플레이 지연 제외.
+|활동|최종 확인|
+|---|---|
+|muscles|축에서 42칸에 추를 고정한 뒤 폄 180.0°, 굽힘 71.7°. 추 이동·양쪽 줄 함께 작동, 고리 취소. 인체 두 갈래근을 당겨 55.1° 유지.|
+|digestion|물 60mL를 먼저 받으면 이후 부순 가루 통과 0g. 지퍼 닫힌 봉지는 들어도 낙하 없음. 정상 0·3.6g. 턱 씹기·삼키기·연동 정지 및 탭 복원.|
+|breathing|밀폐 풍선 1.676배·개방 1배. 도중 마개 변경은 자유 관찰만. 가로막을 놓으면 날숨, 키보드 End로 고정하고 왕복하면 폐와 가슴 공간 1.25배 유지.|
+|circulation|부분 압착·열림 변경, 114mL 보존. 완전 1회 압착 순이동 10.0·4.6mL, 심장 직접 수축·이완 시 80칸 보존.|
+|excretion|먼저 통과한 8개 중 물 5개 분류, 남은 구슬 통과 뒤 꼭지를 닫고 노폐물 수정, 물 5·7개 회수 비교. 양쪽 콩팥 독립 조작 및 복원.|
+
+기구의 상대압력·스프링 계수·속도와 기관의 색·표면 무늬·운동량은 수업용 근사. 거름망은 분해와 흡수, 구슬 분류는 세뇨관의 선택적 회수를 대신 설명하는 모형. review-ah2.md, ah2-test.log, root-ah2{,t,model,edge,zoom,zoompc,tabs,perf,perft,budget}.log와 화면, sv-ah2*, lab-ah2*, freedom-ah2*, gd-ah2*. 다음 21 g5-2-mixtures.

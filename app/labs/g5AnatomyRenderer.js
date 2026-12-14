@@ -15,6 +15,56 @@ export function swallowGesture(canvas,start,swallow){
   }
 }
 
+// Keep the texture in the registered anatomical frame. Stretching the
+// same vertices now carries surface grain with the jaw, lung or muscle.
+function tissue(mesh,q){
+  const {geometry:g,material:m,name}=mesh
+  const pos=mesh.userData.rest,n=g.attributes.normal
+  const type=['biceps','triceps'].includes(name)?'muscle'
+    :['humerus','forearm','teeth'].includes(name)?'bone'
+    :q==='breathing'&&['left','right'].includes(name)?'lung':'soft'
+  const idx=g.index,amount=new Float32Array(pos.count),count=new Uint16Array(pos.count)
+  // Weight concave creases using neighbours in the source mesh, once.
+  for(let k=0;k<idx.count;k++){
+    const i=idx.getX(k),j=idx.getX(k%3===2?k-2:k+1)
+    const x=pos.getX(j)-pos.getX(i),y=pos.getY(j)-pos.getY(i),z=pos.getZ(j)-pos.getZ(i)
+    const depth=x*n.getX(i)+y*n.getY(i)+z*n.getZ(i)
+    amount[i]+=Math.max(0,depth/Math.max(1e-6,Math.hypot(x,y,z)))
+    count[i]++
+  }
+  const rest=new T.BufferAttribute(new Float32Array(4*pos.count),4)
+  for(let i=0;i<pos.count;i++)rest.setXYZW(i,pos.getX(i),pos.getY(i),pos.getZ(i),
+    1-Math.min(.45,1.85*amount[i]/Math.max(1,count[i])))
+  g.setAttribute('tissueRest',rest)
+  const prior=m.onBeforeCompile,previous=m.customProgramCacheKey()
+  m.roughness={bone:.58,muscle:.46,lung:.52,soft:.44}[type]
+  m.customProgramCacheKey=()=>previous+'-tissue-'+type
+  m.onBeforeCompile=function(shader,gl){
+    prior.call(this,shader,gl)
+    shader.vertexShader='attribute vec4 tissueRest;varying vec4 tissueUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\ntissueUV=tissueRest;')
+    shader.fragmentShader='varying vec4 tissueUV;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 mm=tissueUV.xyz*1000.;
+      float vein=sin(.15*mm.x+sin(.12*mm.y))*cos(.21*mm.z-.11*mm.y);
+      float detail=1.-smoothstep(.6,2.7,length(fwidth(mm)));
+      float fleck=sin(mm.x*1.87+mm.y+vein)*sin(mm.y*2.14+mm.z*1.91);
+      diffuseColor.rgb*=tissueUV.w*(.94+.075*vein);
+      ${type==='muscle'?`
+        float strand=1.92*mm.z+.52*(mm.x-.23*mm.y)+.58*sin(mm.y*.066);
+        float sheen=sin(strand)+.58*sin(1.9*strand+.035*mm.y);
+        diffuseColor.rgb*=.92+.11*detail*sheen;
+        float pale=1.-smoothstep(1022.,1087.,mm.y+sheen*detail*3.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,.64,.42)*tissueUV.w,.66*pale);`
+      :type==='lung'?`diffuseColor.rgb*=.93+.09*detail*fleck+.076*vein;`
+      :type==='bone'?`diffuseColor.rgb*=1.+.05*fleck*detail;`:
+      `diffuseColor.rgb*=.94+.055*detail*fleck;
+        diffuseColor.gb*=.95+.058*vein;`}
+    `)
+  }
+}
+
 export function mount(canvas,q,pick,ready,failed,set) {
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.01,10)
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
@@ -197,6 +247,7 @@ export function mount(canvas,q,pick,ready,failed,set) {
     if(!alive)return
     scene.add(model)
     rig=motion(q,meshes,scene,manifest)
+    for(const mesh of meshes)tissue(mesh,q)
     if(q==='circulation'){
       // Both GLBs use the same registered frame. Keep the lungs translucent
       // and outside the picking set so the heart remains directly draggable.

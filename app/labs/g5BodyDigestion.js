@@ -3,12 +3,21 @@ import * as T from 'three'
 import {spout,aligned,target,waterLine} from '../physics/g5BodyDigestion.js'
 import {steel,brass,rubber,clamp} from './g5BodyScene.js'
 
-export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,grip,cup,material}){
+export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,grip,cup,material,rod}){
   const board=group(scene,128,75,0)
   board.rotation.x=-1.04
   box(board,0,0,0,184,144,13,'#bc8550')
   box(board,0,0,7,182,142,3,'#e3b77e')
-  shadow(128,29,0,98)
+  shadow(128,16.15,0,98)
+  for(const x of [46,210])cylinder(scene,x,38,-55,5,44,steel)
+  // A sliding clamp keeps the cup's rim at the same height when it tilts.
+  cylinder(scene,25,152,-72,4,272,steel)
+  box(scene,25,21,-72,45,10,45,'#34485d')
+  rod(scene,[25,284,-72],[400,284,-72],3.35,steel)
+  const pivot=group(scene)
+  cylinder(pivot,0,0,-72,6,15,rubber).rotation.z=Math.PI/2
+  cylinder(pivot,0,0,-39,3,67,steel).rotation.x=Math.PI/2
+  ball(pivot,0,0,-4,6,6,4,brass)
   const bag=group(scene)
   bag.rotation.order='ZXY'
   // Welded edges, bowed film with creases and a double zip.
@@ -24,7 +33,15 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
   }
   tube(bag,[[-81,60,0],[-81,0,0],[-80,-58,0],[-65,-60,0],[65,-60,0],[80,-58,0],[81,0,0],[81,60,0]],1.5,'#8db7c8')
   for(const y of [49,55])box(bag,0,y,0,163,3,3,rubber)
-  const zip=grip('bag',box(bag,73,53,12,24,20,12,brass))
+  const zip=grip('zip',group(bag,-72,53,19))
+  box(zip,0,0,-7,24,20,15,brass)
+  ring(zip,0,0,3,8,3,'#904807',true)
+  ball(zip,0,0,4,8,8,3,'#ffdc70')
+  const carry=grip('carry',group(scene))
+  ring(carry,0,0,0,13,4,'#b6421f',true)
+  ball(carry,0,0,0,12,12,6,'#f06b29')
+  const tie=rod(scene,[0,0,0],[0,1,0],3,'#9e411e')
+  const cord=tie.mesh
   const pestle=grip('pestle',group(board,0,0,0))
   pestle.rotation.x=Math.PI/2
   turn(pestle,[[0,0],[20,0],[25,4],[27,15],[25,29],[16,42],[12,55],[12,97],[16,113],[16,122],[10,128],[0,129]],'#b47543')
@@ -91,7 +108,10 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
     pestle.visible=!lift&&!fall
     pestle.position.set(s.x,-5,84-83*Math.min(.72,s.jaw)-13*Math.max(0,s.jaw-.72))
     bag.visible=fall<1
-    zip.position.x=73-95*lift
+    zip.position.x=-72+144*s.zip
+    carry.visible=cord.visible=bag.visible
+    carry.position.set(48+148*lift,72+154*lift,89)
+    tie(carry.position.toArray(),[128+160*lift,92+178*lift,10+25*lift])
     bag.position.set(128+160*lift,92+178*lift,10+25*lift)
     bag.rotation.set(-1.04*(1-lift),1.05*lift,-1.9*lift,'ZXY')
     bag.updateMatrixWorld()
@@ -109,13 +129,13 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
       c.rotateZ(.06*level*Math.sin(x+y))
       c.scale.set(1-.055*level,1-.04*level,1-.14*level).multiplyScalar(1-.55*clamp(2*t))
     }
-    lip.visible=fall===1
+    pivot.position.set(spout(s),284,0)
     lip.position.set(spout(s),284,0)
     lip.rotation.z=-s.tilt*Math.PI/2
     fluid.visible=s.water>0
     line.value=284+.8*waterLine(s)
-    stream.visible=lip.visible&&s.water>target(s)
-    const base=aligned(s)?210:24
+    stream.visible=s.water>target(s)
+    const base=aligned(s)?220:18
     stream.position.set(spout(s),(284+base)/2,0)
     stream.scale.y=284-base
     const seconds=performance.now()/1000
@@ -127,8 +147,10 @@ export function build({scene,group,mesh,box,ball,cylinder,ring,turn,tube,shadow,
     })
     puddle.visible=s.spill>0
     puddle.position.x=s.spillX??182
+    puddle.position.y=18
     puddle.scale.x=5+45*Math.sqrt(s.spill/60)
-    pulp.visible=fall>0
+    pulp.visible=fall>0||s.wet>0
+    pulp.material.color.copy(waterColor).lerp(crumbColor,clamp(fall*6))
     const fill=Math.cbrt(Math.max(0,fall-s.powder/10)+.25*s.wet/60)
     pulp.scale.set(29*(1-.45*squeeze)*fill,24*fill,28*fill)
     stocking.scale.x=1-.42*squeeze

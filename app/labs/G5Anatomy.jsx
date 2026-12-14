@@ -52,14 +52,15 @@ function KeyboardControls({q,s,set}){
   </div>
 }
 
-export default function Anatomy({q}){
+export default function Anatomy({q,notebook}){
   const [path,parts]=systems[q], [hint,notes]=instructions[q]
   const heart=q==='circulation'
   const [large,enlarge]=useState(false)
   const first=q==='digestion'?'mouth':''
   const canvas=useRef(),view=useRef()
   const [id,select]=useState(first),[status,setStatus]=useState('loading')
-  const [inspect,look]=useState(false),[s,set]=useState(()=>organs.initial(q))
+  const [inspect,look]=useState(false),[s,set]=useState(()=>notebook?.current??organs.initial(q))
+  useLayoutEffect(()=>{if(notebook)notebook.current=s},[notebook,s])
   useEffect(()=>{
     let alive=true
     if(q==='circulation')canvas.current.closest('.body-lab')?.querySelector('.body-tabs')?.scrollIntoView({block:'start'})

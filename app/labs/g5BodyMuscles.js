@@ -29,7 +29,18 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
   strip(fore,49,172)
   box(fore,0,99,3,2,68,.7,rubber)
   pin(fore,0,0,5)
-  const weight=grip('load',box(fore,0,42,9,35,16,12,'#286cb4'))
+  for(const x of [-77,77]){
+    cylinder(p,x,-135,-23,9,3,'#364555')
+    ball(p,x,-118,-23,6,2,6,steel)
+  }
+  for(let i=0;i<=8;i++)
+    box(fore,8,42+i*10,3.15,i%2?6:12,1,.8,'#564630')
+  const weight=grip('load',group(fore,0,42,10))
+  box(weight,0,0,0,35,16,12,'#286cb4')
+  for(const x of [-15,15])box(weight,x,0,0,3,17,13,steel)
+  box(weight,10,0,6.5,13,1.8,1,'#ebfbff')
+  cylinder(weight,0,0,7,5.5,3,brass).rotation.x=Math.PI/2
+  box(weight,0,0,8.8,7,1.4,.6,'#604936')
   const bands=[-1,1].map(side=>{
     const x=side<0?-20:56, end=side*26, color=side===1?orange:rubber
     if(side>0)pin(fore,0,end,6)
@@ -44,6 +55,8 @@ export function build({scene,group,box,ball,cylinder,ring,rod,grip,shadow,tube,p
     box(handle,0,0,-10,18,20,22,color)
     ring(handle,0,0,2,14,4.5,color,true)
     ball(handle,0,0,3,10,10,4,brass)
+    box(handle,0,0,7.1,11,1.6,.8,'#70472b')
+    for(const height of [65,92.5,120])ring(p,x,height,0,3.1,1.35,'#4e6374')
     // Suspended rubber loop and cotton tie terminate on the moving pin.
     const elastic=group(p)
     tube(elastic,[[-1,0,0],[-5,4,0],[-6,19,0],[-3,38,0],[0,40,0],[3,38,0],[6,19,0],[5,4,0],[1,0,0]],2,color)

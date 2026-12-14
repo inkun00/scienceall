@@ -328,3 +328,52 @@ test('sieve alone cannot earn a new comparison; manual sorting is reversible and
   const arm=run('muscles',['폄',1])
   assert(valid('muscles',{q:'muscles',version,trace:arm.trace,condition:0,text:m.reading(arm,true)}))
 })
+
+test('independent cup, zipper and handle only transmit the solids that actually arrived',()=>{
+  const q='digestion'
+  const lifted=run(q,['carry',1],['t',150])
+  near(lifted.drop,0)
+  const partial=act(q,act(q,lifted,'zip',1),'t',20)
+  assert(partial.drop>0&&partial.drop<1)
+  const shut=act(q,partial,'zip',0)
+  near(advance(d,shut,150).drop,partial.drop)
+  const resumed=act(q,act(q,shut,'zip',1),'t',100)
+  near(resumed.drop,1)
+  let s=run(q,['cup',.86,1],['sock',1],['t',500])
+  near(s.catch,60)
+  s=act(q,s,'pestle',.5,1)
+  s=act(q,act(q,act(q,s,'zip',1),'carry',1),'t',100)
+  assert(d.fine(s)>1)
+  near(s.powder,0)
+  assert(!sample(q,s))
+  for(const v of [0,.4,1]){
+    let a=run(q,['pestle',.5,1],['carry',1],['zip',.93],['cup',v,1],['sock',1])
+    for(let n=0;n<480;n++){
+      a=d.step(a,1/60)
+      near(a.catch+a.wet+a.water+a.spill,60)
+      assert(a.powder>=0&&a.powder<=d.fine(a)*a.drop+1e-9)
+    }
+  }
+  for(const order of [[['zip',1],['carry',1]],[['carry',1],['zip',1]]]){
+    const a=run(q,['cup',.86,0],...order,['t',110],['cup',.86,1],['sock',1],['t',430])
+    assert(valid(q,sample(q,a)))
+  }
+})
+
+test('collected rows can be sorted while large beads remain above the partially open stop',()=>{
+  const q='excretion'
+  let s=run(q,['tap',.55],['t',850])
+  assert.deepEqual(k.counts(s),[4,4,0,8])
+  assert.deepEqual(k.rows.map((_,i)=>k.gathered(s,i)),[false,true,true,true,false])
+  s=act(q,s,'포도당 2',0)
+  near(s.sort[0],.5)
+  s=act(q,s,'물 5',0)
+  assert.equal(k.collected(s,0).water,5)
+  assert(!sample(q,s))
+  s=act(q,act(q,s,'tap',.85),'t',860)
+  s=act(q,s,'tap',0)
+  for(const i of [3,4,2,0])s=act(q,s,k.groups[i],i?1:0)
+  assert(valid(q,sample(q,s)))
+  assert.deepEqual(k.collected(s,0),{water:5,sugar:2,waste:0})
+  assert.deepEqual(k.collected(s,1),{water:3,sugar:0,waste:2})
+})

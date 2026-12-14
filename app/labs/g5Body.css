@@ -72,3 +72,29 @@
   .journey-key { gap:0 6px; font-size:13px; }
   .body-lab .journey-tools button { padding:5px 7px; font-size:14px; }
 }
+
+/* Keep the comparison and retest controls next to the instrument on short screens. */
+.body-lab .body-tabs { margin:2px 0 5px; background:#12394c; padding:4px; border-radius:12px; }
+.body-lab .body-tabs button { color:#daf2f6; background:transparent; border:1px solid transparent; font-size:.94rem; min-height:40px; }
+.body-lab .body-tabs button[aria-pressed=true] { background:#136e6a; color:white; border-color:#47bcac; box-shadow:inset 0 1px #abe7db57; }
+.body-lab .body-clues { order:-1; display:flex; align-items:center; gap:8px; color:#275362; background:#ebf6f3; border-bottom:1px solid #b0d8d5; padding:4px 7px; font-size:.88rem; font-weight:700; }
+.body-clues strong { color:#08605d; margin-right:auto; }
+.body-clues span { border-bottom:2px solid #afc9cb; }
+.body-clues span[data-found=true] { color:#006a4c; border-color:#168b69; }
+.body-lab .body-optics { order:-1; display:flex; gap:3px; padding:3px 0; }
+.body-lab .body-optics button { flex:auto; padding:5px 2px; color:#153d54; background:#e5f0f3; border:1px solid #96b9be; border-radius:8px; min-height:38px; font-weight:bold; font-size:.91em; cursor:pointer; }
+.body-lab .body-optics button:active { background:#c9e8df; }
+.body-lab .body-next { order:-1; margin:0; padding:6px 9px; color:#3c4622; font-weight:700; background:#fff4d0; border-left:4px solid #ce8e29; }
+.body-lab .body-actions { order:-1; margin:6px 0; }
+.body-lab .body-actions button { flex:1; }
+.body-lab .body-actions button:enabled { cursor:pointer; }
+.body-lab .body-actions button:last-child:enabled { box-shadow:0 3px #05434a; }
+.body-lab .body-scene { border-radius:10px; }
+.body-lab .body-live { font-size:.94em; min-height:0; padding:7px 10px; }
+.body-lab .body-fixed { margin-top:8px; }
+@media(max-width:460px){
+  .body-lab .body-clues { font-size:.78rem; gap:5px; padding:3px 4px; }
+  .body-lab .body-live,.body-lab .body-next { font-size:.875em; line-height:1.42; }
+  .body-lab .body-optics button { font-size:.82em; }
+  .body-lab .body-actions button { font-size:.9em; }
+}

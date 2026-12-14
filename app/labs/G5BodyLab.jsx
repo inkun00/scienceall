@@ -14,16 +14,19 @@ function setup(q,s){
     case 'digestion':
       if(s.drop<1){
         if(!s.bag&&!s.drop)hit('pestle','공이',(x,y)=>[(75+s.x+x)/150,s.jaw+y/43],a=>act(q,a,'pestle',(75+a.x)/150,0))
-        hit('bag','지퍼',(x)=>[s.bag+x/144])
-        label(93,39,'공이 ↔ ↓')
-        label(348,85,'깔때기')
-        label(164,321,'지퍼 →')
-      }else{
-        hit('cup','물컵',(x,y)=>[s.cup+x/278,s.tilt+y/68])
-        hit('sock','스타킹',x=>[Math.abs(x)/36],a=>act(q,a,'sock',0))
-        label(115,195,'물컵 ↔ 기울이기 ↓')
-        label(204,233,'스타킹 ↔')
-        label(432,48,models[q].aligned(s)?'입구 위':'입구 밖')
+        hit('zip','지퍼',(x,y)=>[s.zip+(s.bag>.5?y/78:x/144)])
+        hit('carry','봉지 손잡이',(x,y)=>[s.bag+(x*148-y*154)/(148**2+154**2)])
+        if(!s.bag)label(128,321,'봉지 ↗')
+      }
+      hit('cup','물컵',(x,y)=>[s.cup+x/278,s.tilt+y/68])
+      hit('sock','스타킹',x=>[Math.abs(x)/36],a=>act(q,a,'sock',0))
+      label(218,19,models[q].aligned(s)?'물컵 · 입구 위':'물컵 ↔ ↓')
+      if(!s.bag&&!s.drop)label(232,198,'지퍼 →')
+      if(!s.drop&&!s.bag)label(173,95,'공이 ↓')
+      if(s.bag>.5&&s.drop<1&&!s.zip)label(410,71,'지퍼 ↓')
+      if(s.drop===1){
+        label(225,233,'스타킹 ↔')
+        label(430,127,'깔때기')
       }
       break
     case 'breathing':
@@ -53,8 +56,8 @@ function setup(q,s){
     }
     case 'excretion':
       hit('tap','꼭지',(x,y)=>[s.turn+y/66])
-      if(models[q].counts(s)[3]===12)models[q].groups.forEach((id,i)=>
-        hit(id,id,x=>[s.sort[i]+x/300],a=>act(q,a,id,Math.round(a.sort[i]*2)/2)))
+      models[q].groups.forEach((id,i)=>
+        models[q].gathered(s,i)&&hit(id,id,x=>[s.sort[i]+x/300],a=>act(q,a,id,Math.round(a.sort[i]*2)/2)))
       label(89,101,'① 거름체')
       label(107,172,'꼭지 ↕')
       label(70,226,'← 혈액')
@@ -64,7 +67,32 @@ function setup(q,s){
   return {labels,targets}
 }
 
+const views={
+  muscles:[['각도 눈금',218,185,1.54],['추와 실',232,146,2]],
+  digestion:[['과자 봉지',133,222,1.8],['거름망',333,221,1.6]],
+  breathing:[['공기 통로',254,108,1.65],['고무막',234,254,1.84]],
+  circulation:[['판막',264,157,2.4],['물 높이',240,223,1.12]],
+  excretion:[['거름체',220,126,1.62],['가운데 컵',220,289,2.54]]
+}
+
+// Keep the caption at its anchor, but not magnified with the glassware.
+// When its anchor exits the field, hide the whole label, never a fragment.
+function projectLabels(svg,{x,y,z}){
+  for(const text of svg.querySelectorAll('text')){
+    const tx=Number(text.getAttribute('x')),ty=Number(text.getAttribute('y'))
+    const px=480*x+tx*z,py=340*y+ty*z
+    const visible=px>=0&&px<=480&&py>=0&&py<=340
+    text.style.visibility=visible?'visible':'hidden'
+    if(!visible)continue
+    const halfWidth=7+text.textContent.length*10
+    const a=Math.max(halfWidth,Math.min(480-halfWidth,px))
+    const b=Math.max(17,Math.min(323,py))
+    text.setAttribute('transform','translate('+((a-480*x)/z)+' '+((b-340*y)/z)+') scale('+(1/z)+') translate('+(-tx)+' '+(-ty)+')')
+  }
+}
+
 function Scene({trial,q,s,set,busy}) {
+  const lens=useRef({x:0,y:0,z:1})
   const board=setup(q,s)
   const frame=useRef(),canvas=useRef(),svg=useRef(),view=useRef(),input=useRef(),latest=useRef()
   latest.current={board,s,trial}
@@ -76,7 +104,12 @@ function Scene({trial,q,s,set,busy}) {
       view.current=mount(canvas.current,q)
       input.current=gestures(frame.current,{
         view(z,x,y){
-          for(const el of [canvas.current,svg.current])el.style.transform='translate('+100*x+'%, '+100*y+'%) scale('+z+')'
+          if(!svg.current||!view.current)return
+          svg.current.style.transform='translate('+100*x+'%, '+100*y+'%) scale('+z+')'
+          lens.current={x,y,z}
+          projectLabels(svg.current,lens.current)
+          view.current.view(z,x,y)
+          frame.current.dataset.zoom=String(z)
         },
         begin(p){
           const {board,s,trial}=latest.current
@@ -102,7 +135,11 @@ function Scene({trial,q,s,set,busy}) {
     return ()=>{active=false;input.current?.dispose();view.current?.dispose();view.current=null}
   },[q,set,busy])
   useLayoutEffect(()=>{input.current?.reset()},[trial])
-  useLayoutEffect(()=>{view.current?.draw(s,svg.current)})
+  useLayoutEffect(()=>{
+    if(!svg.current)return
+    projectLabels(svg.current,lens.current)
+    view.current?.draw(s,svg.current)
+  })
   return <>
     <div ref={frame} className="lab-scene-3d body-scene" hidden={status==='error'}>
       <canvas ref={canvas} aria-hidden="true"/>
@@ -113,6 +150,10 @@ function Scene({trial,q,s,set,busy}) {
           fill="transparent" style={{cursor:t.move?'grab':'pointer'}}><title>{t.name}</title></rect>)}
       </svg>
     </div>
+    {status==='ready'&&<div className="body-optics" aria-label="관찰 위치">
+      {views[q].map(([name,x,y,z])=><button type="button" key={name} onClick={()=>input.current?.frame(x/480,y/340,z)}>{name}</button>)}
+      <button type="button" onClick={()=>input.current?.reset()}>시점 초기화</button>
+    </div>}
     {status==='error'&&<p>3D를 열 수 없어요. 아래 눈금으로 실험해 보세요.</p>}
     <div key={trial} onFocus={e=>{e.currentTarget.dataset.open="true"}} className={status==='error'?'':'body-access'}>{board.targets.map(t=>t.move?
       <label key={t.id}>{t.name}{t.move(0,0).map((v,i)=><input key={i} type="range" min="0" max="1" step=".01"
@@ -138,7 +179,49 @@ function Action({onClick,disabled,children,...attrs}) {
   }}>{children}</button>
 }
 
+const options={
+  digestion:['그대로','가루 1 g 이상'],
+  circulation:['역류 차단','출구 벌림'],
+  breathing:['옆마개 닫힘','옆마개 열림'],
+  muscles:['폄','굽힘'],
+  excretion:['물 5개 회수','물 7개 회수']
+}
+function clue(q,s,m){
+  if(!s.trace)return '기록할 수 있는 관찰 시간을 넘겼어요. 이번 관찰 다시를 눌러요.'
+  switch(q){
+    case 'muscles':
+      if(s.load)return '파란 추를 축으로 밀어 42칸에 맞춰요.'
+      if(s.굽힘&&s.폄)return '두 고리가 함께 올라갔어요. 하나를 맨 아래로 내려요.'
+      return '고리 하나를 위로 끝까지 끌어요.'
+    case 'digestion':
+      if(s.spill)return '흘린 물이 있어요. 이번 관찰 다시를 눌러요.'
+      if(s.early)return '물부터 부었어요. 비교할 때는 이번 관찰 다시를 눌러 과자를 먼저 부어요.'
+      if(s.drop<1){
+        if(!s.drop&&!s.bag&&!s.zip)return '공이로 부수거나 그대로 두고 노란 지퍼를 오른쪽으로 열어요.'
+        if(s.zip<=.75)return s.bag>.5?'들어 올린 봉지의 노란 지퍼를 아래로 열어요.':'노란 지퍼를 끝까지 오른쪽으로 열어요.'
+        if(s.bag<=.88)return '주황 손잡이를 깔때기 쪽으로 올려 과자를 부어요.'
+        return '과자가 떨어지고 있어요.'
+      }
+      if(m.fine(s)>0&&m.fine(s)<1)return '가루가 1 g보다 적어요. 이번 관찰 다시를 누르고 조금 더 눌러요.'
+      if(s.water)return m.aligned(s)?'물컵을 아래로 끌어 물을 부어요.':'물컵의 오른쪽 끝을 깔때기 위로 옮겨요.'
+      return '스타킹을 옆으로 당겨 물을 짜요.'
+    case 'breathing':
+      if(s.dirty)return '막을 당긴 뒤 옆구멍이 바뀌었어요. 비교하려면 이번 관찰 다시를 눌러요.'
+      if(s.vent>0&&s.vent<1)return '옆마개를 끝까지 밀거나 당겨요.'
+      return s.depth<1?'아래 고무막의 노란 손잡이를 끝까지 내려요.':'공기 흐름이 멎을 때까지 기다려요.'
+    case 'circulation':
+      if(s.dirty||s.sent>10.00001||s.sent>0&&!s.depth&&s.peak<1)return '한 번의 완전한 압착만 비교해요. 이번 관찰 다시를 눌러요.'
+      return s.returning&&s.depth?'압착구가 돌아오고 있어요.':'판막을 정하고 압착구를 아래 끝까지 눌렀다 놓아요.'
+    case 'excretion':{
+      if(m.counts(s)[3]<12)return s.turn<=.6?'노란 꼭지를 아래로 더 끌어요. 모인 줄은 먼저 옮길 수 있어요.':'모인 줄부터 좌우로 옮겨요.'
+      if(m.collected(s,0).sugar<2||m.collected(s,1).waste<2)return '초록은 왼쪽 혈액 컵, 노랑은 오른쪽 오줌 컵에 옮겨요.'
+      return '파란색 물을 왼쪽에 5개 또는 7개, 나머지는 오른쪽에 옮겨요.'
+    }
+  }
+}
+
 export default function BodyLab({quest:q,value,change}) {
+  const notebook=useRef(null)
   const m=models[q],samples=useMemo(()=>observations(q,value),[q,value])
   const [s,set]=useState(()=>start(q)),[held,busy]=useState(false)
   const [trial,restart]=useState(0),[anatomy,show]=useState(false)
@@ -156,14 +239,20 @@ export default function BodyLab({quest:q,value,change}) {
       <Action aria-pressed={!anatomy} onClick={()=>show(false)}>실험 도구</Action>
       <Action aria-pressed={anatomy} onClick={()=>show(true)}>인체 모형</Action>
     </nav>
-    {anatomy?<Anatomy q={q}/>:<>
+    {anatomy?<Anatomy q={q} notebook={notebook}/>:<>
+      <div className="body-clues"><strong>단서 {samples.length}/2</strong>
+        {options[q].map((name,i)=>{
+          const has=samples.some(o=>o.condition===i)
+          return <span key={name} data-found={has}>{has?'✓ ':''}{name}</span>
+        })}
+      </div>
       <div className="body-fixed">{m.guideItems[q==='excretion'&&m.counts(s)[3]===12?1:0]}</div>
       <p>{limits[q]}</p>
       <Scene trial={trial} q={q} s={s} set={set} busy={busy}/>
       <div className="body-live">모형 눈금 · {m.reading(s)}</div>
-      <small>휠·두 손가락으로 확대, 확대 후 빈 곳을 끌어 이동해요.</small>
+      <small>휠·두 손가락으로 확대해요. 빈 곳을 끌어 이동하고 Esc로 잡은 동작을 취소해요.</small>
       <p><b>비교 기록</b> · {m.goal}</p>
-      <p role="status">{archived(samples[0])?'이전 도구로 남긴 기록이에요. 새 도구로 비교하려면 실험 초기화를 눌러요.':done?'두 조건을 기록했어요. 계속 실험할 수 있어요.':!s.trace||s.dirty||s.spill||q==='circulation'&&s.sent>10.00001?'자유 탐색 중이에요. 비교하려면 이번 관찰을 다시 시작하세요.':duplicate?'이미 기록한 조건이에요.':result?'지금 기록할 수 있어요.':''}</p>
+      <p role="status" className="body-next">{archived(samples[0])?'이전 도구로 남긴 기록이에요. 새 도구로 비교하려면 실험 초기화를 눌러요.':done?'두 단서를 모았어요. 결과를 비교하고 까닭을 설명해요.':duplicate?'이미 기록한 조건이에요. 다른 조건을 살펴보세요.':result?held?'손을 놓으면 기록할 수 있어요.':'관찰을 마쳤어요. 결과를 기록하세요.':clue(q,s,m)}</p>
       <div className="body-actions">
         <Action onClick={reset}>이번 관찰 다시</Action>
         <Action disabled={held||archived(samples[0])||!result||duplicate||done} onClick={log}>결과 기록</Action>

@@ -1,8 +1,8 @@
 export const title='과자와 스타킹'
-export const guideItems=['공이를 좌우로 옮기며 아래로 눌러요. 봉지의 노란 지퍼를 오른쪽 끝으로 밀어 과자를 붓고, 물컵을 깔때기 위로 옮겨 아래로 기울이세요. 스타킹을 옆으로 당겨 짜 보세요.',
+export const guideItems=['공이로 누르고 노란 지퍼를 오른쪽으로 열어요. 주황 손잡이를 깔때기 쪽 ↗으로 끌어요. 물컵은 옆으로 옮겨 아래로 기울여요. 스타킹을 옆으로 당겨 짜요.',
 '과자를 같은 질량의 다섯 구역으로 나눴어요. 공이 밑면과 겹친 폭과 접촉 후 누른 깊이만큼 미세 부스러기가 생겨요. 같은 곳을 다시 누르면 부스러기 덩어리가 더 쪼개져요. 그림은 가루까지 모아서 크게 보여 줘요. 통과할 가루의 양은 구역마다 가장 세게 눌린 정도로 정해 중복해서 세지 않아요. 물은 컵 가장자리에서 수직으로 떨어져요. 스타킹을 통과하는 물의 양에 비례해 고운 가루가 빠져요. 실제 흡수량이나 포도당을 측정할 수는 없어요.']
 export const goal='과자를 모두 부은 뒤 물 60 mL를 흘리지 않고 모두 걸러요. 그대로 둔 과자와 가루가 1 g 이상 생긴 과자를 비교하세요.'
-export const initial=()=>({x:0,jaw:0,pieces:whole,parts:Array(5).fill(0),bag:0,drop:0,cup:0,tilt:0,water:60,wet:0,spill:0,catch:0,powder:0,squeeze:0})
+export const initial=()=>({x:0,jaw:0,pieces:whole,parts:Array(5).fill(0),bag:0,zip:0,drop:0,early:false,cup:0,tilt:0,water:60,wet:0,spill:0,catch:0,powder:0,squeeze:0})
 export const fine=s=>2*s.parts.reduce((a,b)=>a+b,0)
 export const spout=s=>106+278*s.cup
 export const aligned=s=>Math.abs(spout(s)-345)<65
@@ -86,25 +86,34 @@ export function move(s,id,v,w){
     }
     return {...s,x,jaw:w,parts,pieces}
   }
-  if(id==='bag'&&s.drop<1)return {...s,bag:v,jaw:0}
-  if(id==='cup'&&s.drop===1)return {...s,cup:v,tilt:w}
-  if(id==='sock'&&s.drop===1)return {...s,squeeze:v}
+  // The old clip lifted and opened in one motion. Replay saved trials with
+  // that linkage. On the new stand each handle moves independently.
+  if(id==='bag'&&s.drop<1)return {...s,bag:v,zip:v?1:0,jaw:0}
+  if(id==='carry'&&s.drop<1)return {...s,bag:v,jaw:0}
+  if(id==='zip'&&s.drop<1)return {...s,zip:v}
+  if(id==='cup')return {...s,cup:v,tilt:w}
+  if(id==='sock')return {...s,squeeze:v}
   return s
 }
 export function step(s,dt){
-  if(s.bag>.88&&s.drop<1)return {...s,drop:Math.min(1,s.drop+(s.bag-.88)*10*dt)}
+  const rate=Math.max(0,s.bag-.88)*10*Math.min(1,Math.max(0,(s.zip-.75)*4))
+  const drop=Math.min(1,s.drop+rate*dt)
   const pour=Math.min(Math.max(0,s.water-target(s)),42*s.tilt*dt)
   const wet=s.wet+(aligned(s)?pour:0)
   const out=Math.min(wet,(1.8+40*s.squeeze)*Math.sqrt(wet/60)*dt)
-  if(!pour&&!out)return s
-  return {...s,water:s.water-pour,wet:wet-out,spill:s.spill+(aligned(s)?0:pour),
-    spillX:pour&&!aligned(s)?spout(s):s.spillX,catch:s.catch+out,powder:fine(s)*(s.catch+out)/60}
+  if(!pour&&!out&&drop===s.drop)return s
+  // The empty mesh can be rinsed. Dry crumbs that arrive later cannot
+  // retroactively pass into water already collected in the receiving cup.
+  const early=s.early||s.drop<1&&pour>0
+  const powder=early?Math.min(fine(s)*drop,s.powder+fine(s)*s.drop*out/60):fine(s)*Math.min(1,(s.catch+out)/60)
+  return {...s,drop,early,water:s.water-pour,wet:wet-out,spill:s.spill+(aligned(s)?0:pour),
+    spillX:pour&&!aligned(s)?spout(s):s.spillX,catch:s.catch+out,powder}
 }
 const f=x=>(Math.abs(x)<.05?0:x).toFixed(1)
 export function reading(s){
   return '과자 10 g 중 가루 '+f(fine(s))+' g · 봉지 '+f(10*(1-s.drop))+' / 천 '+f(10*s.drop-s.powder)+' / 통과 '+f(s.powder)+' g · 물컵 '+f(s.water)+' / 천 '+f(s.wet)+' / 그릇 '+f(s.catch)+' / 흘림 '+f(s.spill)+' mL'
 }
 export function result(s){
-  if(!s.spill&&s.drop===1&&s.water===0&&s.wet===0&&(!fine(s)||fine(s)>=1))
+  if(!s.early&&!s.spill&&s.drop===1&&s.water===0&&s.wet===0&&(!fine(s)||fine(s)>=1))
     return [+!!fine(s),'물 60 mL · 가루 '+f(fine(s))+' g · 통과 '+f(s.powder)+' g · 남음 '+f(10-s.powder)+' g']
 }
