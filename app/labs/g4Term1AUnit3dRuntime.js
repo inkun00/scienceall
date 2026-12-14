@@ -6,6 +6,9 @@ import { initializePhysics } from '../physics/piston3d.js';
 import { lessons, record, phaseFor, vaporTrial, condensed, collectorTrial, liquidHeight,
   waterBenchY, radial, alignedLid, thermalStage, initialEnthalpy, waterProbe, receiverFits, receiverHeight, lidsOverlap } from '../physics/g4Term1AUnit3d.js';
 import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
+import { benchStation } from './benchStation.js';
+import { dewPoint, condensationStep as wetFilm } from '../physics/magnet-water-geology.js';
+import { coverPoint, balanceReading, sampleObservation } from '../physics/g4Term1AUnit3d.js';
 import { finishWaterTools } from './g4WaterTools.js';
 
 const dt=1/120, zero={x:0,y:0,z:0}, clamp=THREE.MathUtils.clamp;
@@ -18,11 +21,11 @@ async function mount(canvas,quest,options={}) {
   await initializePhysics();
   const model=(await new GLTFLoader().loadAsync('/models/g4-water-'+quest+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(new THREE.Vector3(-1.51,0,-1.27),
-    new THREE.Vector3(1.51,1.18,.82)),{direction:new THREE.Vector3(.17,6.4,7.2),padding:1.015,minZoom:.35,maxPolar:1.565});
+    new THREE.Vector3(1.51,1.18,.82)),{direction:new THREE.Vector3(.17,6.4,7.2),padding:1.015,station:true,boardY:.965,minZoom:.065,maxPolar:1.565,minAzimuth:-Math.PI,maxAzimuth:Math.PI});
   bench.scene.add(model);
   const node=id=>model.getObjectByName(id);
   const pos=id=>node(id).position;
-  const {box,ring}=finishWaterTools(model,node,quest);
+  const {box,ring}=finishWaterTools(model,node,quest,bench.ownedTex);
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   world.timestep=dt;
   const items=new Map(), targets=[], highlights={};
@@ -32,7 +35,39 @@ async function mount(canvas,quest,options={}) {
     vapor=quest==='vapor-route',dew=quest==='condensation-trail',collect=quest==='collector-design';
   let state, held, falling, ticks=0, frame, apparatus;
   const hint=text=>options.onHint?.(text);
-  const live=text=>options.onLiveReading?.(text);
+  let reading='';
+  const live=text=>{if(reading!==text){reading=text;options.onLiveReading?.(text);}};
+  const dial=dew?'Humidity':collect?'AngleDial':null;
+  const follow=(id,y=0,x=0,z=0)=>()=>new THREE.Vector3(x,y,z).applyQuaternion(node(id).quaternion).add(pos(id));
+  const views={
+    'water-forms':[['주전자 주둥이',follow('Kettle',.29,.164),.152,1.12,.62],
+      ['얼음 속 기포',follow('Ice'),.132,1.1,.4],['수면',follow('Beaker',.16),.158,1.31,-.24]],
+    'freezing-measurement':[['눈금 · 한 칸 2 mL',follow('Sample',.323),.175,1.553,()=>node('Sample').rotation.y],
+      ['기준 100 mL',follow('Reference',.32),.175,1.553],['금속 저울판',[0,.25,-.06],.32,1.06,.77]],
+    'vapor-route':[['비커 속 기포',follow('Beaker',.21),.231,1.22,.54],
+      ['천의 물',follow('Cloth'),.246,1.24,-.42],['탐침 끝',follow('Probe',0,0,-.09),.18,.49,.55]],
+    'condensation-trail':[['금속 컵 표면',follow('Cold',.229),.247,1.33,.32],
+      ['따뜻한 수조',follow('Warm',.14),.292,.89,-.27],['공기 습도',follow('Humidity'),.243,.41]],
+    'collector-design':[['받는 컵',follow('Cup',.194),.272,1.335,.81],
+      ['기울어진 덮개',follow('Slope'),.349,1.37,.1],['경사 조절',follow('AngleDial'),.224,.46]]
+  };
+  const station=benchStation(bench,canvas,views[quest]);
+  const fingers=new AbortController();
+  const vaporKey=()=>apparatus.particles?'수증기 모형 켬':'수증기 모형 끔';
+  function turnDial(value) {
+    if(!dial)return;
+    node(dial+'Index').rotation.y=2.13-4.26*(dew?(value-10)/85:value/20);
+    if(collect) {
+      const angle=value*Math.PI/180;
+      node('TiltPlate').rotation.z=-angle;
+      for(const sign of [-1,1]) {
+        const foot=node('Foot'+sign);
+        const height=Math.max(.002,.11-.018/Math.cos(angle)-sign*.259*Math.tan(angle));
+        foot.scale.y=height/.11;
+        foot.position.y=height/2-.11;
+      }
+    }
+  }
   const plaque=(text,x,y,z,w=.52)=>bench.createPlaque(text,'#285260',x,y,z,w,.115,-.78);
   function pick(id){bench.preparePart(node(id),id,targets,highlights);}
   function tool(id,radius,bottom,top,lift) {
@@ -56,6 +91,12 @@ async function mount(canvas,quest,options={}) {
   const particles=n=>Array.from({length:n},()=>{
     const p=new THREE.Mesh(new THREE.SphereGeometry(1,sides,rings),new THREE.MeshPhysicalMaterial({
       color:'#80dbff',roughness:.09,clearcoat:.9,opacity:.8,transparent:true,depthWrite:false}));
+    if(dew||collect){
+      p.material.color.set('#9de0f2');
+      p.material.opacity=.68;p.material.roughness=.035;
+      const shine=new THREE.Mesh(new THREE.SphereGeometry(.185,7,5),new THREE.MeshBasicMaterial({color:'#ffffff'}));
+      shine.position.set(-.34,.57,.652);p.add(shine);
+    }
     p.scale.setScalar(.016);p.visible=false;model.add(p);return p;
   });
   const cloud=particles(dew?fluidDetail(14,32,44):17), surface=particles(12), bubbles=particles(12);
@@ -69,7 +110,8 @@ async function mount(canvas,quest,options={}) {
   function plume(list,p,start,visible) {
     list.forEach((m,i)=>{
       const t=(ticks*dt*.69+i/list.length)%1;
-      m.visible=visible;m.scale.setScalar(.006+t*.009);
+      m.visible=visible&&apparatus.particles&&(!vapor||list!==cloud||apparatus.sample.bubbling||i%4===0);
+      m.scale.setScalar(.006+t*.009);
       m.position.set(p.x+Math.sin(i*2.4+t*4)*(.023+t*.058),p.y+start+t*.32,p.z+Math.cos(i*2.4+t*3)*.05);
     });
   }
@@ -127,6 +169,7 @@ async function mount(canvas,quest,options={}) {
     pick('Switch');
     plaque(freeze?'냉동  ·  해동':vapor?'꺼짐  ·  가열':'정지  ·  시작',driveX,.128,driveZ+.166,.56);
   }
+  if(dial)pick(dial);
   const at=(id,site)=>items.get(id)?.site===site;
   const inHand=id=>held?.id===id || falling?.item.id===id;
   const assembled=()=>lids.find(id=>at(id,'rack'));
@@ -150,6 +193,7 @@ async function mount(canvas,quest,options={}) {
       const {x,y,z}=mesh.position;
       poses[id]={x,y,z,angle:mesh.rotation.y,site};
     }
+    if(held||falling) return;
     options.onChange?.({...state,waterSetup:{...apparatus,poses,trial:{...apparatus.trial}}});
   }
   function mark(key,value) {
@@ -168,7 +212,7 @@ async function mount(canvas,quest,options={}) {
   }
   function switchValue(value) {
     if(knob)knob.position.set(driveX+(freeze?value:2*value-1)*.226,driveY+.02,driveZ);
-    if(tare)tare.position.y=apparatus.tared?.18:.20;
+    if(tare)tare.position.y=apparatus.offset!==5?.18:.20;
   }
   function reset(saved) {
     held=null;falling=null;shadow.visible=false;bench.showHand(null);
@@ -177,8 +221,14 @@ async function mount(canvas,quest,options={}) {
     ticks=0;
     const s=saved?.waterSetup;
     apparatus={history:Array.isArray(s?.history)?s.history.filter(k=>Object.hasOwn(labels,k)):[],tared:!!s?.tared,trace:Array.isArray(s?.trace)?s.trace.slice(-160):[],energy:valid(s?.energy,-12.6,initialEnthalpy,initialEnthalpy),
+      offset:[-100,0,5].includes(s?.offset)?s.offset:(s?.tared?0:5), liquidSeen:!!s?.liquidSeen,
+      humidity:valid(s?.humidity,10,95,70),angle:valid(s?.angle,0,20,20),particles:s?.particles!==false,
+      film:valid(s?.film,0,.055,0),wetAge:valid(s?.wetAge,0,7200,0),
       drive:valid(s?.drive,freeze?-1:0,1,0),bathAge:valid(s?.bathAge,0,3600,0),
       sample:s?.sample??{wet:20,beaker:100,temperature:32},trial:freeTrial()};
+    apparatus.tared=apparatus.offset===0;
+    turnDial(dew?apparatus.humidity:apparatus.angle);
+    station.dirty();
     for(const item of items.values()){
       const p=s?.poses?.[item.id];
       const validPose=p && [p.x,p.y,p.z,p.angle].every(Number.isFinite) &&
@@ -188,10 +238,12 @@ async function mount(canvas,quest,options={}) {
       move(item,validPose?p:item.home,validPose?p.angle:0);
     }
     if(collect) {
-      resetTrial();
+      // Power armed before assembly is persistent. An interrupted wet run
+      // needs fresh water rather than an unearned result on next entry.
+      resetTrial(apparatus.drive===1&&!s?.trial?.running&&(!assembled()||!at('Cup','receiver')));
       if(assembled() && at('Cup','receiver') && s?.trial?.elapsed>=6 && !s.trial.running)
         apparatus.trial={...s.trial};
-      else if(s?.trial?.running)hint('중단된 시험은 주황 손잡이를 오른쪽으로 밀어 다시 시작해요.');
+
     }
     if(classify){
       const entries={};
@@ -206,10 +258,46 @@ async function mount(canvas,quest,options={}) {
       state=record(quest,{entries});
     }
     switchValue(apparatus.drive);
-    live('높이는 잡은 채 Q·E로 바꿀 수 있어요.');
+    if(s||state.ready) {
+      hint(resumeHint(s));
+      if(freeze)options.onTrace?.(apparatus.trace);
+    }
+    live(classify?vaporKey()+(state.ready?' · 세 표본을 분류했어요.':' · 고체, 액체, 기체를 찾아요.'):'높이는 잡은 채 Q·E로 바꿀 수 있어요.');
     publish();
   }
 
+  function resumeHint(saved) {
+    const {entries,ready}=state;
+    const {tared,energy,drive,humidity}=apparatus;
+    if(collect&&saved?.trial?.running)return '중단된 시험은 주황 손잡이를 오른쪽으로 밀어 다시 시작해요.';
+    if(ready)return '관찰 완료 · '+({
+      'water-forms':'얼음, 비커 속 물, 주전자에서 나온 수증기를 비교해요.',
+      'freezing-measurement':'얼기 전후 무게와 부피 중 어느 값이 달라졌나요?',
+      'vapor-route':'기포가 보이는 곳과 보이지 않는 곳에서 물이 어떻게 이동했나요?',
+      'condensation-trail':'컵과 수조의 바깥을 비교해 물방울이 어디서 왔는지 설명해요.',
+      'collector-design':'세 뚜껑의 수집량을 비교해 어떤 모양이 유리했는지 설명해요.'
+    })[quest];
+    if(freeze){
+      if(!tared)return apparatus.offset===-100?'실린더를 내리고 빈 저울에서 영점을 다시 맞춰요.':guide;
+      if(!at('Sample','scale'))return '영점을 맞췄어요. 오른쪽 실린더를 저울판에 올려요.';
+      if(entries.thaw&&!entries.water)return '녹인 뒤의 값을 기록했어요. 물 실린더를 내렸다가 다시 올려 별도로 재요.';
+      if(entries.ice&&!entries.thaw||energy<=0)return '얼음을 관찰했어요. 주황 손잡이를 오른쪽으로 밀어 녹여요.';
+      return drive<0?'냉동 중이에요. 온도와 눈금을 비교해요.':'손잡이를 왼쪽으로 밀어 물을 얼려요.';
+    }
+    if(collect){
+      if(drive&&!assembled())return '전원이 켜졌어요. 수집할 뚜껑을 받침에 놓아요.';
+      if(drive&&!at('Cup','receiver'))return '전원이 켜졌어요. 받는 컵을 금색 고리에 놓아요.';
+      if(assembled()&&at('Cup','receiver')&&!entries[assembled()])return '조립했어요. 주황 손잡이를 오른쪽으로 밀어 시험해요.';
+    }
+    if(vapor&&!entries.boil){
+      if(drive&&!at('Beaker','heater'))return '열판이 켜졌어요. 비커를 올리면 물이 데워져요.';
+      if(at('Beaker','heater'))return drive?'기포가 보이면 탐침을 비커 위에 대요.':'주황 손잡이로 열판을 켜요.';
+    }
+    if(dew&&!entries.cold&&dewPoint(24,humidity)<=4)return '공기가 건조해요. 빨간 다이얼로 습도를 높여 보세요.';
+    if(!Object.keys(entries).length)return guide;
+    const remaining=Object.keys(labels).filter(id=>!entries[id]).map(id=>labels[id]);
+    return '남은 관찰 · '+remaining.join(', ')+(collect?' · 뚜껑을 바꿔 비교해요.':'');
+  }
   function landing(item,p,yaw) {
     const {id,radius,bottom}=item;
     let site=null,level=waterBenchY,blocked=false;
@@ -238,7 +326,7 @@ async function mount(canvas,quest,options={}) {
         if(receiverFits(p))site='receiver';
         if(radial(p,pos('Dish'))<.431 || (p.z<-.315 && Math.abs(p.x)<.43))blocked=true;
         if(site!=='receiver' && assembled() && p.z<.10 && Math.abs(p.x)<.49)blocked=true;
-      } else if(alignedLid(p,yaw)){
+      } else if(alignedLid(p,yaw)||alignedLid(p,yaw+Math.PI)){
         site='rack';level=.54;
         if(assembled() && assembled()!==id)blocked=true;
       } else if(Math.abs(p.x)<.83 && p.z<.21)blocked=true;
@@ -252,15 +340,17 @@ async function mount(canvas,quest,options={}) {
       }else if(radial(p,other.mesh.position)<radius+other.radius-.015)blocked=true;
     }
     if(knob && radial(p,knob.position)<radius+.11)blocked=true;
-    const lowEnough=foot>=level-.004 && foot<=level+.109;
-    const ready=site==='ice'?foot>=.51 && foot<=.65:lowEnough;
+    if(dial && Math.abs(p.x-pos(dial).x)<radius+.196&&Math.abs(p.z-pos(dial).z)<radius+.13)blocked=true;
+    const ready=foot>=(site==='ice'?.51:level-.004);
+    // Above an installed lid the cup cannot drop through its solid surface.
+    if(id==='Cup'&&assembled()&&site==='receiver'&&p.y>.54-item.top)blocked=true;
     return {site,level,blocked,ready,valid:ready&&!blocked};
   }
   function probeTarget() {
     return waterProbe(quest,pos('Probe'),node('Probe').rotation.y,vapor?{
       beaker:pos('Beaker'),cloth:pos('Cloth'),boiling:at('Beaker','heater') &&
         apparatus.drive>0 && apparatus.sample.bubbling,wet:apparatus.sample.wet>0
-    }:{cold:pos('Cold'),warm:pos('Warm'),beads:at('Cubes','ice') && apparatus.bathAge>1.9 && cloud.some(m=>m.visible)});
+    }:{cold:pos('Cold'),warm:pos('Warm'),beads:at('Cubes','ice') && apparatus.bathAge>1.9 && apparatus.film>.0004 && condensed(4+20*Math.exp(-apparatus.bathAge/.47),1,apparatus.humidity)>0 && cloud.some(m=>m.visible)});
   }
   function moveHeld(){
     if(!held?.item)return;
@@ -284,6 +374,8 @@ async function mount(canvas,quest,options={}) {
         if(item.id==='Cup' && other.site==='rack')continue;
         if(item!==other)aboveTool(other.mesh.position,other.radius,other.mesh.position.y+other.top);
       }
+      if(dial)aboveTool(pos(dial),.22,.239);
+      if(knob)aboveTool(knob.position,.105,.217);
       if(freeze)aboveTool(pos('Reference'),.145,.59);
       if(dew) {
         aboveTool(pos('Cold'),.20,.51);
@@ -320,7 +412,7 @@ async function mount(canvas,quest,options={}) {
     shadow.material.color.set(valid && site?'#51f8ae':'#efb447');
     if(item.id!=='Probe')live(blocked?'다른 도구와 겹쳐요. 빈 곳으로 옮겨요.':
       site && ready?'초록색 고리 · 놓을 수 있어요.':
-        site?'높이가 맞지 않아요. Q로 들고 E로 낮춰요.':'받침 가운데에 맞추세요.');
+        site?'Q로 조금 더 들어요.':'빈 곳에 놓거나 받침 가운데에 맞추세요.');
   }
   function adjust(dx,dy) {
     if(!held?.item)return;
@@ -337,7 +429,7 @@ async function mount(canvas,quest,options={}) {
     item.site=ready?site:null;
     falling=null;
     if(classify){
-      live('표본을 다시 집어 위치를 바꿀 수 있어요.');
+      live(vaporKey()+' · 표본을 다시 집어 옮길 수 있어요.');
       const entries={...state.entries};
       delete entries[id];
       state=record(quest,{entries});
@@ -345,6 +437,7 @@ async function mount(canvas,quest,options={}) {
       else hint('표본 속 물의 상태를 생각해 받침 중앙에 낮게 내려놓아요.');
     }
     if(freeze) {
+      apparatus.liquidSeen=false;
       hint(!at(id,'scale')?'접시 중앙에 실린더를 낮게 내려놓아요.':
         apparatus.tared?(apparatus.energy<=0||state.entries.ice&&!state.entries.thaw?
           '얼음의 무게와 눈금을 읽고 주황 손잡이를 오른쪽으로 밀어 녹여요.':
@@ -355,7 +448,7 @@ async function mount(canvas,quest,options={}) {
       hint(at(id,'heater')?(apparatus.drive?'비커의 물이 데워지고 있어요.':'주황 손잡이를 오른쪽 끝으로 밀어 가열해요.'):'열판 가운데에 비커를 놓아요.');
     }
     if(dew) {
-      apparatus.bathAge=0;
+      if(!at(id,'ice'))apparatus.bathAge=0;
       hint(at(id,'ice')?'물방울이 맺히면 양쪽 용기 바깥 벽에 탐침 끝을 대요.':'왼쪽 컵 입구 위에서 얼음을 놓아요.');
     }
     if(changedRig) {
@@ -374,7 +467,7 @@ async function mount(canvas,quest,options={}) {
         hint('온도 조절은 받침 위에서 작동해요. 무게를 기록하려면 빈 저울에서 영점을 맞춰요.');
         publish();return;
       }
-      hint(value<0?'얼음이 될 때까지 온도와 눈금을 살펴보세요.':'얼음이 녹으면서 눈금이 어떻게 바뀌나요?');
+      hint(!apparatus.drive?'온도 조절을 멈췄어요. 물과 얼음의 비율을 살펴봐요.':value<0?'얼음이 될 때까지 온도와 눈금을 살펴보세요.':'얼음이 녹으면서 눈금이 어떻게 바뀌나요?');
     }
     if(vapor) {
       apparatus.drive=value<.08?0:value;
@@ -396,10 +489,24 @@ async function mount(canvas,quest,options={}) {
     held=null;shadow.visible=false;bench.showHand(null);
     if(cancelled || (!moved && id!=='Tare')){
       if(item)move(item,start,angle);
+      if(id===dial)turnDial(dew?apparatus.humidity:apparatus.angle);
       switchValue(apparatus.drive);
       if(id==='Probe')probeDisplay.update('탐지기','#285260');
-      if(cancelled){hint('잡기 전 상태로 돌아왔어요.');live('조작 취소');}
+      if(cancelled){hint('잡기 전 상태로 돌아왔어요.');live((classify?vaporKey()+' · ':'')+'조작 취소');}
+      station.dirty();
       return;
+    }
+    if(id===dial) {
+      if(dew){
+        apparatus.humidity=value;
+        hint(dewPoint(24,value)<=4?'공기가 건조해요. 컵이 4 °C로 식어도 이슬점보다 높아요.':'컵 표면과 이슬점의 온도를 비교해요.');
+      }else{
+        const changed=apparatus.angle!==value;
+        apparatus.angle=value;
+        if(changed&&assembled()==='Slope')resetTrial(apparatus.drive===1);
+        hint('경사 '+value+'° · '+(value<13?'물방울이 머물러요. 더 기울여 보세요.':'덮개의 낮은 쪽 아래에 컵을 두고 시험해요.'));
+      }
+      switchValue(apparatus.drive);publish();return;
     }
     if(id==='Switch'){
       drive(value);
@@ -408,8 +515,9 @@ async function mount(canvas,quest,options={}) {
     }
     if(id==='Tare'){
       if(moved){switchValue(apparatus.drive);return;}
-      if(at('Sample','scale') || radial(pos('Sample'),pos('Scale'))<.31)hint('저울을 비운 뒤 영점을 맞춰요.');
-      else {apparatus.tared=true;hint('0.0 g · 이제 오른쪽 실린더를 올려요.');}
+      const loaded=at('Sample','scale');
+      apparatus.offset=loaded?-100:0;apparatus.tared=!loaded;
+      hint(loaded?'물까지 뺀 영점이에요. 실린더를 내리고 빈 저울에서 영점을 다시 맞춰요.':'0.0 g · 실린더를 저울 위에 올려요.');
       switchValue(apparatus.drive);publish();return;
     }
     if(id==='Probe'){
@@ -418,10 +526,10 @@ async function mount(canvas,quest,options={}) {
       // The sensor is hand held. Releasing it returns it to the protective cradle.
       move(item,item.home,0);
       if(measured)mark(candidate,({
-        cold:'4 °C · 바깥에 물방울',warm:'32 °C · 바깥이 마름',
+        cold:(4+20*Math.exp(-apparatus.bathAge/.47)).toFixed(1)+' °C · 습도 '+apparatus.humidity+'% · 물방울',warm:'32 °C · 바깥이 마름',
         boil:'100 °C · 기포와 수증기',dry:'32 °C · 표면에서 증발'
       })[candidate]);
-      else hint('주황색 끝을 맞추고 감지 표시가 뜨면 손을 떼요.');
+      else hint(dew&&dewPoint(24,apparatus.humidity)<=4?'습도를 높여 이슬점을 컵 온도보다 높게 맞춰요.':'주황색 끝을 맞추고 감지 표시가 뜨면 손을 떼요.');
       return;
     }
     const p=item.mesh.position;
@@ -438,7 +546,8 @@ async function mount(canvas,quest,options={}) {
   }
   const plane=new THREE.Plane(new THREE.Vector3(0,1,0)), point=new THREE.Vector3();
   const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
-    onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
+    checkpoint:()=>()=>release(true),
+    onHandMode:options.onHandMode,onHover:id=>{bench.setHighlights(highlights,id);station.dirty();},
     onItemDown(hit,ray) {
       if(falling)return;
       const id=hit.part, item=items.get(id);
@@ -451,6 +560,7 @@ async function mount(canvas,quest,options={}) {
         held.target.y=item.lift;
         moveHeld();
       } else if(id==='Tare')tare.position.y=.177;
+      else if(id===dial)held.initial=held.value=dew?apparatus.humidity:apparatus.angle;
     },
     onItemMove(ray,event,dx) {
       if(!held || !ray.ray.intersectPlane(plane,point))return;
@@ -462,6 +572,10 @@ async function mount(canvas,quest,options={}) {
         const v=clamp((target.x-driveX)/.226,-1,1);
         held.value=freeze?v:(v+1)/2;
         switchValue(held.value);
+      } else if(id===dial){
+        held.value=Math.round(clamp(held.initial+(target.x-start.x)*(dew?140:40),dew?10:0,dew?95:20));
+        turnDial(held.value);
+        live(dew?'습도 '+held.value+'% · 이슬점 '+dewPoint(24,held.value).toFixed(1)+' °C':'경사 '+held.value+'° · 놓으면 적용해요.');
       } else moveHeld();
     },
     onItemWheel(delta,event){
@@ -474,7 +588,6 @@ async function mount(canvas,quest,options={}) {
   });
   function key(event){
     if(!held || event.altKey || event.ctrlKey || event.metaKey)return;
-    if(event.code==='Escape'){release(true);return;}
     if(['KeyQ','KeyE'].includes(event.code)){
       event.preventDefault();adjust(0,event.code==='KeyQ'?-10:10);
     }
@@ -495,19 +608,23 @@ async function mount(canvas,quest,options={}) {
   function freezeStep(){
     const {tared,drive,energy}=apparatus;
     const onPan=at('Sample','scale') && !inHand('Sample');
-    const phase=thermalStage(energy,onPan && held?.id!=='Switch'?drive:0,dt);
+    const phase=thermalStage(energy,onPan && !held?drive:0,dt);
     apparatus.energy=phase.energy;
-    const fill=node('SampleFill'), p=pos('Sample');
+    const fill=node('SampleFill'), p=pos('Sample'),layer=node('IceLayer');
     const mass=items.get('Sample').body.collider(0).mass()*1000;
-    fill.scale.y=.34*phase.mL/100;
+    fill.visible=phase.water>0;
+    fill.scale.y=Math.max(.00001,.0034*phase.water);
     fill.position.y=.01+fill.scale.y/2;
-    fill.material.color.set('#56b5d3').lerp(iceTint,phase.ice/100);
-    fill.material.opacity=.76+.2*phase.ice/100;
+    layer.visible=phase.ice>0;
+    layer.scale.y=Math.max(.00001,.0034*phase.ice/.917);
+    layer.position.y=.01+.0034*phase.water+layer.scale.y/2;
+    pos('WaterLine').y=.01+.0034*phase.mL;
     volume.mesh.position.set(p.x,p.y+.57,p.z+.15);
+    if(phase.energy!==energy && (phase.energy===-12.6||phase.energy===initialEnthalpy))publish();
     if(ticks%18!==0)return;
-    const reading=((onPan?mass:0)+(tared?0:5)).toFixed(1)+' g';
+    const reading=balanceReading(onPan,apparatus.offset,mass).toFixed(1)+' g';
     const amount=Math.round(phase.mL)+' mL';
-    if(onPan&&tared&&drive){
+    if(onPan&&tared&&drive&&!held){
       const trace=apparatus.trace, t=Number(phase.temperature.toFixed(1));
       if(trace.at(-1)!==t || (phase.ice>0&&phase.ice<100)){
         apparatus.trace=[...trace.slice(-159),t];
@@ -516,16 +633,18 @@ async function mount(canvas,quest,options={}) {
     }
     volume.update(amount,'#285260');
     display.update(reading,tared?'#16533f':'#905522');
-    live('모형 저울 '+reading+' · '+phase.temperature.toFixed(1)+' °C · 얼음 '+phase.ice.toFixed(0)+'% · '+amount);
-    if(onPan && tared && !held){
-      if(phase.ice===100)mark('ice',reading+' · '+amount);
-      if(phase.ice===0){
-        mark('water',reading+' · '+amount);
-        if(state.entries.ice)mark('thaw',reading+' · '+amount);
-      }
+    const mix=phase.ice>0&&phase.water>0;
+    if(!held?.item)live('모형 저울 '+reading+' · '+phase.temperature.toFixed(1)+' °C · 얼음 '+phase.ice.toFixed(0)+'% · '+amount+
+      (!tared?' · 빈 저울에서 영점':mix?' · 물과 얼음이 함께 있어요':''));
+    if(onPan && tared && !held) {
+      if(phase.ice===100)apparatus.liquidSeen=false;
+      const key=sampleObservation(state.entries,phase.ice,apparatus.liquidSeen);
+      if(phase.ice===0)apparatus.liquidSeen=true;
+      if(key)mark(key,reading+' · '+amount);
+      if(key==='thaw'&&!state.entries.water)
+        hint('녹인 뒤의 값을 기록했어요. 물 실린더를 내렸다가 다시 올려 별도로 재요.');
     }
   }
-  const iceTint=new THREE.Color('#d4f4ff');
   function vaporStep(){
     const p=pos('Beaker'),fill=node('BeakerFill');
     const power=at('Beaker','heater') && !inHand('Beaker')?440*apparatus.drive:0;
@@ -536,7 +655,7 @@ async function mount(canvas,quest,options={}) {
     fill.scale.y=.24*s.beaker/100;
     fill.position.y=.01+fill.scale.y/2;
     node('Cloth').material.color.setHSL(.54,.55,.74-.43*s.wet/20);
-    plume(cloud,p,.35,s.bubbling);
+    plume(cloud,p,.35,s.beaker>0);
     plume(surface,pos('Cloth'),.15,s.wet>0);
     bubbles.forEach((b,i)=>{
       b.visible=s.bubbling;
@@ -544,9 +663,9 @@ async function mount(canvas,quest,options={}) {
       b.scale.setScalar(.007+t*.009);
       b.position.set(p.x+.098*Math.sin(i*4),p.y+.01+t*fill.scale.y,p.z+.095*Math.cos(i*4));
     });
-    for(let i=1;i<=5;i++)node('Coil'+i).material.emissive.setRGB(power/260,power/1700,0);
-    if(ticks%24===0 && held?.id!=='Probe'){
-      live('모형 '+Math.round(power)+' W · '+s.temperature.toFixed(1)+' °C · 비커 '+s.beaker.toFixed(1)+' g · 젖은 천의 물 '+s.wet.toFixed(2)+' g');
+    for(let i=1;i<=5;i++)node('Coil'+i).material.emissive.setRGB(1.69*apparatus.drive,.26*apparatus.drive,0);
+    if(ticks%24===0 && !held){
+      live((apparatus.drive?'열판 켬':'열판 끔')+' · 물에 전달 '+Math.round(power)+' W · '+s.temperature.toFixed(1)+' °C · 비커 '+s.beaker.toFixed(1)+' g · 젖은 천의 물 '+s.wet.toFixed(2)+' g · '+vaporKey());
       if(s.beaker<=0 || s.wet<=0)hint('물이 말랐어요. 처음 자리로 돌아가 새 물로 실험해요.');
     }
     readProbe();
@@ -554,38 +673,49 @@ async function mount(canvas,quest,options={}) {
   function condensationStep(){
     const cold=pos('Cold'),active=at('Cubes','ice') && !inHand('Cubes');
     if(active)apparatus.bathAge+=dt;
-    // Shortened approach to a maintained 4 °C bath; relative humidity is 70%.
-    const temp=4+20*Math.exp(-apparatus.bathAge/.47);
-    const wet=active && condensed(temp,1)>0;
+    const humidity=apparatus.humidity;
+    const temp=active?4+20*Math.exp(-apparatus.bathAge/.47):24;
+    // Keep deposited water after the source is removed. The same vapour
+    // pressure difference drives both deposition and evaporation of the film.
+    const result=wetFilm({outside:apparatus.film},{humidity,plate:temp},dt);
+    apparatus.film=Math.min(.055,result.outside);
+    const wet=apparatus.film>.0004;
+    apparatus.wetAge=wet?apparatus.wetAge+dt:0;
     cloud.forEach((m,i)=>{
-      const age=(apparatus.bathAge-i*2.144/cloud.length)%3.8;
-      const water=condensed(temp,Math.max(0,age));
-      m.visible=wet && water>.0004;
-      const a=i*2.4,r=.184+.018*(i%5)/5;
-      const fall=Math.max(0,age-2.8);
-      const y=cold.y+.17+.22*((i*17)%cloud.length)/cloud.length-4.905*fall**2;
-      if(y<waterBenchY+.01)m.visible=false;
-      const size=Math.min(.024,Math.cbrt(water)*.093),stretch=1+Math.min(.28,fall);
-        m.scale.set(size/Math.sqrt(stretch),size*stretch,size/Math.sqrt(stretch));
+      const elapsed=apparatus.wetAge-i*2.144/cloud.length;
+      const age=elapsed%3.8;
+      const water=Math.min(apparatus.film,.011*Math.max(0,age));
+      m.visible=wet && elapsed>0 && water>.0004;
+      if(!m.visible)return;
+      const size=Math.min(.024,Math.cbrt(water)*.093);
+      const fall=Math.max(0,age-2.8),stretch=1+Math.min(.28,fall);
+      const a=i*2.4,r=.20+size*(.06+Math.min(.94,fall*7));
+      const y=cold.y+.12+.276*((i*17)%cloud.length)/cloud.length-4.905*fall**2;
+      if(y<waterBenchY+size)m.visible=false;
+      m.scale.set(size/Math.sqrt(stretch),size*stretch,size/Math.sqrt(stretch));
       m.position.set(cold.x+r*Math.cos(a),y,cold.z+r*Math.sin(a));
     });
-    if(ticks%24===0 && held?.id!=='Probe')live('모형 습도 70% · 왼쪽 '+(active?temp.toFixed(1):24)+' °C · 오른쪽 32 °C');
+    if(ticks%24===0 && !held)
+      live('모형 습도 '+humidity+'% · 이슬점 '+result.dew.toFixed(1)+' °C · 왼쪽 '+temp.toFixed(1)+' °C · 오른쪽 32 °C'+
+        (result.dew<temp?(wet?' · 마르는 중':' · 맺히지 않음'):' · 물방울이 맺혀요'));
     readProbe();
   }
   function collectorStep(){
     const t=apparatus.trial,lid=assembled(),cup=pos('Cup');
     const fill=node('CupFill'),pool=node('DishFill');
-    const paused=held?.id==='Switch'||inHand('Cup')||(lid&&inHand(lid));
+    const paused=held?.id==='Switch'||held?.id===dial||inHand('Cup')||(lid&&inHand(lid));
+    const angle=lid==='Slope'?apparatus.angle:0;
     const running=t.running && !paused && lid && at('Cup','receiver');
     plume(cloud,pos('Dish'),.1,!!running);
     if(running && t.elapsed<6) {
       const last=t.phase.path??0;
-      t.phase=collectorTrial(t.phase,lid,dt*4);
+      t.phase=collectorTrial(t.phase,lid,dt*4,angle);
       t.elapsed=Math.min(6,t.elapsed+dt);
       if(last<.12 && t.phase.path>=.12) {
         const drop=fallingDrops.find(d=>!d.body.isEnabled());
         if(drop){
-          const start=node(lid).localToWorld(new THREE.Vector3(.31,-.105,0));
+          const edge=coverPoint(.319,angle);
+          const start=node(lid).localToWorld(new THREE.Vector3(edge.x,edge.y,0));
           drop.body.setEnabled(true);
           drop.body.setTranslation(start,true);
           drop.body.setLinvel(zero,true);
@@ -627,27 +757,30 @@ async function mount(canvas,quest,options={}) {
     contact.position.set(cup.x,cup.y+.012+fill.scale.y,cup.z);
     surface.forEach((m,i)=>{
       const sliding=i===0;
-      const x=sliding?-.12+Math.min(1,(t.phase.path??0)/.12)*.43:(i%5-2)*.11;
+      const x=sliding?-.12+Math.min(1,(t.phase.path??0)/.12)*.439:(i%5-2)*.11;
       m.visible=!!lid && !paused && (sliding?t.phase.drop>0 && t.phase.path<.12:t.phase.film>.001*i);
       if(!m.visible)return;
-      m.position.set(x,-.024-(lid==='Slope'?x*.288:0),sliding?0:(i%2-.5)*.144);
+      const point=coverPoint(x,angle);
+      m.position.set(point.x,point.y,sliding?0:(i%2-.5)*.171);
       node(lid).localToWorld(m.position);
       m.scale.setScalar(sliding?.022:.012);
     });
     if(ticks%18===0 && !held){
       display.update(t.captured.toFixed(2)+' mL','#285260');
-      live((apparatus.drive&&!t.running?'전원 켜짐 · 수집 대기 · ':'')+'모형 수집량 '+t.captured.toFixed(2)+' mL · '+t.elapsed.toFixed(1)+' / 6초');
+      const tilt=!lid?'경사판 설정 '+apparatus.angle+'°':(lid==='Slope'?'경사 ':lid==='Flat'?'평판 경사 ':'구멍판 경사 ')+angle+'°';
+      live((apparatus.drive&&!t.running?'전원 켜짐 · 수집 대기 · ':'')+'모형 수집량 '+t.captured.toFixed(2)+' mL · '+t.elapsed.toFixed(1)+' / 6초 · '+tilt+' · '+vaporKey());
     }
     if(running && t.elapsed>=6 && !fallingDrops.some(d=>d.body.isEnabled())){
       t.running=false;apparatus.drive=0;switchValue(0);
       if(lid!=='Slope' || t.captured>0)mark(lid,t.captured.toFixed(2)+' mL');
-      else hint('물방울이 컵 밖으로 떨어졌어요. 뚜껑의 낮은 끝 아래에 컵을 맞춰요.');
+      else hint(angle<13?'경사가 작아 물방울이 흘러내리지 않아요. 빨간 다이얼을 오른쪽으로 끌어 다시 시험해요.':
+        '물방울이 컵 밖으로 떨어졌어요. 뚜껑의 낮은 끝 아래에 컵을 맞춰요.');
       publish();
     }
   }
   function step(){
     ticks++;
-    world.step();
+    if(falling||fallingDrops.some(d=>d.body.isEnabled()))world.step();
     if(falling) {
       const {item,level}=falling;
       item.mesh.position.copy(item.body.translation());
@@ -673,7 +806,8 @@ async function mount(canvas,quest,options={}) {
     if(collect)collectorStep();
     if(!held && !falling && ticks%120===0 &&
       ((freeze && apparatus.drive && apparatus.energy>-12.6 && apparatus.energy<initialEnthalpy) ||
-       (vapor && apparatus.drive) || (dew && apparatus.bathAge>0 && apparatus.bathAge<4)))publish();
+       (vapor && (apparatus.drive||ticks%600===0)) || (dew && (apparatus.bathAge>0 && apparatus.bathAge<5||apparatus.film>0&&apparatus.film<.055))
+       || (collect && apparatus.trial.running)))publish();
   }
   let previous,acc=0;
   function animate(now) {
@@ -683,15 +817,27 @@ async function mount(canvas,quest,options={}) {
       const p=pos(held.id);
       bench.showHand({x:p.x+.065,y:p.y+(held.item?.top??0)+.055,z:p.z+.08,pose:'grab',yaw:held.yaw});
     }
-    bench.renderer.render(bench.scene,bench.camera);
+    const moving=classify&&apparatus.particles||vapor&&(apparatus.particles||apparatus.sample.bubbling)||
+      dew&&apparatus.film>0||collect&&(apparatus.trial.running||wave>0)||freeze&&at('Sample','scale')&&
+      apparatus.drive!==0&&apparatus.energy>-12.6&&apparatus.energy<initialEnthalpy;
+    station.render(reading,Boolean(held||falling),moving?Math.floor(now/34):0,100);
     frame=requestAnimationFrame(animate);
   }
+  const navigation=station.controls(unbind);
+  canvas.addEventListener('studio-view',e=>{
+    if(e.detail.mode!=='track')navigation.resetCamera();
+  },{capture:true,signal:fingers.signal});
   reset(options.initialValue);frame=requestAnimationFrame(animate);
   return {
-    resetCamera:bench.cameraRig.reset,
-    eyeLevel(){bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
-    resetApparatus(){reset();hint(guide);},
-    dispose(){cancelAnimationFrame(frame);unbind();canvas.removeEventListener('keydown',key);world.free();bench.dispose([model]);}
+    ...navigation,
+    action(id){
+      if(id!=='particles')return;
+      unbind.cancel();apparatus.particles=!apparatus.particles;
+      station.dirty();live(vaporKey()+' · 실제 수증기는 보이지 않아요.');publish();
+    },
+    eyeLevel(){navigation.resetCamera();bench.cameraRig.setView({azimuth:.08,polar:1.49,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
+    resetApparatus(){navigation.resetCamera();reset();options.onTrace?.([]);canvas.dispatchEvent(new Event('studio-reset'));hint(guide);},
+    dispose(){cancelAnimationFrame(frame);fingers.abort();unbind();station.dispose();canvas.removeEventListener('keydown',key);world.free();bench.dispose([model]);}
   };
 }
 

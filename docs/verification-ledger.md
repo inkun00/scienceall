@@ -1163,3 +1163,18 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - 총괄 **충족**. gd-x4-undo·vertical 직접 복원·가독성 확인. 분류 5/5, 극 2/2, 나침반 3/3, 문 2/2. 보상 각 1번. root-x4lag 24회 2~5ms, 물체와 손 간격 0. root-x4perf 390px 모의 모바일 중앙값 17ms, 95백분위 17~18ms, 정지 1회/1.15초, 가로 넘침 0. 실기기와 실시간 AI 채점은 별도 미검증.
 
 **09 판정** 네 검사 역할 4개 활동 모두 충족. 누적 44/149. 다음은 10/32 `g4-1-water-states` 물의 상태 변화 5개.
+
+### 10 · 4-1 물의 상태 변화 · w1 · 2026-12-14
+
+- 기준 화면 [공개 Labster 상태 변화](https://www.labster.com/simulations/matter-and-phase-changes), [PhET](https://phet.colorado.edu/en/simulations/states-of-matter-basics), [기구 사진](https://vhmsscience8.weebly.com/states-of-matter-investigation.html). 모형 근거는 [물과 얼음의 밀도](https://www.usgs.gov/water-science-school/science/water-density), [상변화와 잠열](https://openstax.org/books/university-physics-volume-2/pages/1-5-phase-changes), [열전 냉각](https://instructional-resources.physics.uiowa.edu/5e5060-thermoelectric-coolerpeltier-apparatus), [증발](https://www.usgs.gov/water-science-school/science/evaporation-and-water-cycle), [습도 센서](https://www.vernier.com/product/relative-humidity-sensor/), [응결](https://www.usgs.gov/water-science-school/science/condensation-and-water-cycle), [이슬점](https://www.weather.gov/arx/why_dewpoint_vs_humidity), [수집기](https://www.sciencebuddies.org/science-fair-projects/project-ideas/EnvEng_p022/environmental-engineering/solar-powered-water-desalination).
+- 변경 5dad16fc → 784a65b401c9ba4d027e44af9b6811eab5934db9. 기구·센서·눈금·표면 재질, 15개 근접 시점, 3차원 놓기·취소, 시료 칭량별 분리, 비등 전 증발잠열, 습도와 이슬점, 경사에 따른 흘러내림·실제 컵 접촉, 증기 표시 전환, 활동 목표와 정지 렌더 절감. 실물에서 읽은 값이 아닌 시간 가속·부피 근사·수증기 표시를 둔 모형.
+- 1차 과학 미충족(vapor-route 가열 시간, collector-design 평판에 20° 표시), Labster 미충족(다섯 활동 완료 후 재입장 첫 안내), 자유도 미충족(freezing-measurement 2/3 복귀 안내와 수집 대기 전원 소실, 나머지 3 충족), 총괄 미충족(계기 중복, 습도 임무 문구, 빈 열판 0 W 의미, 복귀). 79/80, 빌드 성공. 검증 경로는 .superpowers/sdd/2026-12-14-review/ 아래 root-w1.log, root-w1t.log, root-w1edge.log, root-w1resume.log, sv-w1.log, lab-w1.log, freedom-w1*.log, gd-w1.log.
+- 구현자 재현. PC 체험 각 보상 1회·단서 5/5, 320×568 터치 관찰 5/5, 높은 곳에서 낙하·잘못 영점·10%/95%·0°/20°·취소·재진입·초기화 각각 수행. 재입장 안내·전원 꺼짐·평판 각도·중복 직접 확인. 80초 무가열 뒤 440 W 가열 시 80초 98.9048°C. 0.1/0.025/0.005/0.001초 적분에서 비등 81.7/81.625/81.625/81.622초. 마지막 순열량 31822 J, 온도 변화 30579 J와 증발 1243 J, 차이 0.000001 J 미만. 천 포함 물 120 g. 기존 80초 비등 기대를 열수지와 비등 전후로 재검사할 것.
+
+### 10 · w2 · 물의 상태 변화 5/5 충족 · 누적 49/149
+
+- 1476776842b4c45ef7624e1c6b4c8fd0994cdaf6 과학·Labster·자유도·총괄 각각 5/5 충족. 80/80 및 빌드 통과. 1차 실패 경로를 같은 조작으로 재검사했다. 1350×885 PC 체험 보상 각각 1회, 기지 복원 5/5, 320×568 터치 모사 모두 완주. 390px 터치로 취소·오류·다시 방문·초기화 후 재진입 5/5. 각 3개 근접 화면과 계기 한 개, 저장한 완료 및 남은 관찰 안내를 확인했다.
+- water-forms 충족. 주전자부터·오배치·겹침·높이 놓기·회수 3→2→3, 수증기 표시 끄기/복구. freezing-measurement 충족. 실린더 2 mL 한 칸과 100선 간섭 해소, 100.0 g에 100→109→100 mL, 올린 채 영점 후 빈 저울 −100 g에서 복구. 냉동 먼저 1/3, 해동 2/3 복귀 시 다시 재기 안내와 재계량 3/3. 온도 0°C에서 고체와 액체 공존.
+- vapor-route 충족. 빈 열판 켬/물 전달 0 W, 비커 440 W 구분, 32°C 젖은 천과 비커를 양 순서로 측정. 잠열 모델 유지 및 80초 비등 전, 1 ms 기준 81.622초, 매 단계 열수지·질량 검증. condensation-trail 충족. 선택 탐구로 문구 일치. 4°C 표면에서 습도 10% 건조, 95% 결로, 조절 취소와 복원, 32°C 대조군. collector-design 충족. 컵 또는 뚜껑 먼저, 미조립 전원 유지, 가동 중 중단 시 재시작 안내. 설치한 판의 물리 경사 표시. 6초 평판·구멍판 0, 경사판 0° 0(미인정)→20° 0.45 mL.
+- PC 및 390px 모사 회전 프레임 간격 중앙값 17 ms, p95 정지 배경 17~19 ms, 수증기 활동 33 ms(입력 종료 120 ms 포함), 가로 넘침 0. 1.15초 대기 중 정지 화면 약 70→1회, 애니메이션 34~37회. 실기기 FPS·실험실 실측 또는 유료 Labster 동일성은 의미하지 않는다. 근거는 root-w2{,t,edge,res,perf,perft}.log, sv-w2.log, lab-w2.log, freedom-w2{power,reset,v,both}.log, gd-w2.log, w2-{build,test}.log와 같은 이름의 화면.
+- 다음 11 · g4-1-land-change · river-trail, volcano-model, rock-samples, ground-alert.
