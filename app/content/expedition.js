@@ -85,7 +85,7 @@ export const dispatches = {
     clues: {
       'infection': '감염병 안내 카드',
       'community-impact': '축제 돌봄 계획',
-      'routes': '예방 표지판 배치도',
+      'routes': '예방 도구 배치도',
       'habits': '행사장 위생 실천표',
     },
   },

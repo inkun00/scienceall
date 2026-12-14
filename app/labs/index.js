@@ -60,7 +60,7 @@ import { soundRecord } from '../physics/soundEvidence.js';
 import { SoundVibrate3DLab, SoundVolume3DLab, SoundPitch3DLab, SoundMedium3DLab, SoundNoise3DLab } from './SoundUnit3DLabs.jsx';
 
 import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHabits3DLab } from './HealthUnit3DLabs.jsx';
-import { lessons as healthLessons } from '../physics/healthUnit3d.js';
+import { lessons as healthLessons, initialRecord as healthRecord } from '../physics/healthUnit3d.js';
 
 import * as g6Term2B from './G6Term2BUnit3DLabs.jsx';
 import { lessons as g6Term2BLessons } from '../physics/g6Term2BUnit3d.js';
@@ -311,10 +311,10 @@ const term1Labs = {
 };
 
 const healthUnit3DLabs = {
-  'g3-2-health/infection': { title: healthLessons['infection'].title, prompt: healthLessons['infection'].guide, mode: '3D', version: 'health-3d', Component: HealthInfection3DLab },
-  'g3-2-health/community-impact': { title: healthLessons['community-impact'].title, prompt: healthLessons['community-impact'].guide, mode: '3D', version: 'health-3d', Component: HealthCommunity3DLab },
-  'g3-2-health/routes': { title: healthLessons['routes'].title, prompt: healthLessons['routes'].guide, mode: '3D', version: 'health-3d', Component: HealthRoutes3DLab },
-  'g3-2-health/habits': { title: healthLessons['habits'].title, prompt: healthLessons['habits'].guide, mode: '3D', version: 'health-3d', Component: HealthHabits3DLab },
+  'g3-2-health/infection': { title: healthLessons['infection'].title, prompt: healthLessons['infection'].guide, mode: '3D', version: 'health-3d', isReady:s=>healthRecord('infection',s).ready, Component: HealthInfection3DLab },
+  'g3-2-health/community-impact': { title: healthLessons['community-impact'].title, prompt: healthLessons['community-impact'].guide, mode: '3D', version: 'health-3d', isReady:s=>healthRecord('community-impact',s).ready, Component: HealthCommunity3DLab },
+  'g3-2-health/routes': { title: healthLessons['routes'].title, prompt: healthLessons['routes'].guide, mode: '3D', version: 'health-3d', isReady:s=>healthRecord('routes',s).ready, Component: HealthRoutes3DLab },
+  'g3-2-health/habits': { title: healthLessons['habits'].title, prompt: healthLessons['habits'].guide, mode: '3D', version: 'health-3d', isReady:s=>healthRecord('habits',s).ready, Component: HealthHabits3DLab },
 };
 
 const soundUnit3DLabs = {

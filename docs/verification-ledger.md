@@ -1092,3 +1092,35 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - root-s2perf·perft 시점 회전 중 프레임 중앙 17 ms, 95백분위 17~18 ms. 방치 1.15초에 각 활동 렌더 69~70회→1회. 가로 넘침 0. Chrome 모의 터치이며 실기기 체감 음량과 전력은 미측정.
 
 **07 판정** 네 검사 역할 5/5 충족. 누적 36/149. 다음은 08/32 `g3-2-health` 감염병과 건강한 생활 4개.
+
+### 08/32 · g3-2-health 감염병과 건강한 생활 · 4개
+
+- [기존 활동·사진](g3-second-health-qa.md). `infection` [독감](https://www.cdc.gov/flu/about/index.html)·[꽃가루 알레르기](https://www.cdc.gov/climate-health/php/effects/allergens-and-pollen.html)·[예방접종의 역할](https://www.cdc.gov/respiratory-viruses/immune-health/), `community-impact` [호흡기 질환 예방과 배려](https://www.cdc.gov/respiratory-viruses/prevention/index.html), `routes` [모기 성체의 구조](https://www.cdc.gov/mosquitoes/about/index.html)·[사진](https://targetmalaria.org/latest/blog/anopheles-aedes-or-culex-how-to-tell-mosquito-species-apart/)·[모기장](https://www.cdc.gov/mosquitoes/prevention/about-mosquito-nets.html)·[날개 운동](https://www.nature.com/articles/nature21727)·[기침 예절](https://www.kdca.go.kr/bbs/kdca/245/224284/download.do#page=18), `habits` [질병관리청 손 씻기 안내](https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=6545)·[형광 표시 수업](https://sfyl.ifas.ufl.edu/media/sfylifasufledu/osceola/documents/4-h/Glitterbug-Activity-Info.pdf#page=1)·[학교 실습 사진](https://www.albynschool.org/news-events/albyn-school-nurses-hand-washing).
+- 독감·알레르기 교구와 독감 접종 카드, 행사장 축소 모형, 원인별 예방 도구, 양면 연습용 손 한 개에 형광 표식을 놓고 문지른 위치와 시간·비누 방향을 따진다. 손바닥·손등 각 12개와 30초는 게임 목표이며 실제 양손 씻기 6단계 전체나 감염 확률·접종 효과·미생물 수·형광량 측정은 아니다. 모기와 침방울은 크기를 키우고 느리게 움직이도록 시각화했다. 생물학적 실험 없이 예방 생활에 한정한다.
+- 재현 자료 `.superpowers/sdd/2026-12-14-review`의 hPlayB·hEdge·hAfter·hRays, freedom-h1partial 및 root-h* 로그와 화면. 직전 root-h0play·h0t 4/4, 접종 카드 먼저 놓기 차단·오배치 복귀·손 한 면 중앙 왕복만으로 완료·작은 화면 벽보 가림 관찰.
+
+#### 1차 · 트리 `a4ae85f9daefe1efad0fa8914fc658d884d570d8`
+
+- 먼저 놓기·오배치·교체와 복귀, 양면 손·비누 접촉과 지점별 표시, 손목 회전, 모기장과 침대·모기 날갯짓, 안내판과 생활 도구, 네 과제의 퀘스트 목표·확대·취소·절전 구현. 화면에서 임의의 방어력과 위험 점수는 없앴다. 빌드·26/26, root-h1 PC 보상 4개 각 1회, root-h1t 모의 터치 4/4 제출 가능. root-h1edge·edget 오배치·회수·재설치·복원 및 초기화.
+- 과학 **미충족**. 분류·행사장·예방 도구 3건 충족. 손 양면의 표시 0개, 시간 29초에도 남은 형광 9%라고 표시. root-h1after에서 헹군 뒤 다시 비누만 칠해도 오염 0→6→0%. 문지른 비율 평균과 지워진 점의 기준이 달랐다.
+- Labster **미충족**. 앞 세 과제 충족. 손 확대에서 수도가 한 점씩 가리고 비누가 잘렸다. root-h1ray의 320×568 화면 시선 교차 검사에서 손바닥 Germ2, 손등 Germ13이 가려지고 비누 중심의 정규화 x=1.147로 화면 밖.
+- 자유도 **미충족**. 행사·예방·손 충족. 접종 카드 먼저 올리고 한 모형 배치 시 2/3인데 두 모형을 옮기라고 안내. 양방향 지적과 root-h1·h1t의 Allergy-Other 일치.
+- 총괄 **미충족**. 실제 조작·보상 4/4. 생활 습관 충족. 나머지 세 퀘스트에서 카드에 적기·카드 선택·표지판 설치 등 임무 문장이 조작과 불일치. root-h1의 독감·꽃 및 마스크·비누를 가린 이름표와 행사장 간판 기둥이 글자 면과 겹치는 점을 확인했다.
+
+#### 2차 · 트리 `c240a876455412700d1ea353ca8fd4a26683a250`
+
+- 방패와 분류·표지판·예방 도구·양면 위생 임무를 실제 조작에 맞춰 수정. 이름표와 간판 글자·확대 시점, 손목·비누받침·거품과 형광 표시·남은 모형 지목 개선. 빌드·28/28. root-h2·h2t PC와 320×568 터치 4/4, PC 체험 보상 각 1회. root-h2perf·perft 시점 회전 프레임 중앙 17 ms, 95백분위 17~19 ms, 가로 넘침 0. 방치 1.15초 렌더 기존 70회→정지 3종 1회, 움직이는 모기·침방울 PC 35회·작은 화면 27회.
+- 과학 **충족**. 30초를 한쪽만 문지르면 12/24가 남아 헹굼 완료 불가. 양면과 시간 충족 후부터는 0/24. 헹군 뒤 다시 비누를 칠하면 형광 표시 0/24와 헹굼만 남는 5/6, 재헹굼 6/6. sv-h2rewash·root-h2aftert 대조.
+- 자유도 **충족**. 카드 먼저 놓고 모형 하나 분류·교환 후 복귀하면 남은 모형만 두 방향 모두 안내. root-h2partial. 행사장·예방도구 오배치, 교환·취소·회수·복귀, 손등 먼저와 확대 중 비누 사용 가능.
+- Labster **충족**. root-h2ray·rayt 시선 교차 재검사. 수도를 잠근 채 양면 각각 표시 12개 전부 노출. 작은 화면 비누 중심 x=0.433, 확대 상태로 1.8초 문지르기 성공. 물을 틀 때만 물줄기가 한 점을 잠시 지난다. 나머지 이름표·표지·침대 밖 모기와 복원 확인.
+- 총괄 **미충족**. 위 4개 임무와 조작·보상 지급 충족. 상황에 맞는 예방 도구의 목표와 획득 단서만 ‘예방 표지판 배치도’로 남았다. root-h2.log의 RESULT routes 단서 3/4에서 재현.
+
+#### 3차 · 트리 `d477c55d3cbe11a4e6d791b80837239f2d133aa9`
+
+- 상황에 맞는 예방 도구의 목표와 획득 단서를 ‘예방 도구 배치도’로 통일하고 4건 제목·임무·보상 일치 검사를 추가했다. 2차 통과본과 실험 소스·자산 동일 대조. 빌드·36/36, root-h3·root-h3t 각각 예방 도구 4/4·안내 표지 3/3·분류와 카드 3/3·위생 6/6. PC 4개 보상 각 1회와 기지 복원, 모의 터치 4개 제출 가능.
+- 과학 **충족**. 예방 도구 오배치 후 4개 재배치, 목표·제출 보상 확인. 앞선 재비누칠 및 한 면만 씻기 검사와 같은 모델.
+- Labster **충족**. 제출 전후의 단서 일치와 중복 지급 방지, 세 과제 확대 복귀. root-h3rayt에서 정지 중 손 양면 형광점 전부 노출, 물줄기 통과 때만 일시 겹침 확인.
+- 자유도 **충족**. 모기장 오배치·마스크 교환, 취소 후 4/4, 회수 3/4, 재설치·복귀 4/4 및 초기화 0/4. PC root-h3edge 표지판과 분류 오배치·취소·복원도 정상.
+- 총괄 **충족**. PC 직접 제출과 root-h3-routes-done.png 목표, root-h3.log RESULT에서 예방 도구 배치도 일치. 나머지 3건 화면·보상·회귀 확인.
+
+**08 판정** 네 검사 역할 4/4 충족. 3학년 8개 단원 40/40. 누적 40/149. 다음은 09/32 `g4-1-magnets` 자석의 이용 4개.
