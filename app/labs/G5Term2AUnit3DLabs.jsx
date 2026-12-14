@@ -13,17 +13,22 @@ function Lab({quest,mountName,value,change}) {
   const [title,guide,labels]=lessons[quest];
   const touch=React.useRef(null);
   const mixtures=!!refills[quest];
-  const handling='통을 붓는 곳 옆에 대면 자동으로 기울어요. 기구를 잡은 채 다른 손으로 높이·기울기 칸을 밀어 직접 조절해요. 컴퓨터에서는 Alt를 누르고 위아래로 움직이면 높이가 바뀌어요. Q/E 또는 Shift+휠로 통을 기울이거나 꼭지를 조절하세요.';
+  const [assist,setAssist]=React.useState(false);
+  const pouring=['sieve','salt-sand','clean-water'].includes(quest);
+  const handling='기구를 잡고 둘째 손가락을 위아래로 밀거나 PC에서 Alt+드래그, Shift+Q/E로 높이를 바꿔요. 둘째 손가락을 좌우로 밀거나 Shift+드래그, Q/E, Shift+휠로 '+(quest==='magnet-sort'?'안쪽 자석을 올리고 내려요.':'기울기나 손잡이를 조절해요.')+' Esc로 잡기를 취소해요.';
+  const details={
+    sieve:'알갱이의 크기와 구멍 차이를 크게 보여 줘요. 밀리면 체를 가볍게 흔들어 보세요.',
+    'magnet-sort':'당기는 힘은 거리와 접촉에 따라 달라지는 모형이에요. 철을 손으로 옮기면 자석 운반 기록은 남지 않아요.',
+    layers:'부피와 액체의 높이로 흐르는 양을 계산해요. 윗마개를 끼우면 공기가 들어가지 못해 흐름이 멈춰요. 공기 방울과 벽에 붙는 작은 방울은 생략했어요.',
+    'salt-sand':'물 50 g과 소금 8 g, 모래 12 g을 써요. 가열과 증발을 빠르게 보여 줘요. 물은 100 °C에서 끓고 실온에서도 천천히 증발하는 모형이에요.',
+    'clean-water':'통 속 물이 줄면 느리게 나와요. 탁도와 거르는 시간은 비교를 위한 모형 값이에요. 맑아도 마시지 마세요.'
+  };
   const state=record(quest,value);
-  const accepted=state.entries.filter(Boolean).length;
   return <Matter3DShell {...{mountName,loadRuntime,value}}
     change={mixtures ? next=>change(current=>({...next,tools:current?.tools})) : change}
-    focusStatus={quest==='magnet-sort' && <>
-      <b>현재 인정 {accepted}/{labels.length}</b>
-      <span>{accepted===labels.length?'철을 모두 모았어요. 관찰 결과를 설명해요.':'자석에 철을 붙여 오른쪽 수거함 위에 놓아요.'}</span>
-    </>}
+    research={mixtures?{steps:labels.map((name,i)=>[name,!!state.entries[i]]),close:'가까이 보기'}:undefined}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling]:[guide]}
+    showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling,...(pouring?['입구가 받는 곳 위에 오도록 옮겨요. 한 손으로 부으려면 기울임 도움을 켜세요.']:[]),details[quest]]:[guide]}
     activityControls={mixtures?undefined:()=> <div className="weather-note">
       <p>{notes[quest]} 변화 속도와 수치는 학습용 모형이에요. 두 손가락을 벌려 확대해요.</p>
       {state.legacy.some(Boolean) && <details><summary>이전 모형의 기록 · 새 비교에서 제외</summary>
@@ -33,6 +38,9 @@ function Lab({quest,mountName,value,change}) {
     logItems={labels.map((label,i)=>({label:quest==='sieve'||quest==='clean-water'?label+' · 비교 기록':label,value:state.entries[i]||'관찰 전'}))}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
+      {pouring && <button type="button" aria-pressed={assist} onClick={()=>{
+        setAssist(!assist);controls.current?.setAssist?.(!assist);
+      }}>기울임 도움 {assist?'켜짐':'꺼짐'}</button>}
       {mixtures && <button type="button" className="mixtures-adjust"
         onPointerDown={e=>{
           touch.current={x:e.clientX,y:e.clientY};
@@ -43,7 +51,7 @@ function Lab({quest,mountName,value,change}) {
           controls.current?.adjust(e.clientX-touch.current.x,e.clientY-touch.current.y);
           touch.current={x:e.clientX,y:e.clientY};
         }}>
-        다른 손으로 ↕ 높이{quest!=='magnet-sort' && ' · ↔ 기울기'}
+        다른 손으로 ↕ 높이{quest==='magnet-sort'?' · ↔ 자석':' · ↔ 기울기'}
       </button>}
       {quest==='layers' && <button type="button" onClick={()=>controls.current?.toggleValve?.()}>꼭지 열기 / 닫기</button>}
       {refills[quest] && <button type="button" onClick={()=>controls.current?.refill?.()}>{refills[quest]}</button>}

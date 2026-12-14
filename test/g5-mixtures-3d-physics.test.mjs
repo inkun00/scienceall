@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMixturesApparatus } from '../app/labs/g5Mixtures3dRuntime.js';
+import { surfaceAt, radiusAt, profile, discharge, heatingStep, latent } from '../app/physics/g5Separator.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
 
 function trial(quest,fn) {
@@ -38,7 +39,7 @@ function place(lab,id,x,y,z) {
 }
 function pour(lab,id,x,z,seconds=3) {
   carry(lab,id,x,1.12,z);
-  lab.setTilt(id,1.25); advance(lab,seconds);
+  lab.setTilt(id,1.61); advance(lab,seconds);
   lab.setTilt(id,0); advance(lab,.8);
   const home=lab.items[id].home;
   move(lab,home.x,1.12,home.z);
@@ -144,7 +145,9 @@ test('dissolution, filtration and supported heating recover the original salt ma
   assert.ok(lab.state.saved.entries[1]);
   carry(lab,'Dish',.95,.34,-.2); advance(lab,.4);
   assert.equal(lab.state.onHeater,false); close(lab.state.temperature,20);
-  lab.release(); advance(lab,16);
+  lab.release(); advance(lab,1);
+  assert.ok(lab.state.onHeater);close(lab.state.temperature,20);
+  lab.setPower(1); advance(lab,16);
   assert.ok(lab.state.onHeater && lab.state.temperature>99);
   close(lab.state.mass.Dish.saltSolid,8); close(lab.state.evaporated,50);
   assert.ok(lab.state.saved.ready); conserved(lab.state);
@@ -198,7 +201,7 @@ test('hand deposits and contact inside the bin cannot certify transport',trial('
 test('a 25 g batch records measured solvent and evaporation; refill cannot certify a dry dump',trial('salt-sand',lab=>{
   const s=lab.state;
   s.mass.Bottle.water-=25; s.mass.Sample.water+=25;
-  advance(lab,4); pour(lab,'Sample',-.27,-.2); place(lab,'Dish',.95,.34,-.2); advance(lab,12);
+  advance(lab,4); pour(lab,'Sample',-.27,-.2); place(lab,'Dish',.95,.34,-.2); lab.setPower(1); advance(lab,12);
   conserved(s); close(s.evaporated,25); assert.ok(s.saved.ready);
   for(const i of [0,2]) assert.match(s.saved.entries[i],/25(?:[.]0+)? g/);
   lab.refill(); place(lab,'Dish',.52,.19,.46);
@@ -242,7 +245,7 @@ test('disturbed liquid discharges both components until settled',trial('layers',
 
 test('removing cloth preserves each drainage interval and weighted comparator',trial('clean-water',lab=>{
   place(lab,'Cloth',0,.9,-.2); carry(lab,'Mud',-.28,1.12,-.2);
-  lab.setTilt('Mud',1.2); advance(lab,1.2); lab.release(); lab.grab('Cloth');
+  lab.setTilt('Mud',1.61); advance(lab,1.2); lab.release(); lab.grab('Cloth');
   move(lab,0,1.2,-.2); advance(lab,6);
   const s=lab.state,[first,last]=s.portions;
   assert.deepEqual(first.layers,['Cloth']); assert.deepEqual(last.layers,[]);
@@ -275,7 +278,7 @@ test('too little solvent leaves salt on paper even when the dish dries',trial('s
   advance(lab,4); pour(lab,'Sample',-.27,-.2);
   close(s.mass.Paper.saltSolid,4.4); close(s.mass.Paper.sand,12);
   assert.ok(s.evaporated>0 && s.temperature===20);
-  place(lab,'Dish',.95,.34,-.2); advance(lab,10);
+  place(lab,'Dish',.95,.34,-.2); lab.setPower(1); advance(lab,10);
   close(s.evaporated,10); close(s.mass.Dish.saltSolid,3.6);
   conserved(s); assert.ok(!s.saved.ready);
   lab.reset(); lab.step(); close(s.temperature,20);
@@ -388,3 +391,141 @@ test('a tilted filtrate beaker spills solvent and solute together',trial('clean-
   assert.match(s.reading,/상대 탁도 – · 녹은 물질 0 g/);
   assert.equal(s.saved.entries[2],record);
 }));
+
+test('calibrated separator volume, glass and hydrostatic discharge agree',()=>{
+  function volume(height){
+    let v=0;
+    for(let i=0;i<profile.length-1&&profile[i][0]<height;i++){
+      const [y,r]=profile[i], h=Math.min(height,profile[i+1][0]), b=radiusAt(h);
+      v+=Math.PI/3*(h-y)*(r*r+b*b+r*b);
+    }
+    return v;
+  }
+  for(let ml=0;ml<=120;ml+=.125){
+    const {height,radius}=surfaceAt(ml);
+    close(radiusAt(height),radius,1e-11);
+    close(120*volume(height)/volume(profile.at(-1)[0]),ml,1e-9);
+  }
+  const funnel={opening:1,mixing:0,water:60,oil:40};
+  close(discharge(funnel,.001),.024,1e-9);
+  close(discharge({...funnel,opening:.3},.001),.0072,1e-9);
+  assert.ok(discharge({...funnel,water:5,oil:0},.001)<.024);
+});
+
+test('sealed funnel stops at Boyle equilibrium, lifting the stopper resumes separation',trial('layers',lab=>{
+  const s=lab.state;
+  lab.movePlug(0);lab.setOpening(1);
+  advance(lab,.6);
+  assert.ok(s.airLock&&s.water>59&&s.water<60&&s.oil===40);
+  const before=s.water;
+  advance(lab,3);
+  close(s.water,before,1e-8);
+  lab.movePlug(1);advance(lab,.5);
+  assert.ok(s.water<before-5&&!s.airLock);
+  close(s.water+s.spill.water,60,1e-7);
+  close(s.oil+s.spill.oil,40,1e-7);
+  lab.reset();advance(lab,1);
+  assert.equal(s.plug,1);assert.equal(s.opening,0);close(s.water,60);
+}));
+
+test('accelerated heating accounts for sensible, lost and latent heat through drying',()=>{
+  const s={mass:{Dish:{water:50}},onHeater:true,temperature:20,power:.4,
+    heatIn:0,heatOut:0,ambientHeat:0,evaporated:0};
+  for(let i=0;i<1800;i++){
+    if(i===100)s.onHeater=false;
+    if(i===200){s.onHeater=true;s.power=1;}
+    heatingStep(s,STEP);
+    if(i===60)assert.ok(s.temperature>30&&s.temperature<100&&s.evaporated>0);
+    const stored=4.184*(30+s.mass.Dish.water)*(s.temperature-20);
+    close(s.heatIn+s.ambientHeat,s.heatOut+s.evaporated*latent+stored,1e-6);
+  }
+  close(s.evaporated,50);close(s.temperature,100);
+});
+test('shallow decant retains water below the lip and does not drain endlessly',trial('clean-water',lab=>{
+  carry(lab,'Mud',-.27,1.12,-.2);
+  lab.setTilt('Mud',.67);advance(lab,2);
+  const remaining=lab.state.mud;
+  assert.ok(remaining>10&&remaining<98);
+  advance(lab,2);close(lab.state.mud,remaining,.1);
+  lab.setTilt('Mud',1.61);advance(lab,2);
+  close(lab.state.mud,0);close(lab.state.filtrate+lab.state.spilledMl,100);
+}));
+test('reopening restores measured components, ignores invented marks and rejects impossible volumes',async t=>{
+  let snapshot;
+  const lab=await createMixturesApparatus('layers',{onChange:s=>{snapshot=s;}});
+  t.after(()=>lab.dispose());
+  place(lab,'Cup0',0,.115,-.2);lab.setOpening(.5);
+  while(lab.state.cups[0].water<50)lab.step();
+  lab.setOpening(0);advance(lab,.7);
+  const success=structuredClone(snapshot);
+  success.entries[1]='unmeasured';
+  lab.reset(success);advance(lab,.5);
+  assert.ok(lab.state.saved.entries[0]);assert.ok(!lab.state.saved.entries[1]);
+  close(lab.state.cups[0].water,success.bench.cups[0].water);
+  success.bench.water=200;
+  lab.reset(success);advance(lab,.5);
+  close(lab.state.water,60);assert.ok(!lab.state.saved.entries.some(Boolean));
+});
+
+test('iron lifted by a passing pole recovers only its own earlier magnetic delivery',trial('magnet-sort',lab=>{
+  const piece=lab.items.Iron0;
+  const start=p(lab,'Iron0');
+  carry(lab,'Magnet',start.x+.11,.235,start.z);
+  move(lab,start.x+.11,.48,start.z);move(lab,1.06,.48,-.2,2.4);
+  lab.release();advance(lab,2);
+  assert.ok(lab.state.saved.entries[0]);
+  place(lab,'Magnet',-.9,.2,.48);
+  // Reproduce the observed excursion of 0.275 over the same bin.
+  piece.body.setTranslation({x:.944,y:.275,z:-.207},true);lab.step();
+  assert.equal(lab.state.saved.entries[0],'');
+  advance(lab,.9);
+  assert.ok(lab.state.saved.entries[0]);
+  place(lab,'Iron0',.99,.42,-.2);
+  assert.equal(lab.state.saved.entries[0],'');
+}));
+test('near-50 g restoration accepts numerical noise but no excess and no fabricated dish entry',async t=>{
+  let saved;
+  const lab=await createMixturesApparatus('salt-sand',{directGrip:true,onChange:value=>{saved=value;}});
+  t.after(()=>lab.dispose());
+  advance(lab,.5);
+  pour(lab,'Bottle',-1.1,-.2,4);pour(lab,'Sample',-.27,-.2,4);
+  place(lab,'Dish',.95,.24,-.2);lab.setPower(1);advance(lab,13);
+  const done=structuredClone(saved);
+  assert.ok(done.ready);
+  done.bench.solution=50.00000000000004;
+  lab.reset(done);advance(lab,.6);
+  assert.ok(lab.state.saved.ready);
+  close(lab.state.mass.Dish.saltSolid,8,1e-8);
+  close(lab.state.evaporated,50,1e-8);
+  done.bench.solution=50.01;
+  lab.reset(done);advance(lab,.6);
+  assert.ok(!lab.state.saved.entries.some(Boolean));
+});
+test('purposefully tipping the filtered dish spills solvent and salt in proportion',trial('salt-sand',lab=>{
+  pour(lab,'Bottle',-1.1,-.2,4);pour(lab,'Sample',-.27,-.2,4);
+  carry(lab,'Dish',.73,.24,.38);
+  lab.setTilt('Dish',.32);advance(lab,1.5);
+  const {mass}=lab.state;
+  assert.ok(mass.bench.water>1&&mass.Dish.water>1);
+  close(mass.bench.saltDissolved/mass.bench.water,8/50,.001);
+  assert.ok(!lab.state.saved.ready);
+  conserved(lab.state);
+}));
+
+test('a fast falling .048 grain cannot cross the .038 fine aperture between frames',async t=>{
+  const lab=await createMixturesApparatus('sieve',{directGrip:true});
+  t.after(()=>lab.dispose());
+  for(const [x,z] of [[-.25,-.19],[-.245,-.19],[-.24,-.18],[-.23,-.17]]){
+    lab.reset();advance(lab,.5);
+    place(lab,'Fine',0,.52,-.2);
+    carry(lab,'Sample',x,1.12,z);
+    lab.setTilt('Sample',1.65);advance(lab,2.56);
+    lab.setTilt('Sample',0);advance(lab,.5);
+    assert.equal(lab.grains.length,12);
+    for(const g of lab.grains.slice(4)){
+      assert.equal(g.retainedOn,'Fine',JSON.stringify({x,z,radius:g.radius}));
+      assert.ok(!g.caught);
+    }
+    close(lab.physics.world.timestep,STEP,1e-8);
+  }
+});

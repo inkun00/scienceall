@@ -91,7 +91,7 @@ export async function createPhysicsBenchWorld({
     }
   }
 
-  function stepFixed(dt, onSubstep) {
+  function stepFixed(dt, onSubstep, contactSteps) {
     if (!Number.isFinite(dt) || dt <= 0) return 0;
     accumulator = Math.min(accumulator + Math.min(dt, 0.1), MAX_STEPS * STEP);
     let steps = 0;
@@ -107,7 +107,14 @@ export async function createPhysicsBenchWorld({
         velocity.copy(target).sub(body.translation()).multiplyScalar(gain).clampLength(0, maxSpeed);
         body.setLinvel(velocity, true);
       }
-      world.step();
+      // Opt-in contact refinement keeps the input clock at 60 Hz. Split
+      // integration only, not the user action, force or time accounting.
+      const count=contactSteps?.()??1;
+      if(count>1){
+        world.timestep=STEP/count;
+        for(let i=0;i<count;i++)world.step();
+        world.timestep=STEP;
+      }else world.step();
       accumulator = Math.max(0, accumulator - STEP);
       steps++;
     }

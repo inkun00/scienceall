@@ -1364,3 +1364,27 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |excretion|먼저 통과한 8개 중 물 5개 분류, 남은 구슬 통과 뒤 꼭지를 닫고 노폐물 수정, 물 5·7개 회수 비교. 양쪽 콩팥 독립 조작 및 복원.|
 
 기구의 상대압력·스프링 계수·속도와 기관의 색·표면 무늬·운동량은 수업용 근사. 거름망은 분해와 흡수, 구슬 분류는 세뇨관의 선택적 회수를 대신 설명하는 모형. review-ah2.md, ah2-test.log, root-ah2{,t,model,edge,zoom,zoompc,tabs,perf,perft,budget}.log와 화면, sv-ah2*, lab-ah2*, freedom-ah2*, gd-ah2*. 다음 21 g5-2-mixtures.
+
+### 21 · g5-2-mixtures · ai1 미충족
+[Labster 분리 시뮬레이션](https://www.labster.com/simulations/purification-and-separation-of-a-mixture-test-your-analytical-chemistry-skills)과 [분별 깔때기](https://theory.labster.com/separating_funnel/), [Humboldt 체](https://www.humboldtmfg.com/rocker-type-field-testing-sieve-set.html), [스프링식 자석 집게](https://www.woodcraft.com/blogs/magazine/quick-release-magnetic-pickup), [막대자석과 철](https://instructional-resources.physics.uiowa.edu/5h1030-magnet-and-iron-filings), [유리와 마개 사진](https://www.fishersci.com/shop/products/250ml-separating-funnel-borosilicate-glass-pear-shaped-with-stopper-and-rota-flow-stopcock/s27999), [유출](https://openstax.org/books/college-physics-2e/pages/12-3-the-most-general-applications-of-bernoullis-equation), [소금과 모래](https://edu.rsc.org/experiments/separating-sand-and-salt-by-filtering-and-evaporation/386.article), [열용량](https://openstax.org/books/college-physics-ap-courses/pages/14-2-temperature-change-and-heat-capacity), [잠열](https://openstax.org/books/college-physics-ap-courses-2e/pages/14-3-phase-change-and-latent-heat), [다르시 법칙](https://books.gw-project.org/hydrogeologic-properties-of-earth-materials-and-principles-of-groundwater-flow/chapter/darcys-law/), [탁도](https://www.usgs.gov/water-science-school/science/turbidity-and-water), [간이 여과](https://www3.epa.gov/safewater/kids/grades_4-8_water_filtration.html).
+
+검사 트리 `009fadb2b65572dbbab6077fff95955035158312`. 체·자석 집게·분별 깔때기·가열판과 거름종이·여과층의 외형, 기울기별 잔량, 밀폐와 정수압, 증발 열수지, 두 손 제어, 비교와 현재 물질 구분, 3시점·기록·복원. **과학** 체·액층·여과 충족, 자석 PC 충족 모바일 재확인, 소금 미충족. **Labster** 다섯 활동 미충족, 고리 3곳의 봉 관통·분리 마개와 스프링 부유·소금 복원. **자유도** 5개 조작·취소 충족, 자동 소금 시험 미충족. **총괄** 체·여과 충족, 자석·액층·소금 미충족. 빌드 성공 59/60. PC 보상 5회 개별 지급 후 완료 창이 떠있어 재접속 일반 준비표시 검사는 무효, WIN 없는 복귀 따로 검사. 320 두 손 접점은 검사용 CDP 연결을 통일해 정상화. 별도 재현에서 철 조각이 자력으로 잠깐 높이 .251→.275에 들리면 4개 운반 후 2/4, 50.00000000000004g 복원 거절로 소금 3/3→0/3. 비직접 높이 .34 운반에서 순간 5.56° 경사에 소금 .052826g 유출, 직접 운반은 8g. review-ai1.md·root-ai1{,t,tb,iron,edge,edget}.log·aiTrace.mjs·aiSave.mjs·sv-ai1*·lab-ai1*·freedom-ai1*·gd-ai1*. 다음 ai2 같은 경로.
+
+### 21 · ai2 재검사 · 모래 외형 미충족
+검사 트리 `bfdee6ea8dae995edb510b0ecfada190c492db1d`. 팔 3개가 고리에서 끝나고 윗마개는 지지 레일 위로, 스프링 양끝은 움직이는 손잡이와 고정판에 연결. 철 운반 후 일시 부상은 함 안에서 재안착하면 다시 인정. 운반 중 접시 내경과 병의 공통 부피 기준으로 수위 계산, 50g 반올림 허용·50.01g 거절. 원래 .34 이동 시험과 기울여 쏟기 대조. **과학·자유도·총괄** 각각 다섯 활동 충족, **Labster** 체·자석·층·여과 충족, 소금과 모래 확대 2번에서 모래가 직물 마름모 무늬로 보여 미충족. 직접 재현. 빌드, 63/63. 1350 PC 보상 5/5·320 터치 역순 완료 후 복귀 5/5, 양쪽 예외 10/10. 390 및 PC 회전 간격 중앙값 16~17ms p95 17~19ms, 1.15초 정지 0회. root-ai2{,t,iron,edge,edget,perf,perft}.log, root-ai2-salt-sand-detail-1.png, sv-ai2*·lab-ai2*·freedom-ai2*·gd-ai2*. 다음 ai3 모래 미세 형상.
+
+### 21 · ai3 재검사 · 고운 체의 관통 재현
+검사 트리 `723e324982e4f64fb74dda43d4ec51a47057e7cd`. 고정 시드의 독립 좌표로 모래 표면을 만들고 잔류량을 따라 변하는 370~1180개 입체 알갱이를 하나의 인스턴스 묶음으로 렌더링. PC·320 두 번째 확대에서 격자 제거. **과학·Labster·총괄** 각각 5개 충족. **자유도** 4개 충족·320 고운 체 역순 미검증. 통합 63/63, PC 보상 5개, 320 소금 3/3 포함 4개 정상, 양쪽 예외 조작 10/10. 총괄이 320 역순 재시도에서 2/2에 성공했지만 별도 추적에서 **체 미충족**. 직접 25개 좌표별로 부어 보니 고운 체 가운데에서 지름 .048의 큰 알 1개가 .038 간격 철망 아래로 통과한 경우 11개. 테두리 이탈 0. 순간 상대 높이 .00556→−.04388, 낙하 속도 3.03. CCD 반복만 5로 올려도 같은 11개. root-ai3{,t,edge,edget,perf,perft,sweep,ccd}.log·sv-ai3*·lab-ai3*·gd-ai3*·freedom-ai3*. 다음 ai4, 접촉 계산 단계 분할 및 25좌표 회귀.
+
+### 21 · g5-2-mixtures · ai4
+검사 트리 `c6552cf3b473fa840ea342d2f414e154e013fb8a`. [Rapier의 CCD 한계](https://rapier.rs/docs/user_guides/javascript/rigid_body_ccd/)를 대조. 고운 체 주위에서 알갱이와 망 접촉점의 상대 수직속도에 따라 고정 시간 안에서 적분을 최대 8회로 분할. 기구 입력과 기록은 기존 60Hz, 다른 활동 추가 분할 없음. 빌드·관련 시험 71/71 통과. PC 1350 정순 보상 1회와 기지 복원 5/5, 320×568 터치 역순과 재진입 5/5, 양쪽 오조작·취소·재시도·초기화 10/10, 세부 시점 15개. 카메라 회전 렌더 간격 PC·390 터치 모사 중앙값 16~17ms, p95 18~20ms, 유휴 1.15초 0회. 390에서 시료가 실제로 떨어질 때 두 번 각 136개 간격의 중앙값 16.7ms와 p95 21.6·18.1ms. 실물 기기 성능은 미측정.
+
+|활동|직접 확인한 변화와 한계|
+|---|---|
+|sieve|굵은 체 8/8, 고운 체 4/8, 자갈 각각 4개 남음. 위치 25×높이 2, 9,200스텝과 별도 기울기·높이 24회 4,416스텝 관통 0. 확대 구형 입자와 강체 철망 근사.|
+|magnet-sort|영구자석을 집게 속에 밀고 당겨 철을 옮김. 320 역순 운반 4개·플라스틱 0, 손으로 놓으면 미인정. 순간 부상 후 재착지 복원, 스프링 연결. 거리 의존력과 유효 범위는 수업용 근사.|
+|layers|부피 0~120mL 961점 적분. 윗마개 밀폐 시 멈춤·개방 시 재개. 반대로 배치한 컵에 물 51.26mL, 기름 39.75mL. 쟁반의 물 8.74mL와 기름 .25mL까지 합계 60·40mL. 압력차와 두 층 밀도 근사, 공기방울·벽면 잔류 미포함.|
+|salt-sand|무가열 시작, 가열판 조절·냉각 및 붓기 취소 후 이동량 유지. 증발 50g, 거름종이 모래 12g과 증발 접시 결정 8g. 증발열·비열 반영, 시간 압축·물 끓는점 고정·소금 용해도 근사.|
+|clean-water|층 교체·역순·적층. 자갈·모래·천 각각 100mL에서 상대 탁도 65·33·12, 용존 물질 2g 유지. 수두와 저항에 따른 비교용 배수 모형, 음용 불가.|
+
+**과학** 5개 충족, 50조건 관통과 질량·증거 대조. **Labster** 5개 충족, 역순 분리·기구 세부와 성능. **자유도** 5개 충족, 320 역순 및 24개 추가 조건·취소와 재개. **총괄** 5개 충족, 역순과 퀘스트·보상·저장. review-ai4.md, ai4-test.log, root-ai4{,t,edge,edget,perf,perft,timed,sweep}.log 및 PNG, sv-ai4*, lab-ai4*, freedom-ai4*, gd-ai4*. 누계 101/149. 다음 22 g5-2-weather.
