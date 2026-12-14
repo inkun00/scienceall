@@ -48,6 +48,15 @@ export function tipDeflection(fullMm, loadOffset) {
   return Math.round(fullMm*u*u*(3-u)*50)/100;
 }
 
+// Clamped left end at −.12, free measuring point at +.14. The section
+// beyond the point load continues along the tangent at the contact.
+export function cantileverFraction(x, loadOffset) {
+  const a = clamp(loadOffset+.12,0,.26);
+  const d = Math.max(0,x+.12);
+  if (!a || !d) return 0;
+  return (d < a ? d*d*(3*a-d)/(a*a) : 3*d-a)/(3*.26-a);
+}
+
 export function assemblySocket(kind, dx, dz, angle=0) {
   if (Math.abs(dx)>.175 || Math.abs(Math.sin(angle))>.32) return false;
   return kind==='win' ? Math.abs(dz-.152)<.084 :
@@ -63,6 +72,27 @@ export function paperFits(dx,dy,entered=false) {
   return Math.abs(dx)<=.135 && dy>=-.235 && dy<=.085 && (dy<=-.14 || entered);
 }
 
+// Follow upward, load-bearing contacts. A specimen can rest on another
+// specimen, while a nearby body in the hand contributes no static load.
+export function panLoad(available, restsOn) {
+  const supported=['pan'];
+  for(let i=0;i<supported.length;i++){
+    for(const key of available){
+      if(!supported.includes(key) && restsOn(key,supported[i]))supported.push(key);
+    }
+  }
+  supported.shift();
+  const grams=supported.reduce((sum,key)=>{
+    // Nominal demonstration tools, not weights of the rendered meshes.
+    if(key==='magnet')return sum+40;
+    if(key==='hammer')return sum+100;
+    return sum+evaluateSpecimenMaterial(MATTER_SPECIMENS.find(m=>m.id===key).index).massG;
+  },0);
+  const specimen=supported.length===1 && MATTER_SPECIMENS.some(m=>m.id===supported[0])
+    ? supported[0]:null;
+  return {grams:+grams.toFixed(1),supported,specimen};
+}
+
 export function settledSample(count,tare,seconds) {
   return count===1 && tare===0 && seconds>=.23;
 }
@@ -71,6 +101,15 @@ export function settledSample(count,tare,seconds) {
 export function tipOnCoupon(tip, center) {
   return Math.abs(tip.x-center.x)<=.168 && Math.abs(tip.z-center.z)<=.051 &&
     Math.abs(tip.y-(center.y+.018))<=.013;
+}
+
+// Retain the measured extent of the scratch, including off-axis endpoints.
+export function scoreExtent(track,x,z) {
+  const px=clamp(x,-.168,.168), pz=clamp(z,-.048,.048);
+  if (!track) return {left:px,right:px,z0:pz,z1:pz};
+  if (px<track.left) return {...track,left:px,z0:pz};
+  if (px>track.right) return {...track,right:px,z1:pz};
+  return track;
 }
 
 export function scratchTravel(previous,x) {
@@ -92,7 +131,8 @@ export function rampReadingValid({contact,angle,target,slide,speed}) {
   return contact && target>=30 && Math.abs(angle-target)<.1 && slide<.055 && speed<.03;
 }
 
-// Realistic inverse-square magnetic attraction force (N) between bar magnet and iron specimen
+// A classroom magnet model with a short-range force cap.
+
 export function magneticAttractionForce(distanceM, isMagnetic) {
   if (!isMagnetic) return 0;
   const d = Math.max(0.06, distanceM);
@@ -223,6 +263,25 @@ export {
   couponDepth,
   incline,
 };
+
+// Air still escapes from an empty cup, but the tissue observations require a
+// dry sample present throughout the run. The trial only closes above water.
+export function advanceCupExperiment(state, pose, dt, paperInstalled) {
+  const next = advanceAirCup(state, pose, dt);
+  return paperInstalled ? next : {...next, wet:false, trial:null, seen:state.seen};
+}
+
+export function cupLocalPoint(dx,dy,angle) {
+  const a=angle*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
+  return { x:c*dx-s*dy, y:s*dx+c*dy };
+}
+
+export function passedCupLip(before, after, entered) {
+  if (after.y<-.17 || Math.abs(after.x)>.137) return false;
+  if (before.y>-.17 || before.y===after.y) return entered;
+  const t=(-.17-before.y)/(after.y-before.y);
+  return Math.abs(before.x+t*(after.x-before.x))<.13;
+}
 
 export const DESIGN_WINDOWS = [
   { id: 'Plastic', label: '투명 플라스틱 판', transparent: true, visibilityText: '안쪽 표본이 선명하게 보여요' },

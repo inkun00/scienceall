@@ -10,20 +10,23 @@ import { vesselWaves } from './liquidSurface.js';
 import { impactSpray } from './fluidImpact.js';
 import { transferReadingComplete } from '../physics/water-transfer.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { dressMatterBench, finishRoom } from './matterModelDetails.js';
+import { benchStation } from './benchStation.js';
+import { touchPick } from './benchTools.js';
+import { specimenMeasured, matterReady } from '../physics/matterEvidence.js';
+import { dressMatterBench, finishRoom, flexSample, showAbrasion } from './matterModelDetails.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import {
-  vesselShells, vesselWallSegments, blockInside, blockHalfSide, tipOnCoupon, assemblySocket, hasComparison, tipDeflection, paperFits, scratchTravel, settledSample, restorePour, rampReadingValid,
+  vesselShells, vesselWallSegments, blockInside, blockHalfSide, tipOnCoupon, assemblySocket, cantileverFraction, tipDeflection, paperFits, scoreExtent, scratchTravel, panLoad, settledSample, restorePour, rampReadingValid,
   CUP_WATERLINE,
   DESIGN_FEET,
   DESIGN_WINDOWS,
   MATTER_SPECIMENS,
   TRANSFER_CUPS,
   vesselLevel,
-  advanceAirCup,
+  advanceCupExperiment, cupLocalPoint, passedCupLip,
   advanceTransferPour,
   clampCupAgainstRim,
   compute3DPourTrajectory,
@@ -221,9 +224,9 @@ function handAdjustment(part, target) {
   }
   return {
     adjust, wheel:(v,e)=>e?.shiftKey?adjust(0,v*.25):adjust(v*.22,0),
-    begin(body){
+    begin(body,alignTip=false){
       const q=body.rotation();
-      yaw=new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;
+      yaw=alignTip?0:new THREE.Euler().setFromQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w),'YXZ').y;
       lift=0;
     },
     get yaw(){return yaw;}, get lift(){return lift;},
@@ -249,8 +252,9 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   canvas.style.touchAction = 'none';
   canvas.style.userSelect = 'none';
   canvas.style.webkitUserSelect = 'none';
+  const compactStation = camOptions.station && canvas.clientWidth < 650;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compactStation ? 1.65 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.localClippingEnabled = true;
@@ -267,6 +271,8 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     padding: camOptions.padding ?? 1.10,
     maxPolar: camOptions.maxPolar ?? 1.565,
     minPolar: camOptions.minPolar,
+    minAzimuth: camOptions.minAzimuth,
+    maxAzimuth: camOptions.maxAzimuth,
     minZoom: camOptions.minZoom ?? 0.35,
   });
   const camera = cameraRig.camera;
@@ -275,7 +281,8 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   const key = new THREE.DirectionalLight('#fff8ea', 1.70);
   key.position.set(4.5, 7.2, 5.5);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  const shadowSize=compactStation ? 1024:2048;
+  key.shadow.mapSize.set(shadowSize,shadowSize);
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 22;
   key.shadow.camera.left = -5.5;
@@ -388,12 +395,14 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     removeNavigation=studioNavigation(canvas,scene,cameraRig);
   }
 
+  const panels=[];
   function createWallBoard(x, y, z, width = 3.05, height = 0.72) {
     const boardCanvas = document.createElement('canvas');
-    boardCanvas.width = studio?1536:768; boardCanvas.height = studio?448:224;
+    const sharp = studio || camOptions.station;
+    boardCanvas.width = sharp?1536:768; boardCanvas.height = sharp?448:224;
     const ctx = boardCanvas.getContext('2d');
     const tex = new THREE.CanvasTexture(boardCanvas);
-    if(studio)tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    if(sharp)tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     tex.colorSpace = THREE.SRGBColorSpace;
     ownedTex.push(tex);
     const frame = new THREE.Mesh(
@@ -413,6 +422,11 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
         frame.add(screw);
       }
     }
+    if(camOptions.station) {
+      frame.position.y=camOptions.boardY??.98;
+      panels.push(frame);
+      frame.scale.set(.75,.7,1);
+    }
     frame.castShadow = true;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: tex }));
     face.position.set(0, 0, 0.045);
@@ -423,7 +437,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     return function paint(keyStr, drawFn) {
       if (keyStr === lastKey) return;
       lastKey = keyStr;
-      if(studio){ctx.save();ctx.scale(2,2);drawFn(ctx,768,224);ctx.restore();}
+      if(sharp){ctx.save();ctx.scale(2,2);drawFn(ctx,768,224);ctx.restore();}
       else drawFn(ctx, boardCanvas.width, boardCanvas.height);
       tex.needsUpdate = true;
     };
@@ -455,6 +469,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     mesh.rotation.x = rotX;
     scene.add(mesh);
     owned.push(mesh);
+    if(camOptions.station)panels.push(mesh);
     return { mesh, update: draw };
   }
 
@@ -491,8 +506,8 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
   }
 
   function resize() {
-    const w = Math.max(320, canvas.clientWidth || 640);
-    const h = Math.max(220, canvas.clientHeight || 360);
+    const w = Math.max(camOptions.station ? 1:320, canvas.clientWidth || 640);
+    const h = Math.max(camOptions.station ? 1:220, canvas.clientHeight || 360);
     renderer.setSize(w, h, false);
     cameraRig.resize();
   }
@@ -530,7 +545,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     targets.push(hit);
   }
 
-  return { renderer, scene, camera, cameraRig, createWallBoard, createPlaque, preparePart, addGrabHitbox, setHighlights, showHand, dispose, ownedTex, owned };
+  return { renderer, scene, camera, cameraRig, panels, createWallBoard, createPlaque, preparePart, addGrabHitbox, setHighlights, showHand, dispose, ownedTex, owned };
 }
 
 export function bindPointerController(canvas, cameraRig, targets, handlers) {
@@ -541,7 +556,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
   let lastX = 0;
   let lastY = 0;
   let hoveredPart = null;
-  let adjust = null;
+  let adjust = null, restore = null;
   const twist = canvas.dataset?.semesterLab==='second' && (handlers.onItemWheel || handlers.onItemAdjust);
   function clearAdjust() {
     const id=adjust?.id;
@@ -556,17 +571,24 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     handlers.onHandMode?.(kind);
   }
 
-  function pickAt(e) {
+  function setRay(e) {
     const rect = canvas.getBoundingClientRect();
     ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(ndc, cameraRig.camera);
+  }
+  function hitTarget(){
     const hits = raycaster.intersectObjects(targets, false);
     if (!hits.length) return null;
     const hit=handlers.chooseHit?.(hits) ?? hits[0];
     return {part:hit.object.userData.part,point:hit.point.clone(),hit};
   }
 
+  function pickAt(e) {
+    if (handlers.nearby && e.pointerType==='touch') return touchPick(e,setRay,hitTarget);
+    setRay(e);
+    return hitTarget();
+  }
   function onDown(e) {
     if (activeId !== null) {
       if (twist && !adjust && mode==='item' && e.pointerType==='touch' && activeId!==e.pointerId) {
@@ -597,6 +619,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     lastY = e.clientY;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     if (picked) {
+      restore = handlers.checkpoint?.(picked);
       const res = handlers.onItemDown?.(picked, raycaster, e);
       mode = res?.mode ?? 'item';
       if (mode==='item' && twist) canvas.setAttribute?.('data-apparatus-twist','');
@@ -668,7 +691,11 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
       handlers.onHover?.(null);
     }
     // Consumers can restore held tools without recording a drop when cancelled.
-    if (wasItem) handlers.onItemUp?.(cancelled, e);
+    if (wasItem) {
+      if (cancelled && restore) restore();
+      else handlers.onItemUp?.(cancelled, e);
+    }
+    restore=null;
     updateCursor(hoveredPart ? (handlers.hoverCursor?.(hoveredPart) ?? 'hover') : 'idle');
   }
   const onUp = e => finishPointer(e, false);
@@ -690,7 +717,23 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', onContextMenu);
 
-  return () => {
+  const cancel = () => {
+    if (activeId!==null) finishPointer({pointerId:activeId},true);
+  };
+  const hotkey = e => {
+    if (e.key==='Escape' && mode==='item') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    }
+  };
+  if (handlers.checkpoint) {
+    canvas.addEventListener('keydown',hotkey);
+    globalThis.addEventListener?.('blur',cancel);
+  }
+  const dispose = () => {
+    canvas.removeEventListener('keydown',hotkey);
+    globalThis.removeEventListener?.('blur',cancel);
     clearAdjust();
     canvas.removeAttribute?.('data-apparatus-twist');
     canvas.removeAttribute?.('data-apparatus-held');
@@ -702,6 +745,8 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     canvas.removeEventListener('wheel', onWheel);
     canvas.removeEventListener('contextmenu', onContextMenu);
   };
+  dispose.cancel=cancel;
+  return dispose;
 }
 
 export function drawBoard(ctx, w, h, title, lines, accent = '#266573') {
@@ -731,11 +776,11 @@ export function drawBoard(ctx, w, h, title, lines, accent = '#266573') {
 // ============================================================================
 export async function mountMaterials3D(canvas, options = {}) {
   await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.35, 0, -0.78), new THREE.Vector3(1.35, 1.72, 0.95));
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.18, 0, -0.53), new THREE.Vector3(1.18, .86, .877));
   const room = await createMatterWorkshop(canvas, envelope, {
-    direction: new THREE.Vector3(0.05, 3.6, 6.8),
-    fov: 34,
-    padding: 1.08,
+    direction: new THREE.Vector3(0, 5.15, 6.8),
+    fov: 34, minZoom:.135, station:true,
+    padding:1.015,
   });
 
   const gltf = await loader.loadAsync('/models/g3-matter-materials.glb');
@@ -751,9 +796,8 @@ export async function mountMaterials3D(canvas, options = {}) {
   lcdTex.colorSpace = THREE.SRGBColorSpace;
   room.ownedTex.push(lcdTex);
   const lcdMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.085), new THREE.MeshBasicMaterial({ map: lcdTex }));
-  lcdMesh.position.set(0.62, 0.105, 0.05);
-  lcdMesh.rotation.x = -1.05;
-  lcdMesh.position.y=.133;
+  lcdMesh.position.set(.62,.158,.045);
+  lcdMesh.rotation.x=-1.13;
   room.scene.add(lcdMesh);
   room.owned.push(lcdMesh);
 
@@ -768,10 +812,10 @@ export async function mountMaterials3D(canvas, options = {}) {
     lcdCtx.lineWidth = 6;
     lcdCtx.strokeRect(4, 4, 248, 88);
     lcdCtx.fillStyle = '#182b20';
-    lcdCtx.font = 'bold 64px monospace';
+    lcdCtx.font='bold '+(txt.length>7?40:txt.length>6?47:55)+'px monospace';
     lcdCtx.textAlign = 'right';
     lcdCtx.textBaseline = 'middle';
-    lcdCtx.fillText(txt, 236, 52);
+    lcdCtx.fillText(txt,236,49,216);
     lcdTex.needsUpdate = true;
   }
   paintLcd(0);
@@ -938,9 +982,9 @@ export async function mountMaterials3D(canvas, options = {}) {
   const paintBoard = room.createWallBoard(0, 1.38, -1.86, 3.1, 0.72);
 
   const init = options.initialValue || {};
-  let evidence = { ...(init.evidence || {}) }; // { Wood: { mass: 9.3, magnet: false, sound: true }, ... }
+  let evidence = structuredClone(init.evidence || {}); // { Wood: { mass: 9.3, magnet: false, sound: true }, ... }
   let classified = { ...(init.classified || {}) }; // { Wood: 'Wood', ... }
-  let selectedSpec = init.selectedSpec || 'Wood';
+  let selectedSpec = SPEC_KEYS.includes(init.selectedSpec) ? init.selectedSpec:'Wood';
   let clampedKey = null;
   let clampTight = 0; // 0 = open, 1 = clamped down
   let ironClung = false;
@@ -954,6 +998,26 @@ export async function mountMaterials3D(canvas, options = {}) {
   room.preparePart(tareButton,'tare',targets,partMap);
   room.addGrabHitbox(tareButton,.11,.07,.10,'tare',targets);
   let ringTimers = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
+  const loads={...specBodies,magnet:magBody,hammer:hamBody};
+  function touching(body,other) {
+    for(let i=0;i<body.numColliders();i++) {
+      let contact=false;
+      world.contactPair(body.collider(i),other,m=>{
+        if(m.numSolverContacts()>0)contact=true;
+      });
+      if(contact)return true;
+    }
+    return false;
+  }
+  function restsOn(upper,lower) {
+    const b=loads[upper],p=b.translation();
+    if(lower==='pan')return p.y>.111 && touching(b,panCollider);
+    if(lower==='Iron' && upper==='magnet' && ironClung)return true;
+    const a=loads[lower];
+    if(p.y<a.translation().y+.009)return false;
+    for(let i=0;i<a.numColliders();i++)if(touching(b,a.collider(i)))return true;
+    return false;
+  }
   const CLING_GAP = 0.0425; // halfH(mag=0.0225) + halfH(iron=0.018) + 0.002 clearance
   let falling=false, screwStart=null;
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.32);
@@ -961,13 +1025,14 @@ export async function mountMaterials3D(canvas, options = {}) {
   const dragOffset = new THREE.Vector3();
   const dragHitTmp = new THREE.Vector3();
 
+  const classifiedCount=()=>MATTER_SPECIMENS.filter(m=>classified[m.id]===m.id&&specimenMeasured(m,evidence[m.id])).length;
   function ensureEv(k) {
     if (!evidence[k]) evidence[k] = {};
     return evidence[k];
   }
 
   function emitState(hintMsg) {
-    const doneCount = SPEC_KEYS.filter((k) => classified[k] === k).length;
+    const doneCount = classifiedCount();
     options.onChange?.({
       selectedSpec,
       tareGrams,
@@ -1025,10 +1090,31 @@ export async function mountMaterials3D(canvas, options = {}) {
     return null;
   }
 
+  const station = benchStation(room,canvas,[
+    ['전자저울',[.68,.105,-.094],.425,.67],
+    ['바이스',[-.68,.204,-.16],.385,1.12,.43],
+    ['막대자석',()=>magNode.position.clone(),.254,.815],
+    ['타격 망치',()=>hamNode.position.clone(),.298,.69],
+    ['선택 표본',()=>specNodes[selectedSpec].position.clone(),.259,1.24,.08]
+  ],[...Object.values(specBodies),magBody,hamBody]);
   const unbind = bindPointerController(canvas, room.cameraRig, targets, {
+    nearby:true,
+    checkpoint:()=>station.checkpoint(()=>{
+      const data=structuredClone({evidence,classified,selectedSpec,clampedKey,clampTight,ironClung,
+        magnetDetachCooldown,hammerCooldown,tareGrams,grossGrams,falling,ringTimers,magGlowTimer,stableTime});
+      return ()=>{
+        ({evidence,classified,selectedSpec,clampedKey,clampTight,ironClung,magnetDetachCooldown,
+          hammerCooldown,tareGrams,grossGrams,falling,ringTimers,magGlowTimer}=data);
+        stableTime.clear();
+        for(const [key,time] of data.stableTime)stableTime.set(key,time);
+        screwStart=draggingPart=null;
+        emitState('잡기 전으로 되돌렸어요. 저울과 표본 기록을 확인하세요.');
+      };
+    }),
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
+      station.dirty();
       if (part === 'magnet') options.onHint?.('막대자석을 들어 시편 가까이에 대어 보세요. 철 시편만 부드럽게 끌려와 착 달라붙어요!');
       else if (part === 'hammer') options.onHint?.('망치를 들어 고정·소리 시험대나 시편 위로 가져가면 아래로 내리쳐 소리를 확인할 수 있어요.');
       else if (part === 'clamp') {
@@ -1189,7 +1275,7 @@ export async function mountMaterials3D(canvas, options = {}) {
     if (draggingPart) {
       const b = getBodyForPart(draggingPart);
       if (b) {
-        pullBodyToward(b, dragTarget, 18, 6.2);
+        pullBodyToward(b, dragTarget, 37, 10.2);
         dampBodyUpright(b,grip.yaw);
       }
     }
@@ -1277,29 +1363,17 @@ export async function mountMaterials3D(canvas, options = {}) {
       accum -= STEP;
     }
 
-    // Record magnet evidence for non-magnetic specimens (and clamped Iron)
-    const mp = magBody.translation();
-    SPEC_KEYS.forEach((key, idx) => {
-      const sp = specBodies[key].translation();
-      const dist = Math.hypot(mp.x - sp.x, mp.y - sp.y, mp.z - sp.z);
-      const isIron = key === 'Iron';
-      if (dist < 0.28 && (draggingPart === 'magnet' || draggingPart === `strip:${key}`)) {
-        const ev = ensureEv(key);
-        if (ev.magnet == null) {
-          ev.magnet = isIron;
-          selectedSpec = key;
-          emitState(
-            isIron
-              ? (clampedKey === 'Iron'
-                  ? `고정된 표본 ${['A', 'B', 'C', 'D'][idx]}이(가) 자석에 강하게 끌려요! 시험대에서 꺼내면 자석에 착 붙어요.`
-                  : `표본 ${['A', 'B', 'C', 'D'][idx]}이(가) 자석에 강하게 끌려 붙었어요! (철의 성질)`)
-              : `표본 ${['A', 'B', 'C', 'D'][idx]}은(는) 자석에 붙지 않았어요.`,
-          );
-        }
-        if (isIron && clampedKey === 'Iron' && dist < 0.24 && ringTimers.Iron <= 0.05) {
-          ringTimers.Iron = 0.25;
-        }
-      }
+    // Attraction is recorded at the magnetic constraint above. A non-magnetic
+    // coupon must actually be touched by the bar before logging a negative.
+    const mp=magBody.translation();
+    SPEC_KEYS.forEach((key,idx)=>{
+      if(key==='Iron' || evidence[key]?.magnet!=null)return;
+      const b=specBodies[key],p=b.translation();
+      if(Math.hypot(mp.x-p.x,mp.z-p.z)>.36 || Math.abs(mp.y-p.y)>.15)return;
+      if(!touching(b,magBody.collider(0)))return;
+      ensureEv(key).magnet=false;
+      selectedSpec=key;
+      emitState('표본 '+'ABCD'[idx]+'에 자석을 댔지만 달라붙지 않았어요.');
     });
 
     // The learner turns the screw, including the crossbar, through two turns.
@@ -1357,9 +1431,11 @@ export async function mountMaterials3D(canvas, options = {}) {
       magGlowRing.visible = false;
     }
 
-    // Measure total mass resting on Digital Scale pan (x in [0.40, 0.96], z in [-0.36, 0.08], y < 0.22)
-    const supported=[];
-    grossGrams=0;
+    const available=Object.keys(loads).filter(key=>
+      key!==clampedKey && draggingPart!=='strip:'+key && draggingPart!==key &&
+      !(ironClung && draggingPart==='magnet' && key==='Iron'));
+    const {grams,supported,specimen}=panLoad(available,restsOn);
+    grossGrams=grams;
     SPEC_KEYS.forEach((key, idx) => {
       const sb = specBodies[key];
       syncMeshToBody(specNodes[key], sb);
@@ -1376,24 +1452,12 @@ export async function mountMaterials3D(canvas, options = {}) {
           specNodes[key].position.y += vib;
         }
       }
-      const p = sb.translation();
-      let supportedByPan=false;
-      if (Math.abs(p.x-.68)<.31 && Math.abs(p.z+.14)<.26 && p.y>.11 &&
-          draggingPart!=='strip:'+key && key!==clampedKey && !(key==='Iron' && ironClung)) {
-        world.contactPair(sb.collider(0),panCollider,m=>{
-          if(m.numSolverContacts()>0) supportedByPan=true;
-        });
-      }
-      if(supportedByPan){
-        supported.push(key);
-        grossGrams+=evaluateSpecimenMaterial(idx).massG;
-      }
       const speed=sb.linvel();
-      const settled = supportedByPan && Math.hypot(speed.x,speed.y,speed.z)<.045;
+      const settled = key===specimen && !tareGrams && Math.hypot(speed.x,speed.y,speed.z)<.045;
       stableTime.set(key,settled?(stableTime.get(key)??0)+dt:0);
     });
     const scaleGrams=grossGrams-tareGrams;
-    if(settledSample(supported.length,tareGrams,stableTime.get(supported[0]))) {
+    if(specimen && settledSample(supported.length,tareGrams,stableTime.get(specimen))) {
       const key=supported[0], ev=ensureEv(key);
       if(ev.mass==null){
         ev.mass=grossGrams;
@@ -1415,7 +1479,7 @@ export async function mountMaterials3D(canvas, options = {}) {
     paintLcd(scaleGrams);
     if (Math.abs(scaleGrams - lastScaleGrams) > 0.5) lastScaleGrams = scaleGrams;
 
-    const doneCount = SPEC_KEYS.filter((k) => classified[k] === k).length;
+    const doneCount = classifiedCount();
     const selIdx = SPEC_KEYS.indexOf(selectedSpec);
     const selEv = evidence[selectedSpec] || {};
     const clampLabel = clampedKey && clampTight<.92 ? (clampTight>.1?'조이는 중':'나사 풀림') : clampedKey ? `표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(clampedKey)]} 고정` : '비어 있음';
@@ -1436,7 +1500,13 @@ export async function mountMaterials3D(canvas, options = {}) {
       },
     );
 
-    room.renderer.render(room.scene, room.camera);
+    const panState=(tareGrams?'영점 보정 · ':'')+(supported.length>1?'합계 · 하나씩 재세요':
+      specimen?'표본 '+'ABCD'[SPEC_KEYS.indexOf(specimen)]+' '+(stableTime.get(specimen)>=.23?'안정':'측정 중'):
+      supported.length?(supported[0]==='magnet'?'막대자석':'망치'):'비어 있음');
+    station.render('표본 '+'ABCD'[selIdx]+' · 저울 '+scaleGrams.toFixed(1)+' g ('+panState+') · 자석 '+
+      (selEv.magnet==null?'미측정':selEv.magnet?'붙음':'안 붙음'),
+      draggingPart || screwStart!=null || falling || soundWavePool.some(w=>w.active) || magGlowTimer>0,
+      [doneCount,tareGrams,clampTight,ironClung,selEv.sound],260);
   }
 
   emitState();
@@ -1470,8 +1540,8 @@ export async function mountMaterials3D(canvas, options = {}) {
     },
     classifySpecimen(key, guessKey) {
       const ev = evidence[key] || {};
-      if (ev.mass == null || ev.magnet == null) {
-        emitState('먼저 이 표본을 전자저울에 올려 무게를 재고, 막대자석을 대어 자석 반응 증거를 모아 보세요!');
+      if (!SPEC_KEYS.includes(key) || !specimenMeasured(MATTER_SPECIMENS[SPEC_KEYS.indexOf(key)],ev)) {
+        emitState('이 표본의 질량과 자석 반응이 모두 필요해요. 어느 쪽을 먼저 해도 좋아요.');
         return;
       }
       if (guessKey === key) {
@@ -1479,10 +1549,12 @@ export async function mountMaterials3D(canvas, options = {}) {
         const label = MATTER_SPECIMENS.find((m) => m.id === key)?.label;
         emitState(`정확해요! 표본 ${['A', 'B', 'C', 'D'][SPEC_KEYS.indexOf(key)]}의 재료는 '${label}'입니다!`);
       } else {
-        emitState('측정한 무게와 자석 반응을 다시 비교해 보세요! (철 118 g·자석 붙음 / 유리 38 g / 고무 17 g / 나무 9 g)');
+        emitState('측정한 질량과 자석 반응을 다시 비교해 보세요! (철 118 g·자석 붙음 / 유리 38 g / 고무 17 g / 나무 9 g)');
       }
     },
     resetApparatus() {
+      unbind.cancel();
+      station.dirty();
       stableTime.clear();
       tareGrams=grossGrams=0;
       evidence = {};
@@ -1492,6 +1564,7 @@ export async function mountMaterials3D(canvas, options = {}) {
       ironClung = false;
       magnetDetachCooldown = 0;
       falling=false;
+      selectedSpec='Wood';
       screwStart=null;
       draggingPart = null;
       room.showHand(null);
@@ -1505,15 +1578,18 @@ export async function mountMaterials3D(canvas, options = {}) {
       magBody.setTranslation(magHome, true);
       magBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
       magBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      magBody.setAngvel({x:0,y:0,z:0},true);
+      hamBody.setAngvel({x:0,y:0,z:0},true);
       hamBody.setTranslation(hamHome, true);
       hamBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
       hamBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
       emitState('모든 표본과 도구를 처음 자리로 되돌렸어요.');
     },
-    resetCamera() { room.cameraRig.reset(); },
+    ...station.controls(unbind),
     dispose() {
       cancelAnimationFrame(raf);
       unbind();
+      station.dispose();
       world.free();
       room.dispose([root]);
     },
@@ -1525,11 +1601,11 @@ export async function mountMaterials3D(canvas, options = {}) {
 // ============================================================================
 export async function mountProperties3D(canvas, options = {}) {
   await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.38, 0, -0.82), new THREE.Vector3(1.38, 1.78, 0.96));
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.17, 0, -0.53), new THREE.Vector3(1.17, .96, .875));
   const room = await createMatterWorkshop(canvas, envelope, {
-    direction: new THREE.Vector3(0.0, 3.6, 7.0),
-    fov: 34,
-    padding: 1.08,
+    direction: new THREE.Vector3(0.0, 5.32, 7.0),
+    fov: 34, minZoom:.135, station:true, minAzimuth:-Math.PI,maxAzimuth:Math.PI,
+    padding:1.015,
   });
 
   const gltf = await loader.loadAsync('/models/g3-matter-properties.glb');
@@ -1626,13 +1702,6 @@ export async function mountProperties3D(canvas, options = {}) {
   room.scene.add(torchLight);
   room.owned.push(torchLight);
 
-  // Dynamic 3D Carved Scratch Groove + Shavings/Spark Particle Pool
-  const scratchMarkMat = new THREE.MeshStandardMaterial({ color: '#e8d8b5', roughness: 0.85, metalness: 0.05 });
-  const scratchMark = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.006, 0.011), scratchMarkMat);
-  scratchMark.visible = false;
-  room.scene.add(scratchMark);
-  room.owned.push(scratchMark);
-
   const scratchDebris = Array.from({ length: 10 }, () => {
     const mat = new THREE.MeshBasicMaterial({ color: '#e8d8b5', transparent: true, opacity: 0 });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.012), mat);
@@ -1674,8 +1743,17 @@ export async function mountProperties3D(canvas, options = {}) {
 
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   addTableBounds(world, 2.4, 1.4);
-  // Clamp base collider
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.36, 0.022, 0.21).setTranslation(-0.58, 0.022, -0.16));
+  // Match the actual vise. A tool must rest on the jaws, not inside the post.
+  // Use the mesh transforms so the frame, screw and post stay registered.
+  root.updateMatrixWorld(true);
+  for (const id of ['RigBase','RigPost','RigJawHigh','RigJawLow','RigScrew','PatternFrame','RigHandle']) {
+    const part=root.getObjectByName(id);
+    const bounds=new THREE.Box3().setFromObject(part);
+    const p=bounds.getCenter(new THREE.Vector3());
+    const r=bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(r.x,r.y,r.z)
+      .setTranslation(p.x,p.y,p.z).setFriction(.52).setRestitution(.035));
+  }
   // Hollow Buoyancy Tank colliders (floor + 4 walls — open top so specimens drop inside!)
   const TANK_X = 0.66, TANK_Z = -0.16, TANK_FLOOR_Y = 0.04, WATER_SURFACE_Y = 0.485;
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.37, 0.02, 0.27).setTranslation(TANK_X, 0.02, TANK_Z));
@@ -1743,7 +1821,15 @@ export async function mountProperties3D(canvas, options = {}) {
   const weightBody = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...toolHomes.weight.toArray()).setLinearDamping(3.0).setAngularDamping(4.5));
   world.createCollider(RAPIER.ColliderDesc.cylinder(0.055, 0.058).setFriction(0.65), weightBody);
   const nailBody = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...toolHomes.nail.toArray()).setLinearDamping(3.2).setAngularDamping(4.5));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(0.12, 0.022, 0.035).setFriction(0.65), nailBody);
+  // A head wider than the shaft leaves the point free to touch a sample.
+  const axial={x:0,y:0,z:-Math.SQRT1_2,w:Math.SQRT1_2};
+  world.createCollider(RAPIER.ColliderDesc.cylinder(.006,.034).setRotation(axial)
+    .setTranslation(-.11,0,0).setFriction(.64),nailBody);
+  world.createCollider(RAPIER.ColliderDesc.cylinder(.093,.011).setRotation(axial)
+    .setTranslation(-.011,0,0).setFriction(.64),nailBody);
+  world.createCollider(RAPIER.ColliderDesc.cone(.025,.011).setRotation(axial)
+    .setTranslation(.105,0,0).setFriction(.63),nailBody);
+  nailBody.enableCcd(true);
 
   room.createPlaque('빛·굽힘·긁힘 시험대', '#3b5863', -0.58, 0.09, 0.12, 0.72, 0.13, -0.25);
   room.createPlaque('물 뜨기 시험 수조', '#276d85', 0.66, 0.09, 0.16, 0.66, 0.13, -0.25);
@@ -1751,12 +1837,23 @@ export async function mountProperties3D(canvas, options = {}) {
   const paintBoard = room.createWallBoard(0, 1.44, -1.86, 3.15, 0.72);
 
   const init = options.initialValue || {};
-  let tested = { ...(init.tested || {}) }; // { Wood: { light, bend, scratch, water }, ... }
+  let tested = structuredClone(init.tested || {}); // { Wood: { light, bend, scratch, water }, ... }
   let clampedKey = null;
   let draggingPart = null;
   let rippleAge = 0;
   let torchAimedLock = false;
   let scratchProgress = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
+  let scores={};
+  for(const key of SPEC_KEYS) {
+    const saved=init.scores?.[key];
+    if(saved && [saved.left,saved.right,saved.z0,saved.z1].every(Number.isFinite)){
+      scores[key]=scoreExtent(scoreExtent(null,saved.left,saved.z0),saved.right,saved.z1);
+    } else if(tested[key]?.scratch==='긁힘') {
+      // Older notebooks only recorded a positive result; show a representative stroke.
+      scores[key]={left:-.06,right:.077,z0:0,z1:0};
+    }
+    scratchProgress[key]=tested[key]?.scratch?1:clamp(Number(init.scratchProgress?.[key])||0,0,1);
+  }
   let prevNailX = null;
   let scratchSoundCd = 0;
   const SCRATCH_COLORS = { Wood: 0xe8d8b5, Glass: 0xffffff, Rubber: 0x3f444e, Iron: 0xeef4fa };
@@ -1782,8 +1879,9 @@ export async function mountProperties3D(canvas, options = {}) {
     options.onChange?.({
       clampedKey,
       tested: JSON.parse(JSON.stringify(tested)),
+      scores:structuredClone(scores), scratchProgress:{...scratchProgress},
       totalChecks,
-      ready: hasComparison(tested),
+      ready: matterReady('properties',{tested}),
     });
     if (hintMsg) options.onHint?.(hintMsg);
   }
@@ -1799,6 +1897,7 @@ export async function mountProperties3D(canvas, options = {}) {
   const CLAMP_POS = new THREE.Vector3(-0.62, 0.378, -0.16);
   const TORCH_AIM_POS = new THREE.Vector3(-0.56, 0.378, 0.24);
   const nailTip=new THREE.Vector3();
+  const scratchPitch=1.08;
   const nailRotation=new THREE.Quaternion(), nailAngles=new THREE.Euler();
   const handling=handAdjustment(()=>draggingPart,dragTarget);
   let loadX=.14,loadZ=0;
@@ -1807,13 +1906,50 @@ export async function mountProperties3D(canvas, options = {}) {
       tp.z>CLAMP_POS.z+.19 && tp.z<CLAMP_POS.z+.72 && Math.abs(Math.sin(handling.yaw/2))<.063;
   }
 
+  function tankReading() {
+    const readings=[];
+    SPEC_KEYS.forEach((key,i)=>{
+      const p=specBodies[key].translation();
+      if(Math.abs(p.x-TANK_X)>=.34 || Math.abs(p.z-TANK_Z)>=.24 || p.y>=WATER_SURFACE_Y+.03)return;
+      const info=evaluateSpecimenMaterial(i);
+      const atRest=Math.abs(specBodies[key].linvel().y)<.12 &&
+        (info.floats?Math.abs(p.y-WATER_SURFACE_Y)<.05:p.y<TANK_FLOOR_Y+.055);
+      readings.push(info.label+' '+(atRest?(info.floats?'뜸':'가라앉음'):'움직이는 중'));
+    });
+    return readings.join(' · ') || '시편을 물에 넣어 보세요';
+  }
+  const station = benchStation(room,canvas,[
+    ['시험대',[-.59,.325,-.16],.385,1.15,.41],
+    ['부력 수조',[.66,.34,-.16],.466,1.26,-.22,tankReading],
+    ['손전등',()=>torchNode.position.clone(),.286,.705,-.65,
+      ()=>torchAimedLock && clampedKey ? (tested[clampedKey]?.light??'측정 중')+' 투과':'렌즈를 시편 쪽으로 향하세요'],
+    ['황동 추',()=>weightNode.position.clone(),.224,1.09,.27,
+      ()=>weightSeatedOnTip && clampedKey ? '굽힘 '+(tested[clampedKey]?.bend??'측정 중'):'시편 끝에 올리세요'],
+    ['긁기용 못',()=>nailNode.position.clone(),.222,
+      p=>p.y>.36?.71:p.z<-.23?.42:1.15,
+      p=>p.z<-.23?(p.x<-.78?-2.64:2.68):p.x<-.87?-1.16:p.x<-.35?1.02:.23,
+      ()=>clampedKey ? tested[clampedKey]?.scratch??'고정한 시편에 대고 긁으세요':'먼저 시편을 고정하세요'],
+    ...SPEC_KEYS.map((key,i)=>[MATTER_SPECIMENS[i].label+' 시편',()=>specNodes[key].position.clone(),.245,1.004,.354,
+      ()=>Object.values(tested[key]??{}).join(' · ')||'미측정'])
+  ],[...Object.values(specBodies),torchBody,nailBody,weightBody]);
   const unbind = bindPointerController(canvas, room.cameraRig, targets, {
+    nearby:true,
+    checkpoint:()=>station.checkpoint(()=>{
+      const data=structuredClone({tested,clampedKey,torchAimedLock,weightSeatedOnTip,loadX,loadZ,
+        currentBendAngle,scratchProgress,scores,rippleAge});
+      return ()=>{
+        ({tested,clampedKey,torchAimedLock,weightSeatedOnTip,loadX,loadZ,currentBendAngle,scratchProgress,scores,rippleAge}=data);
+        prevNailX=draggingPart=null;
+        emitState('취소했어요. 이전 위치와 시험표를 복원했어요.');
+      };
+    }),
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
+      station.dirty();
       if (part === 'torch') options.onHint?.('손전등을 고정된 시편 앞에 대면 빛이 통과해 뒤쪽 "과학" 글씨가 비치는지 볼 수 있어요.');
       else if (part === 'weight') options.onHint?.('황동 추를 고정된 시편 끝에 올려 휘는 정도를 비교해 보세요.');
-      else if (part === 'nail') options.onHint?.('쇠못을 고정된 시편 위에서 좌우로 긁거나 내려놓아 긁힘 자국이 남는지 확인해 보세요.');
+      else if (part === 'nail') options.onHint?.('추를 치우고 쇠못 끝을 고정된 시편 위에 대고 좌우로 그어 보세요.');
       else if (part?.startsWith('strip:')) {
         const lbl = MATTER_SPECIMENS[SPEC_KEYS.indexOf(part.slice(6))].label;
         options.onHint?.(`${lbl} 시편을 잡아 왼쪽 시험대에 고정하거나 오른쪽 물 수조에 직접 떨어뜨려 보세요!`);
@@ -1822,7 +1958,7 @@ export async function mountProperties3D(canvas, options = {}) {
     onItemDown(picked, raycaster) {
       const b = bodyOf(picked.part);
       if (!b) return { mode: 'orbit', cursor: 'orbit' };
-      handling.begin(b);
+      handling.begin(b,picked.part==='nail');
       draggingPart = picked.part;
       if (picked.part === `strip:${clampedKey}`) {
         clampedKey = null;
@@ -1859,11 +1995,15 @@ export async function mountProperties3D(canvas, options = {}) {
           tx = clamp(tx, TANK_X - 0.18, TANK_X + 0.18);
           tz = clamp(tz, TANK_Z - 0.12, TANK_Z + 0.12);
         }
-        const yTarget = draggingPart === 'nail' ? .483 : draggingPart === 'torch'
+        // The head clears the screw first. Lower the tip when the free
+        // span of the coupon is reached, preserving manual lift and yaw.
+        const overRig=tx<-.28 && tz<.092;
+        const clearance=overRig?clamp((-.69-tx)/.082,0,1)*.131:0;
+        const yTarget = draggingPart === 'nail' ? CLAMP_POS.y+.023+.13*Math.sin(scratchPitch)+clearance : draggingPart === 'torch'
           ? 0.378
           : draggingPart === 'weight' && Math.hypot(tx - CLAMP_POS.x, tz - CLAMP_POS.z) < 0.42
             ? 0.49
-            : approachingTank ? 0.72 : 0.42;
+            : approachingTank ? .72 : overRig && draggingPart.startsWith('strip:') ? .566 : .42;
         dragTarget.set(tx, clamp(yTarget+handling.lift,.04,1.14), tz);
       }
     },
@@ -1892,8 +2032,9 @@ export async function mountProperties3D(canvas, options = {}) {
           }
           currentBendAngle = 0;
           clampedKey = key;
+          specBodies[key].setRotation({x:0,y:0,z:0,w:1},true);
           const lbl = MATTER_SPECIMENS[SPEC_KEYS.indexOf(key)].label;
-          emitState(`${lbl} 시편을 시험대에 고정했어요! 손전등·추·쇠못으로 성질을 시험해 보세요.`);
+          emitState(`${lbl} 시편을 시험대에 고정했어요! 손전등·추·쇠못으로 시험할 수 있어요.`);
         }
       } else if (draggingPart === 'weight' && clampedKey) {
         const wp = weightBody.translation();
@@ -1913,6 +2054,7 @@ export async function mountProperties3D(canvas, options = {}) {
           torchBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
         }
       }
+      if(draggingPart==='nail')emitState();
       draggingPart = null;
       prevNailX = null;
       room.showHand(null);
@@ -1924,7 +2066,8 @@ export async function mountProperties3D(canvas, options = {}) {
   let accum = 0;
 
   function applyStepForces() {
-    // CRITICAL: Reset Rapier accumulated user forces/torques every physics substep!
+    // Follow the hand once per simulation step, even if the GPU skips a frame.
+    if (draggingPart) pullBodyToward(bodyOf(draggingPart),dragTarget,37,10.2);
     SPEC_KEYS.forEach((key, idx) => {
       const sb = specBodies[key];
       sb.resetForces(true);
@@ -1979,9 +2122,8 @@ export async function mountProperties3D(canvas, options = {}) {
     if (draggingPart) {
       const b = bodyOf(draggingPart);
       if (b) {
-        pullBodyToward(b, dragTarget, 18, 6.2);
         if(draggingPart==='nail'){
-          nailRotation.setFromEuler(nailAngles.set(0,handling.yaw,-.66,'YXZ'));
+          nailRotation.setFromEuler(nailAngles.set(0,handling.yaw,-scratchPitch,'YXZ'));
           b.setRotation(nailRotation,true);
           b.setAngvel({x:0,y:0,z:0},true);
         }else dampBodyUpright(b, handling.yaw);
@@ -1994,7 +2136,6 @@ export async function mountProperties3D(canvas, options = {}) {
     // Active Clamp Tests (Light transmission, Bending under brass weight, Nail scratching)
     let bendAngle = 0;
     let lightPctNow = -1;
-    let showScratch = false;
 
     if (clampedKey) {
       const cIdx = SPEC_KEYS.indexOf(clampedKey);
@@ -2039,21 +2180,23 @@ export async function mountProperties3D(canvas, options = {}) {
 
       // 2. Brass Weight bending test — ONLY bends AFTER brass weight is actually placed/released onto the free tip!
       const bendMm=tipDeflection(info.bendMm,loadX);
-      const targetBend=weightSeatedOnTip && draggingPart!=='weight' ? -Math.atan(bendMm*.011/.26) : 0;
-      currentBendAngle += (targetBend - currentBendAngle) * Math.min(1, dt * 11);
+      const bendDisplay=bendMm<.01?'0.01 mm 미만':bendMm+' mm';
+      const targetBend=weightSeatedOnTip && draggingPart!=='weight' ? -Math.atan(bendMm*.0026/.26) : 0;
+      currentBendAngle += (targetBend-currentBendAngle)*(1-Math.exp(-dt*11));
+      if(Math.abs(currentBendAngle-targetBend)<1e-5)currentBendAngle=targetBend;
       bendAngle = currentBendAngle;
       if (weightSeatedOnTip && draggingPart !== 'weight') {
-        const tipY = CLAMP_POS.y + Math.sin(bendAngle)*(loadX+.12)+.077;
+        const tipY = CLAMP_POS.y + Math.tan(bendAngle)*.26*cantileverFraction(loadX,loadX)+.077;
         weightBody.setTranslation({ x: CLAMP_POS.x + loadX, y: tipY, z: CLAMP_POS.z+loadZ }, true);
         weightBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
         weightBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
         weightBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
-        if (Math.abs(bendAngle - targetBend) < .006) {
+        if (Math.abs(bendAngle - targetBend) < .001) {
           recordTest(
             clampedKey,
             'bend',
-            `${bendMm} mm`,
-            `${info.label} 굽힘 시험: 같은 추를 올렸을 때 ${bendMm >= 5 ? '눈에 띄게 쑥 휘어요!' : '거의 휘지 않아요.'} (${bendMm} mm)`,
+            bendDisplay,
+            `${info.label} 굽힘 시험: 같은 추를 올렸을 때 ${bendMm >= 5 ? '눈에 띄게 쑥 휘어요!' : '거의 휘지 않아요.'} (${bendDisplay})`,
           );
         }
       }
@@ -2068,6 +2211,11 @@ export async function mountProperties3D(canvas, options = {}) {
       if(draggingNailOnBar) {
         const {x:tipX,y:tipY,z:tipZ}=nailTip;
         const gain=scratchTravel(prevNailX,tipX);
+        if(info.scratchable && gain>.0001) {
+          const localZ=tipZ-CLAMP_POS.z;
+          const first=scoreExtent(scores[clampedKey],prevNailX-CLAMP_POS.x,localZ);
+          scores[clampedKey]=scoreExtent(first,tipX-CLAMP_POS.x,localZ);
+        }
         prevNailX=tipX;
         scratchProgress[clampedKey]=clamp(scratchProgress[clampedKey]+gain,0,1);
         if (gain>.001 && scratchSoundCd <= 0) {
@@ -2086,7 +2234,6 @@ export async function mountProperties3D(canvas, options = {}) {
           );
         }
       }
-      showScratch = Boolean(info.scratchable && scratchProgress[clampedKey] > 0.05);
     } else {
       // If flashlight is aimed even with no specimen clamped, show full open beam straight onto "과학"!
       const tp = torchBody.translation();
@@ -2113,17 +2260,6 @@ export async function mountProperties3D(canvas, options = {}) {
     }
 
     paintPattern(lightPctNow);
-    scratchMark.visible = showScratch;
-    if (showScratch && clampedKey) {
-      const prog = clamp(scratchProgress[clampedKey], 0.12, 1);
-      scratchMarkMat.color.setHex(SCRATCH_COLORS[clampedKey] ?? 0xe8d8b5);
-      scratchMark.scale.set(prog, 1, 1);
-      // Anchor left end of groove at CLAMP_POS.x - 0.06 and grow rightward along the clamped bar!
-      const halfW = 0.11 * prog;
-      scratchMark.position.set(CLAMP_POS.x - 0.06 + halfW, CLAMP_POS.y + 0.020 + bendAngle * 0.14, CLAMP_POS.z);
-      scratchMark.rotation.set(0, 0, bendAngle);
-    }
-
     // Animate shavings/spark debris particles under gravity
     scratchDebris.forEach((p) => {
       if (p.age >= p.maxAge) { p.mesh.visible = false; return; }
@@ -2156,9 +2292,11 @@ export async function mountProperties3D(canvas, options = {}) {
 
     SPEC_KEYS.forEach((key) => {
       syncMeshToBody(specNodes[key], specBodies[key]);
+      flexSample(specNodes[key],key===clampedKey ? -Math.tan(bendAngle)*.26:0,loadX);
+      showAbrasion(specNodes[key],key,scores[key]);
       if (key === clampedKey) {
-        specNodes[key].position.set(CLAMP_POS.x, CLAMP_POS.y + Math.sin(bendAngle)*.12, CLAMP_POS.z);
-        specNodes[key].rotation.set(0, 0, bendAngle);
+        specNodes[key].position.copy(CLAMP_POS);
+        specNodes[key].rotation.set(0,0,0);
       }
     });
     syncMeshToBody(torchNode, torchBody);
@@ -2189,14 +2327,23 @@ export async function mountProperties3D(canvas, options = {}) {
       },
     );
 
-    room.renderer.render(room.scene, room.camera);
+    const collected=matterReady('properties',{tested});
+    const testText=clampedKey?curLabel+' · 빛 '+(curT.light??'—')+' · 굽힘 '+(curT.bend??'—')+' · '+
+      (curT.scratch??(scratchProgress[clampedKey]>0?'긁는 중':'긁힘 미측정')):collected?'시험표 완성 · 시편별 기록을 비교하세요':'시편을 고정하거나 수조에 넣으세요';
+    const waterResults=tankReading();
+    station.render(totalChecks+'건 · '+testText+(waterResults.startsWith('시편')?'':' · '+waterResults),draggingPart||rippleAge>0||scratchDebris.some(p=>p.mesh.visible),
+      [torchAimedLock,weightSeatedOnTip,currentBendAngle.toFixed(4),lightPctNow],470);
   }
 
-  emitState();
+  emitState(matterReady('properties',{tested})?
+    '네 가지 성질과 두 재료의 시험 기록을 복원했어요. 확대해서 자국을 살펴보거나 결과를 제출하세요.':
+    Object.keys(tested).length?'이전 시험표를 복원했어요. 다른 시편도 자유롭게 비교해 보세요.':undefined);
   raf = requestAnimationFrame(animate);
 
   return {
     resetApparatus() {
+      unbind.cancel();
+      station.dirty();
       tested = {};
       clampedKey = null;
       draggingPart = null;
@@ -2205,6 +2352,8 @@ export async function mountProperties3D(canvas, options = {}) {
       currentBendAngle = 0;
 
       scratchProgress = { Wood: 0, Glass: 0, Rubber: 0, Iron: 0 };
+      scores={};
+      scratchDebris.forEach(p=>{p.age=p.maxAge;p.mesh.visible=false;});
       room.showHand(null);
       SPEC_KEYS.forEach((k) => {
         specBodies[k].setTranslation(specHomes[k], true);
@@ -2220,13 +2369,15 @@ export async function mountProperties3D(canvas, options = {}) {
         b.setTranslation(h, true);
         b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
         b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        b.setAngvel({x:0,y:0,z:0},true);
       });
       emitState('모든 시편과 시험 도구를 처음 자리로 되돌렸어요.');
     },
-    resetCamera() { room.cameraRig.reset(); },
+    ...station.controls(unbind),
     dispose() {
       cancelAnimationFrame(raf);
       unbind();
+      station.dispose();
       world.free();
       room.dispose([root]);
     },
@@ -2238,11 +2389,11 @@ export async function mountProperties3D(canvas, options = {}) {
 // ============================================================================
 export async function mountSolidLiquid3D(canvas, options = {}) {
   await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.35, 0, -0.78), new THREE.Vector3(1.35, 1.78, 0.90));
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.09, 0, -0.42), new THREE.Vector3(1.09, 1.38, .56));
   const room = await createMatterWorkshop(canvas, envelope, {
     direction: new THREE.Vector3(0.0, 3.2, 6.8),
-    fov: 34,
-    padding: 1.08,
+    fov: 34, minZoom:.135, station:true, boardY:1.72,
+    padding:1.015,
   });
 
   const gltf = await loader.loadAsync('/models/g3-matter-liquid.glb');
@@ -2362,6 +2513,8 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
 
   // Use exact water-transfer.js physics state (total = 150 mL)
   const TOTAL_ML = 150;
+  const spillAmount=v=>v>1e-6?Math.max(.01,+v.toFixed(2)):0;
+  const markedVolume=v=>v>1e-6 && v<.05 ? '< 0.1':v<149.999999 && v>149.95 ? '> 149.9':+v.toFixed(1);
   const saved=options.initialValue??{};
   let water=restorePour(saved);
   let stoneCup=['wide','narrow'].includes(saved.stoneCup)?saved.stoneCup:null;
@@ -2424,9 +2577,9 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       volumes:[water.wide,water.narrow,water.spilled],
       vesselX:[cupPos.wide.x,cupPos.narrow.x],
       vesselZ:[cupPos.wide.z,cupPos.narrow.z],
-      wideMl: Math.round(water.wide),
-      narrowMl: Math.round(water.narrow),
-      spilledMl: water.spilled>1e-6 ? Math.max(.01,Number(water.spilled.toFixed(2))) : 0,
+      wideMl: markedVolume(water.wide),
+      narrowMl: markedVolume(water.narrow),
+      spilledMl: spillAmount(water.spilled),
       wideHeightCm: Number(dWide.toFixed(1)),
       narrowHeightCm: Number(dNarrow.toFixed(1)),
       stoneCup,
@@ -2437,7 +2590,26 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     if (hintMsg) options.onHint?.(hintMsg);
   }
 
+  const station = benchStation(room,canvas,[
+    ['물높이',[0,.316,-.04],.677,1.556],
+    ['넓은 그릇',()=>cupPos.wide.clone().add(new THREE.Vector3(0,.181,0)),.321,1.53],
+    ['좁은 그릇',()=>cupPos.narrow.clone().add(new THREE.Vector3(0,.28,0)),.42,1.53],
+    ['고체 블록',()=>cubeNode.position.clone(),.277,1.27,1.15]
+  ],[cubeBody,...shells.map(s=>s.body)]);
   const unbind = bindPointerController(canvas, room.cameraRig, targets, {
+    nearby:true,
+    checkpoint:()=>station.checkpoint(()=>{
+      const data=structuredClone({water,stoneCup,observedCubeInCup,spillZ});
+      const a=cupPos.wide.clone(), b=cupPos.narrow.clone();
+      return ()=>{
+        ({water,stoneCup,observedCubeInCup,spillZ}=data);
+        cupPos.wide.copy(a); cupPos.narrow.copy(b);
+        cupAngleDeg.wide=cupAngleDeg.narrow=0;
+        dragging=pourAnchor=null; manualTiltOffset=emitTick=0;
+        waves.reset(); spray(null);
+        emitState('조작을 취소해 그릇과 물, 블록을 잡기 전으로 되돌렸어요.');
+      };
+    }),
     onHandMode: options.onHandMode,
     chooseHit(hits) {
       // Through clear glass the visible block is itself a grab target.
@@ -2451,6 +2623,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     },
     onHover(part) {
       room.setHighlights(partMap, part);
+      station.dirty();
       if (part === 'wide' || part === 'narrow') {
         options.onHint?.('금색 손잡이를 상대 그릇 입구 가까이 올리고 더 들어 기울이세요. 그릇을 잡은 채 휠로도 기울일 수 있어요.');
       } else if (part === 'cube') {
@@ -2571,12 +2744,13 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     const dt = Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
 
-    // Cube physics
+    // Keep the cube inside the vessel until it clears the rim.
+    let cubeGoal;
     if (dragging === 'cube') {
       const center=stoneCup && cupPos[stoneCup];
       const liftFree=center && cubeBody.translation().y < center.y+vesselShells[stoneCup].height+blockHalfSide+.006;
       const goal=liftFree ? {x:center.x,y:dragTarget.y,z:center.z} : dragTarget;
-      pullBodyToward(cubeBody,goal,18,6.0);
+      cubeGoal=goal;
       dampBodyUpright(cubeBody,blockGrip.yaw);
       const cp = cubeBody.translation();
       room.showHand({ pose: 'grab', x: cp.x + 0.05, y: cp.y + 0.09, z: cp.z + 0.12, pitch: -0.3, yaw: 0.1 });
@@ -2650,7 +2824,10 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
           if(!traj.hitsTarget)spillZ=traj.lipZ;
 
         emitTick += dt;
-        if (emitTick > 0.2) {
+        if (before>0 && transferReadingComplete(water,TOTAL_ML)) {
+          emitTick=0;
+          emitState('총 150 mL가 좁은 그릇에 들어왔어요. 물높이를 비교하세요.');
+        } else if (water[dragging]===0 || emitTick > .16) {
           emitTick = 0;
           emitState(
             !traj.hitsTarget
@@ -2693,6 +2870,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     }
     accum += dt;
     while (accum >= STEP) {
+      if (cubeGoal) pullBodyToward(cubeBody,cubeGoal,36,9.2);
       world.step();
       accum -= STEP;
     }
@@ -2773,7 +2951,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
     }
 
     paintBoard(
-      `${Math.round(water.wide)}|${Math.round(water.narrow)}|${Math.round(water.spilled)}|${stoneCup}|${dWideNow.toFixed(1)}|${dNarrowNow.toFixed(1)}`,
+      `${markedVolume(water.wide)}|${markedVolume(water.narrow)}|${spillAmount(water.spilled)}|${stoneCup}|${dWideNow.toFixed(1)}|${dNarrowNow.toFixed(1)}`,
       (ctx, w, h) => {
         drawBoard(
           ctx,
@@ -2781,22 +2959,32 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
           h,
           '고체·액체 용기 바꾸기 검사',
           [
-            `넓은 그릇: ${Math.round(water.wide)} mL (높이 ${dWideNow.toFixed(1)} cm)  |  좁은 그릇: ${Math.round(water.narrow)} mL (${dNarrowNow.toFixed(1)} cm)`,
-            `고체 블록 위치: ${stoneCup === 'wide' ? '넓은 그릇 안' : stoneCup === 'narrow' ? '좁은 그릇 안' : '받침 위'}${water.spilled >= 1 ? `  |  흘린 물: ${Math.round(water.spilled)} mL` : ''}`,
+            `넓은 그릇: ${markedVolume(water.wide)} mL (높이 ${dWideNow.toFixed(1)} cm)  |  좁은 그릇: ${markedVolume(water.narrow)} mL (${dNarrowNow.toFixed(1)} cm)`,
+            `고체 블록 위치: ${stoneCup === 'wide' ? '넓은 그릇 안' : stoneCup === 'narrow' ? '좁은 그릇 안' : '받침 위'}${water.spilled > 1e-6 ? `  |  흘린 물: ${spillAmount(water.spilled)} mL` : ''}`,
           ],
           '#277294',
         );
       },
     );
 
-    room.renderer.render(room.scene, room.camera);
+    const amount=activePour?' · '+activePour.rate.toFixed(1)+' mL/s':water.spilled>1e-6?' · 흘림 '+spillAmount(water.spilled)+' mL':'';
+    station.render('넓은 '+markedVolume(water.wide)+' mL · 좁은 '+markedVolume(water.narrow)+' mL'+amount,
+      dragging||activePour,[stoneCup,observedCubeInCup,sides],1050);
   }
 
-  emitState();
+  const moved=transferReadingComplete(water,TOTAL_ML);
+  const sawBlock=observedCubeInCup || !!stoneCup;
+  emitState(water.spilled>1e-6?'흘린 물이 '+spillAmount(water.spilled)+' mL 있어요. 처음 자리로 되돌리고 다시 시도하세요.':
+    moved && sawBlock?'150 mL를 다 옮기고 블록도 관찰했어요. 두 그릇의 물높이를 비교하고 결과를 제출하세요.':
+    moved?'150 mL를 다 옮겼어요. 블록을 그릇 안에 넣어 보세요.':
+    sawBlock?'블록을 관찰했어요. 넓은 그릇에 남은 물을 좁은 그릇으로 옮기세요.':
+    water.narrow>1e-6?'남은 물을 좁은 그릇에 옮기고 블록이 들어간 모습도 확인하세요.':undefined);
   raf = requestAnimationFrame(animate);
 
   return {
     resetApparatus() {
+      unbind.cancel();
+      station.dirty();
       waves.reset();
       spray(null);
       water = { wide: TOTAL_ML, narrow: 0, spilled: 0, spillX: 200 };
@@ -2810,9 +2998,12 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
       cubeBody.setTranslation(cubeHome, true);
       cubeBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
       cubeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      cubeBody.setAngvel({x:0,y:0,z:0},true);
+      emitTick=0; manualTiltOffset=0; pourAnchor=null;
       emitState('물을 넓은 그릇(150 mL)에 다시 채우고 고체 블록을 처음 자리로 두었어요.');
     },
     setCameraView(preset) {
+      station.controls(unbind).resetCamera();
       if (preset === 'front') {
         room.cameraRig.setView({ azimuth: 0, polar: 1.56, distanceRatio: 0.56, targetWorld: new THREE.Vector3(0, 0.30, -0.04) });
       } else if (preset === 'wide') {
@@ -2823,10 +3014,11 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
         room.cameraRig.reset();
       }
     },
-    resetCamera() { room.cameraRig.reset(); },
+    ...station.controls(unbind),
     dispose() {
       cancelAnimationFrame(raf);
       unbind();
+      station.dispose();
       waves.dispose();
       world.free();
       room.dispose([root]);
@@ -2839,11 +3031,11 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
 // ============================================================================
 export async function mountAirCup3D(canvas, options = {}) {
   await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.28, 0, -0.78), new THREE.Vector3(1.28, 1.92, 0.85));
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.24, 0, -0.46), new THREE.Vector3(1.24, 1.48, .49));
   const room = await createMatterWorkshop(canvas, envelope, {
     direction: new THREE.Vector3(0.0, 2.4, 7.0),
-    fov: 34,
-    padding: 1.08,
+    fov: 34, minZoom:.135, station:true, boardY:1.86,
+    padding:1.015,
   });
 
   const gltf = await loader.loadAsync('/models/g3-matter-air.glb');
@@ -2859,19 +3051,17 @@ export async function mountAirCup3D(canvas, options = {}) {
   const paperSeat=paperNode.position.clone();
   let installed=saved.paperInstalled===true || (saved.paperInstalled===undefined && (saved.seenTilted || saved.seenUpright));
   let spoiled=saved.spoiled===true && !installed;
-  let holdingPaper=false, turning=false, throughMouth=false;
+  let holdingPaper=false,turning=false,throughMouth=false,removing=false;
+  let minimumAirPct=Number.isFinite(saved.minimumAirPct)?clamp(saved.minimumAirPct,0,100):null;
+  const mouthFree=()=>cupNode.position.y-H_HALF*Math.cos(cupNode.rotation.z)
+    -R_MOUTH*Math.abs(Math.sin(cupNode.rotation.z))>TANK_WATER_Y+.043;
   function placePaper(inCup) {
     installed=Boolean(inCup);
     (installed?cupNode:root).add(paperNode);
     paperNode.position.copy(installed?paperSeat:paperHome);
+    paperNode.rotation.set(0,0,0);
   }
   placePaper(installed);
-  paperNode?.traverse((c) => {
-    if (c.isMesh && c.material) {
-      c.material = c.material.clone();
-      paperMats.push(c.material);
-    }
-  });
 
   const targets = [];
   const partMap = {};
@@ -2880,6 +3070,11 @@ export async function mountAirCup3D(canvas, options = {}) {
   if (cupNode) room.addGrabHitbox(cupNode, 0.235, 0.345, 0.235, 'cup', targets);
 
   room.preparePart(paperNode,'paper',targets,partMap);
+  // preparePart makes the final material instances, including on re-entry.
+  paperNode.traverse(c=>{
+    if(c.isMesh && c.material && !c.userData.isHitbox)paperMats.push(c.material);
+  });
+  const paperSize=paperNode.scale.clone();
   room.addGrabHitbox(paperNode,.25,.148,.18,'paper',targets);
   room.preparePart(root.getObjectByName('TiltGrip'),'grip',targets,partMap);
   room.addGrabHitbox(root.getObjectByName('TiltGrip'),.11,.12,.25,'grip',targets);
@@ -3029,8 +3224,8 @@ export async function mountAirCup3D(canvas, options = {}) {
     const seenTilted = airState.seen.includes('tilted');
     options.onChange?.({
       angle: Math.round(targetPose.angle),
-      airPct: Math.round(airState.airFraction * 100),
-      wet: airState.wet,
+      airPct: +(airState.airFraction*100).toFixed(1),
+      wet: airState.wet, minimumAirPct,
       paperInstalled:!!installed, spoiled, cupZ,
       seenUpright,
       seenTilted,
@@ -3039,10 +3234,29 @@ export async function mountAirCup3D(canvas, options = {}) {
     if (hintMsg) options.onHint?.(hintMsg);
   }
 
+  const station = benchStation(room,canvas,[
+    ['컵과 수면',()=>cupNode.position.clone().add(new THREE.Vector3(0,-.032,0)),.355,1.33,.26],
+    ['수조 단면',[0,.46,-.08],.729,1.55],
+    ['종이',()=>paperNode.getWorldPosition(new THREE.Vector3()),.266,.98,-.29]
+  ],[]);
   const unbind = bindPointerController(canvas, room.cameraRig, targets, {
+    nearby:true,
+    checkpoint:()=>station.checkpoint(()=>{
+      const data=structuredClone({airState,targetPose,cupZ,installed,spoiled,minimumAirPct});
+      return ()=>{
+        ({airState,targetPose,cupZ,installed,spoiled,minimumAirPct}=data);
+        turning=holdingPaper=draggingCup=removing=throughMouth=false;
+        dragPlane.constant=-cupZ;
+        lastWet=airState.wet;lastSeenLen=airState.seen.length;
+        lastAirPct=+(airState.airFraction*100).toFixed(1);
+        placePaper(installed);
+        emitState('조작을 취소하고 컵, 종이, 관찰 기록을 되돌렸어요.');
+      };
+    }),
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
+      station.dirty();
       if (!installed) options.onHint?.(spoiled?'젖은 종이예요. 새 종이를 꺼내세요.':'종이를 수조 위로 먼저 들어 올리고 컵 입구로 가져가세요.');
       else if (part==='grip') options.onHint?.('금색 손잡이를 위아래로 끌어 컵을 돌려 보세요.');
       else if (part === 'cup' || part==='paper') {
@@ -3050,13 +3264,15 @@ export async function mountAirCup3D(canvas, options = {}) {
       }
     },
     onItemDown(picked) {
-      if (!installed) {
+      if (picked.part==='paper' && (!installed || mouthFree())) {
         if(spoiled){options.onHint?.('젖은 종이예요. 새 종이를 꺼내세요.');return;}
-        holdingPaper=picked.part==='paper';
-        throughMouth=false;
-        options.onHint?.('마른 종이를 먼저 거꾸로 놓인 컵의 입구로 가져가세요.');
+        holdingPaper=true; throughMouth=false;
+        removing=installed;
+        if(removing)root.attach(paperNode);
+        options.onHint?.(removing?'컵 아래쪽으로 종이를 빼내세요.':'종이를 수조보다 높이 들고 컵 아래에서 입구로 넣어요.');
         return;
       }
+      if(!installed)options.onHint?.('빈 컵에서도 공기가 물을 밀어내요. 마른 종이를 넣으면 두 조건을 기록할 수 있어요.');
       turning=picked.part==='grip';
       draggingCup = !turning;
       return { mode: 'item', cursor: 'grab' };
@@ -3069,12 +3285,19 @@ export async function mountAirCup3D(canvas, options = {}) {
           spoiled=true;
           emitState('종이가 물에 닿았어요. 새 종이를 꺼내 수조보다 높게 든 뒤 입구로 옮겨 보세요.');
         }
-        const atLip=c.y-.17;
-        if (y<atLip) throughMouth=false;
-        if (p.y<=atLip && y>=atLip && y!==p.y)
-          throughMouth=Math.abs(p.x+(x-p.x)*(atLip-p.y)/(y-p.y)-c.x)<.13;
-        if (Math.abs(x-c.x)>.137) throughMouth=false;
-        p.set(x, y, -.08);
+        const local=(px,py)=>cupLocalPoint(px-c.x,py-c.y,airState.pose.angle);
+        const before=local(p.x,p.y), after=local(x,y);
+        if(removing){
+          if(Math.abs(after.x)>.133 && after.y>-.18)return;
+          if(after.y<-.17 && Math.abs(after.x)<.135){
+            removing=installed=false;
+            spoiled=spoiled||airState.wet;
+            airState={...airState,wet:false,trial:null};
+            emitState(spoiled?'젖은 종이를 꺼냈어요. 새 종이로 바꿔 보세요.':'종이를 꺼냈어요. 다시 넣을 수 있어요.');
+          }
+        }
+        throughMouth=passedCupLip(before,after,throughMouth);
+        p.set(x,y,cupZ);
         return;
       }
       if (turning) {
@@ -3110,9 +3333,12 @@ export async function mountAirCup3D(canvas, options = {}) {
     onItemUp(cancelled) {
       if (holdingPaper) {
         const p=paperNode.position,c=cupNode.position;
-        const fits=!spoiled && !cancelled && paperFits(p.x-c.x,p.y-c.y,throughMouth);
+        const local=cupLocalPoint(p.x-c.x,p.y-c.y,airState.pose.angle);
+        const fits=removing||(!spoiled && mouthFree() && paperFits(local.x,local.y,throughMouth));
         placePaper(fits);
-        options.onHint?.(spoiled?'젖은 종이예요. 새 종이를 꺼내세요.':fits?'종이가 컵 안에 고정됐어요. 컵을 물속에 넣었다 꺼내세요.':'종이를 컵 입구 가까이 가져가 놓으세요.');
+        removing=false;
+        options.onHint?.(spoiled?'젖은 종이예요. 새 종이를 꺼내세요.':fits?'종이가 컵 안에 고정됐어요. 컵을 물속에 넣었다 꺼내세요.':
+          mouthFree()?'컵 아래에서 입구로 종이를 밀어 넣으세요.':'컵의 입구 전체를 수면보다 높이 들어 올리세요.');
       }
       turning=holdingPaper=false;
       draggingCup = false;
@@ -3135,7 +3361,9 @@ export async function mountAirCup3D(canvas, options = {}) {
     // Enforce exact 3D solid tank floor & glass wall collision BEFORE advancing Boyle's-law air pocket physics!
     const clamped = clampPoseTo3DTank(airState.pose, targetPose);
     targetPose = clamped;
-    if (installed) airState = advanceAirCup(airState, clamped, dt);
+    airState = advanceCupExperiment(airState,clamped,dt,installed);
+    const percentage=+(airState.airFraction*100).toFixed(1);
+    if(airState.waterline!=null)minimumAirPct=Math.min(minimumAirPct??100,percentage);
 
     const wx = boardToWorldX(airState.pose.x);
     const wy = boardToWorldY(airState.pose.y);
@@ -3151,9 +3379,11 @@ export async function mountAirCup3D(canvas, options = {}) {
     }
 
     // Update dry vs wet paper visual appearance
-    paperMats.forEach((m) => {
-      m.color.set(airState.wet || spoiled ? '#6688a0' : '#f7f5e8');
-      m.roughness = airState.wet ? 0.30 : 0.85;
+    const damp=airState.wet || spoiled;
+    paperNode.scale.set(paperSize.x, paperSize.y*(damp?.71:1),paperSize.z);
+    paperMats.forEach(m=>{
+      m.color.set(damp?'#618398':'#fcfaef');
+      m.roughness=damp?.31:.85;
     });
 
     // Physically accurate HORIZONTAL water-air interface inside the inverted cup (always level under gravity!)
@@ -3203,8 +3433,8 @@ export async function mountAirCup3D(canvas, options = {}) {
       b.scale.setScalar(0.75 + (i % 3) * 0.25);
     });
 
-    const curAirPct = Math.round(airState.airFraction * 100);
-    if (airState.seen.length !== lastSeenLen || airState.wet !== lastWet || Math.abs(curAirPct - lastAirPct) >= 5) {
+    const curAirPct=percentage;
+    if (airState.seen.length !== lastSeenLen || airState.wet !== lastWet || curAirPct!==lastAirPct) {
       const seenOrWetChanged = airState.seen.length !== lastSeenLen || airState.wet !== lastWet;
       lastSeenLen = airState.seen.length;
       lastWet = airState.wet;
@@ -3223,7 +3453,7 @@ export async function mountAirCup3D(canvas, options = {}) {
     }
 
     paintBoard(
-      `${spoiled}|${installed}|${Math.round(airState.airFraction * 100)}|${airState.wet}|${Math.round(targetPose.angle)}|${airState.seen.join(',')}`,
+      `${spoiled}|${installed}|${percentage}|${airState.wet}|${Math.round(targetPose.angle)}|${airState.seen.join(',')}`,
       (ctx, w, h) => {
         drawBoard(
           ctx,
@@ -3231,7 +3461,7 @@ export async function mountAirCup3D(canvas, options = {}) {
           h,
           `보이지 않는 공기 실험 (${airState.seen.length}/2 관찰 완료)`,
           [
-            `컵 기울기: ${Math.round(targetPose.angle)}°  |  컵 속 공기: ${Math.round(airState.airFraction * 100)}%  |  종이: ${spoiled?'새 종이 필요':!installed?'넣기 전':airState.wet ? '젖음' : '마름'}`,
+            `컵 기울기: ${Math.round(targetPose.angle)}°  |  컵 속 공기: ${percentage}%  |  종이: ${spoiled?'새 종이 필요':!installed?'넣기 전':airState.wet ? '젖음' : '마름'}`,
             `수직 넣기: ${airState.seen.includes('upright') ? '완료 ✓' : '미완료'}   |   기울여 공기 빼기: ${airState.seen.includes('tilted') ? '완료 ✓' : '미완료'}`,
           ],
           airState.wet ? '#2c779c' : '#2f7a58',
@@ -3239,7 +3469,10 @@ export async function mountAirCup3D(canvas, options = {}) {
       },
     );
 
-    room.renderer.render(room.scene, room.camera);
+    const tissue=spoiled?'젖은 종이':!installed?'빈 컵':airState.wet?'젖음':'마름';
+    station.render(Math.round(airState.pose.angle)+'° · 공기 '+percentage+'% · '+tissue,
+      turning||holdingPaper||draggingCup||airState.bubbles.length,
+      [wx,wy,cupZ,airState.seen,airState.waterline?.toFixed(3)],230);
   }
 
   emitState();
@@ -3247,12 +3480,13 @@ export async function mountAirCup3D(canvas, options = {}) {
 
   return {
     setAngle(deg) {
-      if (!installed) { emitState('마른 종이를 먼저 넣으세요.');return; }
+      if(!Number.isFinite(Number(deg)))return;
       targetPose = clampPoseTo3DTank(airState.pose, { ...targetPose, angle: clamp(Number(deg), -48, 48) });
       emitState();
     },
     freshPaper() {
-      spoiled=false;
+      unbind.cancel();
+      spoiled=removing=false;
       cupZ=-.08;
       dragPlane.constant=.08;
       placePaper(false);
@@ -3263,7 +3497,10 @@ export async function mountAirCup3D(canvas, options = {}) {
       emitState('새 종이를 왼쪽에 꺼냈어요. 입구에 다시 넣으세요.');
     },
     resetApparatus() {
-      spoiled=false;
+      unbind.cancel();
+      station.dirty();
+      minimumAirPct=null;
+      spoiled=removing=false;
       cupZ=-.08;
       dragPlane.constant=.08;
       placePaper(false);
@@ -3274,10 +3511,11 @@ export async function mountAirCup3D(canvas, options = {}) {
       lastWet = false;
       emitState('컵을 물 밖으로 꺼내고 새 마른 종이로 초기화했어요.');
     },
-    resetCamera() { room.cameraRig.reset(); },
+    ...station.controls(unbind),
     dispose() {
       cancelAnimationFrame(raf);
       unbind();
+      station.dispose();
       room.dispose([root]);
     },
   };
@@ -3288,11 +3526,11 @@ export async function mountAirCup3D(canvas, options = {}) {
 // ============================================================================
 export async function mountDesignBox3D(canvas, options = {}) {
   await initializePhysics();
-  const envelope = new THREE.Box3(new THREE.Vector3(-1.35, 0, -0.78), new THREE.Vector3(1.35, 1.82, 0.90));
+  const envelope = new THREE.Box3(new THREE.Vector3(-1.08, 0, -0.5), new THREE.Vector3(1.08, 1.23, .765));
   const room = await createMatterWorkshop(canvas, envelope, {
     direction: new THREE.Vector3(0.0, 3.2, 7.0),
-    fov: 34,
-    padding: 1.08,
+    fov: 34, minZoom:.135, station:true,
+    padding:1.015,
   });
 
   const gltf = await loader.loadAsync('/models/g3-matter-design.glb');
@@ -3461,7 +3699,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
   let footId = init.footId || null;
   let rampDeg = clamp(Number(init.rampDeg ?? 0), 0, 35);
   let currentRampDeg = rampDeg;
-  let testedSlide = init.testedSlide===true && init.ready===true && rampDeg>=30;
+  let testedSlide = matterReady('design',init);
   let stableSeconds = 0, rampGrab = null;
   const handle=root.getObjectByName('RampGrip');
   room.preparePart(handle,'ramp',targets,partMap);
@@ -3550,10 +3788,28 @@ export async function mountDesignBox3D(canvas, options = {}) {
     if (hintMsg) options.onHint?.(hintMsg);
   }
 
+  const station = benchStation(room,canvas,[
+    ['관찰 상자',()=>boxNode.position.clone(),.357,1.195,.41],
+    ['받침·경사판',()=>boxNode.position.clone().add(new THREE.Vector3(0,-.094,0)),.342,1.482,-.56],
+    ['경사각',[.67,.164,-.11],.45,1.385,-.22],
+    ['교체 부품',[0,.049,.52],.74,.45]
+  ],[rampBody,boxBody,...Object.values(partBodies)]);
   const unbind = bindPointerController(canvas, room.cameraRig, targets, {
+    nearby:true,
+    checkpoint:()=>station.checkpoint(()=>{
+      const saved={windowId,footId,rampDeg,currentRampDeg,stableSeconds,testedSlide,bumperHitPlayed,lastEmittedSlidCm};
+      return ()=>{
+        const changeFoot=footId!==saved.footId;
+        ({windowId,footId,rampDeg,currentRampDeg,stableSeconds,testedSlide,bumperHitPlayed,lastEmittedSlidCm}=saved);
+        draggingId=rampGrab=null;
+        if(changeFoot)syncBoxPhysicsMaterial();
+        emitState('조작을 취소해 창과 받침, 경사각과 시험 결과를 되돌렸어요.');
+      };
+    }),
     onHandMode: options.onHandMode,
     onHover(part) {
       room.setHighlights(partMap, part);
+      station.dirty();
       if(part==='ramp') options.onHint?.('금색 손잡이를 위아래로 끌어 판을 올리거나 내리세요.');
       else if(part?.startsWith('mounted:')) options.onHint?.('장착한 부품을 잡으면 다시 뺄 수 있어요.');
       else if (part === 'box') {
@@ -3632,7 +3888,9 @@ export async function mountDesignBox3D(canvas, options = {}) {
       if (raycaster.ray.intersectPlane(dragPlane, dragHitTmp)) {
         dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -1.25, 1.25);
         dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.45, 0.85);
-        dragTarget.y = clamp(.484+assemble.lift,.065,.82);
+        const bp=boxBody.translation();
+        const nearby=Math.hypot(bp.x-dragTarget.x,bp.z-dragTarget.z)<.46;
+        dragTarget.y = clamp((nearby?Math.max(.484,bp.y+.18):.484)+assemble.lift,.065,1.37);
       }
     },
     onItemWheel:assemble.wheel,
@@ -3654,6 +3912,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
       if (draggingId && partBodies[draggingId]) {
         const kind=draggingId.split(':')[0];
         const nearBox=!cancelled && alignedSocket(draggingId);
+        partBodies[draggingId].setLinvel({x:0,y:0,z:0},true);
         if(!nearBox && !cancelled) options.onHint?.(kind==='win'?'창은 상자 앞쪽의 금색 테두리에 맞춰 놓으세요.':'받침은 상자 가운데의 바닥 홈에 맞춰 놓으세요.');
         if (nearBox) {
           restartTest();
@@ -3669,7 +3928,9 @@ export async function mountDesignBox3D(canvas, options = {}) {
             emitState(`바닥에 '${f.label}'을(를) 장착했어요! 이제 경사판을 30°까지 기울여 미끄러지는지 시험해 보세요.`);
           }
         }
-        {
+        // The removed part is free to fall where it is released. Only a
+        // latched part uses the box-mounted representation.
+        if (nearBox) {
           partBodies[draggingId].setTranslation(partHomes[draggingId], true);
           partBodies[draggingId].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
           partBodies[draggingId].setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -3705,12 +3966,12 @@ export async function mountDesignBox3D(canvas, options = {}) {
     rampBody.setNextKinematicRotation(qRamp);
 
     if (draggingId === 'box') {
-      pullBodyToward(boxBody, dragTarget, 18, 5.2);
+      pullBodyToward(boxBody, dragTarget, 37, 10.2);
       const qCur = boxBody.rotation();
       const curAngle = 2 * Math.atan2(qCur.z, qCur.w);
       boxBody.setAngvel({ x: 0, y: 0, z: (-theta - curAngle) * 10 }, true);
     } else if (draggingId && partBodies[draggingId]) {
-      pullBodyToward(partBodies[draggingId], dragTarget, 18, 6.0);
+      pullBodyToward(partBodies[draggingId], dragTarget, 37, 10.2);
       dampBodyUpright(partBodies[draggingId],assemble.yaw);
     }
   }
@@ -3766,7 +4027,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
       bumperHitPlayed = true;
       playMaterialTapSound(220, 0, false);
     }
-    if (Math.abs(curSlidCm - lastEmittedSlidCm) >= 8 || (curSlidCm >= 88 && lastEmittedSlidCm < 88)) {
+    if (Math.abs(curSlidCm-lastEmittedSlidCm)>=5 || (curSlidCm!==lastEmittedSlidCm && Math.hypot(v.x,v.y,v.z)<.035)) {
       lastEmittedSlidCm = curSlidCm;
       emitState();
     }
@@ -3788,7 +4049,12 @@ export async function mountDesignBox3D(canvas, options = {}) {
       },
     );
 
-    room.renderer.render(room.scene, room.camera);
+    const align=draggingId && partBodies[draggingId] && alignedSocket(draggingId);
+    const trial=align?'홈에 맞음':rampGrab!=null||Math.abs(currentRampDeg-rampDeg)>.05?'조절 중':
+      testedSlide?'안정':!contact?'판에서 떨어짐':curSlidCm>5?'미끄러짐':'판 위';
+    station.render(currentRampDeg.toFixed(1)+'° · '+curSlidCm+' cm · '+trial+
+      (footId?' · 마찰계수 '+ev.mu:''),
+      draggingId||rampGrab!=null||currentRampDeg!==rampDeg,[windowId,footId,testedSlide],410);
   }
 
   emitState();
@@ -3796,6 +4062,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
 
   return {
     setRampDeg(deg) {
+      if(!Number.isFinite(Number(deg)))return;
       const next = clamp(Number(deg), 0, 35);
       restartTest();
       rampDeg = next;
@@ -3808,7 +4075,10 @@ export async function mountDesignBox3D(canvas, options = {}) {
       emitState('경사판이 움직이는 동안 상자의 위치를 관찰하세요.');
     },
     resetApparatus() {
+      unbind.cancel();
+      station.dirty();
       rampGrab=null;
+      lastEmittedSlidCm=0;
       restartTest();
       windowId = null;
       footId = null;
@@ -3823,13 +4093,15 @@ export async function mountDesignBox3D(canvas, options = {}) {
         partBodies[id].setTranslation(partHomes[id], true);
         partBodies[id].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
         partBodies[id].setLinvel({ x: 0, y: 0, z: 0 }, true);
+        partBodies[id].setAngvel({x:0,y:0,z:0},true);
       });
       emitState('관찰 상자와 재료를 처음 상태로 되돌렸어요.');
     },
-    resetCamera() { room.cameraRig.reset(); },
+    ...station.controls(unbind),
     dispose() {
       cancelAnimationFrame(raf);
       unbind();
+      station.dispose();
       world.free();
       room.dispose([root]);
     },

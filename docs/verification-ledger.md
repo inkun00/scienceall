@@ -986,3 +986,43 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - 총괄 **충족** 5건. 13/13. 오답과 정답·대상 선택 후 관찰경을 직접 옮기기 전 추가 기록 없음, 저장 1/3과 초기화 0/3. 4개 활동 이전 직접 검사 및 현 회차 완주 대조, 기지 복원과 보상 중복 없음.
 - 근거 root-l5{,t,rev,album,feedback1350,feedback320,perf,tperf}.log, sv-l5{build,retry}.log, lab-l5b-natural-wrong.png, lab-l5trans.png, freedom-l5-*.log, gd-l5-check.png, gd-l5{pr,tr}.log.
 - **한살이 5개 활동 모두 4인 충족**. 3학년 1학기 누계 20/149. 다음 05/32 g3-2-matter.
+
+### 05/32 · g3-2-matter 물체와 물질 · 5개
+
+- [기존 사진·판정 근거](g3-second-matter-qa.md)를 먼저 확인하고 공개 자료와 3D 동작을 비교했다. `materials` [재료 이름·성질](https://www.sciencelearn.org.nz/resources/2659-properties-of-materials-introduction) 및 [밀도와 저울](https://phet.colorado.edu/en/simulations/density/about?locale=en_GB), `properties` [ACS 재료 시험](https://www.acs.org/education/resources/k-8/inquiryinaction/second-grade/chapter-1/testing-materials-to-learn-about-properties.html)과 [부력](https://javalab.org/ko/buoyancy_comparison/), `solid-liquid` [주둥이 달린 눈금 비커](https://ecatalog.corning.com/life-sciences/b2b/AU/en/General-Labware/Beakers/Beakers%2C-Glass/PYREX%C2%AE-Beakers%2C-Berzelius%2C-Tall-Form%2C-with-Spout%2C-Graduated/p/1060-100), `air` [Science World 공기 실험](https://www.scienceworld.ca/wp-content/uploads/attachments/8_TWOS_BSLH2_Air%20Up%20There.pdf#page=4), `design` [상자 설계](https://www.teachengineering.org/activities/duk_boxes_mary_act)·[재료 선택](https://www.sciencelearn.org.nz/resources/3112-determining-the-properties-of-plastic-and-glass).
+- 실물의 위치·재질·조작부를 참고해 눈금, 손잡이, 조임 나사, 창틀을 제작. 동일 부피 15 cm³, 저울 접촉, 탄성보 처짐과 부력, 그릇별 물 높이와 유실, 갇힌 기체의 등온 압축 및 기울기, 경사판 마찰·정지로 비교한다. 재료 계수는 고정 예시이고 강체·흐름·공기 경계는 수업용 수치 근사다. 유량을 적분하고 흘린 양도 보존한다. 기준 판정에 단계 번호를 쓰지 않는다.
+- 검사 자료는 `.superpowers/sdd/2026-12-14-review`의 matterPlayB, matterEdge, matterStack, root-m* 로그·캡처. 공통 검사 환경은 앞 단원과 같다. PC 크롬과 모의 터치에서 초기 위치·조작 취소·기록·재접속·초기화 확인. 보상은 체험 모드에서만 확인한다.
+
+#### 1차 · 트리 `40a245e4cb0944c4357ddff67843011e0660df7a`
+
+- 5건 실물 부품, 확대 계기·다중 목표, 증거 기반 제출·자유 순서·복원 및 정지 렌더 절감. 빌드와 52/52 통과. root-m1과 root-m1t에서 5건씩 제출 준비, PC 각 보상 1회. 35프레임 회전 중앙 17 ms, 95백분위 17~22 ms, 정지 1.15초 69~70→1회. matterEdge의 검사 전용 close 바인딩 누락 보완 후 properties 재확인(root-m1pedge).
+- 과학 **미충족**. 철을 자석 위로 든 채 저울로 옮기면 접촉 없이 1/4, 0.08 mL 유실 때 보드만 150 mL. root-m1iron과 root-m1tiny 재현. 나무 평형 높이 0.481, 유리 침강, 2.91/9.3 mm 하중 차, 공기 2/2, 설계 31° 안정 통과.
+- Labster **미충족**. 자석을 올린 저울이 비어 있음, 수조·위치 옮긴 도구 확대가 현재 대상과 불일치, 종이 12개 재질 젖음 시 불변, 각도기 숫자 누락. 고체와 액체 수심 7.6→8.1 cm 정상.
+- 자유도 **미충족**. 역순·취소·초기화 4건 통과. 고체·액체 2/2를 복원해도 물과 블록을 다시 옮기라고 안내. root-m1edge, root-m1edgePC로 직접 재현.
+- 총괄 **미충족**. 나무 위 유리를 올려도 9.3 g 안정으로 표시됨. 도구·수조 확대와 경사판, 완료 후 복귀 안내 불일치. 공기 역순 2/2, 초기화 0/2 통과.
+
+#### 2차 · 트리 `cc80fb5c167806dee828a80f15bf17966286831e`
+
+- 접시부터 실제 접촉으로 이어진 표본·도구의 합계를 산출. [교육용 자석 100 mm](https://www.indiamart.com/proddetail/bar-magnet-alnico-in-pair-2860201030848.html) 40 g과 [소형 망치](https://houtenonderwijsmateriaal.be/en/products/hamer) 100 g은 시판 예시 모형값. 단일 표본 안정 계량과 자석 접촉을 구분. 이동 도구·계기 추적, 작은 유실 표시·복귀 안내, 종이 최종 재질, 각도기 수정. 빌드·관련 53/53 통과. root-m2, root-m2t 각각 5건 제출 준비, PC 보상 각 1회.
+- 과학 **충족**. 공중 통과 0/4, 재료 A+B 46.8 g, 철+자석 158.1 g. 0.08 mL 유실과 잔량 149.9 mL 일치. 수면·부력·경사판·48° 공기 28.8% 정상. root-m2stack, root-m2tiny, root-m2iron, sv-m2b-board-2에서 대조.
+- 자유도 **충족**. PC·터치 재진입 1/2, 2/2에 맞는 안내. 분리·취소·복구·초기화 정상. root-m2edge와 freedom-m2a~d.
+- Labster **미충족**. 4건 충족, 수조·손전등·추 추적, 젖은 종이 12개 실제 색·거칠기 변화, 31° 눈금 정상. 긁기용 못이 가려짐.
+- 총괄 **미충족**. 4건 충족, 성질 다섯 번째 확대에서 동일 오류. root-m2p9의 표준 경로에서 나무 긁고 고무 교체 뒤 못 중심 (−0.863, 0.164, −0.158)이 바이스 기둥 내부. 기둥·턱에 충돌체 누락 확인.
+
+#### 3차 · 트리 `7ecf567252118c251fffbb029edd306ee190a50f`
+
+- 기둥과 턱·나사·가로대의 실제 경계에 고정 충돌체를 생성하고 머리·축·끝을 분리해 쇠못을 충돌시켰다. 작은 굽힘은 0.01 mm 미만으로 기록한다. 54/54 및 빌드. root-m3·root-m3t 5건 완주, PC 보상 각 1회, root-m3edge 역순·취소·복귀 및 초기화 확인.
+- 과학 **충족**. 기둥 관통 해소. 나무 굽힘 0.01 mm 미만, 고무 2.91/9.3 mm, 긁고 교체·확대 5/5. 추에 두 장식 고리 중첩 지적.
+- 자유도 **충족**. PC·터치에서 긁다 취소 3/5→2/5, 재집기·고무 긁기, 5/5→복귀→0/5. 추가로 기둥 뒤쪽의 못 일부가 가려지는 위치 확인. root-m3clear1350에서 못을 두 번 회수해 나무와 고무 모두 긁음. root-m3clear320에서 떨어진 뒤 회전한 못을 다시 잡으면 끝이 빗나가기도 했다.
+- Labster **미충족**, 총괄 **미충족**. 나머지 4건 충족. 긁기 뒤 고무로 교체하자 6번째 확대의 나무가 깨끗해지나 기록은 긁힘으로 남음. root-m3-properties-detail-5, root-m3t-properties-detail-5, gd-m3-returned에서 재현. 기존 1개 자국이 고정대 좌표에만 따라다녔다.
+
+#### 4차 · 트리 `6a4740703524822b8393aaf212d3b64b9fa8c312`
+
+- 실물 기준 충돌부·추 고리·못 끝을 대조. 못 재집기 때 손에 쥔 초기 자세를 정렬한 뒤 각도·높이 직접 조절을 유지한다. 고정대 뒤로 떨어지면 해당 면으로 돌아 확대한다. 긁은 범위 양 끝과 홈을 시편 좌표에 저장하고 부하가 걸리면 탄성보와 함께 휜다. 교육용으로 두 끝 사이의 대표 홈을 그리며 구버전의 좌표 없는 양성 기록은 예시 자국으로 복원한다.
+- 빌드, 관련 검사 55/55. root-m4와 root-m4t 각각 재료 4/4, 성질 5/5, 용기 2/2, 공기 2/2, 설계 3/3. PC 5개 해결·보상 각 1회. root-m4pc·root-m4touch mScars에서 긁은 시편을 교체해도 자국이 보이고, 재접속 후 양쪽 모두 나무·고무 위치 합계가 실험 종료 직전과 일치했다. 기록 7건·5/5 유지. 초기화 뒤 네 시편 자국이 모두 사라지고 0건·0/5. 35프레임 회전 중앙 17 ms, 95백분위 PC 18~19, 터치 모의 18~35 ms. 35 ms였던 성질 비교는 320×568 재측정 3회에서 18/17/18 ms. 가로 넘침 0, 정지 1.15초 각 1회. 실기기 성능은 별도 측정하지 않았다.
+- 과학 **충족**. 긁은 고무가 9.3 mm 굽힘을 따라 변형 후 복원. 추 고리 중복 해소. 기존 4개 계산 경로와 회귀 확인.
+- Labster **충족**. 직접 터치로 긁은 시편을 교체하고 재진입해 자국 일치. PC·터치 9개 확대 대상, 5개 완주와 취소 대조.
+- 자유도 **충족**. 고무 긁기 중 취소하면 나무 자국만 유지. 바이스 뒤쪽의 못 머리·축·끝 표시와 재집기, 취소·초기화 정상.
+- 총괄 **충족**. PC 직접 긁기·교체·재집기·재접속·초기화 및 9개 확대, 터치 모의 대조, 5개 보상 1회씩과 기지 복원 확인. root-m4edge 역순·취소·복귀, 5개 초기화도 확인.
+
+**05/32 완료 · 누적 25/149**. 다음은 `g3-2-earth-sea`의 6개 활동. 배포 대기.

@@ -3,7 +3,17 @@ import { Mission, TemperatureTrace } from './G4Mission.jsx';
 import { HAND_MODE_LABELS } from './handCursor3d.js';
 import { SceneRetry } from './SceneRetry.jsx';
 import { DESIGN_FEET, DESIGN_WINDOWS, MATTER_SPECIMENS } from '../physics/matterUnit3d.js';
+import { ResearchStrip } from './ResearchStrip.jsx';
+import { matterGoals } from '../physics/matterEvidence.js';
 import './air-scale-lab.css';
+
+const stations = {
+  mountMaterials3D:['materials','저울·도구 확대'],
+  mountProperties3D:['properties','시험대 확대'],
+  mountSolidLiquid3D:['solid-liquid','그릇 확대'],
+  mountAirCup3D:['air','컵·종이 확대'],
+  mountDesignBox3D:['design','상자·경사판 확대'],
+};
 
 const loadMatterRuntime = () => import('./matterUnit3dRuntime.js');
 
@@ -24,7 +34,10 @@ export function Matter3DShell({
   activityControls,
   resetLabel = '처음 자리로',
   showLiveReading = false,
+  research,
 }) {
+  const station = stations[mountName];
+  const objectives = research ?? (station && {steps:matterGoals(station[0],value), close:station[1]});
   const canvas = useRef(null);
   const latest = useRef({ value, change });
   latest.current = { value, change };
@@ -102,9 +115,10 @@ export function Matter3DShell({
       {fallback ? (
         <SceneRetry onRetry={() => setFallback(false)} />
       ) : (
-        <div className="air-scale-surface">
+        <div className={objectives?'air-scale-surface research-scene':'air-scale-surface'}>
           <canvas
             ref={canvas}
+            data-station={station?.[0]}
             data-studio={studioQuest}
             data-semester-lab={/^mount(Materials|Properties|SolidLiquid|AirCup|DesignBox|Earth|SaltWater|CoastTerrain|Tides|Mudflat|Sound|Health|G4(?:Mag|Water|Bio|Land))/.test(mountName) ? 'second' : undefined}
             tabIndex={0}
@@ -121,9 +135,12 @@ export function Matter3DShell({
             }}
           />
           {studioQuest && <span className="studio-pin" aria-hidden="true" hidden>!</span>}
-          {badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{grip?.held && handMode==='grab' ? badge+' · '+grip.cm+' cm' : badge}</span>}
+          {!objectives && badge && <span className={`lab-3d-badge is-${handMode}`} aria-hidden="true">{grip?.held && handMode==='grab' ? badge+' · '+grip.cm+' cm' : badge}</span>}
           {showLiveReading !== 'below' && phase === 'ready' && liveReading && <p className="lab-3d-live-reading">{liveReading}</p>}
-          {phase === 'ready' && (
+          {objectives && <ResearchStrip steps={objectives.steps} controls={controlsRef}
+            closeLabel={objectives.close} resetLabel={resetLabel} badge={badge}
+            resetTitle={objectives.resetTitle??'지금 실험의 기구와 측정 기록을 처음으로 되돌려요'}/>}
+          {!objectives && phase === 'ready' && (
             <div className="lab-3d-overlay-btns">
               <button type="button" className="lab-3d-reset-cam" onClick={() => {controlsRef.current?.resetApparatus?.();if(studioQuest){setTrace([]);controlsRef.current?.resetCamera?.();canvas.current?.dispatchEvent(new Event('studio-reset'));}}}>
                 {resetLabel}
@@ -147,6 +164,7 @@ export function Matter3DShell({
           <summary>기구 다루는 법</summary>
           <ul>
             {guideItems.map((item) => <li key={item}>{item}</li>)}
+            {station && <li>기구를 잡은 채 <code>Esc</code>를 누르면 잡기 전으로 돌아가요. 확대를 여러 번 누르면 다음 부분이 보여요. 처음 자리로를 누르면 이번 실험의 기구와 기록이 초기화돼요.</li>}
             {['mountDesignBox3D','mountProperties3D'].includes(mountName) && <li>잡은 부품을 휠로 돌리고 Shift와 휠로 높이를 조절해요. 두 번째 손가락을 좌우나 위아래로 끌어도 돼요.</li>}
             {['mountSolidLiquid3D','mountAirCup3D'].includes(mountName) && <li>그릇 몸통을 잡고 Shift와 휠로 앞뒤 위치를 맞춰요. 두 번째 손가락으로도 좌우로 기울이고 앞뒤로 움직일 수 있어요.</li>}
             <li><strong>시점 바꾸기</strong>: 빈 곳 왼쪽 드래그로 회전, 오른쪽 드래그로 이동, 휠로 확대·축소, <code>R</code>로 초기화해요.</li>
@@ -231,8 +249,8 @@ export function MatterMaterials3DLab({ value = {}, change }) {
       )}
       guideItems={[
         '시편을 턱 사이에 놓고 금색 손잡이를 오른쪽으로 끌어 나사를 조이세요. 왼쪽으로 풀면 꺼낼 수 있어요.',
-        '저울에는 한 번에 하나씩 놓아요. 노란 단추는 현재 질량을 0으로 맞춰요. 망치 머리가 표본에 닿아야 울려요. 잡은 채 휠로 돌리고 Shift와 휠로 높이를 바꾸세요. 두 번째 손가락으로도 좌우 회전과 높이 조절이 돼요.',
-        '시편을 오른쪽 전자저울 접시에 올려놓으면 무게(g)가 표시돼요.',
+        '저울에는 한 번에 하나씩 놓아요. 자석을 시편에 직접 대세요. 노란 단추는 현재 질량을 0으로 맞춰요. 망치 머리가 표본에 닿아야 울려요. 잡은 채 휠로 돌리고 Shift와 휠로 높이를 바꾸세요. 두 번째 손가락으로도 좌우 회전과 높이 조절이 돼요.',
+        '시편 한 개를 전자저울 접시 위에 놓고 질량(g) 표시가 멈출 때까지 기다리세요.',
         '막대자석을 들어 시편 가까이에 가져가면 철 시편만 부드럽게 끌려와 자석 아래에 착 달라붙어 함께 들어 올려져요. (철 시편을 직접 잡거나 "자석 떼기"로 떼어낼 수 있어요)',
         '전자저울과 자석 증거를 모두 모은 뒤 위쪽 재료 버튼으로 표본의 물질 이름을 판별하세요.',
       ]}
@@ -240,7 +258,7 @@ export function MatterMaterials3DLab({ value = {}, change }) {
         { label: '전자저울 영점', value: value.tareGrams ? `기준 ${value.tareGrams} g · 빈 저울의 노란 단추를 누르세요` : '0 g' },
         { label: '판별 완료', value: `${doneCount} / 4종` },
         { label: '고정·소리 시험대', value: clampIdx >= 0 ? `표본 ${specCodes[clampIdx]} ${value.tightened?'고정됨':value.screwTravel>.1?'조이는 중':'나사 풀림'}` : '비어 있음' },
-        { label: `표본 ${specCodes[selIdx]} 무게`, value: selEv.mass != null ? `${selEv.mass} g` : '저울 측정 필요' },
+        { label: `표본 ${specCodes[selIdx]} 질량`, value: selEv.mass != null ? `${selEv.mass} g` : '저울 측정 필요' },
         { label: `표본 ${specCodes[selIdx]} 자석`, value: selEv.magnet == null ? '자석 검사 필요' : selEv.magnet ? '붙음 (철)' : '안 붙음' },
         { label: `표본 ${specCodes[selIdx]} 소리`, value: selEv.sound ? '두드림 확인 완료' : '망치로 두드려 보기' },
       ]}
@@ -264,14 +282,14 @@ export function MatterProperties3DLab({ value = {}, change }) {
       guideItems={[
         '나무·유리·고무·철 시편을 잡아 왼쪽 클램프 시험대에 놓으면 자동으로 고정돼요.',
         '손전등을 시편 앞에 대면 뒤쪽 "과학" 글씨가 비쳐 보이는지 확인할 수 있어요.',
-        '황동 추를 고정한 쪽과 시편 끝에 각각 올려 비교해 보세요. 끝에 올리면 고무가 실제로 휘어지고, 쇠못을 그으면 긁힘 여부를 확인할 수 있어요.',
+        '황동 추를 고정한 쪽과 시편 끝에 번갈아 놓고 휘는 정도를 비교해요. 추를 치운 뒤 쇠못 끝을 시편 위에 대고 좌우로 그어 보세요.',
         '시편을 오른쪽 투명 물 수조 위로 들어 떨어뜨리면 부력 법칙에 따라 나무는 뜨고 나머지는 가라앉아요.',
       ]}
       logItems={MATTER_SPECIMENS.map((m) => {
         const t = tested[m.id] || {};
         return {
           label: `${m.label} 시험 기록`,
-          value: `빛 ${t.light ?? '-'} · 굽힘 ${t.bend ?? '-'} · 긁힘 ${t.scratch ?? '-'} · 물 ${t.water ?? '-'}`,
+          value: `빛 ${t.light ?? '-'} · 굽힘 ${t.bend ?? '-'} · ${t.scratch ?? '긁힘 미측정'} · 물 ${t.water ?? '-'}`,
         };
       }).concat([{ label: '완료한 시험 수', value: `${totalChecks}건 (두 재료 이상으로 네 가지 시험을 모두 해 보세요)` }])}
     />
@@ -335,15 +353,15 @@ export function AirCup3DLab({ value = {}, change }) {
       loadingText="3D 수조와 거꾸로 세운 컵을 불러오는 중..."
       value={value}
       change={change}
-      defaultHint="마른 종이를 수조보다 높이 들어 올린 뒤 컵 입구로 옮기세요. 컵을 똑바로 물에 넣고 꺼낸 다음 다시 넣어 금색 손잡이로 기울이세요."
+      defaultHint="빈 컵도 담가 보세요. 기록하려면 종이를 수조 위로 들어 컵 아래에서 넣고, 똑바로 담글 때와 기울일 때를 비교해요."
       toolbar={(controlsRef) => (
         <div className="story-controls-row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <label className="story-slider-row" style={{ margin: 0, flex: '1 1 220px' }}>
             <span>컵 기울기</span>
             <input
               type="range"
-              min={-45}
-              max={45}
+              min={-48}
+              max={48}
               step={1}
               value={angle}
               onChange={(e) => controlsRef.current?.setAngle?.(Number(e.target.value))}
@@ -359,13 +377,15 @@ export function AirCup3DLab({ value = {}, change }) {
         </div>
       )}
       guideItems={[
-        '투명한 컵을 3D 손으로 잡고 수직(0°) 상태로 수조 물속 끝까지 눌러 넣었다 꺼내 보세요. 갇힌 공기 덕분에 컵 안 종이가 젖지 않아요.',
+        '빈 컵도 자유롭게 담가 기포를 관찰할 수 있어요. 종이를 넣을 때는 컵 입구를 물 밖으로 올린 뒤 아래에서 밀어 넣으세요.',
+        '마른 종이를 넣은 뒤 똑바로 담그거나 기울이고 물 밖으로 꺼내면 한 번의 관찰이 끝나요. 순서는 자유예요.',
         '금색 손잡이를 위아래로 끌어 보세요. 컵을 잡은 채 마우스 휠을 굴리거나 위쪽 기울기 슬라이더로 물속에서 컵을 기울이면 공기 방울이 올라오며 물이 들어차 종이가 젖어요.',
         '종이가 젖으면 "새 종이 꺼내기"를 누르고 종이를 직접 넣어 다시 실험하세요.',
       ]}
       logItems={[
         { label: '컵 기울기', value: `${angle}°` },
-        { label: '컵 속 공기 비율', value: `${value.airPct ?? 100}%` },
+        { label: '컵 속 공기 부피 비율', value: `${value.airPct ?? 100}%` },
+        { label: '관찰한 가장 작은 공기 부피', value: value.minimumAirPct==null ? '물속에 담가 보세요' : value.minimumAirPct+'% (처음 100%)' },
         { label: '컵 속 종이 상태', value: value.spoiled ? '젖음 · 새 종이 필요' : !value.paperInstalled ? '넣기 전' : value.wet ? '물에 젖음' : '마른 상태' },
         {
           label: '완료한 실험',
@@ -421,6 +441,7 @@ export function MatterDesign3DLab({ value = {}, change }) {
       logItems={[
         { label: '장착한 창문', value: `${winLabel}${value.windowId ? (value.transparent ? ' (안이 보임 ✓)' : ' (불투명)') : ''}` },
         { label: '장착한 받침', value: footLabel },
+        { label: '미끄러지기 시작하는 각도', value:value.footId ? '약 '+value.criticalDeg+'° (마찰 모형)' : '받침을 끼워 보세요' },
         { label: '경사 시험 결과', value: `${rampDeg}° · ${(value.displacementCm ?? value.slidCm ?? 0) > 5 ? `출발점에서 ${value.displacementCm ?? value.slidCm} cm 이동` : value.testedSlide ? '안정적으로 고정' : '시험 전 또는 관찰 중'}` },
       ]}
     />
