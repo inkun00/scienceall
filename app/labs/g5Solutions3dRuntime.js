@@ -1,3 +1,6 @@
+import { solutionLevel, drainExcess } from '../physics/g5SolutionVolume.js';
+import { liveInstrument } from './benchTools.js';
+import { mountSolutionKit } from './g5SolutionKit.js';
 import { experimentLoop, moving } from './experimentLoop.js';
 import { sweepGrip, rememberPose } from './gripSweep.js';
 import { waterJet } from './waterFlow3d.js';
@@ -6,7 +9,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mountHeaterPhysics, turnDial, dialPlane, dialTemperature, dialGrip, mountDialDisplay } from './g5SolutionHeater.js';
 import * as s from '../physics/g5Term1BUnit3d.js';
-import { beadDensity, beadHeight, brineLevel, beadAtRest, initialWater,
+import { beadDensity, beadHeight, beadAtRest, initialWater,
   brineReading, validBrineBaseline, validDilution } from '../physics/g5BrineEvidence.js';
 import { stirSample, sameStirSample, validScaleReading, soluteSampleStatus, validSoluteReading } from '../physics/g5StirEvidence.js';
 import { solutionsVersion, plateTransfer, airLoss, validTemperature,
@@ -25,7 +28,7 @@ const inventory = water => ({water,salt:0,sugar:0,dissolved:{salt:0,sugar:0},sti
 const remaining = (b,k) => b[k]-b.dissolved[k];
 const residue = b => remaining(b,'salt')+remaining(b,'sugar');
 const validPoint = p => p && [p.x,p.y,p.z].every(Number.isFinite);
-const warning = '비커가 넘쳤어요! 비커 비우기로 초기화하세요';
+const warning = '비커가 넘쳤어요. 시료를 새로 준비하세요.';
 const sourceCapacity=160, barrelCapacity=40;
 // Snap the endpoints to absorb Rapier's single-precision position error.
 const chamberVolume=x=>x<=.7801?0:x>=1.1999?barrelCapacity:(x-.78)*barrelCapacity/.42;
@@ -55,11 +58,14 @@ export async function createSolutionsApparatus(q,options={}) {
   }
   centers.forEach((x,i)=>{
     const home=v(x,platform ? .203 : .085,-.2);
-    if (!platform) {
+    if (q==='concentration') {
       vessels.push({...physics.addHollowVessel(x,home.y,home.z,.285,.51,.02,20),home});
       return;
     }
-    const item=body('Beaker'+i,home,cylinder(.02,.285).setTranslation(0,.01,0),{mass:.45,lockRotations:true});
+    // The paired beakers have a thin silicone base, and can trade places.
+    const h=platform?.02:.027;
+    const item=body('Beaker'+i,home,cylinder(h,.285).setTranslation(0,.02-h/2,0),
+      {mass:paired?.95:.45,lockRotations:true,linearDamping:paired?11:1.6});
     const walls=[];
     for (let j=0;j<20;j++) {
       const a=j*Math.PI/10;
@@ -93,17 +99,33 @@ export async function createSolutionsApparatus(q,options={}) {
   if (items.Piston) items.Piston.body.setEnabledTranslations(true,false,false,true);
   const base=i=>vessels[i].body?.translation()??vessels[i].home;
   const inside=(p,margin=0)=>vessels.findIndex((_,i)=>Math.hypot(p.x-base(i).x,p.z-base(i).z)<.265-margin);
-  const level=i=>q==='compare'?s.surface:base(i).y+(q==='concentration' ? brineLevel(state.beakers[i].water):.27);
+  const level=i=>base(i).y+(q==='compare'?.405:solutionLevel(q,state.beakers[i],state.waterTemp));
   const fullCup=q==='temperature'?68:q==='solute-type'?50:q==='dissolve'?24:60;
   const pouring=()=>state.particles.length>0 || (cup(state.held) && state.cups[state.held]>0 &&
     Math.abs(items[state.held].tilt)>38*rad);
-  const complete=()=>state.saved.comparisonStatus==='ready' && state.saved.entries.every(Boolean);
+  function complete(){
+    if(state.overflow+state.overflowSalt+state.overflowSugar>0){
+      state.saved.comparisonStatus='overflow';
+      state.saved.observations.fill(null);state.saved.entries.fill('');
+      return false;
+    }
+    return state.saved.comparisonStatus==='ready' && state.saved.entries.every(Boolean);
+  }
+
+  function checkFill(i){
+    const out=drainExcess(q,state.beakers[i],state.waterTemp);
+    if(!out)return;
+    state.overflow+=out.water;state.overflowSalt+=out.salt;state.overflowSugar+=out.sugar;
+    state.runoff[i]+=out.water+out.salt+out.sugar;
+    state.runoffTime[i]=.27;
+  }
 
   function updateTemperature(dt) {
     const b=state.beakers[0], {observations,entries}=state.saved;
     const sample={water:b.water,sugar:b.sugar,temp:state.waterTemp,dissolved:b.dissolved.sugar};
     const i=Number(sample.temp>50);
     const target=i?80:20;
+    state.saved.plateContact=state.onHotplate;
     const settledPlate=state.onHotplate && Math.abs(state.setpoint-target)<.01 &&
       Math.abs(state.hotplateTemp-target)<.03;
     const steady=dt>0 && !pouring() && state.held!=='Beaker0' &&
@@ -172,6 +194,7 @@ export async function createSolutionsApparatus(q,options={}) {
     let status;
     if (pending) status='pouring';
     else if (b.salt>0) status='mixed';
+    else if (state.scaleBlocked) status='obstructed';
     else if (!readings[0]) status=b.sugar>0?'baseline':'scale';
     else if (b.sugar<10) status='dose';
     else if (readings[2]) status='ready';
@@ -208,7 +231,7 @@ export async function createSolutionsApparatus(q,options={}) {
       beakers:state.beakers.map(b=>({...b,stirSample:b.stirSample&&{...b.stirSample},dissolved:{...b.dissolved},mixed:{...b.mixed}})),setpoint:state.setpoint,
       hotplateTemp:state.hotplateTemp,spilledGrams:state.spilledGrams,overflow:state.overflow,injected:state.injected,
       ...(items.Piston && {sourceWater:state.sourceWater,barrelWater:state.barrelWater}),
-      overflowSalt:state.overflowSalt,spills:state.spills.map(p=>({...p})),particles:state.particles.map(p=>({...p}))};
+      overflowSalt:state.overflowSalt,overflowSugar:state.overflowSugar,runoff:[...state.runoff],spills:state.spills.map(p=>({...p})),particles:state.particles.map(p=>({...p}))};
     const signature=JSON.stringify(snapshot,(_,x)=>typeof x==='number'?Math.round(x*1000)/1000:x);
     if (force || signature!==lastPublished) options.onChange(snapshot);
     lastPublished=signature;
@@ -237,7 +260,9 @@ export async function createSolutionsApparatus(q,options={}) {
     });
     state={saved:log,beakers,cups:{},held:null,waterTemp:log.temp,hotplateTemp:saved?.hotplateTemp??log.temp,
       setpoint:saved?.setpoint??log.temp,onHotplate:false,onScale:false,scaleGrams:0,spilledGrams:saved?.spilledGrams??0,
-      overflowSalt:saved?.overflowSalt??0,
+      overflowSalt:saved?.overflowSalt??0,overflowSugar:saved?.overflowSugar??0,
+      runoff:centers.map((_,i)=>saved?.runoff?.[i]??(i?0:(saved?.overflow??0)+(saved?.overflowSalt??0))),
+      runoffTime:centers.map(()=>0),stirSpeed:centers.map(()=>0),scaleBlocked:false,
       overflow:saved?.overflow??0,injected:saved?.injected??0,particles:(saved?.particles??[]).map(p=>({...p})),
       spills:(saved?.spills??[]).map(p=>({...p})),stream:0,depth:0};
     for (const [id,item] of Object.entries(items)) {
@@ -254,7 +279,7 @@ export async function createSolutionsApparatus(q,options={}) {
       if (cup(id)) state.cups[id]=saved?.cups?.[id]??Math.max(0,fullCup-beakers.reduce((n,b)=>n+b[id.toLowerCase()],0));
     }
     if (items.Piston) restoreSyringe(saved);
-    target=null; stroke=null; publishTime=0; serial=0;
+    target=null; rollback=null;passengers=[];stroke=null; publishTime=0; serial=0;
     temperatureDwell.reset();
     scaleDwell.reset(); floatDwells.forEach(d=>d.reset());
     world.propagateModifiedBodyPositionsToColliders();
@@ -266,12 +291,12 @@ export async function createSolutionsApparatus(q,options={}) {
     if (q==='concentration') updateConcentration(0);
     publish(true);
   }
-  let rollback;
+  let rollback,passengers=[];
   function release(cancelled=false) {
-    const saveStroke=state.held==='Piston';
+    const saveStroke=state.held;
     if (state.held) physics.pullBodyToward(items[state.held].body,null);
     if(cancelled)rollback?.();
-    rollback=null;
+    rollback=null;passengers=[];
     state.held=null; target=null; stroke=null;
     if (saveStroke) publish(true);
   }
@@ -279,13 +304,20 @@ export async function createSolutionsApparatus(q,options={}) {
     if (!items[id] || id==='Bead') return false;
     release();
     const restore=rememberPose(items[id].body), {tilt}=items[id], temp=state.setpoint;
+    // Keep a mobile float and its vessel together through fast pointer
+    // sweeps, leaving the force solver to settle the final relative pose.
+    if(id.startsWith('Beaker') && items.Float){
+      const i=Number(id.at(-1)),p=items.Float.body.translation();
+      if(inside(p,.04)===i && p.y-.21<level(i) && p.y>base(i).y)passengers=[items.Float.body];
+    }
+    const restoreContents=passengers.map(rememberPose);
     rollback=()=>{
       if(id==='Heat')setHeat(temp);
       // Liquid already delivered by a plunger stays in its receiver.
-      else if(id!=='Piston'){restore();items[id].tilt=tilt;}
+      else if(id!=='Piston'){restore();for(const reset of restoreContents)reset();items[id].tilt=tilt;}
     };
     state.held=id; target=v().copy(items[id].body.translation());
-    if (cup(id)) items[id].tilt=0;
+    if(cup(id))items[id].tilt=0;
     return true;
   }
   function move(p) {
@@ -295,7 +327,14 @@ export async function createSolutionsApparatus(q,options={}) {
     }
     if (state.held && validPoint(p)) {
       target=physics.clampToBounds(p,.035);
-      if(options.directGrip && state.held!=='Piston')sweepGrip(physics,items[state.held].body,target);
+      if(state.held.startsWith('Beaker')){
+        target.x=s.clamp(target.x,bounds.xMin+.31,bounds.xMax-.30);
+        target.z=s.clamp(target.z,bounds.zMin+.30,bounds.zMax-.30);
+      }
+      // A moving vessel and a tool can close the gap in a single
+      // physics tick. Sweep their shapes even for non-pointer controls.
+      if((options.directGrip || paired) && state.held!=='Piston')
+        sweepGrip(physics,items[state.held].body,target,passengers);
     }
   }
   function setTilt(id,angle) {
@@ -373,13 +412,7 @@ export async function createSolutionsApparatus(q,options={}) {
     state.injected+=dose; state.stream=Math.max(dose>.001 ? .18 : 0,state.stream-dt);
     const b=state.beakers[0];
     b.water+=dose;
-    if (b.water>175) {
-      // The level tracks water. A well-mixed spill takes the same fraction
-      // of the dissolved salt, leaving grains at the bottom in the beaker.
-      const water=b.water-175, salt=b.dissolved.salt*water/b.water;
-      state.overflow+=water; state.overflowSalt+=salt;
-      b.water=175; b.salt-=salt; b.dissolved.salt-=salt;
-    }
+    if(dose)checkFill(0);
     return dose;
   }
   const beadDwell=createDwellTracker(.4);
@@ -422,7 +455,17 @@ export async function createSolutionsApparatus(q,options={}) {
     const b=state.beakers[0];
     if (platform) {
       const supported=physics.isSupportedOn(items.Beaker0,support);
-      const settled=scaleDwell.update(supported && state.held!=='Beaker0',dt).settled;
+      // Tared readings are valid only for the supported vessel. A rod
+      // displaces water and a tool pressing on the pan alters the load.
+      state.scaleBlocked=false;
+      if(q==='dissolve' && supported){
+        const rb=items.Rod.body;
+        const tip=v(0,0,-.21).applyQuaternion(rb.rotation()).add(rb.translation());
+        state.scaleBlocked=inside(tip)===0 && tip.y<=level(0) ||
+          ['Sugar','Rod'].some(id=>[support,vessels[0].floor,...vessels[0].walls].some(c=>
+            physics.hasContact(items[id].collider,c)));
+      }
+      const settled=scaleDwell.update(supported && state.held!=='Beaker0' && !state.scaleBlocked,dt).settled;
       state.onScale=q==='dissolve' && settled;
       state.scaleGrams=state.onScale?b.water+b.sugar:0;
       state.onHotplate=q==='temperature' && supported;
@@ -435,9 +478,10 @@ export async function createSolutionsApparatus(q,options={}) {
     if (q==='concentration') syringe(dt);
     const rod=items.Rod?.body;
     if (rod) rodMotion(dt);
-    state.beakers.forEach(b=>{
+    state.beakers.forEach((b,i)=>{
       if (rod) checkStirSample(b);
       const speed=stroke?.b===b?stroke.speed:0;
+      state.stirSpeed[i]=Math.min(3,speed);
       if (b.salt+b.sugar>0) b.stirred+=speed*dt;
       for (const k of kinds) {
         if (b[k]>0) b.mixed[k]+=speed*dt;
@@ -445,6 +489,7 @@ export async function createSolutionsApparatus(q,options={}) {
         const rate=rod?1.8*(.08+1.8*speed):1.4;
         b.dissolved[k]+=(equilibrium-b.dissolved[k])*(1-Math.exp(-rate*dt));
       }
+      checkFill(i);
     });
     if (q==='solute-type') updateSoluteComparison();
     if (q==='dissolve') updateDissolve();
@@ -459,7 +504,7 @@ export async function createSolutionsApparatus(q,options={}) {
     state.depth=depth;
     if (depth>0 && p.y>base(i).y) {
       const b=state.beakers[i],rho=s.brineDensity(s.concentration(b.water,b.dissolved.salt));
-      const force=compare?s.buoyancy(p.y,rho,mass):mass*9.81*rho*depth/(beadDensity*height);
+      const force=compare?s.buoyancy(s.surface+p.y-level(i),rho,mass):mass*9.81*rho*depth/(beadDensity*height);
       // Quadratic drag lets a nearly neutral bead rise slowly. Damp its
       // oscillations more strongly once it reaches the surface.
       const drag=compare?5:depth<height?12:20*Math.abs(vel.y);
@@ -474,7 +519,7 @@ export async function createSolutionsApparatus(q,options={}) {
       // Contact manifolds may linger after the float bounces off the bottom.
       // Check clearance using the cylinder's extent at its current tilt.
       const axis=v(0,1,0).applyQuaternion(rb.rotation()), tilt=Math.hypot(axis.x,axis.z);
-      const steady=i>=0 && !state.held && rb.isDynamic() && validFloat(sample,state.beakers[i],i) &&
+      const steady=i>=0 && !state.held && v().copy(vessels[i].body.linvel()).length()<.005 && rb.isDynamic() && validFloat(sample,state.beakers[i],i) &&
         v().copy(vel).length()<.002 && v().copy(rb.angvel()).length()<.02 &&
         axis.y>.9999 && inside(p,floatRadius+tilt*height/2+.002)===i &&
         p.y-height/2-tilt*floatRadius>base(i).y+.022;
@@ -489,6 +534,7 @@ export async function createSolutionsApparatus(q,options={}) {
   function step(dt=STEP) {
     const wasReady=state.saved.ready;
     physics.stepFixed(dt,seconds=>{
+      for(let i=0;i<state.runoffTime.length;i++)state.runoffTime[i]=Math.max(0,state.runoffTime[i]-seconds);
       driveTools(); grains(seconds);
       if (q!=='compare') chemistry(seconds);
       if (items.Bead || items.Float) flotation(seconds);
@@ -504,6 +550,18 @@ export async function createSolutionsApparatus(q,options={}) {
     if (publishTime>=.3 || state.saved.ready!==wasReady) {publishTime=0; publish();}
     return state;
   }
+  function replaceSample(i){
+    if(q!=='solute-type' || ![0,1].includes(i) || state.held || state.particles.length)return false;
+    state.beakers[i]=inventory(100);
+    checkStirSample(state.beakers[i]);
+    state.runoff[i]=state.runoffTime[i]=0;
+    if(!state.runoff.some(Boolean)){
+      state.overflow=state.overflowSalt=state.overflowSugar=0;
+    }
+    updateSoluteComparison();
+    publish(true);
+    return true;
+  }
   function refill() {
     for (const id of Object.keys(state.cups)) state.cups[id]=fullCup;
     publish(true);
@@ -515,18 +573,21 @@ export async function createSolutionsApparatus(q,options={}) {
       body.setTranslation(home,true); body.setLinvel(v(),true);
     }
     world.propagateModifiedBodyPositionsToColliders();
-    state.beakers[0]=inventory(100); state.overflow=0; state.overflowSalt=0; state.injected=0; state.stream=0;
+    state.beakers[0]=inventory(100); state.overflow=0; state.overflowSalt=0; state.overflowSugar=0;
+    state.runoff.fill(0);state.runoffTime.fill(0); state.injected=0; state.stream=0;
     restoreSyringe();
     state.particles.length=0; state.saved={...s.record(q),observations:[null,null]};
     state.spilledGrams=0; state.spills.length=0; updateConcentration(0); refill();
   }
   reset(options.initialValue);
   function busy(){
-    if(state.particles.length || state.stream>0 || state.held)return true;
+    if(state.particles.length || state.stream>0 || state.held || state.runoffTime.some(v=>v>0))return true;
     if(q==='concentration' && state.saved.comparisonStatus==='settling')return true;
+    if(q==='dissolve' && !state.onScale && !state.scaleBlocked && physics.isSupportedOn(items.Beaker0,support))return true;
     if(q==='compare' && state.depth>0){
       const rb=items.Float.body, i=inside(rb.translation(),floatRadius+.002);
-      if(i>=0 && !state.saved.observations[i])return true;
+      if(i>=0 && !state.saved.observations[i] && rb.translation().y>base(i).y+.22 &&
+        v(0,1,0).applyQuaternion(rb.rotation()).y>.98)return true;
     }
     if(q==='temperature' && (Math.abs(state.setpoint-state.hotplateTemp)>.005 ||
       Math.abs((state.onHotplate ? plateTransfer*(state.hotplateTemp-state.waterTemp)-airLoss*(state.waterTemp-20)
@@ -535,7 +596,7 @@ export async function createSolutionsApparatus(q,options={}) {
       Math.abs(b.dissolved[k]-Math.min(b[k],s.capacity(k,b.water,state.waterTemp)))>.0001));
   }
   return {physics,items,vessels,base,level,inside,busy,get state(){return state;},step,grab,move,release,setTilt,setHeat,
-    refill,rinseBeaker,reset,fullCup,dispose:physics.dispose};
+    refill,rinseBeaker,replaceSample,reset,fullCup,dispose:physics.dispose};
 }
 
 // The fixed tubing and its outlet anchor are part of the model.
@@ -546,7 +607,7 @@ function createDelivery(node,mesh,effects,bag) {
   const wet={transparent:true,depthWrite:false,roughness:.16,opacity:.66};
   const jet=waterJet(effects,'Hose',bag), spill=waterJet(effects,'Overflow',bag);
   const puddle=mesh(new THREE.CylinderGeometry(1,1,.004,40),0x66bdd4,wet);
-  puddle.position.set(.19,floorY+.004,-.11);
+  puddle.position.set(-.31,floorY+.004,-.20);
   return (state,level,now)=>{
     source.visible=state.sourceWater>.0001;
     source.scale.y=state.sourceWater/sourceCapacity;
@@ -559,10 +620,10 @@ function createDelivery(node,mesh,effects,bag) {
     const fraction=state.stream/.18;
     const head=level+(outlet.y-level)*(1-(1-fraction)**2);
     jet(fraction>0?v(outlet.x,head,outlet.z):null,level,now/1000,.013*Math.sqrt(fraction));
-    const overflowing=state.overflow>0 && fraction>0;
-    spill(overflowing?v(.26,.595,-.058):null,floorY+.007,now/1000,.014*Math.sqrt(fraction));
+    const overflowing=state.runoffTime[0]>0;
+    spill(overflowing?v(-.327,.593,-.20):null,floorY+.007,now/1000,.019*Math.sqrt(state.runoffTime[0]/.27));
     puddle.visible=state.overflow>0;
-    const r=Math.min(.6,.29+state.overflow*.012);
+    const r=Math.min(.45,.114+Math.sqrt(state.overflow)*.048);
     puddle.scale.set(r,1,r*.8);
   };
 }
@@ -570,7 +631,8 @@ function createDelivery(node,mesh,effects,bag) {
 async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-sol-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.31,.06,-.86),v(1.31,1.20,.75)),
-    {direction:v(.12,3.4,6.5),fov:24,padding:1.01,minZoom:.35,maxPolar:1.565});
+    {direction:v(.12,3.4,6.5),fov:27,padding:1.04,minZoom:.124,minPolar:.001,maxPolar:1.57,
+      minAzimuth:-Math.PI,maxAzimuth:Math.PI,station:true});
   const lab=await createSolutionsApparatus(q,{...options,directGrip:true});
   const bag=createResourceBag(),effects=new THREE.Group(),nodes=new Map(),targets=[],highlights={};
   bench.scene.add(model,effects);
@@ -603,6 +665,8 @@ async function mount(canvas,q,options={}) {
     const part=new THREE.Mesh(bag.track(geometry),material);
     effects.add(part); return part;
   }
+  const readout=liveInstrument(canvas);
+  const kit=mountSolutionKit({q,node,bench,lab,bag,effects});
   const dialDisplay=q==='temperature' && mountDialDisplay(node('HeatDisplay'),bag);
   if (dialDisplay) bench.preparePart(node('HeatScale'),'Heat',targets,highlights);
   bench.preparePart(model,null,targets,highlights);
@@ -622,13 +686,13 @@ async function mount(canvas,q,options={}) {
   const crystals=new THREE.InstancedMesh(grainGeometry,grainMaterial,420);
   crystals.frustumCulled=false; effects.add(crystals); bag.track(crystals);
   const matrix=new THREE.Matrix4();
-  const [,guide]=s.lessons[q];
   const board=bench.createWallBoard(0,.80,-.91,2.48,.42);
   if (q==='compare') {
-    for (let cm=15; cm<=40; cm+=5) {
+    for (let cm=10; cm<=40; cm+=5) {
       const label=printOn(node('Float'),
-        new THREE.CylinderGeometry(.042,.042,.034,16,1,true,-.24,1.26),'#172f43',1.56);
-      label.mesh.position.y=.01*cm-.232;
+        new THREE.CylinderGeometry(.043,.043,.023,16,1,true,-.092,1.20),'#172f43',1.92);
+      label.mesh.name='FloatValue'+cm;
+      label.mesh.position.y=node('Mark'+cm).position.y;
       label.update(String(cm));
     }
   }
@@ -640,11 +704,23 @@ async function mount(canvas,q,options={}) {
   const scale=q==='dissolve' && printOn(node('BalanceFace'),
     new THREE.PlaneGeometry(.39,.088),'#112c30',4.43,'monospace');
   if (scale) scale.mesh.position.z=.009;
-  if (q==='compare') ['묽은 소금물 · 2 %','진한 소금물 · 24 %'].forEach((text,i)=>
-    bench.createPlaque(text,'#27545e',lab.base(i).x,.12,.20,.57,.10,-1));
+  let view=0,assist=true,examine=null;
+  const free=(part)=>part!=='Heat' && part!=='Piston';
+  function shiftHeight(dy){
+    if(!drag || !free(drag.part))return;
+    drag.manualHeight=true;
+    drag.goal.y=s.clamp(drag.goal.y-dy*.004,.10,1.38);
+    lab.move(drag.goal);
+  }
+  function twist(delta){
+    if(!drag || !cup(drag.part))return;
+    drag.manualTilt=true;
+    lab.setTilt(drag.part,lab.items[drag.part].tilt+delta);
+  }
   let scaleText='',lastReading='',drag=null,previous;
   const plane=new THREE.Plane(),hit=v();
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
+    rollback:true,
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     // Accept a fingertip just beside a thin tool, only if it missed every
     // visible target. Keep the tolerance in screen pixels as the camera zooms.
@@ -660,13 +736,24 @@ async function mount(canvas,q,options={}) {
       if (Math.hypot(delta.x*rect.width/2,delta.y*rect.height/2)<=12)
         return {part,point};
     },
-    onItemDown({part,point}) {
+    onItemDown({part,point},ray) {
+      // The cylinder wall is transparent. Reach the rod or hydrometer
+      // through it instead of dragging the whole sample accidentally.
+      if(part.startsWith('Beaker')){
+        const hit=ray.intersectObjects(targets,false).find(h=>{
+          const id=h.object.userData.part;
+          return (id==='Rod' || id==='Float') && lab.inside(node(id).position)===Number(part.at(-1));
+        });
+        if(hit){part=hit.object.userData.part;point=hit.point;}
+      }
       if (!lab.grab(part)) return {mode:'orbit',cursor:'orbit'};
+      options.onHint?.('');
+      examine=null;
       const origin=v().copy(lab.items[part].body.translation());
       plane.setFromNormalAndCoplanarPoint(up,point);
-      drag={part,offset:origin.clone().sub(point),goal:origin.clone(),manualTilt:false,manualHeight:false};
+      drag={part,offset:origin.clone().sub(point),goal:origin.clone(),manualTilt:!assist,manualHeight:false};
       if (!['Piston','Heat'].includes(part)) {
-        drag.goal.y=part==='Beaker0' ? .42 : .98;
+        drag.goal.y=part.startsWith('Beaker') ? .42 : .98;
         lab.move(drag.goal);
       }
     },
@@ -677,7 +764,8 @@ async function mount(canvas,q,options={}) {
         if (ray.ray.intersectPlane(dialPlane,hit)) lab.move(hit);
         return;
       }
-      if (e.altKey) {drag.manualHeight=true; goal.y=s.clamp(goal.y-dy*.004,.10,1.38);}
+      if(e.altKey && free(part))return shiftHeight(dy);
+      if(e.shiftKey && cup(part))return twist(dx*.013);
       else if (ray.ray.intersectPlane(plane,hit)) {
         goal.x=hit.x+drag.offset.x; goal.z=hit.z+drag.offset.z;
         const i=lab.inside(goal,.08);
@@ -688,11 +776,23 @@ async function mount(canvas,q,options={}) {
       }
       lab.move(goal);
     },
-    onTilt(sign) {
-      if (!drag || !cup(drag.part)) return;
-      drag.manualTilt=true; lab.setTilt(drag.part,lab.items[drag.part].tilt+sign*8*rad);
+    onItemAdjust(dx,dy){
+      if(!drag)return;
+      if(Math.abs(dy)>0)shiftHeight(dy);
+      if(Math.abs(dx)>0)twist(dx*.017);
     },
-    onItemUp(cancelled){drag=null;lab.release(cancelled);bench.showHand(null);},
+    onTilt(sign,e) {
+      if(!drag)return;
+      if(cup(drag.part) && !(e.type==='keydown' && e.shiftKey))twist(sign*8*rad);
+      else shiftHeight(-sign*8);
+    },
+    onItemUp(cancelled){
+      const part=drag?.part;
+      drag=null;
+      lab.release(cancelled);bench.showHand(null);bench.setHighlights(highlights,null);
+      if(cancelled)options.onHint?.(part==='Piston'?'주사기를 멈췄어요. 이미 옮긴 물은 남아요.':
+        '기구를 잡기 전으로 되돌렸어요. 이미 부었거나 섞인 재료는 그대로예요.');
+    },
   });
   function render(now) {
     if (drag?.part==='Rod' && !drag.manualHeight) {
@@ -703,7 +803,8 @@ async function mount(canvas,q,options={}) {
       drag.goal.y=i>=0 && lab.inside(p,.08)===i && tip.y<-.995?lab.level(i)+.10:.98;
       lab.move(drag.goal);
     }
-    const state=lab.step((now-(previous??now))/1000); previous=now;
+    const dt=Math.min(.1,(now-(previous??now))/1000);
+    const state=lab.step(dt);previous=now;
     for (const [id,item] of Object.entries(lab.items))
       syncMeshFromBody(node(id),item.body);
     const b=state.beakers[0],pct=s.concentration(b.water,b.dissolved.salt);
@@ -718,41 +819,48 @@ async function mount(canvas,q,options={}) {
       if (count<420) crystals.setMatrixAt(count++,matrix.makeTranslation(p.x,p.y,p.z));
     }
     crystals.count=count; crystals.instanceMatrix.needsUpdate=true;
-    state.beakers.forEach((b,i)=>{
-      const n=residue(b)<.05?0:Math.ceil(30*Math.min(1,residue(b)/30));
-      for (let j=0;j<30;j++) {
-        const grain=node('Grain'+i+'_'+j);
-        if (grain) grain.visible=j<n;
-      }
-    });
+    kit.render(state,now,dt);
     let reading;
     if (scale) {
-      const mass=state.scaleGrams.toFixed(1)+' g';
+      const mass=state.scaleBlocked?'—':state.scaleGrams.toFixed(1)+' g';
       if (mass!==scaleText) {scale.update(mass);scaleText=mass;}
-      reading='저울 '+mass+' · 남은 설탕 '+residue(b).toFixed(1)+' g';
+      reading=(state.scaleBlocked?'저울 · 도구를 치우세요':'저울 '+mass)+' · 남은 설탕 '+residue(b).toFixed(1)+' g';
     } else if (q==='solute-type') {
-      reading=state.beakers.map((b,i)=>(i?'오른쪽':'왼쪽')+' 남은 양 '+residue(b).toFixed(1)+' g').join(' · ');
+      reading=state.beakers.map((b,i)=>(i?'B':'A')+' 남은 양 '+residue(b).toFixed(1)+' g').join(' · ');
     } else if (q==='temperature') {
       dialDisplay(state.setpoint);
       const mercury=node('Mercury');
       mercury.scale.y=.28+.005*(state.waterTemp-20); mercury.position.y=.08+mercury.scale.y/2;
       reading='가열판 '+state.hotplateTemp.toFixed(0)+' °C · 물 '+state.waterTemp.toFixed(1)+' °C · 남은 설탕 '+residue(b).toFixed(1)+' g';
     } else if (deliver) {
-      const liquid=node('Liquid0');
-      const height=lab.level(0)-lab.base(0).y;
-      liquid.scale.y=height-.02; liquid.position.y=.02+liquid.scale.y/2;
-      node('Surface0').position.y=height;
       deliver(state,lab.level(0),now);
       reading='소금 '+b.salt.toFixed(1)+' g · 물 '+b.water.toFixed(1)+' mL · '+pct.toFixed(1)+' %';
-    } else reading=state.depth>0?'현재 잠긴 길이 약 '+(100*state.depth).toFixed(1)+' cm':'빨대 비중계를 비커에 넣으세요';
+     } else {
+      const location=state.depth>0?lab.inside(lab.items.Float.body.translation(),.03):-1;
+      const label=i=>(i?'24':'2')+' %';
+      reading=location>=0?label(location)+' 비커 · 현재 약 '+(100*state.depth).toFixed(1)+' cm 잠김':'빨대 비중계를 비커에 넣으세요';
+      if(examine!=null && examine!==location){
+        const logged=state.saved.entries[examine];
+        reading=label(examine)+' 비커 · '+(logged?'기록 '+logged:'관찰 전')+
+          (location>=0?' · 현재 비중계는 '+label(location):' · 비중계는 밖에 있어요');
+      }
+    }
+    const onBoard=reading;
+    if (drag && free(drag.part)){
+      const tool=lab.items[drag.part];
+      const axis=up.clone().applyQuaternion(tool.body.rotation());
+      const angle=cup(drag.part)?' · 기울기 '+Math.round(Math.atan2(axis.x,axis.y)/rad)+'° · 컵 '+state.cups[drag.part].toFixed(1)+' g':'';
+      const height=Math.max(0,(node(drag.part).position.y-floorY)*100);
+      reading='높이 '+height.toFixed(1)+' cm'+angle+' · '+reading;
+    }
     if (reading!==lastReading) {
       lastReading=reading;
-      options.onLiveReading?.(reading);
+      readout(reading);
     }
-    const lines=[reading];
+    const lines=[onBoard];
     if (deliver) lines.push('급수 비커 '+state.sourceWater.toFixed(1)+' mL · 주사기 '+state.barrelWater.toFixed(1)+' mL');
     if (state.overflow>0) lines.push(warning);
-    if (q==='temperature' && state.saved.comparisonStatus==='dose' && b.sugar>0)
+    if (q==='temperature' && state.saved.comparisonStatus==='dose' && b.sugar>0 && !state.particles.length && !state.held)
       lines.push('설탕을 더 붓고 두 수온에서 다시 관찰하세요');
     if (state.saved.comparisonStatus==='bead') lines.push('컵을 옮긴 뒤 밀도 구슬을 관찰하세요');
     if (state.spilledGrams>.001) lines.push('쟁반에 흘린 양 '+state.spilledGrams.toFixed(1)+' g');
@@ -775,11 +883,34 @@ async function mount(canvas,q,options={}) {
     }
     bench.renderer.render(bench.scene,bench.camera);
   }
-  return experimentLoop(bench,render,()=>drag || moving(lab.physics.world) || lab.busy(),
-    ()=>{previous=undefined;},{setHeat:lab.setHeat,rinseBeaker:lab.rinseBeaker,refill:lab.refill,
-    eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.39,z:0}});},
-    resetCamera:bench.cameraRig.reset,
-    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.(guide);},
+  const act=fn=>(...args)=>{
+    unbind.cancel();options.onHint?.('');
+    return fn(...args);
+  };
+  return experimentLoop(bench,render,()=>drag || kit.busy() || moving(lab.physics.world) || lab.busy(),
+    ()=>{previous=undefined;},{setHeat:act(lab.setHeat),rinseBeaker:act(lab.rinseBeaker),refill:act(lab.refill),
+    setAssist(value){assist=value;options.onHint?.('');},
+    replaceSample:act(i=>{
+      if(!lab.replaceSample(i))options.onHint?.('알갱이가 떨어지는 중이에요. 모두 닿으면 시료를 바꿔요.');
+    }),
+    closeView(){
+      const b=lab.base(0), d=lab.base(lab.vessels.length-1);
+      const focus=p=>[.05,.26,1.2,p.x,p.y+.22,p.z];
+      const views={
+        dissolve:()=>[focus(b),[.02,.228,.67,0,.14,.18],[-.22,.302,.23,b.x,lab.level(0),b.z]],
+        'solute-type':()=>[focus(b),focus(d),[.02,.74,.07,(b.x+d.x)/2,.25,(b.z+d.z)/2]],
+        temperature:()=>[[.012,.20,1.44,b.x+.208,b.y+.49,b.z],[-.12,.255,.504,0,.16,.279],focus(b)],
+        concentration:()=>[focus(b),[.014,.315,.21,.65,.19,.28],[-.22,.37,1.09,-.83,.31,-.35]],
+        compare:()=>[[0,.24,1.56,b.x,lab.level(0),b.z],[0,.24,1.56,d.x,lab.level(1),d.z],
+          [.09,.188,1.26,...node('Float').position]]
+      }[q]();
+      examine=q==='compare' && view%3<2?view%3:null;
+      const [azimuth,distanceRatio,polar,x,y,z]=views[view++%3];
+      bench.cameraRig.setView({azimuth,distanceRatio,polar,targetWorld:{x,y,z}});
+    },
+    eyeLevel(){examine=null;bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.39,z:0}});},
+    resetCamera(){view=0;examine=null;bench.cameraRig.reset();},
+    resetApparatus(){unbind.cancel();drag=null;examine=null;view=0;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);options.onHint?.('');},
     dispose(){unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
   });
 }

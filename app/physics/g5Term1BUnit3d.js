@@ -1,9 +1,9 @@
 export const lessons = {
   dissolve: ['보이지 않는 설탕의 질량', '비커를 저울에 둔 채 설탕을 부으세요. 질량이 기록되면 막대를 물속에서 좌우로 저으세요.', ['붓기 전', '알갱이가 남았을 때', '저어 다 녹인 뒤']],
-  'solute-type': ['소금과 설탕이 녹는 양', '두 비커에 소금과 설탕을 따로 한 컵씩 붓고 각각 물속에서 좌우로 저으세요.', ['소금 · 물 100 g', '설탕 · 물 100 g']],
-  temperature: ['가열판 위의 설탕 용액', '설탕 한 컵을 부으세요. 20 °C에서 남은 양이 기록되면 가열판의 둥근 손잡이를 빨간 눈금(80 °C)까지 돌리세요.', ['낮은 수온', '높은 수온']],
+  'solute-type': ['소금과 설탕이 녹는 양', '물 100 g씩에 소금과 설탕을 따로 같은 양만큼 넣고 저으세요. 어느 비커에 무엇을 넣을지 정해 보세요.', ['소금 · 물 100 g', '설탕 · 물 100 g']],
+  temperature: ['가열판 위의 설탕 용액', '설탕 한 컵을 넣고 가열판 손잡이를 20 °C와 80 °C로 맞춰 수온과 남은 양을 비교해요. 어느 온도부터든 좋아요.', ['낮은 수온', '높은 수온']],
   concentration: ['소금물의 진하기 맞추기', '소금 약 16 g을 붓고 컵을 쟁반에 놓으세요. 첫 진하기가 기록되면 주사기 손잡이를 왼쪽으로 한 번 밀어 물을 더하세요.', ['물을 더하기 전', '물을 더한 뒤']],
-  compare: ['빨대 비중계로 비교하기', '빨대 비중계를 비커 한가운데 놓고 손을 떼세요. 잠긴 길이가 기록되면 다른 비커로 옮기세요.', ['묽은 소금물 · 2 %', '진한 소금물 · 24 %']],
+  compare: ['빨대 비중계로 비교하기', '어느 쪽부터든 비커 한가운데 빨대 비중계를 놓고 손을 떼세요. 두 수면에서 읽은 눈금을 비교해요.', ['묽은 소금물 · 2 %', '진한 소금물 · 24 %']],
   muscles: ['관절을 움직이는 두 고무줄', '두 손잡이를 하나씩 내 쪽으로 끝까지 당겼다가 놓으세요. 어느 고무줄이 짧아지나요?', ['굽히기 (빨강)', '펴기 (파랑)']],
   digestion: ['음식이 지나는 네 정거장', '노란 원 안을 잡고 음식 모형을 입, 위, 작은창자, 큰창자 위에 차례로 놓으세요.', ['입', '위', '작은창자', '큰창자']],
   breathing: ['고무막과 풍선 호흡 모형', '눈높이에서 고무막(가로막)을 끝까지 내렸다 올리며 두 풍선(폐)을 관찰하세요. 부피는 모형의 예시 값이에요.', ['들숨', '날숨']],
@@ -21,7 +21,8 @@ export function capacity(kind,water,temperature=20) {
   return water/100*(c[i]+(c[i+1]-c[i])*(t-i));
 }
 export const concentration=(water,dissolved)=>100*dissolved/(water+dissolved);
-export const brineDensity=percent=>1000+7.3*percent;
+import { brineDensity } from './g5SolutionVolume.js';
+export { brineDensity };
 export const floatHeight=.42,floatDensity=860,surface=.49;
 export const immersion=density=>floatHeight*floatDensity/density;
 export function buoyancy(y,density,mass) {

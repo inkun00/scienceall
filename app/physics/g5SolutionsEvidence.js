@@ -31,7 +31,7 @@ export function validFloat(o,b,i) {
 // Check evidence even before the 3D scene mounts. Old text-only completions
 // remain in the pupil's history but cannot unlock a new answer.
 export function solutionReady(q,saved) {
-  if (saved?.quest!==q || saved.solutionsVersion!==solutionsVersion || !saved.ready ||
+  if (saved?.overflow>0 || saved?.overflowSalt>0 || saved?.overflowSugar>0 || saved?.quest!==q || saved.solutionsVersion!==solutionsVersion || !saved.ready ||
       saved.comparisonStatus!=='ready' || saved.particles?.length ||
       !Array.isArray(saved.observations) || !saved.beakers?.[0]) return false;
   const {observations,beakers}=saved;

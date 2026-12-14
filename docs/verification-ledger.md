@@ -1330,3 +1330,20 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |lens|안정된 평행 입사, 얇은 렌즈 모형. 볼록 84.0cm 수렴, 111.9cm 반지름 5.6cm, 오목렌즈에서 퍼짐. E/Q 33.9→34.4→33.9cm, 두 손 5.8cm, 화면 밖 놓기와 Esc 취소.|
 
 근거 review-af3.md, af3-test.log, root-af3{,t,edge,ret,cam,more,double,perf,perft,mirror1350,mirror390}.log와 화면, sv-af3*, lab-af3*, freedom-af3*, gd-af3*. 다음 19 g5-1-solutions.
+
+### 19 · g5-1-solutions 용해와 용액 · 5개
+활동별 기준은 [Labster 용액 제조](https://www.labster.com/simulations/solution-preparation), [PhET 농도](https://phet.colorado.edu/en/simulations/concentration), [미국화학회 용해 관찰](https://www.acs.org/middleschoolchemistry/lessonplans/chapter5/lesson4.html)·[온도 비교](https://www.acs.org/middleschoolchemistry/lessonplans/chapter5/lesson6.html)·[자당 온도별 용해도](https://pubs.acs.org/oprdfk/article/14/3/661/1242382/On-the-Effect-of-Temperature-on-Aqueous-Solubility), [텍사스대 비중계](https://lecturedemos.ph.utexas.edu/demo/97), [NaCl 밀도표](https://www.handymath.com/cgi-bin/nacltble.cgi?submit=Entry), [자당 밀도표](https://www.lclane.net/text/sucrose.html), [이중 눈금 비커](https://ecatalog.corning.com/life-sciences/b2b/CALAOther/en/General-Labware/Beakers/Beakers%2C-Glass/PYREX%C2%AE-Beakers%2C-Low-Form%2C-Double-Scale%2C-Graduated/p/1000-250)와 [가열판 도면](https://www.ika.com/ika/product_art/spareparts/3384100.pdf) 참고. 수정 전 PC 전부 기본 완료, 선형 밀도 35.6·30.7cm, 물 양으로만 수위 결정, 두 비커 고정(root-ag0trial).
+#### 19 · ag1 · 미충족
+검사 트리 `b20dc19a43c2306a35f5e40f39767a8928d8300a`. 부피·농도별 밀도·열팽창·넘침 보존, 계기와 입자, 도구에 따른 계량 보류, 두 비커 이동·시료별 교체, 직접 기울이기와 두 손·15뷰·게임 목표 적용. 빌드, PC 체험 보상 각 1회와 기지 5/5, 터치 5개·역순과 취소·복귀 정상. 시험 81/84. 과학은 용해·온도·농도 충족, 비중계의 기존 계산 경로 지역 참조 누락과 비커 이동 후 접촉 검사 실패. 과학 독립 넘침 32,134개 조합 오차 최대 1.43×10⁻¹⁴ g. 자유도는 실조작 5개 충족, 기존 함수와 회귀 검사 실패. Labster는 용해·농도 충족, 소금 나선, 고리가 50~54°C 가림, 비중계 숫자 2.2cm 오차. 총괄은 용해·종류·농도 충족, 온도 초기·가열 중 안내와 비중계 관찰 대상 미표기 미충족. 직접 화면에서 전부 재현. 추가 측정에서 직접 끌기는 접촉 중 상대거리 유지, 속도 입력 경로는 순간 겹침 최대 .06233 발견. review-ag1.md, ag1-test.log, root-ag1{,t,edge,push,depth,dial}.log와 sv-ag1*, lab-ag1*, freedom-ag1*, gd-ag1*.
+
+#### 19 · ag2 · 5/5 충족 · 누적 91/149
+검사 트리 `95b544b4128ff685ed74def3268c3f9685c2e7d0`. 기존 비중계 밀도 경로 복구, 움직이는 비커 중심 기준으로 충돌 검사 및 각 물리 단계에서 벽 추종, 60회 연속 접촉 6경로 최대 겹침 .00187 모형 단위. 소금 결정 비정형 배치, 50°C 뒤로 집게 이동, 눈금 선과 숫자 일치, 가열 중 상태·선택 비커 구별. 빌드와 관련 시험 84/84. **과학** 5개 충족, 질량·부피·부력·농도 계산 및 측정 보류와 회귀 재검. **Labster** 5개 충족, 집게·소금·눈금 확대 및 실제 시료 대조. **자유도** 5개 충족, 역순·취소·복귀·교체와 두 손 조작. **총괄** 5개 충족, 가열·비중계 피드백과 보상·기지 복원. PC 5개 각 1회 보상과 기지 5/5. 320×568 동시 검사 중 첫 실행의 용질 종류 막대 이동과 수온 도달 시간 초과는 원인 미확정. 동일 빌드에서 독립 세션 두 경로 재검과 주 검사자 터치 연속 5/5 재완주. 1350·390 회전 렌더 중앙 17ms, p95 17~18ms, 정지 1.15초 0회. Chrome 터치 모사.
+|활동|최종 확인|
+|---|---|
+|dissolve|기울이지 않으면 24g 유지. 도구가 저울을 누르면 보류, 제거·교반 후 전후 124.0g.|
+|solute-type|A에 혼합 후 A만 교체, 역순과 두 손 모두 완료. 물 100g에 각 50g, 소금 14g·설탕 0g 잔류.|
+|temperature|51°C 설정에서 수온 50.4°C, 20→78.9°C에서 68g 중 잔류 27.2→0g. 역순도 가능.|
+|concentration|같은 소금량, 주사기 중간 취소 시 물 120mL 유지, 추가 주입 140mL. 용량 175mL 초과분과 손실 기록을 보존하고 잘못된 비교 차단, 세척 후 복구.|
+|compare|평형 뒤 2% 35.7cm, 24% 30.6cm. 20°C 소금물 밀도 보간과 일정 단면 42cm 추 달린 빨대 가정. 역순·복귀와 현재값/기록 구분.|
+
+부피는 물 1g/mL 기준에 밀도표·온도 보정, 넘침은 용액이 고르게 섞인 가정. 입자는 대표 표시, 교반·열전달은 수업용 속도. review-ag2.md, ag2-test.log, root-ag2{,t,again,edge,dial,depth,perf,perft}.log와 화면, sv-ag2*, lab-ag2*, freedom-ag2*, gd-ag2*. 다음 20 g5-1-human-body.

@@ -1,7 +1,8 @@
 import { brineDensity, capacity, concentration } from './g5Term1BUnit3d.js';
 
 export const beadDensity=1090, beadHeight=.14;
-export const brineLevel=water=>.27*water/100;
+import { graduatedHeight } from './g5SolutionVolume.js';
+export const brineLevel=(water,percent=0)=>graduatedHeight('concentration',water*998.2/(1-percent/100)/brineDensity(percent));
 const same=(a,b)=>Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b)<1e-6;
 export const initialWater=water=>Number.isFinite(water) && Math.abs(water-100)<.001;
 export const brineReading=o=>o.percent.toFixed(1)+' %';
@@ -11,7 +12,7 @@ export const brineReading=o=>o.percent.toFixed(1)+' %';
 export function beadAtRest(water,percent,height) {
   const rho=brineDensity(percent);
   const bottom=.02+beadHeight/2;
-  const floating=brineLevel(water)+beadHeight/2-beadHeight*beadDensity/rho;
+  const floating=brineLevel(water,percent)+beadHeight/2-beadHeight*beadDensity/rho;
   if (same(rho,beadDensity)) return height>=bottom-.002 && height<=floating+.002;
   return Math.abs(height-(rho<beadDensity?bottom:floating))<.002;
 }

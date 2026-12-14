@@ -6,6 +6,8 @@ import { createSolutionsApparatus } from '../app/labs/g5Solutions3dRuntime.js';
 import { validStirEvidence } from '../app/physics/g5StirEvidence.js';
 import { validBrineEvidence } from '../app/physics/g5BrineEvidence.js';
 import { solutionQuests, solutionReady, warmWater } from '../app/physics/g5SolutionsEvidence.js';
+import { brineLevel } from '../app/physics/g5BrineEvidence.js';
+import { volumes,drainExcess,solutionLevel,sugarDensity } from '../app/physics/g5SolutionVolume.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
 import { immersion, brineDensity, floatHeight, surface } from '../app/physics/g5Term1BUnit3d.js';
 
@@ -461,7 +463,10 @@ test('one-way syringe dilutes brine, sinks the density bead and overflows on rep
   assert.deepEqual(restored.state.saved.entries,['','']);
   move(lab,1.2,.20,.27,1.5); near(b.water,140,.05);
   move(lab,.78,.20,.27,1.5); lab.release();
-  near(b.water,175,.01); near(lab.state.overflow,5,.1);
+  // It is the solution, including dissolved salt, that reaches the 175 mL rim.
+  near(volumes(b).total,175,.001);
+  assert.ok(lab.state.overflow>5 && b.water<175);
+  near(lab.state.overflowSalt/lab.state.overflow,b.salt/b.water,.01);
   assert.ok(lab.state.overflowSalt>.4);
   near(b.salt+lab.state.overflowSalt,dose,1e-6);
   near(b.water+lab.state.overflow,100+lab.state.injected,1e-6);
@@ -532,13 +537,13 @@ test('the unlocked float rocks upright, measures both immersion depths, and fall
     assert.ok(rb.isDynamic());
     const p=rb.translation(),r=rb.rotation();
     assert.ok(1-2*(r.x*r.x+r.z*r.z)>.98);
-    const depth=surface-(p.y-floatHeight/2);
+    const depth=lab.level(i)-(p.y-floatHeight/2);
     near(depth,immersion(brineDensity(pct)),.005);
     near(parseFloat(lab.state.saved.entries[i]),depth*100,.11);
     depths.push(depth);
   }
   assert.ok(depths[0]>depths[1]+.04);
-  assert.deepEqual(lab.state.saved.entries,['35.6 cm 잠김','30.7 cm 잠김']);
+  assert.deepEqual(lab.state.saved.entries,['35.7 cm 잠김','30.6 cm 잠김']);
   lift(lab,'Float'); move(lab,0,.85,.42); lab.release(); run(lab,2);
   assert.ok(rb.isDynamic() && rb.translation().y<.31 && rb.translation().z>.25);
   assert.equal(lab.state.depth,0);
@@ -578,16 +583,33 @@ test('dropping the float upright from the pointer height records only the settle
   }
   assert.equal(solutionReady('compare',snapshot),true);
   lab.reset(snapshot);
-  assert.deepEqual(snapshot.entries,['35.6 cm 잠김','30.7 cm 잠김']);
+  assert.deepEqual(snapshot.entries,['35.7 cm 잠김','30.6 cm 잠김']);
   assert.equal(snapshot.ready,true);
 });
+
+// The beaker slides on impact. Check the original inside/outside bounds
+// relative to its moving wall on every step, including after separation.
+function pushAgainstGlass(lab,id,offset,height,limit){
+  const b=lab.base(0),walls=lab.vessels[0].walls,item=lab.items[id].collider;
+  lab.move({x:b.x+offset,y:height,z:b.z});
+  let contacts=0;
+  for(let j=0;j<60;j++){
+    lab.step(STEP);
+    const dx=position(lab,id).x-lab.base(0).x;
+    assert.ok(dx<limit,id+' reached '+dx+' from the vessel centre at '+j);
+    for(const wall of walls){
+      if(lab.physics.hasContact(item,wall))contacts++;
+      const penetration=item.contactCollider(wall,.001)?.distance??0;
+      assert.ok(penetration>=-.0035,id+' overlapped a wall by '+(-penetration)+' at '+j);
+    }
+  }
+  assert.ok(contacts>0,id+' never contacted the expected wall');
+}
 
 test('glass stops an immersed float pushed sideways against the inner wall',async t=>{
   const lab=await setup(t,'compare'),b=lab.base(0);
   lift(lab,'Float'); move(lab,b.x,.96,b.z); lab.release(); run(lab,4);
-  lab.grab('Float'); move(lab,b.x+.38,.34,b.z,1);
-  assert.ok(position(lab,'Float').x<b.x+.27);
-  assert.ok(lab.vessels[0].walls.some(w=>lab.physics.hasContact(lab.items.Float.collider,w)));
+  lab.grab('Float');pushAgainstGlass(lab,'Float',.38,.34,.27);
 });
 
 test('steady cup flow follows tilt angle and stops below the threshold',async t=>{
@@ -609,17 +631,16 @@ test('steady cup flow follows tilt angle and stops below the threshold',async t=
 });
 
 test('a cup meets the outer glass and the immersed rod meets the inner glass',async t=>{
-  const lab=await setup(t,'solute-type'),b=lab.base(0),walls=lab.vessels[0].walls;
+  const lab=await setup(t,'solute-type');
+  let b=lab.base(0);
   lift(lab,'Salt');
-  move(lab,b.x-.56,.19,b.z); move(lab,b.x,.19,b.z);
-  assert.ok(position(lab,'Salt').x<b.x-.35);
-  assert.ok(walls.some(w=>lab.physics.hasContact(lab.items.Salt.collider,w)));
+  move(lab,b.x-.56,.19,b.z);
+  pushAgainstGlass(lab,'Salt',0,.19,-.35);
   park(lab,'Salt');
+  b=lab.base(0);
   lift(lab,'Rod');
   move(lab,b.x,.96,b.z); move(lab,b.x,.36,b.z);
-  move(lab,b.x+.42,.36,b.z);
-  assert.ok(position(lab,'Rod').x<b.x+.28);
-  assert.ok(walls.some(w=>lab.physics.hasContact(lab.items.Rod.collider,w)));
+  pushAgainstGlass(lab,'Rod',.42,.36,.28);
 });
 
 test('a hand supporting the beaker cannot provide a scale reading',async t=>{
@@ -666,4 +687,82 @@ for (const q of solutionQuests) test(q+' reset releases the hand and restores a 
     const after=saved.poses[id];
     near(Math.hypot(p.x-after.x,p.y-after.y,p.z-after.z),0,.04);
   }
+});
+
+test('table values at 20 °C determine mass fraction and immersion instead of a constant slope',()=>{
+  near(brineDensity(2),1012.22,1e-6);
+  near(brineDensity(24),1180.363333,1e-6);
+  near(sugarDensity(50),1230,1e-7);
+  for(const pct of [2,4,8,12,16,20,24,26]){
+    const depth=immersion(brineDensity(pct));
+    near(depth*brineDensity(pct),.42*860,1e-8);
+    assert.ok(depth<immersion(brineDensity(pct-1)));
+  }
+});
+
+test('calibrated heights retain the crystals as they dissolve, and overflow carries only the liquid mixture',()=>{
+  const b={water:100,salt:16,sugar:0,dissolved:{salt:0,sugar:0}};
+  near(volumes(b).total,100+16/2.16,1e-6);
+  b.dissolved.salt=16;
+  near(solutionLevel('concentration',b,20),brineLevel(100,100*16/116),1e-8);
+  assert.ok(solutionLevel('concentration',b,20)>brineLevel(100));
+  b.water=180;
+  const lost=drainExcess('concentration',b);
+  assert.ok(lost.water>5 && lost.salt>0);
+  near(lost.salt/lost.water,16/180,1e-7);
+  near(lost.water+b.water,180,1e-7);
+  near(lost.salt+b.salt,16,1e-7);
+  near(volumes(b).total,175,1e-6);
+  assert.equal(drainExcess('concentration',b),null);
+  for(const amount of [6,12,20,40,68,85]){
+    const syrup={water:20,sugar:amount,salt:0,dissolved:{salt:0,sugar:Math.min(40.8,amount)}};
+    const v=volumes(syrup,20);
+    assert.ok(v.total>=20 && v.total<100 && v.total<volumes(syrup,79).total);
+    near(v.solid,(amount-Math.min(amount,40.8))/1.59,1e-7);
+  }
+});
+
+test('an immersed rod prevents an uncontaminated tared reading until it is removed',async t=>{
+  const lab=await setup(t,'dissolve'),b=lab.base(0);
+  const mass=lab.state.scaleGrams;
+  lift(lab,'Rod');move(lab,b.x,1.1,b.z);move(lab,b.x,lab.level(0)+.08,b.z);
+  assert.ok(lab.state.scaleBlocked);
+  assert.equal(lab.state.onScale,false);
+  park(lab,'Rod');
+  near(lab.state.scaleGrams,mass,.01);
+  assert.equal(lab.state.scaleBlocked,false);
+});
+
+test('move and replace a single solute sample independently while retaining the other one',async t=>{
+  const lab=await setup(t,'solute-type',{directGrip:true});
+  const other=lab.state.beakers[1];
+  pour(lab,'Sugar',1,16);
+  const initial=other.sugar;
+  assert.ok(initial>=16);
+  lift(lab,'Beaker0');move(lab,-.43,.46,-.33);
+  lab.release();run(lab,1);
+  near(lab.base(0).x,-.43,.015);
+  near(lab.base(0).z,-.33,.015);
+  pour(lab,'Salt',0,10);
+  const used=lab.state.cups.Salt;
+  assert.ok(lab.replaceSample(0));
+  assert.equal(lab.state.beakers[0].salt,0);
+  assert.equal(lab.state.beakers[0].water,100);
+  assert.equal(lab.state.beakers[1],other);
+  near(other.sugar,initial,.001);near(lab.state.cups.Salt,used,.001);
+  assert.equal(lab.state.saved.ready,false);
+  assert.equal(lab.replaceSample(-1),false);
+});
+
+test('lifting a vessel with an immersed float carries it back on cancellation',async t=>{
+  const lab=await setup(t,'compare',{directGrip:true}),b=lab.base(1);
+  lift(lab,'Float'); move(lab,b.x,1.02,b.z);lab.release();run(lab,6);
+  const start=position(lab,'Float'),depth=lab.state.depth;
+  assert.ok(depth>.30);
+  lab.grab('Beaker1');lab.move({x:.33,y:.43,z:-.31});
+  run(lab,.14);
+  near(position(lab,'Float').x,.33,.03);
+  lab.release(true);run(lab,2);
+  near(position(lab,'Float').x,start.x,.01);near(lab.base(1).x,b.x,.01);
+  near(lab.state.depth,depth,.001);
 });
