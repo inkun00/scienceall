@@ -122,7 +122,7 @@ test('nine registered 3D overrides include each movable tool, support and record
     assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=q==='career-plan'?['온도계','온도 지도','생태학자']:s.lessons[q][2].map(()=> '기록');
-    assert.ok(s.record(q,{entries}).ready);
+    assert.equal(s.record(q,{entries}).ready,!electricity);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });

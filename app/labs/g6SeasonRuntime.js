@@ -6,7 +6,7 @@ import {heatPanel,dragHeat,heatKeys} from './g6HeatingAngle3dRuntime.js';
 import {timeRail,arcPosition} from './g6Observatory.js';
 import {seasonKit,sensor} from './g6SeasonKit.js';
 import {createMatterWorkshop,drawBoard} from './matterUnit3dRuntime.js';
-import {bindSafePointerController,createResourceBag} from './labPhysicsBench3d.js';
+import {bindSafePointerController, touchLiftGesture,createResourceBag} from './labPhysicsBench3d.js';
 import {liveInstrument} from './benchTools.js';
 import {experimentLoop} from './experimentLoop.js';
 
@@ -120,11 +120,11 @@ async function mount(canvas,q,options={}){
       }
       bench.setHighlights(highlights,id);canvas.dataset.pickedItem=id;
     },
-    onItemMove(ray,e,dx,dy){
+    onItemMove(ray,e,dx,dy,paired){
       if(!drag)return;
       const {id,x,y,rect}=drag,X=e.clientX-x,Y=e.clientY-y;
       if(!drag.moved&&Math.hypot(X,Y)<2)return;
-      if(!drag.moved&&e.pointerType==='touch'&&e.timeStamp-drag.down>=1000)drag.vertical=true;
+      drag.vertical=touchLiftGesture(drag,e,paired);
       drag.moved=true;
       if(drag.path){
         let best=Infinity,value;

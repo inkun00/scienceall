@@ -237,7 +237,9 @@ test('observations persist independently of live physics and explicit reset rele
   lab.flipCell();
   lab.reset();
   advance(lab);
-  assert.deepEqual(changes.map(change=>change.entries),[['기록',''],['','']]);
+  assert.deepEqual(changes[0].previous,['기록','']);
+  assert.deepEqual(changes.map(change=>change.entries),[['',''],['','']]);
+  assert.ok(!changes[1].previous);
   assert.equal(lab.state.held,null);
   assert.equal(lab.state.polarity,1);
   assert.ok(lab.physics.hasContact(lab.items.Cell.collider,lab.physics.floor));

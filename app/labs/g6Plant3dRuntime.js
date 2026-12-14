@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPlantBench } from '../physics/plantBench.js';
 import { lessons,condensation,flowerSection } from '../physics/g6Term1BUnit3d.js';
 import { createMatterWorkshop,drawBoard } from './matterUnit3dRuntime.js';
-import { bindSafePointerController,createResourceBag } from './labPhysicsBench3d.js';
+import { bindSafePointerController, touchLiftGesture,createResourceBag } from './labPhysicsBench3d.js';
 import { liveInstrument } from './benchTools.js';
 import { experimentLoop } from './experimentLoop.js';
 import { assemblePlantKit } from './g6PlantKit.js';
@@ -121,11 +121,11 @@ async function mount(canvas,q,options={}){
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),point);
       bench.setHighlights(highlights,part);
     },
-    onItemMove(ray,e,dx,dy){
+    onItemMove(ray,e,dx,dy,paired){
       if(!drag)return;
       const {id}=drag;
       if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.sy)<2)return;
-      if(!drag.moved&&e.pointerType==='touch'&&e.timeStamp-drag.down>=1000)drag.vertical=true;
+      drag.vertical=touchLiftGesture(drag,e,paired);
       drag.moved=true;
       if(drag.dial){dial((dx-dy)/(id==='Turret'?54:164));return;}
       if(drag.table||e.shiftKey){adjust(0,(dx-dy)*.022);return;}

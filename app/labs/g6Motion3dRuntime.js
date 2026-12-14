@@ -7,7 +7,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as s from '../physics/g6Term1AUnit3d.js';
 import { createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
-import { bindSafePointerController, createPhysicsBenchWorld, createResourceBag,
+import { bindSafePointerController, touchLiftGesture, createPhysicsBenchWorld, createResourceBag,
   STEP, syncMeshFromBody } from './labPhysicsBench3d.js';
 
 const vec = (x, y, z) => ({ x, y, z });
@@ -586,13 +586,13 @@ async function mount(canvas,q,options={}) {
       offset.copy(p).sub(point);plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0),point);
       drag={...common,start:p,target:p,base:p.y,lift:0,lastX:p.x,time:e.timeStamp,velocity:0,updated:performance.now()};
     },
-    onItemMove(ray,e,dx,dy) {
+    onItemMove(ray,e,dx,dy,paired) {
       if (!drag) return;
       const {part,start}=drag;
       const pixels=Math.hypot(drag.screenX-e.clientX,drag.screenY-e.clientY);
       if(drag.action){drag.moved ||= pixels>6;return;}
       if(!drag.moved && pixels<2)return;
-      if(e.pointerType==='touch'&&!drag.moved&&e.timeStamp-drag.down>=1000)drag.vertical=true;
+      drag.vertical=touchLiftGesture(drag,e,paired);
       drag.moved=true;
       if(e.altKey||drag.vertical){adjust(-dy/164);return;}
       if (part==='Barrier') {

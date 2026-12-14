@@ -4,7 +4,7 @@ import {specimens,bell,products,grid,lessons,names,candle,pads,bottles,
 import {combustionTrial,collar} from '../physics/combustionBench.js';
 import {combustionKit} from './g6CombustionKit.js';
 import {createMatterWorkshop,drawBoard} from './matterUnit3dRuntime.js';
-import {bindSafePointerController} from './labPhysicsBench3d.js';
+import {bindSafePointerController, touchLiftGesture} from './labPhysicsBench3d.js';
 import {liveInstrument} from './benchTools.js';
 import {experimentLoop} from './experimentLoop.js';
 
@@ -126,11 +126,11 @@ async function mount(canvas,q,options={}){
       plane.setFromNormalAndCoplanarPoint(vec(0,1,0),point);
       bench.setHighlights(highlights,id);canvas.dataset.pickedItem=id;
     },
-    onItemMove(ray,e,dx,dy){
+    onItemMove(ray,e,dx,dy,paired){
       if(!grip)return;
       const {id,x,y,lift}=grip,X=e.clientX-x,Y=e.clientY-y;
       if(!grip.moved&&Math.hypot(X,Y)<1.5)return;
-      if(!grip.moved&&e.pointerType==='touch'&&e.timeStamp-grip.down>=1000)grip.vertical=true;
+      grip.vertical=touchLiftGesture(grip,e,paired);
       grip.moved=true;
       if(id==='Tilt'){lab.preview('tilt',grip.base+(X-Y)*90/lift);return;}
       if(id==='Temperature'){lab.preview('temperature',grip.temp+(X-Y)*35/lift);return;}

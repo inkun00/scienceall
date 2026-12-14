@@ -4,7 +4,7 @@ import * as sky from '../physics/earthMotion.js';
 import { createMatterWorkshop,drawBoard } from './matterUnit3dRuntime.js';
 import { observatoryKit,timeRail,arcPosition } from './g6Observatory.js';
 import { drawChart,brightStar,nearby } from './g6SkyChart.js';
-import { bindSafePointerController,createResourceBag } from './labPhysicsBench3d.js';
+import { bindSafePointerController, touchLiftGesture,createResourceBag } from './labPhysicsBench3d.js';
 import { liveInstrument } from './benchTools.js';
 import { experimentLoop } from './experimentLoop.js';
 export { mountG6PlantCells3D,mountG6PlantRoots3D,mountG6PlantStems3D,
@@ -150,11 +150,11 @@ async function mount(canvas,q,options={}){
       }
       bench.setHighlights(highlights,id);
     },
-    onItemMove(ray,e,dx,dy){
+    onItemMove(ray,e,dx,dy,paired){
       if(!drag)return;
       const {id,rect,x,y,start}=drag,dX=e.clientX-x,dY=e.clientY-y;
       if(!drag.moved&&Math.hypot(dX,dY)<2)return;
-      if(!drag.moved&&e.pointerType==='touch'&&e.timeStamp-drag.down>=1000)drag.vertical=true;
+      drag.vertical=touchLiftGesture(drag,e,paired);
       drag.moved=true;
       if(id==='Earth'){
         const {p}=view.state;

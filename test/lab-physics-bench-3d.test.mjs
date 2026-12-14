@@ -1,7 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createDwellTracker, createPhysicsBenchWorld, STEP } from '../app/labs/labPhysicsBench3d.js';
+import {PerspectiveCamera} from 'three';
+import { bindSafePointerController, touchLiftGesture, createDwellTracker, createPhysicsBenchWorld, STEP } from '../app/labs/labPhysicsBench3d.js';
+
+test('a second touch ends long-press lift until that pickup ends, in either order',()=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'window');
+  const target=new EventTarget(),captures=new Set(),camera=new PerspectiveCamera();
+  const canvas=Object.assign(target,{
+    dataset:{},style:{},getBoundingClientRect:()=>({left:0,top:0,width:300,height:240}),
+    setPointerCapture:id=>captures.add(id),releasePointerCapture:id=>captures.delete(id),
+    hasPointerCapture:id=>captures.has(id),
+  });
+  let grip,adjustments=0,unbind;
+  const moments=[];
+  const touch=(kind,id,t,x=60)=>{
+    const event=Object.assign(new Event('pointer'+kind,{cancelable:true}),{
+      pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:32,
+    });
+    Object.defineProperty(event,'timeStamp',{value:t});
+    canvas.dispatchEvent(event);
+  };
+  try{
+    Object.defineProperty(globalThis,'window',{value:new EventTarget(),configurable:true});
+    unbind=bindSafePointerController(canvas,{camera},[],{
+      pickMiss:()=>({part:'tool'}),
+      onItemDown(hit,ray,e){grip={down:e.timeStamp};},
+      onItemAdjust(){adjustments++;},
+      onItemMove(ray,e,dx,dy,paired){
+        grip.vertical=touchLiftGesture(grip,e,paired);
+        moments.push(grip.vertical);grip.moved=true;
+      },
+    });
+    touch('down',1,0);
+    touch('down',2,60);touch('move',2,96);
+    touch('move',1,1300,70);touch('up',2,1350);touch('move',1,1450,76);touch('up',1,1500);
+    touch('down',1,2000);touch('move',1,3111);touch('move',1,3140);
+    touch('down',2,3300);touch('move',1,3440);touch('up',2,3550);
+    touch('move',1,4500);touch('up',1,4600);
+    touch('down',1,5000);touch('move',1,6000);touch('up',1,6200);
+    assert.deepEqual(moments,[false,false,true,true,false,false,true]);
+    assert.equal(adjustments,1);assert.equal(captures.size,0);
+    assert.equal(touchLiftGesture({down:0},{pointerType:'mouse',timeStamp:6000},false),false);
+    assert.equal(touchLiftGesture({down:0},{pointerType:'touch',timeStamp:949},false,950),false);
+    assert.equal(touchLiftGesture({down:0},{pointerType:'touch',timeStamp:950},false,950),true);
+  }finally{
+    unbind?.();
+    if(previous)Object.defineProperty(globalThis,'window',previous);
+    else delete globalThis.window;
+  }
+});
 
 async function benchFor(t, options) {
   const bench = await createPhysicsBenchWorld(options);

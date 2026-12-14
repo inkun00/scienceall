@@ -63,11 +63,11 @@ import { HealthInfection3DLab, HealthCommunity3DLab, HealthRoutes3DLab, HealthHa
 import { lessons as healthLessons, initialRecord as healthRecord } from '../physics/healthUnit3d.js';
 
 import * as g6Term2B from './G6Term2BUnit3DLabs.jsx';
-import { lessons as g6Term2BLessons } from '../physics/g6Term2BUnit3d.js';
+import { lessons as g6Term2BLessons, record as g6Term2BRecord } from '../physics/g6Term2BUnit3d.js';
 
 function g6Term2BEntry(quest,Component) {
   const [title,prompt]=g6Term2BLessons[quest];
-  return {title,prompt,mode: '3D',version:'g6-2-b-3d',Component};
+  return {title,prompt,mode: '3D',version:'g6-2-b-3d',Component,isReady:value=>g6Term2BRecord(quest,value).ready};
 }
 const g6Term2BLabs={
   'g6-2-electricity/closed-loop': g6Term2BEntry('closed-loop',g6Term2B.G6ElecLoop3DLab),

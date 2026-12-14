@@ -182,6 +182,14 @@ export function createResourceBag() {
   };
 }
 
+// Once another finger has joined this pickup, the first finger again
+// controls the horizontal plane. Keep that role after the second lifts.
+// Only a fresh, stationary one-finger press may latch vertical movement.
+export function touchLiftGesture(grip,event,paired,delay=1000) {
+  return !paired && (grip.vertical===true ||
+    (!grip.moved && event.pointerType==='touch' && event.timeStamp-grip.down>=delay));
+}
+
 // Same picking and camera conventions as bindPointerController in the matter workshop.
 export function bindSafePointerController(canvas, cameraRig, targets, handlers = {}) {
   const ray = new THREE.Raycaster();
@@ -215,6 +223,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
     if(handlers.onItemAdjust && active?.mode==='item' && !second && e.pointerType==='touch' && e.pointerId!==active.id){
       e.preventDefault();
       try{canvas.setPointerCapture(e.pointerId);}catch{return;}
+      active.paired=true;
       second={id:e.pointerId,x:e.clientX,y:e.clientY};
       return;
     }
@@ -262,7 +271,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
     if (active.mode === 'pan') cameraRig.panBy(dx, dy);
     if (active.mode === 'item') {
       setRay(e);
-      handlers.onItemMove?.(ray, e, dx, dy);
+      handlers.onItemMove?.(ray, e, dx, dy, !!active.paired);
     }
   }
 
