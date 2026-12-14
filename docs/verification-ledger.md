@@ -1427,3 +1427,19 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |insulation|펌프 정지·재개, 기준 컵 뚜껑은 비교 제외. 5분 뒤 그대로 51.1, 띠 57.3, 뚜껑 58.1, 둘 다 65.8°C, 정·역순 4/4. 조건별 냉각 상수와 열손실 중 증발 비율은 추정.|
 
 **과학** 5개 충족, 열전달·온도 기록·복귀와 회귀 대조. **Labster** 5개 충족, 확대 기구와 피드백, 하단 복원 5건 대조. **자유도** 5개 충족, 복사 우선·터치·취소와 복구. **총괄** 5개 충족, 직전 실패 안내 전 경로 및 보상. review-ak3.md, ak3-test.log, root-ak3{,t,rev,revt,reset,resett,edge,edget,perf,perft}.log·PNG, sv-ak3*, lab-ak3*, freedom-ak3*, gd-ak3*. 누계 110/149. 다음 24 g5-2-resources.
+
+### 24 · g5-2-resources · al1 최초 검증
+검사 트리 `61e0113a8f072e5434b14766dad5aee8fe883179`. [Labster 회로](https://www.labster.com/simulations/basic-electricity)·[저항](https://www.labster.com/simulations/electrical-resistance), [PASCO 에너지 키트](https://www.pasco.com/products/lab-apparatus/earth-and-environmental/renewable-energy-kit), [Vernier 계기](https://www.vernier.com/manuals/gdx-nrg/), [DOE 화력발전](https://www.energy.gov/sites/prod/files/Elem_Coal_Studyguide.pdf#page=5), [EIA 전력·전력량](https://www.eia.gov/energyexplained/electricity/measuring-electricity.php), [일사량](https://www.energy.gov/cmei/systems/solar-radiation-basics), [태양전지](https://www.energy.gov/cmei/systems/solar-photovoltaic-cell-basics), [소형 풍력](https://www.energy.gov/cmei/systems/windexchange/small-wind-guidebook), [풍력 출력 구간](https://www.energy.gov/cmei/wind/articles/how-do-wind-turbines-survive-severe-weather-and-storms), [풍력 교구](https://www.vernier.com/files/manuals/kw-mwt/kw-mwt.pdf), [재사용](https://www.epa.gov/recycle/reducing-and-reusing-basics)·[재활용](https://www.epa.gov/recycle/recycling-basics-and-benefits), [골판지 포장](https://www.uline.com/Product/Detail/S-4125/Corrugated-Boxes-200-Test/12-x-12-x-12-Corrugated-Boxes), [전구 광속과 전력](https://www.energy.gov/cmei/femp/purchasing-energy-efficient-light-bulbs), [A60 E27](https://www.assets.lighting.philips.com/is/content/PhilipsLighting/8718696586310-pss-en_gb#page=2) 대조. 기존 root-al0trial PC 4개 완료 화면에서 단순 슬롯·자동 출력·막대 재고였음. 받침 접촉·가변 부하와 전력 적산, 입사각·풍력·회전 관성, 상자 통·수동 투입·롤러, 실제 전구 나사산과 접점·전력계로 제작.
+빌드·88/88. 임시 조작 도구의 장식 인스턴스 광선 판정 오류를 본체 표면 선택으로 고쳐 재실행. PC 보상·320 모의 터치 역순 완료와 복귀 4/4, 오류·취소·초기화 8/8. **과학** 재사용 충족, 부하계·입지 양측 화면 잘림과 전구 조임 1.98을 2.0으로 표시해 3개 미충족. **Labster** 입지·재사용 충족, 마지막 화석연료 연결 후 선이 38.800g을 가리고 전구 확대·누적량 구분 미흡해 두 건 미충족. **자유도** 4개 충족, 강풍·밤·분리·조임 해제·부분 주문 확인. **총괄** 입지 충족, 연료·전구 및 연속 단추가 롤러에 가려 3개 미충족. 직접 Shift+111px, 1.98바퀴 미점등과 확대, 배선·단추·계기 매몰 재현. root-al1{,t,h,ht,edge,edget,he,het,turn,exp,expt,perf,perft}.log 및 PNG, root-al1p{perf,perft}, sv-al1*, lab-al1*, freedom-al1*, gd-al1*. 다음 al2에서 위치·판독과 보상 재검사.
+
+### 24 · g5-2-resources · al2 충족 4/4
+검사 트리 `3d1810bb8edf13d9f82618f0a309d70cde82a509`. 연료계·조작판 위치·LCD 하단·카메라 조정, 누적량과 비교 기록 구분, 조임 판독 두 자리 통일. 가려진 삼각형을 제외해 화면 조작. 빌드·관련 검사 88/88. PC 보상 각 1회·기지 4/4, 320×568 모의 터치 역순과 복귀 4/4, 취소·오조작·복구 8/8. 확대 12종. PC·390 모의 터치 회전 중앙 17ms, p95 17~18ms, 대기 렌더 0·가로 넘침 0. 실제 휴대전화 미검증.
+
+|활동|직접 확인한 결과와 모형의 범위|
+|---|---|
+|resource-stocks|화력·태양광 20W 모형 10분에 각각 3.33Wh. 화력 연결 중에도 40→38.800g과 부하계 판독. 유효 출력 10kJ/g 가정. 밤의 태양광 0W, 낮 10W에서 1.67Wh, 끊을 때 잔량 유지. 움직이는 3D와 하단의 순간 표시에 한 프레임 정도(검사관 0.01Wh) 차이 관찰, 완료와 기록은 일치.|
+|renewable-site|기본 일사·풍속에서 61.2/51.8/9.4W와 4.9/56.0/0.6W. 90° 회전 52.8W, 29m/s 정지 후 보정 복귀. 판 면적 0.4m²·효율 18%와 법선 내적. 바람은 가상 입지, 공기 밀도 1.2kg/m³·회전면 0.4m²·9m/s 56W에 맞춘 계수, 시동 2·정격 10·정지 25m/s는 예시 사양.|
+|reuse|두 단추가 롤러와 분리됨. 정지 뒤 한 개 넣으면 목재 18, 총 10개 새로 만들면 20 소요, 6개 재사용하면 8 소요. 한 개만 재사용해도 주문 완료되나 비교 제외. 제작 원료와 회수 상자 수지 중심으로 시간과 비용 생략.|
+|efficient-home|LED·백열 각 800lm, 동시 1시간 9·60Wh. 역순 백열 단독 포함 누적 77.4Wh, 확대에서 구분. 1.98바퀴 미접촉 0W와 두 바퀴 9W, 풀고 분리. 전기 접촉 깊이는 교육용 교구 기준, 실제 제품의 교체 절차에 사용하지 않음.|
+
+**과학** 4개 충족, 전력·입사각·2자리 조임과 가림 재검. **Labster** 4개 충족, 단자 연결·시야·누적량·계기 확인. **자유도** 4개 충족, 터치 역순·회전·회수와 복귀 확인. **총괄** 4개 충족, 안내·보상 및 제어대 직접 조작 확인. review-al2.md, al2-test.log, root-al2{,t,edge,edget,turn,turnt,perf,perft}.log와 PNG, sv-al2*, lab-al2*, freedom-al2*, gd-al2*. 누계 114/149. 다음 25 g6-1-acids.

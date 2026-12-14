@@ -10,16 +10,16 @@ export const lessons = {
   conduction:['막대를 따라가는 열','집게와 탐침을 서로 다른 칸에 놓으세요. 두 막대에서 집게와 탐침의 칸 번호를 각각 맞춰 모형 5초 뒤의 온도를 비교해요.',['구리 · 비교','나무 · 비교']],
   'heat-paths':['대류와 복사','수조 아래에 가열판을 놓으세요. 열등 스위치를 눌러 가림판이 없을 때와 불투명 가림판으로 완전히 가렸을 때의 온도를 비교하세요. 두 번 모두 검은 판을 충분히 식힌 뒤 시작하세요.',['대류','복사 · 열린 길','복사 · 가린 길']],
   insulation:['컵의 보온 성능','오른쪽 컵에 띠와 뚜껑을 하나씩 끼우세요. 펌프를 눌러 두 컵에 같은 온도의 물을 새로 채워 5분간 비교해요.',['그대로','단열 띠','뚜껑','띠와 뚜껑']],
-  'resource-stocks':['같은 출력으로 발전하기','빨간 플러그를 왼쪽 연료 단자와 오른쪽 햇빛 단자에 번갈아 꽂으세요. 20 W로 모형 10분간 발전하면 멈춰요. 밤에도 발전할까요?',['화석연료','태양광']],
-  'renewable-site':['발전기를 놓을 자리','두 장치를 세 지형에 놓으세요. 낮에 발전판이 해를 향할 때의 출력을 비교해요. 판을 돌리거나 밤 날씨로 바꾸면 어떨까요?', ['태양광','풍력'].flatMap(k=>terrains.map(t=>k+' · '+t.name))],
-  reuse:['상자 열 개 준비하기','왼쪽 투입구에 갈색 목재 통을 올려 열 개를 만드세요. 새 주문에서는 초록 통의 상자 여섯 개를 다시 쓰고 목재 통으로 모자란 만큼 만드세요.',['모두 새 목재','상자 6개 재사용']],
-  'efficient-home':['같은 밝기의 두 전구','흰 LED와 노란 백열전구를 서로 다른 소켓에 끼우고 가운데 전원 단추를 누르세요. 두 전구가 함께 빛낸 시간이 모형 1시간이 되면 멈춰요.',['LED','백열전구']],
+  'resource-stocks':['같은 출력으로 발전하기','빨간 플러그를 두 단자에 번갈아 꽂아요. 다이얼을 20 W에 맞춰 각각 모형 10분간 발전해요. 낮과 밤에 차이가 있나요?',['화석연료','태양광']],
+  'renewable-site':['발전기를 놓을 자리','세 지형에 두 발전기를 놓아요. 낮에 기본 풍속과 해를 향한 판으로 비교해요. 다이얼로 풍속을 바꾸거나 발전판을 돌려 보세요.', ['태양광','풍력'].flatMap(k=>terrains.map(t=>k+' · '+t.name))],
+  reuse:['상자 열 개 준비하기','왼쪽 투입대에 통을 올려요. 한 주문은 새 목재로만, 다른 주문은 상자 여섯 개를 다시 써서 채워요. 통을 바꾸려면 먼저 들어 내요.',['모두 새 목재','상자 6개 재사용']],
+  'efficient-home':['같은 밝기의 두 전구','두 전구를 소켓에 놓고, 전구를 잡고 오른쪽으로 돌려 끝까지 조여요. 가운데 전원 단추를 눌러 두 전구가 함께 빛낸 모형 한 시간을 비교해요.',['LED','백열전구']],
 };
 export const resourceNotes={
-  'resource-stocks':'실험 1초는 모형 2분이에요. 연료 1 g으로 전기 10,000 J을 얻는다고 가정해요. 연료는 이 시간 안에 새로 생기지 않아요. 햇빛은 저장된 양이 아니라 낮에 들어오는 빛이에요. 중간에 끊으면 다음 비교는 0분부터 시작하고 누적 발전량은 남아요.',
-  'renewable-site':'햇빛을 전기로 바꾸는 판의 넓이는 0.4 m², 효율은 18%예요. 그늘과 방향에 따라 판에 닿는 빛이 달라져요. 풍력은 이 모형에서 풍속의 세제곱에 비례해요. 낮과 밤의 풍속은 예시예요. 실제 위치를 정하려면 여러 날 조사해야 해요.',
+  'resource-stocks':'실험 1초는 모형 2분이에요. 연료 1 g으로 전기 10,000 J을 얻는다고 가정해요. 연료는 이 시간 안에 새로 생기지 않아요. 햇빛은 저장된 양이 아니라 낮에 들어오는 빛이에요. 다이얼을 좌우로 밀어 부하를 바꿔요. 전원을 바꾸거나 출력을 바꾸면 10분 측정은 다시 시작하고 누적 발전량은 남아요.',
+  'renewable-site':'햇빛을 전기로 바꾸는 판의 넓이는 0.4 m², 효율은 18%예요. 그늘과 방향에 따라 판에 닿는 빛이 달라져요. 정면풍을 받는 풍력 모형은 2 m/s부터 발전하고 10 m/s까지 풍속의 세제곱에 비례해요. 이후 출력이 일정하고 25 m/s부터 멈춰요. 낮과 밤의 풍속은 예시예요. 실제 위치를 정하려면 여러 날 조사해야 해요.',
   reuse:'멀쩡한 상자를 그대로 다시 쓰는 것은 재사용이에요. 재활용은 물건을 원료로 가공해 다시 쓰는 방법도 포함해요. 주문마다 목재 20단위와 상자 6개로 시작해요. 새 상자 한 개에 목재 2단위를 써요. 제작 시간과 비용은 비교하지 않아요.',
-  'efficient-home':'실험 1초는 모형 12분이에요. 전구가 내는 빛의 양(광속)을 각각 800 lm으로 정했어요. 소비 전력(W)에 켠 시간(h)을 곱하면 전력량(Wh)이 나와요. 전원은 그대로 두고 한 전구씩 끼워도 돼요. 누적 전력량과 두 전구를 함께 켠 1시간의 비교 기록은 달라요. 실제 제품마다 값이 달라요.',
+  'efficient-home':'실험 1초는 모형 12분이에요. 전구가 내는 빛의 양(광속)을 각각 800 lm으로 정했어요. 소비 전력(W)에 켠 시간(h)을 곱하면 전력량(Wh)이 나와요. 회로가 각각 연결된 모형이에요. 실제 전구 교체는 보호자에게 맡겨요. 누적 전력량과 두 전구를 함께 켠 1시간의 비교 기록은 달라요. 실제 제품마다 값이 달라요.',
 };
 // Heat experiment scales. r is the tracer's fraction of the tank's
 // cross-sectional AREA. In r = (radius / R)^2 and height / H the stream
@@ -165,12 +165,20 @@ export function cooling(minutes,wrap,lid) {
   return equilibrate(70,22,lossPerMinute(wrap,lid),minutes);
 }
 export function generator(fossil,seconds,initialFuel=40) {
+  seconds=Math.max(0,seconds);
   const joules=fossil ? Math.min(20*seconds,initialFuel*10000) : 20*seconds;
   const fuel=initialFuel-(fossil ? joules/10000 : 0);
   return {fuel,watts:fossil && fuel<=0 ? 0 : 20,wh:joules/3600};
 }
+// Model microturbine. Solve for the net power coefficient at the
+// reference operating point (9 m/s, 56 W). Startup, rated speed and
+// safety shutdown are design assumptions, not universal thresholds.
+export const rotor={rho:1.2,area:.4,cp:56/(.5*1.2*.4*9**3),start:2,rated:10,stop:25};
 export function sitePower(site,wind) {
-  return wind ? 56*(site.wind/9)**3 : site.sunlight*.4*.18;
+  if(!wind)return Math.max(0,site.sunlight)*.4*.18;
+  const v=site.wind;
+  if(v<rotor.start||v>=rotor.stop)return 0;
+  return Math.round(1e9*.5*rotor.rho*rotor.area*rotor.cp*Math.min(v,rotor.rated)**3)/1e9;
 }
 export function packing(count,reuse) {
   const boxes=Math.min(10,Math.max(0,Math.floor(count))),old=reuse ? Math.min(6,boxes) : 0;
@@ -182,41 +190,71 @@ export function lighting(led,seconds) {
 }
 
 export function resourceTrial() {
-  return {seconds:0,total:0,mg:40000,source:-1,night:false,turned:false,power:false,old:0,made:0};
+  return {seconds:0,total:0,workJ:0,energyJ:0,load:20,mg:40000,source:-1,
+    night:false,turned:false,yaw:0,offset:0,power:false,old:0,made:0};
 }
 
-// 20 J per model second consumes exactly 2 mg. Keep partial runs in the total.
+// Energy is conserved across a change of source or load. "total" counts
+// active seconds only. At the comparison load each second consumes 2 mg.
 export const generationWh=seconds=>20*seconds/3600;
-export function generate(t,source,seconds) {
-  if(source===1 && t.night) source=-1;
-  if(source!==t.source) {t.source=source;t.seconds=0;}
-  if(source<0) return 0;
-  const step=Math.max(0,Math.min(seconds,600-t.seconds,source===0?t.mg/2:Infinity));
+export function generate(t,source,seconds,watts=t.load??20) {
+  if(source!==0 && (source!==1 || t.night))source=-1;
+  const load=Math.max(5,Math.min(20,Math.round(watts)));
+  if(source!==t.source || load!==t.load) {
+    t.source=source;t.load=load;t.seconds=0;t.workJ=0;
+  }
+  if(source<0)return 0;
+  const available=source===0?Math.round(t.mg*1e7)*1e-6/load:Infinity;
+  const step=Math.max(0,Math.min(seconds,600-t.seconds,available));
   t.seconds+=step;
   t.total+=step;
-  if(source===0) t.mg-=2*step;
-  return t.seconds<600 && (source===1 || t.mg>0)?20:0;
+  t.energyJ+=step*load;
+  t.workJ+=step*load;
+  if(source===0) {
+    t.mg=Math.max(0,t.mg-step*load/10);
+    if(t.mg<1e-7)t.mg=0;
+  }
+  return t.seconds<600 && (source===1 || t.mg>0)?load:0;
 }
 export function generatorEntry(t) {
-  if(t.seconds!==600 || t.source<0) return null;
+  if(t.seconds!==600 || t.source<0 || (t.load??20)!==20)return null;
   const change=t.source?'햇빛 공급 · 연료 사용 0 g':
     '연료 '+((t.mg+1200)/1000).toFixed(3)+' → '+(t.mg/1000).toFixed(3)+' g';
   return '10분 · '+generationWh(t.seconds).toFixed(2)+' Wh · '+change;
 }
 
-// The panel tilts by 0.38 rad. Turning it away doubles the incidence angle.
+// The normal and sunlight have the same inclination from zenith at yaw=0.
+// Dot product handles every intermediate turn, not only front and back.
+export function panelFactor(degrees) {
+  const tilt=.38;
+  return fraction(Math.cos(tilt)**2+Math.sin(tilt)**2*Math.cos(degrees*Math.PI/180));
+}
 export function siteReading(i,wind,t) {
-  const site=terrains[i];
-  const sunlight=t.night?0:site.sunlight*(t.turned?Math.cos(.76):1);
-  const speed=t.night?[6,3,4][i]:site.wind;
+  const site=terrains[i], yaw=t.turned?180:t.yaw??0;
+  const sunlight=t.night?0:site.sunlight*panelFactor(yaw);
+  const speed=Math.max(0,(t.night?[6,3,4][i]:site.wind)+(t.offset??0));
   const watts=sitePower({sunlight,wind:speed},wind);
   const input=wind?speed:sunlight;
-  return {input,watts,compare:!t.night && (wind||!t.turned),
+  return {input,watts,compare:!t.night && (wind?!(t.offset??0):yaw%360===0),
     label:input.toFixed(0)+(wind?' m/s':' W/m²')+' → '+watts.toFixed(1)+' W'};
+}
+// Model rotor inertia with a first-order speed response. Display angular
+// speeds are slowed for observation. Shut down out of range.
+export function rotorStep(previous,speed,seconds) {
+  const running=speed>=rotor.start&&speed<rotor.stop;
+  return equilibrate(previous,running?1.6*Math.min(rotor.rated,speed):0,running?4:5,seconds);
+}
+export const threadTurns=2;
+export function socketContact(seat,turns) {
+  return (seat===0||seat===1)&&turns>=threadTurns;
+}
+export const socketHeight=turns=>.226-.022*Math.min(threadTurns,Math.max(0,turns));
+export function boxSupply({old,made},id) {
+  return id==='Used'?6-old:id==='Timber'?10-made:0;
 }
 
 export function feedBox(t,id) {
-  if(t.old+t.made>=10) return;
+  if(t.old+t.made>=10 || boxSupply(t,id)<=0) return;
   if(id==='Used' && t.old<6) t.old++;
   if(id==='Timber') t.made++;
 }
