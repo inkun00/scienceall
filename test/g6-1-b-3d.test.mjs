@@ -19,7 +19,7 @@ test('the dye front rises with the square root of time up to the cut surface',()
   close(s.capillaryHeight(0),0);close(s.capillaryHeight(1.25),.30);close(s.capillaryHeight(8),.60);
 });
 test('condensation accumulates only on the leafy sample cover',()=>{
-  close(s.dropletCount(true,0),0);close(s.dropletCount(true,2.5),16);
+  close(s.dropletCount(true,0),0);close(s.dropletCount(true,2.5),15);
   close(s.dropletCount(true,8),32);close(s.dropletCount(false,8),0);
 });
 test('sections show successive development of ovary and ovule',()=>{
@@ -88,7 +88,8 @@ test('all nine GLBs expose the required apparatus and replace the upper-grade la
     const tray=nodes.get('Tray');assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=s.lessons[q][2].map(()=> '관찰 완료');
-    assert.ok(s.record(q,{entries}).ready);
+    assert.equal(s.record(q,{entries}).ready,!plant);
+    if(plant)assert.equal(s.record(q,{entries:entries.map((_,i)=>s.plantReading(q,i))}).ready,true);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });

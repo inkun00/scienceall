@@ -391,11 +391,8 @@ async function mount(canvas,q,options={}) {
   });
 }
 
-export const mountG6PlantCells3D=(canvas,options)=>mount(canvas,'cells',options);
-export const mountG6PlantRoots3D=(canvas,options)=>mount(canvas,'roots',options);
-export const mountG6PlantStems3D=(canvas,options)=>mount(canvas,'stems',options);
-export const mountG6PlantLeaves3D=(canvas,options)=>mount(canvas,'leaves',options);
-export const mountG6PlantFlower3D=(canvas,options)=>mount(canvas,'flower-fruit',options);
+export { mountG6PlantCells3D,mountG6PlantRoots3D,mountG6PlantStems3D,
+  mountG6PlantLeaves3D,mountG6PlantFlower3D } from './g6Plant3dRuntime.js';
 export const mountG6EarthSunPath3D=(canvas,options)=>mount(canvas,'sun-path',options);
 export const mountG6EarthStarPath3D=(canvas,options)=>mount(canvas,'star-path',options);
 export const mountG6EarthDayNight3D=(canvas,options)=>mount(canvas,'day-night',options);

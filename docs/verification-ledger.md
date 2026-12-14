@@ -1504,3 +1504,23 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |braking|중간 출발 29건. 실제 접촉 모형에서 건조 14/32 cm → 0.53/0.95m, 여유 0.64m. 주행 도중 조건 변경 시 무효. 원뿔 충격 뒤 선 이동과 젖음 14cm→1.09m, 건조 전환 시 측정 전 표시. 평지 이론식 v²/(2μg)과 마찰·이음매가 있는 실측 모형을 분리. PC 결과 ‘제동 거리 0.95 m’, 터치 역순 0.53 m, 복귀 시에만 ‘다시 측정하려면 비탈 위에서 차를 놓으세요’.|
 
 과학 4/4 충족(417건·모순 기록과 간섭 차단, 결과/안내 구분), Labster 4/4 충족(4종 기구·판독·역순), 자유도 4/4 충족(추적·접촉·조작 해제와 재설정), 총괄 4/4 충족(복원·보상·제동 안내). 근거 an4-test, root-an4{,t,edge,edget,perf,perft,follow,followt,probe,compare,contact,sweep} 로그·화면, sv-an4*,lab-an4*,freedom-an4*,gd-an4*. 누계 123/149. 다음 27 g6-1-plant-structures.
+
+### 27. 6-1 식물의 구조와 기능 · ao1 · 1차
+
+- 대상 `g6-1-plant-structures`의 cells, roots, stems, leaves, flower-fruit. 확인한 차이는 `root-ao0trial`에서 덮개 중심에 두어도 설치 실패, 돋보기 선사용 제한, 좌우 고정, 임의 기록 인정이었다. 새 목표는 실제 기구의 손잡이와 시야로 관찰하고, 같은 시간의 조건별 측정만 기록하며, 관찰 순서와 놓는 곳은 직접 선택하는 것이다.
+- 비교 자료. [Labster 광학 현미경](https://www.labster.com/simulations/light-microscopy) · [Richter HS-1M](https://www.microscopeworld.com/richter-optica-hs-1m-student-microscope/) · [Leica DM750](https://downloads.leica-microsystems.com/DM750/User%20Manual/Leica_DM750_UserManual_EN.pdf#page=32) · [OSU 양파 표피](https://lima.osu.edu/biology-microscopy/organelles) · [FSU 양파 표피 사진](https://micro.magnet.fsu.edu/featuredmicroscopist/walker/walkerimage22.html) · [UVM 기공·물관](https://www.uvm.edu/~cparis/PBIO%20004/5Transpiration%20lab_2020.pdf) · [OpenStax 뿌리와 수분 이동](https://openstax.org/books/biology-2e/pages/30-5-transport-of-water-and-solutes-in-plants) · [물관 단면](https://labs.plb.ucdavis.edu/rost/tomato/Stems/Vasctissue.html) · [USGS 투명 덮개 증산 관찰](https://water.usgs.gov/edu/gallery/watercyclekids/transpiration-bag.html) · [UC Davis 토마토 꽃](https://labs.plb.ucdavis.edu/rost/Tomato/Reproductive/flranat.html) · [발달](https://labs.plb.ucdavis.edu/rost/tomato/Reproductive/dev.html) · [열매 단면](https://labs.plb.ucdavis.edu/rost/tomato/Reproductive/anat.html). 실제 학생용 현미경 부품과 시야, 토마토의 세 칸, 뿌리털과 가지·물관 배치에 참고했다. 상용 자산을 사용하지 않았다. 표피·단면·뿌리는 절차적으로 그린 교육용 표본이다. 광학 초점 이동은 정규화한 근사, 조명·선명도 문턱은 관찰 판별용 값이다. 물 흡수율과 방울 크기는 가정이며 실제 식물 실측값으로 제시하지 않는다.
+- 검사 트리 `387f9c2b67907b5984b51540f5f28412ad0f20ee` 11파일. 40·100·400배 광학계와 실제 회전판·조동·미동·조명, 양쪽 설치, 9.81 m/s² 수직 낙하와 수평 운반, 동시 독립 측정과 덮개·컵별 수지, 색소 전선과 단면 일치, 회전 관찰대, 기록·초기화 분리. 조작 안내와 퀘스트 진척, 활동별 근접 3시점, 유휴 렌더 중단. `ao1-build.log`와 관련 자동검사 86/86 통과.
+- **과학 3/5**, **Labster 3/5**, **자유도 4/5**, **총괄 2/5** 각각 판정. 전체 미충족. 실화면 PC·모의 터치 `root-ao1{,t,edge,edget}`, `root-ao1f`, `root-ao1d` 대조.
+  - cells 과학 충족. 총괄·Labster·자유도 미충족. 느린 조작 400×, 양파 35.0·잎 72.0과 2/2 재진입, 어두운 시야·렌즈 회전 취소 통과. 40× 잎에서 세부 구조를 과도하게 기록. `root-ao1rapid`에서 Home, PageUp 7회, → 20회에 목표 720 대비 610·508·307·311. 접근성 이름은 대물렌즈 40배였다. 기존 스크립트의 400× 탐색 실패와 앱의 빠른 입력 누락을 구분했다.
+  - roots 과학 미충족, 나머지 충족. 역순·교차 설치, 64/99 mL와 혼합 조건 제외 정상. `root-ao1clip`에서 차단 표본 x=.740, z=−.220, 보호막 관통에도 99 mL 기록 재현.
+  - stems 자유도 충족, 나머지 미충족. 건조 단면과 색소 도달 뒤 단면, 60 cm와 중간 멈춤 정상. `root-ao1clip` x=−.11075, +.12506에서 자 또는 줄기가 유리를 통과해도 60 cm 인정. `root-ao1t-stems-detail-0.png`에서 두 눈금이 겹침.
+  - leaves 총괄 미충족, 나머지 충족. 96.2 mg에서 32방울과 0.2 mg 물막, 대조 0방울. 교차하면 표시된 덮개와 옆 계기가 서로 반대(`root-ao1-leaves-detail-0.png`). flower-fruit 네 명 충족. 3/3, 역순·회전 58°와 복원 통과.
+- 다음 검사에서 빠른 입력과 배율별 기록, 회전 형상과 내벽 확인, 눈금 분리, 조건별 계기 연결 및 한 세션 5개 보상을 확인한다.
+
+### 27. 식물의 구조와 기능 · ao2 · 재검증 충족 5/5, 누적 128/149
+
+- 검사 트리 `a43476eca3244a4c855ddb3e4d8672c4dcc49ddb`. 변경 7파일. 과학 5/5, Labster 5/5, 자유도 5/5, 총괄 5/5 각각 충족. 자료와 모형 한계는 ao1 참조. `ao2-build.log`, 자동검사 89/89. `root-ao2.log` PC 한 세션 5개 보상 각 1회와 기지 복원, `root-ao2t.log` 모의 터치 역순·재접속 5개, `root-ao2edge{,t}` 취소·오류·복구 10/10. `root-ao2perf{,t}` 1350×885·390×700 회전 프레임 간격 중앙 17 ms, p95 17~19 ms, 화면 넘침 0, 유휴 추가 렌더 0. 터치 동작 320×568. 실제 저사양 휴대전화는 미검증.
+- cells. 제어 입력 시 즉시 광학 상태 전달, 최고 배율 기록 보존. 빠른 조절 PC·터치 레이아웃 각 4/4가 720. 40× 윤곽·기공, 100× 공변세포, 400× 엽록체와 양파 핵. 450 µm 시야 35.0·72.0 초점. 배율 하향·복귀 후 기록 2/2. `root-ao2rapid{,t}`, `root-ao2-eye0.png`, `gd-ao2b`, `freedom-ao2high`.
+- roots. 노출·차단 64/99 mL, 좌우 교차와 혼합 복원. stems. 60 cm 자와 용량 눈금 분리, 돋보기 먼저 놓기, 물에서 꺼내면 정지, 색소 도달 뒤에만 붉은 단면 기록. 공통 컵 내벽과 부착물의 각도별 충돌. `root-ao2clip`의 기존 세 좌표에서 100 mL·0 cm 유지, `root-ao2clip2{,t}` 차단. `root-ao2twist{,t}`에서는 자를 안쪽으로 회전한 삽입 성공, 반대로 돌리면 취소·재접속 복원. `sv-ao2matrix` 60,552개 독립 각도·위치 비교 불일치 0건.
+- leaves. 화분 기준 덮개명과 측정치 표시. 교차 후 B 32방울·A 0방울 일치. 혼합 무효·새 시료 확인. `root-ao2-leaves-detail-{0,1}.png`. flower-fruit. 2→0→1 순서, 1.012 rad 회전·중복 배치 복구와 3/3 재진입. `root-ao2t-cut-{2,0,1}.png`.
+- 다음은 28. `g6-1-earth-motion` 4개. 149개 전수 승인 전 원격 배포 보류.

@@ -230,42 +230,73 @@ function movingParts(c,hairs,time) {
 
 // Illustrative tissue coordinates are in micrometres. Cull rows outside
 // the current field and draw cell walls and organelles at the output density.
+// A continuous, slightly undulating boundary shared by the two cells
+// on either side. The optical stage and the tissue positions use µm.
 function epidermis(c,{id,x,y,width}){
   const leaf=id==='Slide1',{dx,dy}=tissueCell(leaf,0,0);
-  const r=width/2;
+  const r=width/2,fine=width<2000;
+  c.save();c.lineJoin='round';c.lineCap='round';
   for(let row=Math.floor((y-r)/dy)-1;row<=Math.ceil((y+r)/dy)+1;row++){
     for(let col=Math.floor((x-r)/dx)-1;col<=Math.ceil((x+r)/dx)+1;col++){
       const {u,v,nx,ny,pore}=tissueCell(leaf,row,col);
       if(Math.hypot(u-x,v-y)>r+dx)continue;
       const rand=generator((row+190)*10241+col+140);
       c.save();c.translate(u,v);
-      const wall=new Path2D();
-      wall.roundRect(-dx*.5,-dy*.5,dx,dy,leaf?18:11);
-      c.fillStyle=leaf?'#d1df995c':'#f1d0d79b';c.fill(wall);
-      trace(c,wall,3,leaf?'#637f54':'#a67b93');
-      trace(c,wall,1.1,'#ffffe9b0');
+      const wall=new Path2D(),n=leaf?18:12;
+      const point=(a,b)=>{
+        const gx=u+a*dx,gy=v+b*dy;
+        const j=leaf?5.2:1.6;
+        return [a*dx+j*sin(gy*.132+gx*.022)+3.4*sin(.011*gy+.027*gx),
+          b*dy+j*sin(gx*.137+gy*.019)+3.1*cos(.019*gx-.031*gy)];
+      };
+      for(let side=0;side<4;side++)for(let i=0;i<n;i++){
+        const z=i/n-.5;
+        wall.lineTo(...point(side===0?z:side===1?.5:side===2?-z:-.5,side===0?-.5:side===1?z:side===2?.5:-z));
+      }
+      wall.closePath();
+      const tone=rand();
+      c.fillStyle=leaf?'rgba(157,194,118,'+(.124+tone*.258)+')':'rgba(214,142,179,'+(.128+tone*.25)+')';
+      c.fill(wall);trace(c,wall,3.2,leaf?'#75866f':'#ad7a8b');trace(c,wall,1.23,'#fffce3d1');
+      if(fine){
+        c.save();c.clip(wall);c.scale(.955,.92);
+        trace(c,wall,1.7,leaf?'#6797454d':'#b7739b4a');
+        for(let n=0;n<45;n++){
+          const a=rand()*TAU,m=rand()>.3?.43:.32;
+          dot(c,cos(a)*m*dx,sin(a)*m*dy,rand()*1.63,'#58464631');
+        }
+        c.restore();
+      }
       if(!leaf){
-        dot(c,nx,ny,15,'#b680a875',11);
-        dot(c,nx,ny,11,'#855288ad',9);
-        dot(c,nx+3,ny-1,3.5,'#583263');
+        const a=rand()*.65;
+        dot(c,nx,ny,15,'#b680a875',11,a);
+        dot(c,nx,ny,11,'#875079c4',9,a);
+        dot(c,nx+3,ny-1,3.4,'#543261');
+        if(fine)for(let n=0;n<12;n++)dot(c,nx+(rand()-.5)*16,ny+(rand()-.5)*11,rand()*1.7,'#ffebfe49');
       }else if(pore){
-        dot(c,0,0,4.6,'#3f482b',16);
+        c.rotate((rand()-.5)*1.27);
+        const open=2.4+rand()*2;
+        dot(c,0,0,open,'#343a32',17.4);
         for(const sign of [-1,1]){
           c.save();c.scale(sign,1);
-          const cell=new Path2D('M1 -22 C28 -24 28 24 1 22 C-4 19 12 1 1 -18Z');
-          c.fillStyle='#a4cc68';c.fill(cell);trace(c,cell,1.5,'#4c7944');
-          for(const [cx,cy] of [[7,-16],[13,-9],[11,0],[14,8],[8,15]])dot(c,cx,cy,2.6,'#376a34',2);
+          const cell=new Path2D();
+          cell.moveTo(.2,-21);cell.bezierCurveTo(26,-22,26,22,.2,21);
+          cell.bezierCurveTo(-2,16,open*2,3,.2,-21);cell.closePath();
+          c.fillStyle='#b9d293';c.fill(cell);trace(c,cell,1.5,'#4c7944');
+          for(const [cx,cy] of [[6,-16],[13,-9],[11,0],[14,8],[8,15]]){
+            dot(c,cx,cy,2.6,'#307138',1.84,rand()*1.2);
+            if(fine)dot(c,cx+.58,cy-.34,1.33,'#83b651',.68);
+          }
           c.restore();
         }
       }
-      if(width<2000)for(let n=0;n<20;n++)dot(c,(rand()-.5)*dx,(rand()-.5)*dy,rand()*1.45,'#5e62332b');
       c.restore();
     }
   }
+  c.restore();
 }
 
 export function createFieldPainter(){
-  let density,swimmer,strand;
+  let density,swimmer,strand,slide,slideKey;
   return function paint(c,w,h,field,time=0){
     const {id,x,y,width,light,clarity}=field;
     const d=Math.min(w,h), px=d/width;
@@ -298,7 +329,19 @@ export function createFieldPainter(){
           if(width<2000)movingParts(c,swimmer.hairs,time+12+i*1.41+j*.89);
           c.restore();
         }
-      }else epidermis(c,field);
+      }else{
+        // Rasterise each view from cell coordinates at the current device
+        // density. Only focus and illumination can reuse a prepared field.
+        const key=[id,x,y,width,d].join('|');
+        if(key!==slideKey){
+          slideKey=key;
+          const plate=layer(d,d,1);
+          plate.scale(px,px);plate.translate(width/2-x,width/2-y);
+          epidermis(plate,field);slide=plate.canvas;
+        }
+        if(clarity<.998)c.filter='blur('+((1-clarity)*d*.014).toFixed(2)+'px)';
+        c.drawImage(slide,x-width/2,y-width/2,width,width);
+      }
       c.restore();
       if(clarity<.9){
         c.fillStyle='rgba(220,231,213,'+(.81*(1-clarity))+')';

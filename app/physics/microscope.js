@@ -70,6 +70,9 @@ function hasStructure(id,x,y,r,time){
 export function featureInField(id,objective){
   if(id==='Ciliate'&&objective!==40)return '타원형 몸 하나가 스스로 헤엄치는 모습';
   if(id==='Algae'&&objective===4)return '초록색 실처럼 길게 이어진 모습';
+  if(id==='Slide0'&&objective===4)return '길게 이어진 표피 세포의 윤곽';
+  if(id==='Slide1'&&objective===4)return '굽은 세포벽과 작은 점처럼 보이는 기공';
+  if(id==='Slide1'&&objective===10)return '기공과 기공 주변의 공변세포';
   return samples[id]?.feature??'';
 }
 export function opticalField(id,v={},time=0){
