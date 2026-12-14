@@ -1,4 +1,4 @@
-import { dress } from './wildlife.js';
+import { createTidalHabitat } from './tidalHabitat.js';
 import * as THREE from 'three';
 import { samples, sideX, dishZ, gaugeSocket } from '../physics/earthSeaUnit3d.js';
 
@@ -39,7 +39,7 @@ function speckles(p,count,position,color) {
 
 // Natural Earth 1:110m land. Draw and sample the same path in texture pixels.
 // Longitude and latitude here are geographic coordinates, never area weights.
-function globeSkin(globe,r,ownedTex,land) {
+function globeSkin(globe,r,ownedTex,land,daylight) {
   for(const m of globe.children) if(m.material?.name!=='air') m.visible=false;
   const c=document.createElement('canvas');
   c.width=2048;
@@ -70,7 +70,15 @@ function globeSkin(globe,r,ownedTex,land) {
   g.fillStyle=palette(['#f8fcfe','#d7e3d2','#99ad75','#afbe70','#e8c483','#448961',
     '#86ac61','#acca84','#f2f9fc','#fff','#fff']);
   g.fill(mask,'evenodd');
-  g.strokeStyle='rgba(236,250,255,.24)';
+  // Solar System Scope 2k day map. The Natural Earth path remains the
+  // coastline used by the marker, including the land/sea boundary.
+  if(daylight){
+    g.save();g.globalAlpha=.26;g.drawImage(daylight,0,0,c.width,c.height);
+    g.clip(mask,'evenodd');
+    g.globalAlpha=.96;g.drawImage(daylight,0,0,c.width,c.height);g.restore();
+    g.strokeStyle='rgba(175,250,237,.6)';g.lineWidth=1.45;g.stroke(mask);
+  }
+  g.strokeStyle='rgba(236,250,255,.25)';
   g.lineWidth=1.6;
   g.beginPath();
   for(let i=1;i<24;i++) {
@@ -85,6 +93,7 @@ function globeSkin(globe,r,ownedTex,land) {
   const tex=new THREE.CanvasTexture(c);
   ownedTex.push(tex);
   tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=6;
   const sphere=put(globe,new THREE.SphereGeometry(r,72,48),0xffffff,0,0,0);
   sphere.material.map=tex;
   // Orient the initial view toward East Asia.
@@ -94,7 +103,16 @@ function globeSkin(globe,r,ownedTex,land) {
   return sphere;
 }
 
-export function detailExhibit(q,model,parts,workshop,land) {
+// Use the porcelain and its rolled edge. Neither vapor nor crystallization
+// should change the volume picked by a pointer or used by the physics engine.
+export function instrumentBounds(mesh) {
+  const bowl=mesh.name.startsWith('DishSet') && mesh.getObjectByName('Dish'+mesh.name.slice(7));
+  const bounds=new THREE.Box3().setFromObject(bowl || mesh);
+  if(bowl)bounds.expandByScalar(.004);
+  return bounds;
+}
+
+export function detailExhibit(q,model,parts,workshop,land,daylight,stone) {
   const node=id=>parts.get(id);
   const movingGroup=(name,x,y,z)=>{
     const group=new THREE.Group();
@@ -104,11 +122,68 @@ export function detailExhibit(q,model,parts,workshop,land) {
     group.position.set(x,y,z);
     return group;
   };
-  const heaters=[], props=[], foam=[];
+  const heaters=[], props=[], foam=[], simmer=[];
+  // The original diorama exports positions and normals only. Project an
+  // outcrop onto each face in bench coordinates to keep grain size consistent.
+  const surfaces=new Map();
+  function grain(m,coverage=.7,scale=1) {
+    if(!stone || !m)return;
+    if(!surfaces.has(coverage)){
+      const c=document.createElement('canvas');
+      c.width=c.height=512;
+      const g=c.getContext('2d');
+      g.fillStyle='#fff';g.fillRect(0,0,512,512);
+      g.globalAlpha=coverage;g.drawImage(stone,0,0,512,512);
+      const map=new THREE.CanvasTexture(c);
+      map.colorSpace=THREE.SRGBColorSpace;
+      map.anisotropy=4;map.wrapS=map.wrapT=THREE.MirroredRepeatWrapping;
+      workshop.ownedTex.push(map);
+      surfaces.set(coverage,map);
+    }
+    const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
+    const p=geo.attributes.position,uv=new Float32Array(p.count*2);
+    const triangle=new THREE.Triangle(),n=new THREE.Vector3();
+    const corners=[triangle.a,triangle.b,triangle.c];
+    for(let i=0;i<p.count;i+=3){
+      corners.forEach((v,j)=>v.fromBufferAttribute(p,i+j).multiply(m.scale).add(m.position));
+      triangle.getNormal(n);
+      const top=Math.abs(n.y)>.72;
+      const side=Math.abs(n.x)>Math.abs(n.z);
+      for(const [j,v] of corners.entries()){
+        uv[(i+j)*2]=(top || !side ? v.x:v.z)*scale+.55;
+        uv[(i+j)*2+1]=(top?v.z:v.y)*scale+.12;
+      }
+    }
+    geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+    m.geometry=geo;
+    m.material=m.material.clone();
+    m.material.map=surfaces.get(coverage);
+    m.material.roughness=.81;
+  }
+  function lettering(parent,w,h,x,y,z,draw) {
+    const sheet=document.createElement('canvas');
+    sheet.width=320;sheet.height=Math.round(320*h/w);
+    const g=sheet.getContext('2d');
+    g.scale(320/w,320/w);
+    g.fillStyle='#173849';
+    g.textBaseline='middle';g.textAlign='center';
+    const write=(text,x,y,em=.029)=>{
+      g.save();g.scale(.001,.001);
+      g.font='bold '+Math.round(1000*em)+'px sans-serif';
+      g.fillText(text,x*1000,y*1000);g.restore();
+    };
+    draw(g,write);
+    const tex=new THREE.CanvasTexture(sheet);
+    tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;workshop.ownedTex.push(tex);
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({
+      map:tex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+    face.position.set(x,y,z);face.renderOrder=3;parent.add(face);
+    return face;
+  }
   const globe=node('Globe');
   if(globe) {
     const r=q==='area'?.34:.52, {x,z}=globe.position;
-    globeSkin(globe,r,workshop.ownedTex,land);
+    globeSkin(globe,r,workshop.ownedTex,land,daylight);
     const mark=movingGroup('AtlasMark',x,r+.10,-.22);
     const sight=put(mark,new THREE.SphereGeometry(.018,16,12),cream,0,0,0);
     sight.material.emissive.setHex(0xdcdcdc);
@@ -125,11 +200,28 @@ export function detailExhibit(q,model,parts,workshop,land) {
       const probe=node('Probe'+k);
       ring(probe,cream,0,.053,0,.066,.007);
       disk(probe,steel,0,.262,0,.026,.023);
+      const rotor=node('Rotor'+k);
+      for(const old of rotor.children)old.visible=false;
+      // Four folded vanes share the spindle. The curled edges catch
+      // light at different angles instead of a flat cross silhouette.
       for(let i=0;i<4;i++) {
-        const a=i*Math.PI/2+.4;
-        const edge=box(node('Rotor'+k),cream,.133*Math.cos(a),.133*Math.sin(a),.018,.012,.051,.005);
-        edge.rotation.z=a+.28;
+        const segments=14,v=[],faces=[];
+        for(let j=0;j<=segments;j++){
+          const u=j/segments, f=Math.sin(Math.PI*u);
+          v.push(.008+.128*u,.003+.036*u,.001,
+            .009+.162*u-.088*u*u,.002+.132*f-.032*u,.038*f);
+          const a=2*j;
+          if(j)faces.push(a-2,a-1,a,a,a-1,a+1);
+        }
+        const geo=new THREE.BufferGeometry();
+        geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+        geo.setIndex(faces);geo.computeVertexNormals();
+        const vane=put(rotor,geo,i%2?0xffc246:k==='Land'?0xd34030:0x2ebcc5,0,0,.004);
+        vane.material.side=THREE.DoubleSide;
+        vane.rotation.z=i*Math.PI/2;
       }
+      disk(rotor,brass,0,0,.024,.023,.044).rotation.x=Math.PI/2;
+      ring(rotor,steel,0,0,.046,.017,.003).rotation.x=0;
       for(let i=0;i<6;i++) {
         const a=i*.55;
         const px=x+.235*Math.cos(a),pz=-.10-.235*Math.sin(a);
@@ -153,6 +245,12 @@ export function detailExhibit(q,model,parts,workshop,land) {
         const row=Math.floor(i/10), column=i%10;
         box(stack,cream,column*.026-.105,.024+row*.049,.131,.0016,.041,.003);
       }
+    }
+    for(let i=0;i<10;i++){
+      const stripe=lettering(model,.08,.08,.28+(i-4.5)*.12,.065,.658,(g,write)=>{
+        g.fillStyle='#d0f1f1';write(String(i+1),.04,.04,.043);
+      });
+      stripe.rotation.x=-Math.PI/2;
     }
     node('Scanner').position.set(-.48,.19,.12);
   }
@@ -206,16 +304,34 @@ export function detailExhibit(q,model,parts,workshop,land) {
       heater.position.z=dishZ;
       heater.material=heater.material.clone();
       heater.material.color.setHex(0x43555f);
-      heaters.push(heater);
       for(const r of [.092,.155,.215,.25]) ring(model,steel,x,.136,dishZ,r,.005);
-      const dial=disk(model,brass,x+.21,.054,dishZ+.285,.037,.028);
-      dial.rotation.x=Math.PI/2;
-      box(model,cream,x+.21,.066,dishZ+.303,.009,.022,.007);
+      const dial=movingGroup('Heat'+k,x+.208,.065,dishZ+.288);
+      disk(dial,navy,0,0,0,.058,.03).rotation.x=Math.PI/2;
+      disk(dial,brass,0,0,.024,.047,.041).rotation.x=Math.PI/2;
+      box(dial,navy,0,.029,.047,.009,.025,.009);
+      const led=disk(model,coral,x+.086,.068,dishZ+.285,.014,.014);
+      led.rotation.x=Math.PI/2;
+      heaters[i]={heater,dial,led};
+      lettering(model,.224,.067,x-.085,.068,dishZ+.293,(g,write)=>{
+        g.fillStyle='#eee9d1';write('20 / 40 W',.112,.034,.038);
+      });
+      const steam=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshStandardMaterial({
+        transparent:true,opacity:.57,color:0xc9f6ff,roughness:.07,depthWrite:false}),24);
+      steam.frustumCulled=false;
+      steam.count=0;
+      steam.raycast=()=>{};
+      dish.add(steam);simmer.push(steam);
       ring(model,0xc8f2fc,x,.558,-.27,.286,.008);
-      for(let j=0;j<9;j++) {
-        const y=.09+j*.047;
-        box(model,cream,x-.097,y,-.024+.037*y,j%2?.032:.064,.006,.006);
-      }
+      // Model is calibrated to 240 mL at the initial 0.437 m level.
+      const graduations=lettering(model,.146,.552,x+sign*.061,.281,.011,(g,write)=>{
+        for(let ml=20;ml<=280;ml+=10){
+          const y=.552-.017-.00175*ml,major=ml%40===0;
+          g.fillRect(.008,y,major?.057:.028,.0036);
+          if(major)write(String(ml),.103,y,.031);
+        }
+        write('mL',.045,.019,.026);
+      });
+      graduations.rotation.y=sign*.215;
       node('Source'+k).material.opacity=.37;
       node('Cup'+k).material.opacity=.21;
       const egg=node('Egg'+k);
@@ -225,13 +341,36 @@ export function detailExhibit(q,model,parts,workshop,land) {
       ring(model,brass,egg.position.x,.052,-.30,.072,.013);
       disk(model,steel,egg.position.x,.021,-.30,.087,.034);
     }
+    const salt=node('Crystals');
+    for(const grain of salt.children)grain.visible=false;
+    // Small cubic grains in a drying ring.
+    const grains=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      new THREE.MeshStandardMaterial({color:0xfffdf2,roughness:.29}),230);
+    const seed=new THREE.Object3D();
+    for(let i=0;i<230;i++){
+      const a=i*2.39996,d=.179*Math.sqrt(i/230);
+      const size=.008+.008*(1+Math.cos(i*5.22));
+      seed.position.set(Math.cos(a)*d,.002+size*.49+Math.pow(d/.185,12)*.005,Math.sin(a)*d);
+      seed.rotation.set(i%3*.34,a,.1*Math.sin(i));
+      seed.scale.set(size,size*.88,size);
+      seed.updateMatrix();grains.setMatrixAt(i,seed.matrix);
+      grains.setColorAt(i,new THREE.Color().setHSL(.1,.1,.83+.14*Math.abs(Math.sin(i))));
+    }
+    grains.castShadow=true;
+    salt.add(grains);
     const pip=node('Dropper');
     const tip=put(pip,new THREE.CylinderGeometry(.024,.008,.071,24),0xd9fbff,0,-.068,0);
     tip.material.transparent=true;
     tip.material.opacity=.75;
     ring(pip,navy,0,.191,0,.046,.006);
     disk(pip,steel,0,.175,0,.041,.026);
-    for(let i=0;i<7;i++) box(pip,navy,-.008,i*.019+.015,.026,i%2?.019:.031,.005,.004);
+    lettering(pip,.065,.194,0,.074,.027,(g,write)=>{
+      for(let ml=1;ml<=20;ml++) {
+        const y=.187-ml*.009;
+        g.fillRect(.006,y,ml%5?.014:.024,.0024);
+        if(ml%5===0)write(String(ml),.046,y,.021);
+      }
+    });
     disk(model,steel,0,.024,.27,.088,.045);
     ring(model,cream,0,.116,.27,.045,.009);
     disk(model,navy,0,.08,.27,.047,.079);
@@ -256,6 +395,7 @@ export function detailExhibit(q,model,parts,workshop,land) {
       ring(pin,brass,0,.093,0,.047,.005);
       disk(pin,navy,0,.207,0,.021,.01);
     }
+    grain(node('Detail13'),.21,2.65);
     speckles(node('SiteBeach'),320,random=>{
       const a=random()*2*Math.PI, d=random()*.93;
       return [.39*d*Math.cos(a),.07+.13*Math.sqrt(1-d*d),.38*d*Math.sin(a),.004+random()*.009];
@@ -264,7 +404,20 @@ export function detailExhibit(q,model,parts,workshop,land) {
       const site=node('Site'+k);
       for(const [i,m] of site.children.entries()) {
         m.material=m.material.clone();
-        m.material.color.setHex([0x585b5a,0x817e6f,0x756856,0x948e7f][i%4]);
+        m.material.color.setHex([0xb2b5b9,0xe4dfd7,0xdaceb5,0xd8d6c9][i%4]);
+        if(k!=='Pier') {
+          // Vary every outcrop, keeping duplicate seam vertices coincident.
+          const surface=new THREE.IcosahedronGeometry(1,3),p=surface.attributes.position;
+          for(let j=0;j<p.count;j++){
+            const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
+            const grain=.071*Math.sin(9*x+i*7+8*y)*Math.cos(12*z-5*y)+.036*Math.cos(25*y+4*x+i);
+            const ridge=v=>Math.sign(v)*Math.abs(v)**(k==='Cliff'?.56:.89);
+            p.setXYZ(j,ridge(x)*(1+grain),ridge(y)*(1+grain*.54),ridge(z)*(1+grain));
+          }
+          surface.computeVertexNormals();
+          m.geometry=surface;
+        }
+        grain(m,k==='Pier'?.38:.74,k==='Pier'?3.5:1.41);
       }
       if(k==='Cliff') for(let i=0;i<3;i++) {
         const y=.512+i*.046;
@@ -279,6 +432,7 @@ export function detailExhibit(q,model,parts,workshop,land) {
     }
   }
   if(q==='tides') {
+    grain(node('Detail17'),.67,2.34);
     const clock=movingGroup('TideClock',1.125,.69,-.81);
     const dial=disk(clock,navy,0,0,0,.239,.037);
     dial.rotation.x=Math.PI/2;
@@ -305,7 +459,8 @@ export function detailExhibit(q,model,parts,workshop,land) {
     clock.add(axle);
     box(axle,coral,0,.079,.032,.018,.165,.016);
     put(axle,new THREE.SphereGeometry(.021,16,8),brass,0,0,.046);
-    box(model,steel,1.125,.277,-.81,.042,.552,.044);
+    box(model,steel,1.125,.343,-.856,.042,.686,.044);
+    box(model,navy,1.125,.69,-.833,.08,.06,.032);
     const gauge=movingGroup('Gauge',-1.19,.002,.44);
     for(let i=2;i<=10;i++) {
       const part=node('Detail'+i);
@@ -315,6 +470,16 @@ export function detailExhibit(q,model,parts,workshop,land) {
       part.material=part.material.clone();
       part.material.color.setHex(i===2?navy:cream);
     }
+    lettering(gauge,.11,.83,0,.41,.063,(g,write)=>{
+      g.fillStyle='#f5e9c9';g.fillRect(0,0,.11,.83);
+      g.fillStyle='#18364a';
+      for(let cm=0;cm<=80;cm++){
+        const y=.825-.01*cm;
+        g.fillStyle=cm%10===0?'#761e16':'#143348';
+        g.fillRect(.061,y,cm%10===0?.049:cm%5===0?.039:.017,.0028);
+        if(cm%10===0)write(String(cm),.03,Math.min(.81,y),.042);
+      }
+    });
     for(let i=0;i<8;i++) {
       box(gauge,i%2?cream:coral,-.035,i*.10+.05,.053,.026,.094,.005);
       for(let j=1;j<=4;j++) box(gauge,cream,.031,i*.10+.02*j,.053,.031,.006,.006);
@@ -347,37 +512,12 @@ export function detailExhibit(q,model,parts,workshop,land) {
     }
   }
   if(q==='mudflat') {
+    grain(node('Detail1'),.30,2.2);
     speckles(model,490,random=>[2.75*(random()-.5),.05,1.24*(random()-.5),.012*random()+.003],0xb78455);
     for(let i=0;i<4;i++) {
       const path=new THREE.CatmullRomCurve3(Array.from({length:12},(_,j)=>
         new THREE.Vector3(-1.31+i*.566+.042*Math.sin(j*.93),.043,-.56+.086*j)));
       put(model,new THREE.TubeGeometry(path,32,.014,8,false),0x7ea3a3,0,0,0);
-    }
-    const worm=node('SiteWorm');
-    for(let i=0;i<10;i++) for(const side of [-1,1]) {
-      const z=.035*Math.sin(i*.5);
-      const bristle=box(worm,0xac6244,(i-5)*.018,.019,z+side*.018,.004,.005,.023);
-      bristle.rotation.y=side*.36;
-    }
-    const bird=node('Bird');
-    bird.rotation.y=-.73;
-    for(const side of [-1,1]) {
-      put(bird,new THREE.SphereGeometry(.011,10,8),navy,side*.038,.265,.109);
-      const wing=put(bird,new THREE.SphereGeometry(.088,16,12),0x706962,side*.056,.167,-.034);
-      wing.scale.set(.35,.58,1.33);
-      const crab=node('SiteCrab');
-      disk(crab,coral,side*.039,.088,.036,.009,.042);
-      disk(crab,navy,side*.039,.11,.036,.014,.016);
-      for(let j=0;j<4;j++) {
-        const leg=box(crab,coral,side*.133,.022,(j-1.5)*.057,.061,.012,.011);
-        leg.rotation.z=-side*.55;
-        leg.rotation.y=-side*(j-1.5)*.4;
-      }
-    }
-    for(let i=0;i<7;i++) {
-      const rib=ring(node('SiteClam'),0xc4995d,0,.025,-.053+i*.018,.051+.011*Math.sin(i*.56),.002);
-      rib.rotation.x=.14;
-      rib.scale.y=.44;
     }
     const can=node('Litter0');
     ring(can,steel,0,.50,0,.93,.094);
@@ -387,19 +527,30 @@ export function detailExhibit(q,model,parts,workshop,land) {
     disk(node('Litter2'),ocean,0,.9,0,.39,.39);
     for(const z of [.055,.505]) box(model,brass,1.03,.296,z,.49,.018,.036);
   }
-  const claws=q==='mudflat'?dress(node('SiteCrab'),'crab',-Math.PI/2):null;
+  const intertidal=q==='mudflat'?createTidalHabitat(node):null;
+  const bead=new THREE.Object3D();
   return (s,dt,t,level)=>{
-    if(q==='mudflat') {
-      const crab=node('SiteCrab');
-      claws(t);
-      crab.position.x=-.42+.022*Math.sin(t*2);
-
-      const worm=node('SiteWorm');
-      for(let i=0;i<11;i++) worm.children[i+1].position.z=.035*Math.sin(i*.5)+.008*Math.sin(i*.9-t*3);
-      node('Bird').rotation.x=.16+.17*Math.sin(t*1.25);
-    }
-    for(const [i,heater] of heaters.entries()) {
-      heater.material.emissive.setHex(s.heating&&s.progress[samples[i]]<1 ? (s.power===40?0xe34310:0x98320a) : 0);
+    intertidal?.(t);
+    for(const [i,{heater,dial,led}] of heaters.entries()){
+      const k=samples[i],on=s.activePlates.includes(k);
+      dial.rotation.z=on?(s.power===40?-1.21:-.61):.93;
+      led.material.emissive.setHex(on?0xff4b11:0);
+      led.material.color.setHex(on?0xff5a32:0x5e4946);
+      heater.material.emissive.setHex(on?(s.power===40?0xe34310:0x98320a):0);
+      const bubbles=simmer[i];
+      bubbles.visible=on&&s.temperatures[k]>96&&s.progress[k]<.995;
+      bubbles.count=bubbles.visible?24:0;
+      if(bubbles.visible){
+        const level=node('Puddle'+k).scale.y;
+        for(let j=0;j<bubbles.count;j++){
+          const d=.157*Math.sqrt((j+1)/24),a=2.399*j;
+          const stage=(t*(s.power===40?4:2)+j*.32)%1;
+          bead.position.set(d*Math.cos(a),.016+level*stage,d*Math.sin(a));
+          bead.scale.setScalar((.002+.007*stage)*Math.min(1,level/.012));
+          bead.updateMatrix();bubbles.setMatrixAt(j,bead.matrix);
+        }
+        bubbles.instanceMatrix.needsUpdate=true;
+      }
     }
     for(const [i,blade] of props.entries()) blade.rotation.y+=(i%2?-1:1)*dt*20;
     if(q==='tides') {

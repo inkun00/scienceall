@@ -39,8 +39,8 @@ export function scanTiles(x, z, radius = 0.15) {
 export const sampleMl = 20;
 export const density = (sample) => sample === 'Salt' ? 1025 : 1000; // kg/m³
 
-export function evaporate(sample, fraction) {
-  const mass = sampleMl * density(sample) / 1000;
+export function evaporate(sample, fraction, ml=sampleMl) {
+  const mass = ml * density(sample) / 1000;
   const solute = sample === 'Salt' ? mass * 0.035 : 0;
   const water = (mass - solute) * (1 - clamp(fraction, 0, 1));
   return { water, crystals: Math.max(0, solute - water * 0.36) };
@@ -82,9 +82,10 @@ export function mudflatScore(seen, collected) {
 
 // Fixed volumes, constant effective heating power. Energy is supplied to the
 // water alone. Classroom animation compresses 240 seconds to one second.
-export function advanceEvaporation(sample, fraction, watts, seconds) {
+export function advanceEvaporation(sample, fraction, watts, seconds, ml=sampleMl) {
   if (fraction < 0 || watts <= 0 || seconds <= 0) return fraction;
-  const latentJoules = evaporate(sample, 0).water * 2257;
+  if(!(ml>0))return fraction;
+  const latentJoules = evaporate(sample,0,ml).water*2257;
   return Math.min(1, fraction + watts * 240 * seconds / latentJoules);
 }
 
@@ -99,16 +100,44 @@ export function heatingContact(offset, r=.195, plate=.25) {
   return (r*r*segment(a)+plate*plate*segment(b))/(Math.PI*r*r);
 }
 
-export function heatSample(k, temp, fraction, watts, seconds) {
+export function heatSample(k, temp, fraction, watts, seconds, ml=sampleMl) {
   if(fraction<0 || fraction>=1 || watts<=0 || seconds<=0) return {temp,fraction};
-  const capacity=sampleMl*density(k)/1000*4.18;
+  if(!(ml>0))return {temp,fraction};
+  const capacity=(ml*density(k)/1000-evaporate(k,0,ml).water*fraction)*4.18;
   const warmup=capacity*(100-temp), input=watts*240*seconds;
   if(input<warmup) return { temp:temp+input/capacity, fraction };
-  return {temp:100,fraction:advanceEvaporation(k,fraction,watts,(input-warmup)/(watts*240))};
+  return {temp:100,fraction:advanceEvaporation(k,fraction,watts,(input-warmup)/(watts*240),ml)};
 }
 
 export function drawnMl(s,k) {
-  return s.progress[k]>=0 ? sampleMl : (s.filled?.[k]??0);
+  const v=s.filled?.[k];
+  return v>0 ? clamp(v,0,sampleMl) : s.progress[k]>=0 ? sampleMl : 0;
+}
+
+// When topping up, the amount already evaporated stays out of the dish.
+// Temperature is the heat-capacity weighted average, ignoring the porcelain.
+export function addToDish(s,k,ml) {
+  const before=drawnMl(s,k), volume=clamp(before+ml,before,sampleMl);
+  if(volume===before)return;
+  const removed=before*clamp(s.progress[k],0,1);
+  const heldMass=evaporate(k,s.progress[k],before).water+
+    (k==='Salt'?before*density(k)/1000*.035:0);
+  const incoming=(volume-before)*density(k)/1000;
+  const mix=(heldMass*s.temperatures[k]+incoming*20)/(heldMass+incoming);
+  s.filled={...s.filled,[k]:volume};
+  s.temperatures={...s.temperatures,[k]:mix};
+  s.progress={...s.progress,[k]:removed/volume};
+}
+
+export function dishHasWater(s,k) {
+  return s.installed.includes(k) && drawnMl(s,k)>0 && s.progress[k]<1;
+}
+
+export function pinwheelAt(s,k) {
+  return ['ProbeLand','ProbeSea'].find(id=>{
+    const p=s.positions[id];
+    return p && Math.hypot(p[0]-(k==='Land'?-.87:.87),p[2]+.1)<.27;
+  });
 }
 
 export function dialHour(dx,dy) {
@@ -143,7 +172,7 @@ export function eggSettled(k, y, water, vy, floorContact) {
 }
 
 export function canHeat(s) {
-  return samples.every(k => s.installed.includes(k) && s.progress[k] >= 0)
+  return samples.every(k => s.installed.includes(k) && drawnMl(s,k)===sampleMl)
     && samples.some(k => s.progress[k] < 1);
 }
 
@@ -177,11 +206,12 @@ export function tideReading(s) {
 export function initialRecord(quest, saved = {}) {
   const base = { seen: [], cells: [], collected: [], readings: [], progress: { Fresh: -1, Salt: -1 },
     hour: 0, breeze: 1, waveCm: 1, load: null, ready: false, installed: [], heating:false,
-    power:40, dose:20, filled:{Fresh:0,Salt:0}, temperatures:{Fresh:20,Salt:20}, gauge:false, positions:{}, rotation:{}, globe:[0,0], containers:{} };
+    activePlates:[], power:40, dose:20, filled:{Fresh:0,Salt:0}, temperatures:{Fresh:20,Salt:20}, gauge:false, positions:{}, rotation:{}, globe:[0,0], containers:{} };
   // Previous 2D labs used a different state shape.
   return saved?.exhibit === quest
     ? { ...base, installed:saved.installed ?? samples.filter(k => saved.progress?.[k] >= 0),
-        gauge:saved.gauge ?? Boolean(saved.readings?.length), ...saved, progress: { ...base.progress, ...saved.progress } }
+        gauge:saved.gauge ?? Boolean(saved.readings?.length), ...saved, progress: { ...base.progress, ...saved.progress },
+        activePlates:saved.heating?(saved.activePlates??[...samples]):[] }
     : { ...base, exhibit: quest };
 }
 
@@ -189,7 +219,7 @@ export function isComplete(q, s) {
   switch (q) {
     case 'surface': return ['Land','Sea'].every(k => s.seen.includes(k));
     case 'area': return areaCount(s.cells).surveyed === 100 && ['BlockLand','BlockSea'].every(k => s.seen.includes(k));
-    case 'salt': return samples.every(k => s.progress[k] === 1 && s.seen.includes('Egg'+k));
+    case 'salt': return samples.every(k => drawnMl(s,k)===20 && s.progress[k] === 1 && s.seen.includes('Egg'+k));
     case 'coast': return Object.keys(shores).every(k => s.seen.includes(k) && s.seen.includes('Pin'+k));
     case 'tides': return ['밀물','썰물'].every(d => s.readings.some(r => r.direction === d));
     case 'mudflat': return mudflatScore(s.seen,s.collected).ready;
@@ -204,10 +234,12 @@ export function recordLines(q, s) {
   }
   if (q === 'salt') return samples.map(k => {
     const p = s.progress[k];
-    if (!s.installed.includes(k)) return waterNames[k]+' 접시를 가열판에 놓기';
-    if (p < 0) return waterNames[k]+' 접시 · '+drawnMl(s,k)+' / 20 mL';
-    const m = evaporate(k,p);
-    return `${waterNames[k]} · 남은 물 ${m.water.toFixed(1)} g · 결정 ${m.crystals.toFixed(2)} g`;
+    const ml=drawnMl(s,k);
+    const label=waterNames[k]+(s.installed.includes(k)?'':' · 판 밖');
+    if (!ml) return label+' · 접시 비어 있음';
+    const m=evaporate(k,p,ml);
+    const left=m.water>0 && m.water<.05?'<0.1':m.water.toFixed(1);
+    return label+' '+ml+' mL · 남은 물 '+left+' g · 결정 '+m.crystals.toFixed(2)+' g';
   });
   if (q === 'tides') {
     const t = tideAt(s.hour);

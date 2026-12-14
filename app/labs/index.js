@@ -1,3 +1,4 @@
+import { shoreReady } from '../physics/earthEvidence.js';
 import { matterReady } from '../physics/matterEvidence.js';
 import { lifeReady } from '../physics/lifeEvidence.js';
 import { plantReady } from '../physics/plantEvidence.js';
@@ -324,12 +325,12 @@ const soundUnit3DLabs = {
 };
 
 const earthSeaUnit3DLabs = {
-  'g3-2-earth-sea/surface': { title: '지구 대기 관측대', prompt: '육지와 바다 위에서 바람개비가 도는 모습을 살펴보세요.', mode: '3D', version: 'earth-sea-3d', Component: EarthSurface3DLab },
-  'g3-2-earth-sea/area': { title: '지구 면적 비교판', prompt: '같은 넓이의 100칸에서 바다와 육지를 세어 보세요.', mode: '3D', version: 'earth-sea-3d', Component: EarthArea3DLab },
-  'g3-2-earth-sea/salt': { title: '민물과 바닷물 비교대', prompt: '같은 양의 물을 증발시키고 남은 물질을 비교하세요.', mode: '3D', version: 'earth-sea-3d', Component: SaltWater3DLab },
-  'g3-2-earth-sea/coast': { title: '해안 지형 관측소', prompt: '드론으로 물가를 살피고 지형마다 특징을 기록하세요.', mode: '3D', version: 'earth-sea-3d', Component: CoastTerrain3DLab },
-  'g3-2-earth-sea/tides': { title: '항구의 물높이', prompt: '관측 시간을 바꾸며 밀물과 썰물의 수위와 배를 비교하세요.', mode: '3D', version: 'earth-sea-3d', Component: Tides3DLab },
-  'g3-2-earth-sea/mudflat': { title: '갯벌 생태 관찰대', prompt: '생물의 굴을 관찰하고 갯벌의 쓰레기를 수거하세요.', mode: '3D', version: 'earth-sea-3d', Component: Mudflat3DLab },
+  'g3-2-earth-sea/surface': { isReady:s=>shoreReady('surface',s), title: '지구 대기 관측대', prompt: '육지와 바다 위에서 바람개비가 도는 모습을 살펴보세요.', mode: '3D', version: 'earth-sea-3d', Component: EarthSurface3DLab },
+  'g3-2-earth-sea/area': { isReady:s=>shoreReady('area',s), title: '지구 면적 비교판', prompt: '같은 넓이의 100칸에서 바다와 육지를 세어 보세요.', mode: '3D', version: 'earth-sea-3d', Component: EarthArea3DLab },
+  'g3-2-earth-sea/salt': { isReady:s=>shoreReady('salt',s), title: '민물과 바닷물 비교대', prompt: '같은 양의 물을 증발시키고 남은 물질을 비교하세요.', mode: '3D', version: 'earth-sea-3d', Component: SaltWater3DLab },
+  'g3-2-earth-sea/coast': { isReady:s=>shoreReady('coast',s), title: '해안 지형 관측소', prompt: '드론으로 물가를 살피고 지형마다 특징을 기록하세요.', mode: '3D', version: 'earth-sea-3d', Component: CoastTerrain3DLab },
+  'g3-2-earth-sea/tides': { isReady:s=>shoreReady('tides',s), title: '항구의 물높이', prompt: '관측 시간을 바꾸며 밀물과 썰물의 수위와 배를 비교하세요.', mode: '3D', version: 'earth-sea-3d', Component: Tides3DLab },
+  'g3-2-earth-sea/mudflat': { isReady:s=>shoreReady('mudflat',s), title: '갯벌 생태 관찰대', prompt: '생물의 굴을 관찰하고 갯벌의 쓰레기를 수거하세요.', mode: '3D', version: 'earth-sea-3d', Component: Mudflat3DLab },
 };
 
 const forceUnit3DLabs = {

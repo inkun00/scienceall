@@ -2,13 +2,15 @@ import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { detailExhibit } from './earthSeaDetails.js';
+import { benchStation } from './benchStation.js';
+import { shoreReady, shoreResume, saltPrompt } from '../physics/earthEvidence.js';
+import { detailExhibit, instrumentBounds } from './earthSeaDetails.js';
 import { initializePhysics } from '../physics/piston3d.js';
 import { bindPointerController, createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
 import {
   eggSettled, breakwaterFactor, collectionSpot, dialHour, drawnMl, heatSample, heatingContact, blockSupported, canHeat, gaugeSocket, tideReading, sideX, dishZ, dockFor,
   samples, species, shores, surfaceNames, waterNames, nearestSite, pinwheelAngularSpeed, scanTiles,
-  density, eggModel, hull, buoyancy, hydrometerLift, hydrometerMass, tideAt, initialRecord, isComplete, recordLines, evaporate,
+  density, eggModel, hull, buoyancy, hydrometerLift, hydrometerMass, tideAt, initialRecord, recordLines, evaporate, addToDish, dishHasWater, areaCount,
 } from '../physics/earthSeaUnit3d.js';
 
 const STEP = 1/60;
@@ -24,17 +26,20 @@ const zero = { x:0,y:0,z:0 };
 
 async function mount(canvas, q, options) {
   await initializePhysics();
-  const [asset,land]=await Promise.all([
+  const [asset,land,daylight,stone]=await Promise.all([
     new GLTFLoader().loadAsync('/models/g3-earth-'+q+'.glb'),
     ['surface','area'].includes(q) ? fetch('/models/ne_110m_land.geojson').then(response=>{
       if(!response.ok) throw new Error('지구본의 대륙 자료를 읽지 못했어요.');
       return response.json();
     }) : null,
+    ['surface','area'].includes(q) ? new THREE.ImageLoader().loadAsync('/art/solar/earth_daymap.jpg').catch(()=>null):null,
+    ['coast','tides','mudflat'].includes(q)?new THREE.ImageLoader().loadAsync('/art/field/rock_face_03.webp').catch(()=>null):null,
   ]);
   const model=asset.scene;
   const workshop = await createMatterWorkshop(canvas,
-    new THREE.Box3(new THREE.Vector3(-1.55,0,-1.45),new THREE.Vector3(1.55,1.44,.84)),
-    { direction:new THREE.Vector3(.25,5.7,7.2), maxPolar:1.565, minZoom:.35 });
+    new THREE.Box3(new THREE.Vector3(-1.55,0,-.91),new THREE.Vector3(1.55,q==='surface'?1.17:.82,.93)),
+    {direction:new THREE.Vector3(.12,q==='surface'?5.35:6.64,6.74),maxPolar:1.565,minZoom:.113,
+      station:true,boardY:1.49,padding:1.055});
   const { scene, renderer, cameraRig, camera, showHand, addGrabHitbox } = workshop;
   model.position.y = 0.012;
   scene.add(model);
@@ -42,13 +47,14 @@ async function mount(canvas, q, options) {
   const parts = new Map();
   model.traverse(part=>parts.set(part.name,part));
   const node = name => parts.get(name);
-  const details = detailExhibit(q,model,parts,workshop,land);
+  const details = detailExhibit(q,model,parts,workshop,land,daylight,stone);
   const pourJet=q==='salt'?waterJet(model,'Pipette'):null;
   if(pourJet) node('PourStream').visible=false;
   const world = new RAPIER.World({x:0,y:-9.81,z:0});
   world.timestep = STEP;
   const targets = [], items = new Map(), highlights = {};
   const paint = workshop.createWallBoard(0,1.13,-1.45,2.42,.61);
+  let station;
   const hint = text => options.onHint?.(text);
   let s = initialRecord(q,options.initialValue);
   let pourTime = 0, pourSample = null, pouringMl=0, drawTime=0, binFloor;
@@ -93,10 +99,11 @@ async function mount(canvas, q, options) {
   const surf = node('Surf')?.geometry;
   function publish() {
     if(atlas) s.atlas=readGlobe();
-    s.ready = isComplete(q,s);
+    station?.dirty();
+    s.ready = shoreReady(q,s);
     const lines = recordLines(q,s);
     paint(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,titles[q],lines));
-    options.onChange?.({...s,progress:{...s.progress}});
+    options.onChange?.(structuredClone(s));
   }
   function mark(key) {
     if (s.seen.includes(key)) return;
@@ -120,7 +127,7 @@ async function mount(canvas, q, options) {
     group.position.copy(mesh.getWorldPosition(new THREE.Vector3()));
     scene.add(group);
     group.attach(mesh);
-    const bounds = new THREE.Box3().setFromObject(mesh);
+    const bounds = instrumentBounds(mesh);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3()).sub(group.position);
     const dynamic = /^(Block|Egg|Meter|Boat|Litter)/.test(id);
@@ -135,10 +142,24 @@ async function mount(canvas, q, options) {
     // kinematic pipette, dish handles or ruler shove the floating instruments.
     if (!dynamic) collider.setSensor(true);
     world.createCollider(collider.setFriction(.8),body);
+    const first=targets.length;
     workshop.preparePart(mesh,id,targets,highlights);
     addGrabHitbox(group,Math.max(.16,size.x),Math.max(.12,size.y),Math.max(.16,size.z),id,targets);
     group.children.at(-1).position.copy(center);
+    if(['Loupe','Drone','Scanner'].includes(id)){
+      // Look through the instrument in close-up. Resetting the camera brings
+      // it back to exactly the same spot, including its handle and grip box.
+      workshop.panels.push(group);
+      for(const part of targets.slice(first)){
+        const cast=part.raycast;
+        part.raycast=function(ray,hits){if(group.visible)cast.call(this,ray,hits);};
+      }
+    }
     items.set(id,{id,group,body,dynamic,home:group.position.clone(),size,omega:0});
+  }
+  function panel(mesh) {
+    scene.attach(mesh);
+    workshop.panels.push(mesh);
   }
   model.updateMatrixWorld(true);
   if (q==='surface') {
@@ -148,6 +169,7 @@ async function mount(canvas, q, options) {
       plaque(surfaceNames[k],k==='Land'?-.87:.87,.34,-.574);
     }
     plaque('대기',0,1.23,-.574);
+    for(let i=38;i<=43;i++)panel(node('Detail'+i));
   }
   if (q==='area') {
     for (let i=0;i<100;i++) {
@@ -185,6 +207,7 @@ async function mount(canvas, q, options) {
         new THREE.MeshStandardMaterial({color:0x785037,roughness:.85}));
       post.position.set(x,.125,z-.015);
       model.add(post);
+      panel(post);
       plaque(label,x,.208,z,width);
     }
     for (const k of Object.keys(shores)) {
@@ -200,6 +223,8 @@ async function mount(canvas, q, options) {
       addSite(k);
       plaque(species[k],sites.at(-1)[1],.12,-.36,.39);
     }
+    panel(node('Detail56'));
+    panel(node('Detail57'));
     plaque('집을 지켜요',1,.43,-.38,.58);
     plaque('수거함',1.03,.17,.52,.44);
     node('Bin').children.forEach(wall=>{
@@ -210,6 +235,11 @@ async function mount(canvas, q, options) {
     });
   }
   for (const name of tools[q]) makeItem(name);
+  if(q==='salt')for(const k of samples){
+    const dial=node('Heat'+k);
+    workshop.preparePart(dial,dial.name,targets,highlights);
+    addGrabHitbox(dial,.123,.135,.117,dial.name,targets);
+  }
   const level = () => tideAt(s.hour).level+.012;
   const vessel = id => s.containers[id] ?? (id.startsWith('Meter') ? id.slice(5) : null);
   function eggDrop(k) { return new THREE.Vector3(sideX(k)-.055,.60,-.27); }
@@ -282,12 +312,22 @@ async function mount(canvas, q, options) {
     s.cells = [...s.cells,...fresh];
     publish();
   }
+  function surveyHint(){
+    const count=areaCount(s.cells);
+    if(count.surveyed===100)return s.seen.includes('BlockLand')&&s.seen.includes('BlockSea')
+      ?'100칸 조사 완료! 두 블록의 높이와 칸 수를 비교하고 결과를 제출하세요.'
+      :'100칸을 모두 셌어요. 두 블록을 오른쪽 비교대에 놓아 보세요.';
+    return count.surveyed+'칸을 조사했어요. 남은 '+(100-count.surveyed)+'칸 위로 돋보기를 옮기세요.';
+  }
   function useTool(item,pos) {
     const id = item.id;
     const site = nearestSite(pos.x, pos.z, sites, q === 'coast' ? .33 : .27);
-    if (id==='Scanner') survey(pos);
+    if (id==='Scanner') {
+      if(raised<.17) survey(pos);
+      hint(raised>=.17?'돋보기가 높아요. 판 가까이 내려 보세요.':surveyHint());
+    }
 
-    if (id.startsWith('Probe') && !held && site===id.slice(5) && s.breeze>0) {
+    if (id.startsWith('Probe') && !held && surfaceNames[site] && s.breeze>0) {
       if(!pinwheelAngularSpeed(site,s.breeze,item.group.rotation.y)) {
         hint('날개가 바람과 나란해요. 잡고 휠을 굴려 바람을 받게 돌려 보세요.');
         return site;
@@ -299,9 +339,9 @@ async function mount(canvas, q, options) {
       s.lastSite = site;
       if (s.seen.includes(site)) publish();
       else mark(site);
-      hint(shores[site].slice(0,2).join(' · '));
+      hint(shores[site].slice(0,2).join(' · ')+(s.ready?' · 네 곳의 기록을 비교하고 결과를 제출하세요.':''));
     }
-    if (id==='Loupe' && site) {
+    if (id==='Loupe' && site && raised<.19) {
       mark(site);
       hint(species[site]+'의 집을 찾았어요. 굴을 파헤치지 않고 살펴봐요.');
     }
@@ -324,8 +364,10 @@ async function mount(canvas, q, options) {
         pos.y=.015;
         if(Math.sign(pos.x)!==Math.sign(sideX(k))) pos.copy(item.home);
       } else pos.copy(item.home);
-      hint(ok ? waterNames[k]+' 접시를 올렸어요. 빨간 스포이트를 비커에 넣어 보세요.'
-        : '접시는 같은 쪽 가열판의 가운데에 놓으세요.');
+      const action=saltPrompt(s);
+      if(ok)hint(waterNames[k]+' 접시를 올렸어요. '+action);
+      else if(s.progress[k]===1)hint(waterNames[k]+' 접시를 내렸어요. '+action);
+      else hint(action||'접시는 같은 쪽 가열판의 가운데에 놓으세요.');
     } else if (id==='Dropper') {
       if(site?.startsWith('Cup')) {
         const k=site.slice(3);
@@ -334,31 +376,32 @@ async function mount(canvas, q, options) {
           s.loadedMl=0;
           hint('물을 원래 비커에 돌려놓았어요.');
         } else if (s.load) hint('두 물이 섞이지 않게 원래 비커에 먼저 돌려놓으세요.');
-        else if (s.progress[k]>=0) hint('이 접시는 이미 채웠어요.');
+        else if (drawnMl(s,k)>=20) hint('이 접시에 이미 20 mL를 옮겼어요.');
         else {
           s.loadedMl=Math.min(s.dose,20-drawnMl(s,k));
           s.load=k;
           drawTime=.28;
           hint(waterNames[k]+' '+s.loadedMl+' mL를 떴어요. 같은 쪽 접시에 놓으세요.');
         }
-      } else if (s.load && s.installed.includes(s.load) &&
+      } else if (s.load &&
         Math.hypot(pos.x-items.get('DishSet'+s.load).group.position.x,pos.z-items.get('DishSet'+s.load).group.position.z)<.214) {
-        pourSample=s.load;
-        pourTime=.55;
-        pouringMl=s.loadedMl??20;
-        const volume=drawnMl(s,s.load)+(s.loadedMl??20);
-        s.filled={...s.filled,[s.load]:volume};
-        if(volume===20) s.progress[s.load]=0;
-        s.load=null;
-        s.loadedMl=0;
-        hint(volume<20?waterNames[pourSample]+' 접시에 '+volume+' mL가 있어요. '+(20-volume)+' mL를 더 담아 보세요.'
-          :canHeat(s)?'두 접시에 같은 양을 담았어요. 가열해 보세요.':'다른 접시에도 20 mL를 옮기세요.');
-      } else hint(s.load?'같은 쪽 가열판에 흰 접시를 올린 뒤 그 위에 놓으세요.':'빨간 스포이트를 비커 속에 넣으세요.');
+        if(s.activePlates.includes(s.load)){
+          hint('가열을 끄고 접시에 담으세요. 스포이트 속 물은 남아 있어요.');
+        } else {
+          pourSample=s.load;
+          pourTime=.55;
+          pouringMl=s.loadedMl??20;
+          addToDish(s,pourSample,pouringMl);
+          s.load=null;
+          s.loadedMl=0;
+          hint(saltPrompt(s));
+        }
+      } else hint(s.load?'같은 쪽의 흰 접시를 찾으세요. 스포이트 속 물은 남아 있어요.':'빨간 스포이트를 비커 속에 넣으세요.');
       pos.copy(item.home);
       if(drawTime>0) pos.set(sideX(s.load),.419,-.27);
       if(pourTime>0) {
         const dish=items.get('DishSet'+pourSample).group.position;
-        pos.set(dish.x,.42,dish.z);
+        pos.set(dish.x,dish.y+.28,dish.z);
       }
     } else if(id.startsWith('Egg')) {
       const k=site?.startsWith('Cup')?site.slice(3):null;
@@ -381,7 +424,29 @@ async function mount(canvas, q, options) {
     }
   }
 
+  let switchPlate=null, raised=0, gripHeight=0;
+  function setPlates(selected) {
+    s.activePlates=selected;
+    s.heating=selected.length>0;
+  }
+  function switchOne(k) {
+    const active=s.activePlates.includes(k);
+    if(!active && !dishHasWater(s,k)) {
+      hint(s.progress[k]===1?'이 접시의 물은 다 증발했어요. '+saltPrompt(s):
+        !s.installed.includes(k)?'먼저 이 가열판에 접시를 올리세요.':'빈 접시예요. 스포이트로 물을 옮겨 보세요.');
+      return;
+    }
+    if(pourTime>0 && k===pourSample){hint('물이 접시에 다 담길 때까지 기다리세요.');return;}
+    setPlates(setPresence(s.activePlates,k,!active));
+    hint(waterNames[k]+(active?' 가열을 멈췄어요.':' 가열판을 켰어요. 손잡이를 다시 누르면 멈춰요.'));
+    publish();
+  }
   function finishDrop(cancelled=false) {
+    if(switchPlate){
+      if(!cancelled)switchOne(switchPlate);
+      switchPlate=null;
+      return;
+    }
     observing=null;
     if(winding) {
       winding=false;
@@ -411,14 +476,14 @@ async function mount(canvas, q, options) {
         const terrain=site&&shores[site]?node('Site'+site):null;
         sight.set(new THREE.Vector3(pos.x,1.30,pos.z),new THREE.Vector3(0,-1,0));
         const hit=terrain?sight.intersectObject(terrain,true)[0]:null;
-        const ok=site===id.slice(3)&&s.seen.includes(site)&&hit&&hit.point.y>.095;
+        const ok=site===id.slice(3)&&hit&&hit.point.y>.095;
         s.seen=setPresence(s.seen,id,ok);
         if(ok) {
           pos.y=hit.point.y+.095;
-          hint(shores[site][0]+'에 표시했어요. 핀을 다시 빼서 옮길 수 있어요.');
+          hint(shores[site][0]+'에 표시했어요. '+(shoreReady(q,s)?'네 지형을 모두 찾았어요. 기록을 비교하고 결과를 제출하세요.':s.seen.includes(site)?'다른 지형도 살펴보세요.':'이제 드론으로 지형을 확인해 보세요.'));
         } else {
           pos.copy(item.home);
-          hint('드론으로 본 뒤 같은 이름의 핀을 그 지형에 꽂으세요.');
+          hint('핀과 같은 이름의 지형 위에 꽂으세요. 물이나 다른 지형에는 표시하지 않아요.');
         }
       } else if(q==='salt') {
         saltDrop(item,pos,site);
@@ -434,7 +499,9 @@ async function mount(canvas, q, options) {
         s.gauge=dockFor(id,pos.x,pos.z);
         if(s.gauge) pos.y=.012;
         else pos.copy(item.home);
-        hint(s.gauge?'시간을 바꾸며 밀물과 썰물을 한 번씩 기록하세요.':'눈금자를 노란 고리 가운데에 세워 보세요.');
+        hint(!s.gauge?'눈금자를 노란 고리 가운데에 세워 보세요.':s.ready?
+          '눈금자를 다시 세웠어요. 이미 기록한 밀물과 썰물을 비교하고 결과를 제출하세요.':
+          '시간을 바꾸며 밀물과 썰물을 한 번씩 기록하세요.');
       } else if(id==='Boat') {
         pos.x=THREE.MathUtils.clamp(pos.x,-1.09,1.09);
         pos.z=THREE.MathUtils.clamp(pos.z,-.39,.40);
@@ -442,7 +509,9 @@ async function mount(canvas, q, options) {
         item.grounded=false;
         hint('배를 놓았어요. 수면 위아래로 흔들리다 어디에 멈추나요?');
       } else if(id.startsWith('Probe')) {
-        if(site===id.slice(5)) {
+        const occupied=[...items.values()].some(other=>other!==item &&
+          nearestSite(other.group.position.x,other.group.position.z,sites,.27)===site);
+        if(surfaceNames[site] && !occupied) {
           const [,x,z]=sites.find(([key])=>key===site);
           const d=Math.hypot(pos.x-x,pos.z-z);
           if(d>.163) {
@@ -453,7 +522,7 @@ async function mount(canvas, q, options) {
           if(!s.breeze) hint('바람이 멈췄어요. 바람 세기를 바꿔 보세요.');
         } else {
           pos.copy(item.home);
-          hint('바람개비 밑동과 같은 색 관측대의 흰 고리에 놓으세요.');
+          hint(occupied && site?'그 고리에는 이미 바람개비가 있어요.':'바람개비 밑동을 관측대의 흰 고리 위에 놓으세요.');
         }
       } else if(id.startsWith('Litter')) {
         const i=litterId(id);
@@ -506,21 +575,107 @@ async function mount(canvas, q, options) {
     target.z=THREE.MathUtils.clamp(pointer.z,-.64,.65);
     preview.position.set(target.x,pointer.y+.013,target.z);
     preview.visible=true;
-    if(id==='Scanner') useTool(held,target);
+    if(id==='Scanner' && raised<.17) useTool(held,target);
     if(id==='Drone'||id==='Loupe') {
-      const site=nearestSite(target.x,target.z,sites,.21);
+      const site=(id==='Loupe'&&raised>.19)?null:nearestSite(target.x,target.z,sites,.21);
       if(observing!==site) { observing=site; dwell=0; }
     }
     if(id==='Dropper'||id.startsWith('Egg')) {
       const cup=nearestSite(target.x,target.z,sites,.25)?.startsWith('Cup');
-      target.y=id==='Dropper'?(cup?.415:.46):(cup?.59:.69);
+      gripHeight=id==='Dropper'?(cup?.415:.46):(cup?.59:.69);
     }
   }
 
+  function adjust(dx,dy) {
+    if(!held)return false;
+    if(dx)rotate(held,held.group.rotation.y+dx*.012);
+    if(dy){
+      moved=true;
+      raised=THREE.MathUtils.clamp(raised-dy*.003,-.27,.58);
+      target.y=THREE.MathUtils.clamp(gripHeight+raised,.048,1.28);
+    }
+    return true;
+  }
+  const itemCenter=(id,offset=0)=>()=>items.get(id).group.position.clone().add(new THREE.Vector3(0,offset,0));
+  function windReading(k) {
+    for(const [id] of rotors){
+      const item=items.get('Probe'+id),p=item.group.position;
+      if(item!==held && nearestSite(p.x,p.z,sites,.27)===k)
+        return surfaceNames[k]+' '+Math.round(60*item.omega/(2*Math.PI))+' 회/분';
+    }
+    return surfaceNames[k]+' 설치 전';
+  }
+  const globeView=['지구본',()=>globe.getWorldPosition(new THREE.Vector3()),q==='area'?.42:.618,1.26,0,
+    ()=> '흰 점 · '+(readGlobe()??'')+' · 직접 돌려 보세요'];
+  const dialReading=()=>s.hour+'시 · '+(s.gauge?tideAt(s.hour).cm+' cm · '+tideAt(s.hour).direction:'눈금자 설치 전');
+  const massLabel=k=>recordLines('salt',s)[samples.indexOf(k)]+' · '+Math.round(s.temperatures[k])+' °C';
+  const views={
+    surface:[globeView,...['Land','Sea'].map(k=>[surfaceNames[k]+' 관측대',[k==='Land'?-.87:.87,.296,-.10],.425,1.11,k==='Land'?-.22:.22,
+      ()=>windReading(k)+' · '+(s.breeze===0?'바람 없음':s.breeze===1?'약한 바람':'센 바람')])],
+    area:[['넓이판',[.275,.078,0],.685,.25],['비교대',[1.15,.191,0],.491,.955,.98],globeView],
+    salt:[...samples.map(k=>[waterNames[k]+' 접시',itemCenter('DishSet'+k,.043),.296,.58,0,()=>massLabel(k)]),
+      ...samples.map(k=>[waterNames[k]+' 비커',[sideX(k),.344,-.27],.46,1.44,k==='Salt'?.62:-.62,()=>{
+        const id=samples.find(name=>s.containers['Egg'+name]===k);
+        const y=id?items.get('Egg'+id).group.position.y:null;
+        return '밀도 '+density(k)/1000+' g/mL · '+(!id?'달걀 넣기 전':y<.125?'바닥':y>waterLevel(k)-.098?'수면 부근':'물속');
+      }])],
+    tides:[['수위 눈금',itemCenter('Gauge',.432),.493,1.495,-.049,dialReading],['24시간 시계',[1.125,.70,-.81],.29,1.53],
+      ['배',itemCenter('Boat',.08),.41,1.136,.62,()=>items.get('Boat').grounded?'계단에 닿음':dialReading()]],
+    coast:Object.entries(shores).map(([key,[name,feature,h]],i)=>[name,
+      [[-.97,-.32,.35,1.02][i],h*.655+.016,-.25],key==='Cliff'?.456:.39,1.16,i<2?-.54:.53,
+      ()=>feature+' · '+(s.seen.includes('Pin'+key)?'핀 있음':'핀 없음')]),
+    mudflat:[
+      ['조개',[-.99,.093,-.18],.163,.995,.61,()=>'수관으로 물이 드나들어요'],
+      ['흰발농게',[-.42,.146,-.18],.19,1.15,.18,()=>'수컷은 한쪽 집게가 크고 희어요'],
+      ['갯지렁이',[.15,.085,-.18],.153,.54,-.05,()=>'여러 마디와 양쪽의 작은 발을 보세요'],
+      ['물새',[.58,.241,-.38],.243,1.13,.51,()=>'긴 부리와 발을 관찰하세요'],
+    ]
+  }[q];
+  function instruments() {
+    if(q==='surface')return windReading('Land')+' · '+windReading('Sea');
+    if(q==='area'){
+      const counts=areaCount(s.cells);
+      return '바다 '+counts.sea+'칸 · 육지 '+counts.land+'칸 · 남은 칸 '+(100-counts.surveyed);
+    }
+    if(q==='tides')return dialReading()+' · '+s.readings.length+'회 관측';
+    if(q==='coast')return recordLines(q,s)[0]+' · 파도 '+s.waveCm+' cm';
+    if(q==='mudflat')return recordLines(q,s)[0];
+    if(s.load||pourTime>0)return '스포이트 · '+waterNames[s.load??pourSample]+' '+pipetteMl().toFixed(1)+' mL';
+    return samples.map(k=>waterNames[k]+' '+drawnMl(s,k)+' mL · '+
+      (s.progress[k]===1?'증발 완료':s.activePlates.includes(k)?Math.round(s.temperatures[k])+' °C':s.installed.includes(k)?'설치':'판 밖')).join(' / ');
+  }
+  station=benchStation(workshop,canvas,views,[...items.values()].map(item=>item.body));
   const unbind=bindPointerController(canvas,cameraRig,targets,{
     onHandMode:options.onHandMode,
-    onHover:id=>workshop.setHighlights(highlights,id),
+    nearby:true,
+    onHover:id=>{workshop.setHighlights(highlights,id);station?.dirty();},
+    checkpoint:()=>station.checkpoint(()=>{
+      const state=structuredClone(s);
+      const pose=[...items.values()].map(item=>[item,item.group.position.clone(),item.group.rotation.y,
+        item.turn,item.omega,item.grounded,item.settled]);
+      const angle=globe?.rotation.clone();
+      const timers={pourTime,pourSample,pouringMl,drawTime};
+      return ()=>{
+        ({pourTime,pourSample,pouringMl,drawTime}=timers);
+        s=state;
+        winding=turning=moved=false;
+        held=observing=switchPlate=null;
+        dwell=raised=0;
+        preview.visible=false;
+        if(globe)globe.rotation.copy(angle);
+        for(const [item,pos,yaw,turn,omega,grounded,settled] of pose){
+          item.group.position.copy(pos);
+          item.group.rotation.y=yaw;
+          Object.assign(item,{turn,omega,grounded,settled});
+        }
+        tiles.forEach((tile,i)=>tile.material.emissive.setHex(s.cells.includes(i)?0x26512b:0));
+        hint('잡기 전의 위치와 관찰 기록으로 되돌렸어요.');
+        publish();
+      };
+    }),
     onItemDown(picked) {
+      raised=0;
+      if(picked.part.startsWith('Heat')){switchPlate=picked.part.slice(4);return;}
       if(picked.part==='TideClock') {
         winding=true;
         priorHour=s.hour;
@@ -532,12 +687,12 @@ async function mount(canvas, q, options) {
         return;
       }
       const item=items.get(picked.part);
-      if(item.id.startsWith('DishSet') && s.heating) {
+      if(item.id.startsWith('DishSet') && s.activePlates.includes(item.id.slice(7))) {
         hint('가열을 멈춘 뒤 접시를 옮기세요.');
         return;
       }
       if(item.id==='Dropper'&&(pourTime>0||drawTime>0)) return;
-      if(item.id.startsWith('DishSet') && pourTime>0) return;
+      if(item.id==='DishSet'+pourSample && pourTime>0) return;
       held=item;
       item.turn=0;
       moved=false;
@@ -549,6 +704,7 @@ async function mount(canvas, q, options) {
       if(held.id.startsWith('Litter')||held.id.startsWith('Block')) target.y=.49;
       if(q==='salt') target.y=.69;
       if(held.id==='Boat') target.y=Math.max(.81,level()+.29);
+      gripHeight=target.y;
       scanStart.copy(target);
     },
     onItemMove(ray,event,dx,dy) {
@@ -571,9 +727,12 @@ async function mount(canvas, q, options) {
       if(!held || !(dx||dy)) return;
       moved=true;
       aim(ray);
+      target.y=THREE.MathUtils.clamp(gripHeight+raised,.048,1.28);
     },
-    onItemWheel(delta) {
+    onItemAdjust:adjust,
+    onItemWheel(delta,event) {
       if(!held) return false;
+      if(event?.shiftKey)return adjust(0,delta*.25);
       rotate(held,held.group.rotation.y+Math.sign(delta)*Math.PI/12);
       return true;
     },
@@ -606,7 +765,7 @@ async function mount(canvas, q, options) {
         }
       }
       const crystals = node('Crystals');
-      const amount = s.progress.Salt < 0 ? 0 : evaporate('Salt',s.progress.Salt).crystals;
+      const amount=evaporate('Salt',s.progress.Salt,drawnMl(s,'Salt')).crystals;
       crystals.visible=amount>0;
       crystals.scale.setScalar(Math.cbrt(amount/.7175));
     }
@@ -675,7 +834,8 @@ async function mount(canvas, q, options) {
       const supported=blockSupported(id,body.translation(),body.linvel().y,touching);
       if(supported!==s.seen.includes(id)) {
         s.seen=setPresence(s.seen,id,supported);
-        if(supported) hint('같은 색 비교대에 놓았어요. 블록 한 층은 10칸이에요.');
+        if(supported)hint(s.cells.length || s.seen.length===2?
+          surveyHint():'같은 색 비교대에 놓았어요. 블록 한 층은 10칸이에요.');
         publish();
       }
     }
@@ -687,18 +847,20 @@ async function mount(canvas, q, options) {
     if (q==='salt' && s.heating) {
       const temperatures={...s.temperatures};
       let changed=false;
-      for(const k of samples) {
+      for(const k of s.activePlates) {
         const dish=items.get('DishSet'+k).group.position;
         const power=s.power*heatingContact(Math.hypot(dish.x-sideX(k),dish.z-dishZ));
-        const next=heatSample(k,temperatures[k],s.progress[k],power,STEP);
+        const next=heatSample(k,temperatures[k],s.progress[k],power,STEP,drawnMl(s,k));
         if(Math.floor(next.fraction*100)!==Math.floor(s.progress[k]*100)||next.temp!==temperatures[k]) changed=true;
         s.progress[k]=next.fraction;
         temperatures[k]=next.temp;
       }
       s.temperatures=temperatures;
-      if (!canHeat(s)) {
-        s.heating=false;
-        hint('물이 증발했어요. 접시에 남은 결정과 달걀의 높이를 비교해 보세요.');
+      const active=s.activePlates.filter(k=>dishHasWater(s,k));
+      if(active.length!==s.activePlates.length){
+        setPlates(active);
+        changed=true;
+        if(!s.heating)hint(saltPrompt(s));
       }
       if (!s.heating || changed) publish();
     }
@@ -718,7 +880,10 @@ async function mount(canvas, q, options) {
   closeup.up.set(0,0,-1);
   const viewport = new THREE.Vector2();
   function renderScene() {
-    renderer.render(scene,camera);
+    const motion=q==='coast'||q==='mudflat'||q==='tides'||
+      rotors.some(([k])=>Math.abs(items.get('Probe'+k).omega)>.012);
+    const interval=motion?Math.floor(elapsed*(canvas.clientWidth<540?24:30)):0;
+    station.render(instruments(),!!(held||turning||winding||switchPlate||pourTime||drawTime||s.heating),interval,200);
     if (!held || !['Loupe','Drone','Scanner'].includes(held.id)) return;
     const p=held.group.position;
     closeup.position.set(p.x,2,p.z+.01);
@@ -774,10 +939,10 @@ async function mount(canvas, q, options) {
       const speed=pinwheelAngularSpeed(site,s.breeze,item.group.rotation.y);
       item.omega+=(speed-item.omega)*(1-Math.exp(-4*dt));
       rotor.rotation.z+=item.omega*dt;
-      item.turn=site===k && speed && speed*item.omega>0 ? item.turn+Math.abs(item.omega)*dt : 0;
-      if(item.turn>.7&&!s.seen.includes(k)) {
-        mark(k);
-        hint(surfaceNames[k]+' 위에서 날개가 돌아가는 모습을 관찰했어요.');
+      item.turn=site && speed && speed*item.omega>0 ? item.turn+Math.abs(item.omega)*dt : 0;
+      if(item.turn>.7&&!s.seen.includes(site)) {
+        mark(site);
+        hint(surfaceNames[site]+' 위에서 날개가 돌아가는 모습을 관찰했어요.');
       }
     }
     if (surf) {
@@ -801,12 +966,15 @@ async function mount(canvas, q, options) {
     frame=requestAnimationFrame(animate);
   }
   publish();
+  const resume=shoreResume(q,s);
+  if(resume)hint(resume);
   frame=requestAnimationFrame(animate);
   return {
     setWave(cm) { s.waveCm=cm; publish(); },
     setBreeze(breeze) {
       s.breeze=breeze;
-      for (const [k] of rotors) useTool(items.get('Probe'+k),items.get('Probe'+k).group.position);
+      if(!breeze)hint('바람을 껐어요. 날개가 천천히 멈추는지 지켜보세요.');
+      else for (const [k] of rotors) useTool(items.get('Probe'+k),items.get('Probe'+k).group.position);
       publish();
     },
     setHour(h) { s.hour=THREE.MathUtils.clamp(h,0,24); publish(); },
@@ -816,30 +984,33 @@ async function mount(canvas, q, options) {
         s.readings=[...s.readings,result.reading];
         publish();
       }
-      hint(result.hint);
+      hint(result.hint+(result.reading&&s.ready?' 밀물과 썰물을 비교하고 결과를 제출하세요.':''));
     },
     setDose(ml) { if(!s.load) { s.dose=ml; publish(); } },
     undoTide() { s.readings=s.readings.slice(0,-1); hint('마지막 관측을 지웠어요. 다시 기록해 보세요.'); publish(); },
     setPower(watts) { s.power=watts; publish(); },
     heat() {
+      if(s.heating){setPlates([]);publish();hint('가열을 멈췄어요. 이어서 가열할 수 있어요.');return;}
       if(pourTime>0) { hint('물이 접시에 다 담기면 가열하세요.'); return; }
       if (!canHeat(s) || held?.id.startsWith('DishSet')) {
-        hint('두 접시를 가열판에 놓고 민물과 바닷물을 20 mL씩 옮기세요.');
+        hint(held?.id.startsWith('DishSet')?'접시를 가열판에 내려놓은 뒤 켜세요.':
+          saltPrompt(s)||'두 접시를 가열판에 놓고 민물과 바닷물을 20 mL씩 옮기세요.');
         return;
       }
-      s.heating=!s.heating;
+      setPlates(samples.filter(k=>dishHasWater(s,k)));
       hint(s.heating?'물이 줄어들면서 언제 결정이 보이는지 살펴보세요.':'가열을 멈췄어요. 다시 누르면 이어서 가열해요.');
       publish();
     },
-    overhead() { cameraRig.setView({azimuth:0,polar:.28,distanceRatio:.77,targetWorld:{x:0,y:.09,z:0}}); },
+    overhead() { station.controls(unbind).resetCamera(); cameraRig.setView({azimuth:0,polar:.28,distanceRatio:.77,targetWorld:{x:0,y:.09,z:0}}); },
     turnGlobe() {
       globe.rotation.y+=Math.PI/3;
       s.globe=[globe.rotation.x,globe.rotation.y];
       publish();
     },
-    resetCamera:cameraRig.reset,
-    eyeLevel() { cameraRig.setView({azimuth:q==='salt'?.54:0,polar:q==='salt'?1.36:1.52,distanceRatio:.78,targetWorld:{x:0,y:.40,z:0}}); },
+    ...station.controls(unbind),
+    eyeLevel() { station.controls(unbind).resetCamera(); cameraRig.setView({azimuth:q==='salt'?.54:0,polar:q==='salt'?1.36:1.52,distanceRatio:.78,targetWorld:{x:0,y:.40,z:0}}); },
     resetApparatus() {
+      station.controls(unbind).resetCamera();
       finishDrop(true);
       s=initialRecord(q);
       if (node('Globe')) node('Globe').rotation.y=0;
@@ -852,6 +1023,7 @@ async function mount(canvas, q, options) {
     dispose() {
       cancelAnimationFrame(frame);
       unbind();
+      station.dispose();
       world.free();
       workshop.dispose([preview,model,...Array.from(items.values(),i=>i.group)]);
     },
