@@ -1,19 +1,25 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
-import { lessons,record,rodReading,resourceNotes } from '../physics/g5Term2BUnit3d.js';
+import { lessons,record,rodReading,resourceNotes,heatNotes } from '../physics/g5Term2BUnit3d.js';
 
 const loadRuntime=()=>import('./g5Term2BUnit3dRuntime.js');
 
 function Lab({quest,mountName,value,change}) {
   const [title,originalGuide,labels]=lessons[quest];
   const guide=({
-    thermometer:'온도계를 비커에 내려놓으세요. 잡을 높이를 낮춘 뒤 다시 잡아 구부가 물에 잠기고 바닥에서 조금 뜬 채 눈금이 멈출 때까지 기다리세요.',
-    contact:'두 물통 사이에 단열 칸막이를 끌어 놓고 밀어 보세요. 칸막이를 빼고 물통 옆면을 맞댄 채 온도 변화를 관찰하세요.',
-    conduction:'두 막대는 22 °C에서 시작해요. 집게가 닿은 칸은 80 °C로 유지돼요. 왼쪽부터 1~15번이에요. 연속 5초에 자동 기록해요. 늦게 재거나 다시 가열한 값은 탐색 기록에 남아요.',
-    insulation:'오른쪽 컵에 띠나 뚜껑을 끼운 뒤 물을 새로 채우세요. 약 7.5초 동안 조건을 유지하면 모형 5분의 온도를 기록해요.',
+    thermometer:'온도계를 비커 위로 옮기고 잡은 채 Q 또는 둘째 손가락으로 내려요. 빨간 구부가 바닥에 닿지 않게 물속에 담근 뒤 눈금이 멈출 때까지 들고 있어요.',
+    contact:'두 물통을 낮게 잡고 옆면을 밀어 붙이세요. 가장자리에서 눌러 유지하면 어떻게 될까요? 단열 칸막이를 끼운 조건도 살펴요.',
+    conduction:'22 °C 막대에서 집게와 탐침을 다른 칸에 놓아요. 두 막대에서 각각 같은 칸을 쓰세요. 집게를 댄 지 5초에 비교하고, 다른 때도 직접 기록할 수 있어요.',
+    insulation:'중앙 펌프의 주황 단추로 물을 넣고 5분을 관찰해요. 작동 중 다시 누르면 멈추고 이어서 채울 수 있어요. 오른쪽 컵에 띠나 뚜껑을 끼운 조건과 그대로 둔 조건을 각각 새 물로 비교해요.',
   })[quest]??originalGuide;
   const heat=mountName.startsWith('mountG5Heat');
   const state=record(quest,value);
+  const steps=labels.map((l,i)=>[l,!!state.entries[i]]);
+  if(quest==='conduction')steps.push(['칸 일치',state.ready]);
+  const heatGuide='잡고 둘째 손가락을 위아래로 움직여 높이를 바꿔요. PC에서는 Q/E, Alt+드래그 또는 Shift+휠을 써요. Esc로 위치를 되돌려도 이미 전해진 열은 남아요.';
+  const setting=quest==='conduction'?'집게 온도':quest==='heat-paths'?'가열판 세기':null;
+  const detailed=heat?[guide,heatGuide,...(setting?['잡고 둘째 손가락을 좌우로 밀거나 Shift+Q/E로 '+setting+'를 바꿔요.']:[]),
+    heatNotes[quest],'표시한 수치와 시간은 비교용 모형 값이에요.']:null;
   const logItems=labels.map((label,i)=>({label,value:state.entries[i]||'관찰 전'}));
   if (!heat) state.legacy.forEach((entry,i)=>logItems.push({label:'이전 기록 '+(i+1)+' · 조건 미확인',value:entry}));
   if (quest==='conduction') {
@@ -28,8 +34,9 @@ function Lab({quest,mountName,value,change}) {
   }
   return <Matter3DShell {...{mountName,loadRuntime,value}}
     change={heat ? next=>change(current=>({...next,tools:current?.tools})) : change}
+    research={heat?{steps,close:'가까이 보기'}:undefined}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    defaultHint={heat?guide:resourceNotes[quest]} guideItems={[guide,heat?'잡을 높이를 정하고 기구를 끌어 옮기세요. 잡은 채 Q/E 키로 내리거나 올릴 수 있어요. 온도와 시간은 모형에서 계산한 값이에요.':'손가락이나 마우스를 놓을 자리 위에서 떼세요. 앞줄로 옮기면 분리돼요. 두 손가락으로 벌려 확대해요. 처음 자리로 돌아가면 관찰 기록도 지워져요.']}
+    defaultHint={heat?guide:resourceNotes[quest]} guideItems={detailed??[guide,'손가락이나 마우스를 놓을 자리 위에서 떼세요. 앞줄로 옮기면 분리돼요. 두 손가락으로 벌려 확대해요. 처음 자리로 돌아가면 관찰 기록도 지워져요.']}
     showLiveReading="below" logItems={logItems}
     toolbar={controls=><div className="story-controls-row">
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>

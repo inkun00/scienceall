@@ -113,7 +113,26 @@ test('nine GLBs supply the interactive nodes and nine 3D entries override upperL
     const unit=asset.startsWith('heat-')?'heat':'resources';
     assert.ok(index.includes("'g5-2-"+unit+'/'+q+"': g5Term2BEntry('"+q+"'"));
     const entries=s.lessons[q][2].map(()=> '측정값');
-    assert.equal(s.record(q,{entries,radiationProtocol:1}).ready,unit==='heat'&&q!=='conduction');
+    // A matching number of display strings cannot stand in for measurements.
+    assert.equal(s.record(q,{entries,radiationProtocol:1}).ready,false);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
+  }
+});
+
+test('valid heat observations from the bench still unlock and a changed value does not',()=>{
+  const readings={
+    thermometer:['10.0 °C','25.0 °C','55.0 °C'],
+    contact:['60.0 °C / 15.0 °C','54.9 °C / 20.0 °C · 접촉 · 총 접촉 0.27초','38.2 °C / 36.7 °C · 접촉 · 총 접촉 3.58초'],
+    'heat-paths':['중심에서 상승 · 벽을 따라 하강','55.8 °C · 모형 4초','24.7 °C · 모형 4초'],
+    insulation:[51.1,57.3,58.1,65.8].map((n,i)=>s.lessons.insulation[2][i]+' · 모형 5.0분 · 기준 51.1 °C / 실험 '+n+' °C')
+  };
+  for(const [q,entries] of Object.entries(readings)){
+    const saved=s.record(q,{entries,radiationProtocol:1});
+    assert.equal(saved.ready,true,q);
+    assert.equal(s.record(q,JSON.parse(JSON.stringify(saved))).ready,true);
+    for(let i=0;i<entries.length;i++){
+      const wrong=entries.map((n,j)=>i===j?'0.0 °C':n);
+      assert.equal(s.record(q,{...saved,entries:wrong}).ready,false);
+    }
   }
 });

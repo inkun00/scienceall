@@ -1407,3 +1407,23 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |pressure-map|동쪽 기압계 1024hPa 고정, 공기 상승 930hPa/14°C/100%, 하강 1073hPa/26°C/66%. 서쪽 1003hPa에서 911·1051hPa. 피스톤 직접 조절·취소, 건조 단열과 포화량 대조, 응결열 생략. 실제 일기 예측에는 부적합.|
 
 **과학** 4개 충족, 수치 2,205건 및 기록 1,463건 복원 일치. **Labster** 4개 충족, 계기와 도구·이동·학습 피드백. **자유도** 4개 충족, 6개 실패 경로 및 피스톤 취소와 2종 회수. **총괄** 4개 충족, 선반 왕복·재진입·보상 확인. review-aj3.md·aj3-test.log·root-aj3{,t,actual,actualt,edge,edget,measure,return,perf,perft}.log와 PNG, sv-aj3*, lab-aj3*, freedom-aj3*, gd-aj3*. 누계 105/149. 다음 23 g5-2-heat.
+
+### 23 · g5-2-heat · ak1 최초 검증
+검사 트리 `1ea994a0258f4fb40573f981d57f4501fed036f5`. [ACS 온도계와 구부](https://www.acs.org/middleschoolchemistry/lessonplans/chapter1/lesson3.html), [NIST 침지](https://www.nist.gov/system/files/documents/2021/07/26/NC%20SOP%2025%20Calibration%20of%20Liquid%20in%20Glass%20and%20Digital%20Thermometers.pdf), [Labster의 열 교환](https://theory.labster.com/heat-exchange/), [열과 열용량](https://openstax.org/books/university-physics-volume-2/pages/1-4-heat-transfer-specific-heat-and-calorimetry), [전도율](https://openstax.org/books/college-physics-2e/pages/14-5-conduction), [USDA 목재 열확산율](https://research.fs.usda.gov/download/treesearch/37428.pdf#page=12), [전도 비교 기구](https://learning.physics.iastate.edu/thermal-conductivity-comparison), [Labster 대류](https://theory.labster.com/convection_process/), [축대칭 흐름](https://farside.ph.utexas.edu/teaching/336L/Fluidhtml/node73.html), [PASCO 복사 장치](https://cdn.pasco.com/product_document/Thermal-Radiation-System-Manual-TD-8553.pdf), [JPL 보온 실험](https://www.jpl.nasa.gov/edu/resources/lesson-plan/mars-thermos/), [계량 펌프](https://www.labtron.com/dispensing-peristaltic-pump/ldpp-b12)와 [열량계 컵](https://www.pasco.com/products/lab-apparatus/thermodynamics/specific-heat/td-8825) 대조.
+기존 root-ak0trial 5개 PC 기준선 및 양 화면과 비교. 구부 잠김·접촉 넓이, 구리·나무 열확산, 수조 흐름과 가열 세기·복사, 2채널 급수·증발 추정과 바닥 온도 센서, 띠·뚜껑·탐침 화면, 두 손 조작과 확대, 비교 기록 보강. 빌드·71/73. **과학** 온도·접촉·전도·대류 동작 충족, 보온 4조건 미검증, 시험 2건 미충족. **Labster·총괄** 각각 온도·접촉·보온 충족, 전도와 대류·복사 확대 판독 및 4초 기록 안내 미충족. **자유도** 5개 조작 충족, 시험 보류. 직접 미충족 재현. 구리 집게 확대해도 탐침 값, 검은 판 확대에 수온차 표시. '측정값' 문자열만 넣어도 완료를 기대하던 이전 검사. 낮은 열원 집게의 대각선은 나무에 실제로 걸림, 먼저 높이면 51°C 정상. 추가로 띠가 보이지 않는 쟁반 경계 y=.218에 걸림. 시험 장면은 비표시 메시 포함으로 띠 회수와 스위치 조회 실패 후 앞면과 실제 스위치에서 성공. PC·터치 복귀 5/5 및 예외 10/10 재확인. root-ak1{,t,edge,edget,wrap,wrapt,lamp,lampt,trace,seat,perf,perft}.log, root-ak1t-heat-paths-detail-1.png, sv-ak1*, lab-ak1*, freedom-ak1*, gd-ak1*. 다음 ak2에서 확대·안내·쟁반과 시험 재검사.
+
+### 23 · ak2 재검증
+검사 트리 `c1b6f013fe59dad136ab538a30ab0e6abd875336`. 확대 대상과 값 연결, 4초 순간값과 현재값 분리, 쟁반 경계 높이 및 집게 경로 시험 교정. 빌드 77/77, PC 보상 5/5, 320px 복귀 5/5, 예외·초기화 10/10, 띠 회수 6/6 y=.078. **과학** 5개 충족(증발·열수지 포함). **Labster** 5개 충족(구리 집게 80°C·탐침 66.9°C, 열린 길 55.8°C와 현재 59.4°C 분리). **자유도** 5개 충족(역순·취소·재가동). **총괄** 4개 충족, heat-paths 역순 안내 미충족. 직접 복사 가림→열림→소등→복귀→가열판에서 2/3과 3/3 모두 열등 켜기 안내 재현. 추가로 확대 후 처음 자리로에서 기구·기록만 복원됨. root-ak2{,t,hud,hudt,edge,edget,rev,revt,seat,perf,perft}.log와 PNG, gd-ak2rev*, sv-ak2*, lab-ak2*, freedom-ak2*. 다음 ak3에서 남은 관찰 안내와 초기 시점 복원 대조.
+
+### 23 · g5-2-heat · ak3 충족 5/5
+검사 트리 `544072a9e5580bb4642f1360a047f0d30480f1fb`. 대류 기록을 먼저 반영하고 조명·가열 상태와 독립적으로 남은 관찰과 완료를 안내. 처음 자리로에서 확대 시점도 복구. 빌드·78/78, PC 보상 각 1회·기지 5/5, 320×568 모의 터치 역순·재접속 5/5, 오류·취소·초기화 10/10, 확대 15종. PC 및 390px 회전 중앙 17ms p95 17~18ms, 대기 렌더 0, 가로 넘침 0. 실제 휴대전화 미검증.
+
+|활동|직접 확인한 결과와 모형의 범위|
+|---|---|
+|thermometer|구부 70% 침지에서 온도 변화만 관찰, 바닥 접촉 경고, 10·25·55°C. 구형 감온부의 액체·공기 접촉 면적을 사용한 1차 응답, 물의 온도 고정.|
+|contact|칸막이로 전달량 0, 두 통 60/15→54.9/20→38.2/36.7°C. 200g·4.184J/(g·K) 기반, 접촉 넓이 및 외기 손실은 모형.|
+|conduction|집게 1번 80°C에서 8번 5초 후 구리 61.3·나무 22°C, 위치 불일치 2/3 보류. 재료별 열확산율을 사용한 1차원 16배속.|
+|heat-paths|유리판 차단 20% 비교 제외. 4초 시점 불투명판 24.7°C→열린 길 55.8°C 뒤 소등·복귀 2/3 대류 안내. 가열판을 넣고 3/3·재진입 완료 안내. 축대칭 순환과 광선 단면적·투과율 모형이며 실제 수조의 난류는 생략.|
+|insulation|펌프 정지·재개, 기준 컵 뚜껑은 비교 제외. 5분 뒤 그대로 51.1, 띠 57.3, 뚜껑 58.1, 둘 다 65.8°C, 정·역순 4/4. 조건별 냉각 상수와 열손실 중 증발 비율은 추정.|
+
+**과학** 5개 충족, 열전달·온도 기록·복귀와 회귀 대조. **Labster** 5개 충족, 확대 기구와 피드백, 하단 복원 5건 대조. **자유도** 5개 충족, 복사 우선·터치·취소와 복구. **총괄** 5개 충족, 직전 실패 안내 전 경로 및 보상. review-ak3.md, ak3-test.log, root-ak3{,t,rev,revt,reset,resett,edge,edget,perf,perft}.log·PNG, sv-ak3*, lab-ak3*, freedom-ak3*, gd-ak3*. 누계 110/149. 다음 24 g5-2-resources.

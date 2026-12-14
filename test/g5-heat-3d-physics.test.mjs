@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHeatApparatus } from '../app/labs/g5Heat3dRuntime.js';
 import { STEP } from '../app/labs/labPhysicsBench3d.js';
-import { record,lessons } from '../app/physics/g5Term2BUnit3d.js';
+import { record,lessons,immersion,sensorStep,commonFace,contact,heatCapacity,rodRate,circulation,lossPerMinute,latentEstimate,heaterInput } from '../app/physics/g5Term2BUnit3d.js';
 
 async function experiment(t,q) {
   const lab=await createHeatApparatus(q);
@@ -414,4 +414,182 @@ test('the submission gate also rejects radiation records before runtime migratio
   const entries=['대류','자동 기록','자동 기록'];
   assert.equal(record('heat-paths',{entries,ready:true}).ready,false);
   assert.deepEqual(record('heat-paths',{entries}).entries,['대류','','']);
+});
+
+test('a wet portion of the bulb exchanges heat while a fraction never earns a bath entry',async t=>{
+  close(immersion(.39),.5,1e-10);
+  assert.equal(immersion(.48),0);
+  assert.equal(immersion(.3),1);
+  assert.ok(sensorStep(22,55,1,false,1)>sensorStep(22,55,.25,false,1));
+  const lab=await experiment(t,'thermometer');
+  carry(lab,'Thermo',.94,.354,-.24,false);
+  run(lab,9);
+  assert.ok(lab.state.temperature>28&&lab.state.temperature<53);
+  assert.ok(lab.state.wet>.35&&lab.state.wet<.72);
+  assert.match(lab.state.reading,/잠김/);
+  assert.equal(lab.state.saved.entries[2],'');
+  move(lab,.94,.213,-.24,8);
+  assert.equal(lab.state.saved.entries[2],'55.0 °C');
+});
+test('tank contact follows the overlapping water face and conserves the closed-pair energy',()=>{
+  const p={x:0,y:0,z:0},a={x:.478,y:0,z:0};
+  close(commonFace(p,a),1,1e-9);
+  for(const partial of [{...a,z:.215},{...a,y:.145}])close(commonFace(p,partial),.5,1e-9);
+  assert.equal(commonFace(p,{...a,y:.32}),0);
+  assert.equal(commonFace(p,{...a,x:.481}),0);
+  assert.deepEqual(contact(60,15,1,0),[60,15]);
+  const full=contact(60,15,1),half=contact(60,15,1,.5);
+  assert.ok(full[1]>half[1]);
+  close((60-full[0])*heatCapacity,(full[1]-15)*heatCapacity,1e-9);
+  close((full[0]-full[1])/45,Math.exp(-.95),1e-12);
+});
+test('material diffusivity, finite energy and reduced clamp setting affect the actual rods',async t=>{
+  close(rodRate(true),18,1e-10);
+  close(rodRate(false),.0256,1e-10);
+  assert.ok(rodRate(true)/60<.5);
+  const lab=await experiment(t,'conduction');
+  carry(lab,'Probe',0,.37,-.30);
+  lab.grab('Clamp');lab.adjustPower(-.5);
+  // A straight diagonal intersects the front rod. Raise the jaws
+  // first, then carry them over the copper and seat them.
+  move(lab,-.64,.84,.52);
+  move(lab,-.98,.612,-.42);move(lab,-.98,.34,-.42);lab.release();
+  run(lab,6);
+  assert.deepEqual(lab.state.source,{row:0,cell:0});
+  assert.equal(lab.state.profiles[0][0],51);
+  assert.ok(lab.state.probeTemperature>22&&lab.state.probeTemperature<51);
+  assert.equal(lab.state.saved.entries[0],'');
+  assert.ok(lab.state.saved.samples.some(a=>a.input===51));
+  lab.grab('Clamp');lab.adjustPower(.5);lab.release(true);
+  assert.equal(lab.state.power,.5);
+  lab.reset();assert.equal(lab.state.power,1);
+});
+test('water circulation has no flux out of the tank and conserves area-weighted volume',()=>{
+  const d=1e-5;
+  for(let i=0;i<=20;i++){
+    const r=i/20;
+    for(const wall of [0,1]){
+      close(circulation(wall,r)[0],0,1e-12);
+      close(circulation(r,wall)[1],0,1e-12);
+    }
+    for(let j=1;j<20;j++){
+      const h=j/20;
+      const du=circulation(r+d,h)[0]-circulation(r-d,h)[0];
+      const dw=circulation(r,h+d)[1]-circulation(r,h-d)[1];
+      close((du+dw)/(2*d),0,1e-8);
+    }
+  }
+  assert.ok(circulation(.02,.5)[1]>0&&circulation(.96,.5)[1]<0);
+  assert.equal(heaterInput(0,.08,1),1);
+  assert.equal(heaterInput(.37,.08,1),0);
+  assert.equal(heaterInput(0,.25,1),0);
+  assert.ok(heaterInput(.20,.08,.6)>.1&&heaterInput(.20,.08,.6)<.6);
+});
+test('heater dial can remove input without relocating the plate, flow continues briefly',async t=>{
+  const lab=await experiment(t,'heat-paths');
+  lab.grab('Heater');
+  move(lab,-.65,.08,.47);
+  move(lab,-.65,.08,-.24,3);
+  lab.adjustPower(-.5);run(lab,4);
+  close(lab.state.gradient,9,.06);
+  lab.adjustPower(-.5);run(lab,.1);
+  assert.ok(!lab.state.heating&&lab.state.convectionSpeed>0);
+  run(lab,10);assert.ok(lab.state.convectionSpeed<.01);
+  lab.release(true);
+  assert.equal(lab.state.power,1);
+});
+test('dual pump pauses the moving volume, clears the old water and starts together',async t=>{
+  const lab=await experiment(t,'insulation');
+  const st=lab.state;
+  assert.deepEqual(st.water,[0,0]);
+  lab.pump();run(lab,.65);lab.pump();
+  const partial=[...st.water];
+  assert.ok(partial[0]>75&&partial[0]<128);
+  run(lab,9);
+  assert.deepEqual(st.water,partial);assert.equal(st.minutes,0);
+  assert.equal(st.saved.entries[0],'');
+  lab.pump();run(lab,9);
+  assert.ok(st.saved.entries[0]);
+  close(st.water[0],st.water[1],1e-8);
+  close(st.evaporationG[0]*latentEstimate,heatCapacity*(70-st.pair[0])*.043/lossPerMinute(false,false),1e-6);
+  close(st.water[0]+st.evaporationG[0],200,1e-8);
+  lab.pump();run(lab,.2);
+  assert.ok(st.flow.drain&&st.water[0]<140&&st.water[0]>100);
+  lab.reset();run(lab,2);
+  assert.deepEqual(st.water,[0,0]);
+  assert.equal(st.flow,null);
+});
+test('plain progress text or a damaged reading cannot bypass heat evidence',()=>{
+  for(const q of ['contact','thermometer','heat-paths','conduction','insulation']){
+    const entries=lessons[q][2].map(()=>'OK');
+    assert.ok(!record(q,{entries,ready:true,radiationProtocol:1}).ready);
+  }
+  assert.equal(record('thermometer',{entries:['10.0 °C','24.9 °C','55.0 °C']}).ready,false);
+  const entries=['대류','55.8 °C · 모형 4초','51.8 °C · 모형 4초'];
+  assert.equal(record('heat-paths',{entries,radiationProtocol:1}).ready,false);
+});
+
+test('a diagonal pull caught on wood never heats the distant copper',async t=>{
+  const lab=await experiment(t,'conduction');
+  carry(lab,'Probe',0,.37,-.30);
+  lab.grab('Clamp');lab.adjustPower(-.5);
+  move(lab,-.98,.612,-.42);move(lab,-.98,.34,-.42);lab.release();
+  run(lab,6);
+  assert.ok(lab.items.Clamp.body.translation().z>0);
+  assert.deepEqual(lab.state.profiles[0],Array(15).fill(22));
+  assert.equal(lab.state.saved.entries[0],'');
+});
+test('the band returns to the tray and cannot float on the invisible front barrier',async t=>{
+  for(const directGrip of [true,false]){
+    const lab=await createHeatApparatus('insulation',{directGrip});
+    t.after(()=>lab.dispose());
+    for(const z of [.44,.49,.56]){
+      carry(lab,'Wrap',.65,.10,-.24);
+      assert.equal(lab.state.wrapped,true);
+      carry(lab,'Wrap',-.58,.18,z);
+      const p=lab.items.Wrap.body.translation();
+      close(p.y,.078,.001);
+      assert.ok(p.z<=.452);
+      assert.equal(lab.state.wrapped,false);
+    }
+  }
+});
+test('the four-second radiation snapshot stays separate from the live plate temperature',async t=>{
+  const lab=await experiment(t,'heat-paths');
+  lab.toggleLamp();run(lab,6);
+  const {state}=lab;
+  assert.match(state.saved.entries[1],/55\.8 °C/);
+  assert.match(state.lampReading,/4초 때 55\.8 °C/);
+  assert.match(state.warning,/기록했어요/);
+  assert.ok(state.absorberTemperature>58.5);
+  lab.toggleLamp();
+  run(lab,2);
+  assert.ok(state.absorberTemperature<40);
+  assert.equal(state.lampReading,'열등 꺼짐');
+});
+
+test('observing radiation before circulation guides only unfinished observations, including on reentry',async t=>{
+  const lab=await experiment(t,'heat-paths'),{state}=lab;
+  lab.reset({radiationProtocol:1,entries:['','','24.7 °C · 모형 4초']});
+  run(lab,.1);
+  assert.match(state.warning,/가림판을 빼고/);
+  lab.toggleLamp();run(lab,5);
+  assert.ok(!state.saved.ready && state.saved.entries[1]);
+  assert.match(state.warning,/복사 기록 완료.*대류.*가열판/);
+  lab.toggleLamp();run(lab,.2);
+  assert.match(state.warning,/복사 기록 완료.*대류/);
+  lab.reset(state.saved);run(lab,.2);
+  assert.match(state.warning,/복사 기록 완료.*대류/);
+  lab.grab('Heater');
+  move(lab,-.65,.08,.47);
+  move(lab,-.65,.08,-.24,1.5);
+  lab.release();run(lab,3);
+  assert.ok(state.saved.ready);
+  assert.match(state.warning,/대류와 복사 관찰 완료/);
+  lab.toggleLamp();run(lab,1);
+  assert.match(state.warning,/관찰 완료/);
+  lab.reset(state.saved);run(lab,.1);
+  assert.match(state.warning,/관찰 완료/);
+  lab.reset();run(lab,.1);
+  assert.doesNotMatch(state.warning,/완료/);
 });

@@ -7,9 +7,9 @@ export const baths = [10, 25, 55];
 export const lessons = {
   thermometer:['세 비커의 온도 재기','온도계를 각 비커에 담그고 눈높이에서 액체 기둥이 멈추는 눈금을 읽으세요.',['찬물','미지근한 물','따뜻한 물']],
   contact:['두 물통을 붙이면 온도는 어떻게 변할까?','잡을 높이를 낮춰 붉은 물통을 파란 물통 옆면에 밀어 붙이세요. 두 온도의 차이가 1.5 °C보다 작아지면 마지막 관찰을 기록해요.',['처음 온도','접촉 후','온도가 가까워졌을 때']],
-  conduction:['막대를 따라가는 열','탐침을 먼저 놓고 다른 칸에 집게를 놓으세요. 두 막대에서 집게와 탐침의 칸 번호를 각각 맞춰 모형 5초 뒤의 온도를 비교해요.',['구리 · 비교','나무 · 비교']],
+  conduction:['막대를 따라가는 열','집게와 탐침을 서로 다른 칸에 놓으세요. 두 막대에서 집게와 탐침의 칸 번호를 각각 맞춰 모형 5초 뒤의 온도를 비교해요.',['구리 · 비교','나무 · 비교']],
   'heat-paths':['대류와 복사','수조 아래에 가열판을 놓으세요. 열등 스위치를 눌러 가림판이 없을 때와 불투명 가림판으로 완전히 가렸을 때의 온도를 비교하세요. 두 번 모두 검은 판을 충분히 식힌 뒤 시작하세요.',['대류','복사 · 열린 길','복사 · 가린 길']],
-  insulation:['컵의 보온 성능','오른쪽 컵에 띠와 뚜껑을 하나씩 끼우세요. 놓을 때마다 두 컵에 같은 온도의 물을 새로 채워 5분간 비교해요.',['그대로','단열 띠','뚜껑','띠와 뚜껑']],
+  insulation:['컵의 보온 성능','오른쪽 컵에 띠와 뚜껑을 하나씩 끼우세요. 펌프를 눌러 두 컵에 같은 온도의 물을 새로 채워 5분간 비교해요.',['그대로','단열 띠','뚜껑','띠와 뚜껑']],
   'resource-stocks':['같은 출력으로 발전하기','빨간 플러그를 왼쪽 연료 단자와 오른쪽 햇빛 단자에 번갈아 꽂으세요. 20 W로 모형 10분간 발전하면 멈춰요. 밤에도 발전할까요?',['화석연료','태양광']],
   'renewable-site':['발전기를 놓을 자리','두 장치를 세 지형에 놓으세요. 낮에 발전판이 해를 향할 때의 출력을 비교해요. 판을 돌리거나 밤 날씨로 바꾸면 어떨까요?', ['태양광','풍력'].flatMap(k=>terrains.map(t=>k+' · '+t.name))],
   reuse:['상자 열 개 준비하기','왼쪽 투입구에 갈색 목재 통을 올려 열 개를 만드세요. 새 주문에서는 초록 통의 상자 여섯 개를 다시 쓰고 목재 통으로 모자란 만큼 만드세요.',['모두 새 목재','상자 6개 재사용']],
@@ -21,8 +21,92 @@ export const resourceNotes={
   reuse:'멀쩡한 상자를 그대로 다시 쓰는 것은 재사용이에요. 재활용은 물건을 원료로 가공해 다시 쓰는 방법도 포함해요. 주문마다 목재 20단위와 상자 6개로 시작해요. 새 상자 한 개에 목재 2단위를 써요. 제작 시간과 비용은 비교하지 않아요.',
   'efficient-home':'실험 1초는 모형 12분이에요. 전구가 내는 빛의 양(광속)을 각각 800 lm으로 정했어요. 소비 전력(W)에 켠 시간(h)을 곱하면 전력량(Wh)이 나와요. 전원은 그대로 두고 한 전구씩 끼워도 돼요. 누적 전력량과 두 전구를 함께 켠 1시간의 비교 기록은 달라요. 실제 제품마다 값이 달라요.',
 };
+// Heat experiment scales. r is the tracer's fraction of the tank's
+// cross-sectional AREA. In r = (radius / R)^2 and height / H the stream
+// function sin(pi*r) sin(pi*h) has divergence-free velocities and no flow
+// through the walls. Expose the components for flux and boundary checks.
+export function circulation(r,h) {
+  return [-Math.sin(Math.PI*r)*Math.cos(Math.PI*h), Math.cos(Math.PI*r)*Math.sin(Math.PI*h)];
+}
+const fraction=n=>Math.max(0,Math.min(1,n));
+export function heaterInput(offset,height,power){
+  const coupling=fraction((.304-offset)/.209)*fraction((.166-height)/.067);
+  return coupling*fraction(power);
+}
+// A spherical sensor's wetted area is proportional to cap height.
+// The three water baths are reservoirs. For this trial, the glass at
+// their bottom is set 2.5 K closer to room temperature than the liquid.
+export const immersion=(bulbY,level=.39,r=.035)=>fraction((level-bulbY+r)/(2*r));
+export function sensorStep(current,water,wet,bottom,seconds) {
+  const liquid=.95*fraction(wet), air=.82*(1-fraction(wet));
+  const target=bottom?water+2.5*Math.sign(22-water):(water*liquid+22*air)/(liquid+air);
+  return equilibrate(current,target,liquid+air,seconds);
+}
+// Rectangular water layers, 0.29 tall. Project their common wetted
+// face and normalise by the area of a fully aligned side. A solver
+// contact is still required in addition to this geometric bound.
+export function commonFace(a,b) {
+  const dx=Math.abs(a.x-b.x),dz=Math.abs(a.z-b.z),dy=Math.abs(a.y-b.y);
+  if(dx>.480001||dz>.460001||dy>=.29)return 0;
+  const width=dx/.48>=dz/.46?.46-dz:.48-dx;
+  return Math.max(width-.03,0)*(.29-dy)/(.43*.29);
+}
+export const fullFace=.43*.29*Math.cbrt(200/(.45*.43*.29))**2; // cm² with 200 mL filling the water layer
+export const heatCapacity=200*4.184; // J/K per 200 g tank
+// At 1 cm per interval, each clock tick spans 16 times as much
+// conduction time. Representative bulk diffusivities (m²/s), not
+// conductivities: copper k/(rho*cp) ≈ 1.125e-4, wood ≈ 1.6e-7.
+export const rodRate=metal=>(metal?1.125e-4:1.6e-7)*16/.01**2;
+export function nextRod(cells,metal,cell,input,seconds,loss=.014) {
+  const rate=rodRate(metal);
+  return cells.map((t,i)=>{
+    if(i===cell)return input;
+    const laplacian=(cells[i-1]??t)+(cells[i+1]??t)-2*t;
+    return t+seconds*(rate*laplacian-loss*(t-22));
+  });
+}
+export const lossPerMinute=(wrap,lid)=>.057*(wrap?.32:1)+(lid?0:.043);
+export const cupVolume=200;
+export const latentEstimate=2350; // J/g at warm cup temperatures
+export function heatEntry(q,i,label) {
+  if(!label)return false;
+  if(q==='thermometer')return label===baths[i].toFixed(1)+' °C';
+  if(q==='contact'){
+    if(i===0)return label==='60.0 °C / 15.0 °C';
+    const match=/^(\d+\.\d) °C \/ (\d+\.\d) °C · 접촉 · 총 접촉 (\d+\.\d\d)초/.exec(label);
+    if(!match)return false;
+    const [,hot,cold,seconds]=match.map(Number);
+    return seconds>0&&hot<=60&&cold>=20&&hot>=cold&&hot+cold<=75.1&&cold<=37.6&&
+      (i===1||hot-cold<=1.6000001);
+  }
+  if(q==='insulation'){
+    const sample=/^(.*?) · 모형 5\.0분 · 기준 (\d+\.\d) °C \/ 실험 (\d+\.\d) °C$/.exec(label);
+    return sample&&sample[1]===lessons.insulation[2][i]&&Math.abs(Number(sample[2])-cooling(5,false,false))<.08&&
+      Math.abs(Number(sample[3])-cooling(5,i&1,i&2))<.08;
+  }
+  if(q==='heat-paths'){
+    if(!i)return label==='대류'||label==='중심에서 상승 · 벽을 따라 하강';
+    const sample=/^(\d+\.\d) °C · 모형 4초$/.exec(label);
+    // The start is within 0.1 K of ambient. The screen can be one percent
+    // off the edge, so compare to the limits of the same ray bundle.
+    const reference=equilibrate(22,22+(i===1?38:38*.08),.55,4);
+    return sample&&Math.abs(Number(sample[1])-reference)<.42;
+  }
+  return false;
+}
+export const heatNotes={
+  thermometer:'빨간 구부가 일부만 잠겨도 눈금이 움직여요. 비커 바닥 유리에는 물보다 실온에 2.5 °C 가까운 값을 설정했어요. 바닥에 닿으면 그 온도의 영향을 받아요.',
+  contact:'각 통의 물은 200 g이에요. 맞닿은 면이 넓을수록 열이 빠르게 전달돼요. 열량은 접촉면을 건너간 에너지만 더한 값이고 각 통에서 실내로도 열이 조금 이동해요.',
+  conduction:'칸 간격은 1 cm, 시계 1초는 열이 퍼지는 시간 16초예요. 주황빛은 온도 표시예요. 왁스가 46 °C에서 녹는다고 정했어요. 같은 위치의 80 °C 집게와 같은 위치의 탐침으로 비교해요.',
+  'heat-paths':'빨간 점과 파란 점은 수조 속 따뜻한 물과 차가운 물을 따라가요. 불투명 판은 가시광선을 막지만 가열된 판에서 전달되는 열을 포함해 에너지 8%, 유리는 80%가 도달한다고 정했어요.',
+  insulation:'펌프로 두 컵에 70 °C 물 200 mL씩을 다시 넣어요. 냉각은 물이 찬 순간부터 모형 5분을 약 7.5초에 보여 줘요. 물의 양이 조금 줄어도 열용량은 일정하다고 가정해요.'
+};
+
 export function record(quest,saved) {
   const entries=lessons[quest][2].map((_,i)=>typeof saved?.entries?.[i]==='string' ? saved.entries[i] : '');
+  if (heatNotes[quest]&&quest!=='conduction')entries.forEach((value,i)=>{
+    if(!heatEntry(quest,i,value))entries[i]='';
+  });
   if (quest==='heat-paths') {
     if (saved?.radiationProtocol!==1) entries.fill('',1);
     return {entries,ready:entries.every(Boolean),radiationProtocol:1};
@@ -43,7 +127,7 @@ function conductionRecord(saved,entries) {
   const legacy=(Array.isArray(saved?.legacy)?saved.legacy:entries).filter(x=>typeof x==='string'&&x);
   const samples=(Array.isArray(saved?.samples)?saved.samples:[]).filter(a=>
     (a?.row===0||a?.row===1) && validCell(a.probe) && (a.source===null||validCell(a.source)) &&
-    Number.isFinite(a.seconds) && a.seconds>=0 && Number.isFinite(a.temperature));
+    Number.isFinite(a.seconds) && a.seconds>=0 && Number.isFinite(a.temperature) && a.temperature>=22 && a.temperature<=80);
   const candidates=samples.filter(comparable);
   const pair=[null,null];
   // Keep a completed comparison even when the learner goes on exploring.
@@ -58,18 +142,17 @@ function conductionRecord(saved,entries) {
 export function equilibrate(initial,target,rate,seconds) {
   return target+(initial-target)*Math.exp(-rate*seconds);
 }
-export function contact(hot,cold,seconds) {
-  const mean=(hot+cold)/2, next=equilibrate(hot,mean,.95,seconds);
+export function contact(hot,cold,seconds,area=1) {
+  const mean=(hot+cold)/2, next=equilibrate(hot,mean,.95*area,seconds);
   return [next,2*mean-next];
 }
 // Explicit 1D diffusion, insulated far end and a fixed-temperature heat source.
 export function conduct(profile,metal,heated,seconds) {
-  const rate=metal ? 18 : .24;
-  const steps=Math.max(1,Math.ceil(seconds*rate/.45)), ratio=seconds*rate/steps;
+  const rate=rodRate(metal);
+  const steps=Math.max(1,Math.ceil(seconds*rate/.45));
   let cells=profile;
   for(let j=0;j<steps;j++) {
-    cells=cells.map((t,i)=>i===0 && heated ? 80 :
-      t+ratio*((cells[i-1]??t)+(cells[i+1]??t)-2*t));
+    cells=nextRod(cells,metal,heated?0:null,80,seconds/steps,0);
   }
   return cells;
 }
@@ -79,7 +162,7 @@ export function heatPaths(seconds,shield,heating) {
     plate:equilibrate(22,22+38*(1-blocked),.55,seconds)};
 }
 export function cooling(minutes,wrap,lid) {
-  return equilibrate(70,22,.1*(wrap ? .58 : 1)*(lid ? .57 : 1),minutes);
+  return equilibrate(70,22,lossPerMinute(wrap,lid),minutes);
 }
 export function generator(fossil,seconds,initialFuel=40) {
   const joules=fossil ? Math.min(20*seconds,initialFuel*10000) : 20*seconds;
