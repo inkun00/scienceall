@@ -28,6 +28,10 @@ test('the catalog covers all eight science semesters and retains 76 grade 3 and 
 
 test('the app resolves a dedicated interactive experiment for every quest', async () => {
   const server = await createServer({
+    // Keep this headless resolver independent of the development server.
+    // Loading vite.config merges away watch:null and registers filesystem
+    // listeners for thousands of local screenshots on Windows.
+    configFile: false,
     root: fileURLToPath(new URL('../', import.meta.url)),
     appType: 'custom',
     server: { middlewareMode: true, hmr: false, watch: null },

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindInstrumentFocus, reflectLab } from './gasHardware.js';
 import { frameApparatus } from './frameApparatus.js';
 import { attachProjectionZoom } from './apparatusZoom.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -204,6 +205,8 @@ export function createAirScaleScene(canvas) {
   plaque(deck, '영점', .223, .106, .49, .108, -.002, -PI / 2, '#e4a445', '#2b3435', 91);
 
   const tank = group(scene, 0, 0, 0);
+  tank.name = 'AirTank';
+  deck.name = 'ScaleDeck';
   // Turned shell, rounded shoulders and a thick base suggest a rigid, constant-volume tank.
   const profile = [[.03,.015],[.29,.015],[.36,.036],[.40,.095],[.40,.92],[.39,.98],[.35,1.045],[.28,1.097],[.16,1.13],[.09,1.145],[.09,1.18]];
   mesh(tank, new THREE.LatheGeometry(profile.map(([r,h]) => new THREE.Vector2(r,h)), 56), tankBlue, 0, 0, 0, 'tank');
@@ -220,6 +223,7 @@ export function createAirScaleScene(canvas) {
   cylinder(tank, .054, .054, .165, 0, 1.405, 0, steel);
 
   const valve = group(tank, 0, 1.52, 0);
+  valve.name = 'TankValve';
   const wheel = mesh(valve, new THREE.TorusGeometry(.161, .034, 10, 38), red, 0, 0, 0, 'valve');
   wheel.rotation.x = PI / 2;
   for (let i = 0; i < 3; i++) {
@@ -293,6 +297,19 @@ export function createAirScaleScene(canvas) {
   box(handle, .82, .22, .22, 0, 0, 0, sensor, 'handle');
 
   const plug = group(scene, 0, 0, 0);
+  plug.name = 'PumpPlug';
+  handle.name = 'PumpHandle';
+  for (const x of [-.68,.68]) {
+    const bolt = cylinder(deck, .031, .031, .016, x,.054,0, steel);
+    box(bolt,.042,.006,.007,0,.009,0,dark);
+  }
+  plaque(pump, '0.42 L', .194, .069, 0, .79, .149, 0, '#70462b','#fff9da');
+  plaque(tank, '20 °C', .31, .092, 0,.414,.404,0, '#2f595b','#e8fbf5');
+  for (let i=0;i<18;i++) {
+    const a=2*PI*i/18;
+    const knurl=box(valve,.019,.042,.021,.19*Math.sin(a),0,.19*Math.cos(a),red,'valve',.004);
+    knurl.rotation.y=a;
+  }
   collarX(plug, .050, .044, .10, .049, 0, 0, steel, 'plug');
   collarX(plug, .083, .082, .205, .197, 0, 0, plugBand, 'plug');
   for (const x of [.118, .147, .249, .28]) collarX(plug, .087, .087, .014, x, 0, 0, brass, 'plug');
@@ -387,11 +404,17 @@ export function createAirScaleScene(canvas) {
     refresh = true;
     if (cachedState) render(cachedState);
   });
+  const removeLight = reflectLab(scene);
+  const stopFocus = bindInstrumentFocus(canvas, camera, index => [
+    [tank.position.x,tank.position.y+1.22,tank.position.z],
+    [-1.9,.24,.46], [1.92,1.11,-.15,1.85],
+  ][index]);
   resize();
   render({ tank: airScaleLayout.tank, plug: airScaleLayout.plug });
   return {
     canvas, camera, scene, targets, tank, valve, handle, plug, resize, render,
     dispose() {
+      stopFocus(); removeLight();
       detachZoom();
       for (const resource of resources) resource.dispose();
       for (const texture of textures) texture.dispose();

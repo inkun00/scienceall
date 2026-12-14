@@ -10,14 +10,14 @@ export function floodedAt(level, elevations) {
   return elevations.map((elevation) => level > elevation);
 }
 
-export function pneumaticLift({ sealed, displacement, load }) {
+export function pneumaticLift({ sealed, displacement, load, charge = 30 }) {
   const initialVolume = 30; // mL
   const outsidePressure = 100; // kPa
   const outletArea = 2; // cm²
   if (!sealed) return { height: 0, pressure: outsidePressure };
   const requiredPressure = outsidePressure + load / (outletArea * 1e-4) / 1000;
   const availableVolume = initialVolume - displacement;
-  const equilibriumVolume = outsidePressure * initialVolume / requiredPressure;
+  const equilibriumVolume = outsidePressure * charge / requiredPressure;
   const height = Math.max(0, Math.min(8, (equilibriumVolume - availableVolume) / outletArea));
-  return { height, pressure: outsidePressure * initialVolume / (availableVolume + height * outletArea) };
+  return { height, pressure: outsidePressure * charge / (availableVolume + height * outletArea) };
 }

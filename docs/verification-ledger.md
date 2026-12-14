@@ -1237,3 +1237,23 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - pond-protection 충족. 원본 삼각형 순서를 수정해 수거함·데크·안내판 표면 방향과 명찰 확인. 회전·높이·오배치·취소, 시설 하나 회수 4→2/4, 재설치 후 다시 4/4. 이용과 정기 수거를 가정한 복원 모형. PC·390px 회전 중앙값 17 ms, p95 33~34 ms, 1.15초 생물 동작 중 35회, 가로 넘침 0, 휴대폰 실기기 미측정.
 - 근거 root-ab2{,t,edge,confirm,zoom,shift,sky,p1350,p390}.log와 화면, sv-ab2{,edge}.log, lab-ab2.log, freedom-ab2{,b,c}.log, gd-ab2.log, ab2-{test,build}.log.
 - 다음 15 · g4-2-gases · weigh-air, temperature, pressure, gas-uses, air-powered-device.
+
+### 15 · 4-2 여러 가지 기체 · ac1 · 5개 미충족 유지
+- 비교 자료와 실물 구조. [IOP의 공기 무게](https://spark.iop.org/weighing-air), [아이오와대학교 무게 비교 장치](https://instructional-resources.physics.uiowa.edu/2b4045-gas-law-weight-air-globe), [PASCO 실린더 사진](https://www.pasco.com/products/lab-apparatus/thermodynamics/heat-engine/td-8572), [Vernier 압력·부피 실험](https://www.vernier.com/experiment/cwv-6_boyles-law-pressure-volume-relationship-in-gases/), [PhET 입자 관찰](https://phet.colorado.edu/en/simulations/gas-properties), [NASA 상태방정식](https://www.grc.nasa.gov/www/k-12/BGP/eqstat.html). [NASA 기구](https://www.nasa.gov/scientificballoons/faqs/), [ACS 탄산 가스](https://www.acs.org/middleschoolchemistry/lessonplans/chapter5/lesson8.html), [RSC 산소](https://periodic-table.rsc.org/element/8/oxygen/), [IOP 연결 주사기](https://spark.iop.org/pair-syringes), [공압장치](https://www.teachengineering.org/activities/umn_pneumatics_activity01). 공통 Labster 공개 기준과 사진 참고, asset 전용 없음.
+- ac1 트리 `6751b55e1637bb19682e2365ee1f926662736733` 전후 동일. 기존 공기를 넣기 전부터만 인정, 리프트 밀폐 시 사라진 공기 복원, 탄산 재밀폐 정지, 취소 누락 수정. 굽은 유리·금속 반사, 실제 주입량·실린더 눈금·3D 압력계·하중 추가, 가상 접촉 계측과 시간 응답·확대, 5개별 증거 표시. 직접 측정값은 시뮬레이션 값. 2 L 고정 통의 느린 등온 펌프, 실린더의 열전달과 압축, 25°C 탄산수 0.5 L 및 위 공간 100 mL 두 구획, 1초 표본 응답, 30 mL 등온 리프트로 가정. 유량·교환·마찰·응답 시간은 실제 장비 교정치가 아닌 예시. 개방 이음쇠는 빠른 평형, 복귀 시 흡기 밸브. 가상 카메라와 장치의 표시 크기는 학습용.
+- 과학 충족 4/5. 기체 쓰임 5 g 추 이동 취소 미충족. Labster 충족 3/5, 동일 취소 미충족, 온도 역순은 초기 측정 80.0 mL 동률로 재검사 보류. 자유도 충족 3/5, 5 g 취소와 복귀 후 키보드 배기 미기록 미충족. 총괄 0/5. 위 두 항목 외 온수→찬물 320px 터치 실패, 압력 순간·안정 공용 버튼 오조작, 리프트 2/2 후 높이 0 cm 녹색 도착 표시. 수정 후 네 역할에 재검사.
+- 주 검사 재현. `.superpowers/sdd/2026-12-14-review/` 아래 root-ac1d·dt·edge·cancel·vent·touch·tap.log. 가압 먼저 184.5→184.0 g 마우스·터치 성공, 재진입 후 4키 배기·닫기 7초 뒤도 1/2. 온도 PC 4/4, 역순 80.0 동률은 3/4, sv-ac1re.log 등 차이 있으면 4/4. 320px 실린더 x232.23 터치가 x237.75부터인 인접 버튼으로 전달. 압력 마지막 추 제거 후 2/3 순간 저장, 안정 대기 재시도 root-ac1retry 3/3. 고리 Esc 후 1→6 g 영구 저장. 무거운 12 N 짐은 160 kPa·5.4 cm, 가벼운 5 N은 125 kPa·8 cm, 열면 0 cm인데 도착안내 유지. 빌드 통과, ac1-focus-test 69/69, 연결 포함 ac1-test 74/75. Vite SSR 로딩 시간초과. root-ac1diag에서 진단 폴더까지 fs.watch 등록, root-ac1fast로 개발 설정과 분리해 watch:null 유지 시 3547 ms에 실제 모듈 로딩 확인. 검사 본문·제한 시간 유지해 재검사.
+
+### 15 · ac2 · 기체 5/5 충족, 누적 71/149, 15/32단원
+
+최종 트리 `93dd5a133484c02ee9efc4cfe135ce029fb02545` 일치. 과학·Labster·자유도·총괄 모두 각 5/5 충족. 수정 직후 재검사한 실패와 실제 결과를 아래에 남김.
+
+|활동|직접 조작·복구·관찰 결과|
+|---|---|
+|weigh-air|높이 전환 손으로 0.76 장면 단위 들어 옮김. 가압 후 먼저 달기 184.5g, 재진입 후 저울 위에서 4키로 배기 후 닫기 184.0g, 즉시 2/2와 7초 뒤 유지, 잘못 영점 잡았다 다시 영점 맞추기·취소 정상.|
+|temperature|320×568에서 온수 실린더를 끌어 찬물로 이동, 양쪽 100% 접촉. 80.0 mL 기준, 80.2 및 79.9 mL 비교 4/4. 찬물 먼저와 같은 눈금 비인정 후 재측정 성공.|
+|pressure|추 이동 취소와 재설치, 압축 중 순간값과 실온 기록 단추 분리. 120→140→100 kPa 각각 66.7→57.2→80.0 mL, 3/3.|
+|gas-uses|고리 5g 이동 중 Esc·터치 취소·복원 1g, 정상 부착 6g. 헬륨과 공기 비교, 산소 먼저 표본 응답 100→21%, 탄산수 재밀폐 후 압력 회복, 3/3.|
+|air-powered-device|무거운 짐 5.4 cm, 가벼운 짐 8.0 cm. 밀폐 먼저 성공한 뒤 열면 0 cm, 현재 강조 해제와 과거 성공 동시 확인. 열린 채 누른 뒤 밀폐해도 0 cm, 흡기 후 재작동, 2/2.|
+
+빌드 및 ac2-test.log 75/75 통과. SSR은 grade4-direct와 같은 독립 설정, 기존 검사·제한 시간 유지. root-ac2t·edge·cancel·vent.log에서 5개 터치 및 PC 정상·취소·초기화·복원 확인. 처음 root-ac2.log에서 빈 페이지 전환 시 체험 모드가 풀려 제출 대기 만료. acWin.mjs는 해당 활동으로 들어간 후 체험 표시를 확인하고, 필요한 경우 화면에서 체험을 선택. root-ac2win.log 5개 결과 각각 once true, 5/5 복원. root-ac2drag 및 dragt의 35단계 실제 드래그에서 5개 모두 중앙 17ms, p95 PC 17ms, 390px 모사 터치 33~49ms, 정지 1150ms 렌더 0, 가로 넘침 0. 휠 입력 간격은 각 33ms 중앙값. 실제 휴대폰·실물 정밀 교정은 별도. 독립 근거는 sv-ac2*, lab-ac2*, freedom-ac2*, gd-ac2* 및 review-ac2.md. 다음 16 g4-2-climate-change.

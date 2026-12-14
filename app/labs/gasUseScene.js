@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { bindInstrumentFocus, reflectLab } from './gasHardware.js';
 import { frameApparatus } from './frameApparatus.js';
 import { attachProjectionZoom } from './apparatusZoom.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { balloonFlight, balloonReading, gasNames } from '../physics/gasWorkbench2d.js';
-import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
+import { balloonGases, bottleReading, oxygenContents, oxygenReading } from './gasUseMeasurements.js';
 
 const colors = { air: '#5994b4', helium: '#e5a548', carbonDioxide: '#a76d98', oxygen: '#539d82' };
 const rack = [-1.9, 0, 1.9];
@@ -59,7 +60,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     const result = new THREE.Group();
     result.position.set(x, y, z);
     scene.add(result);
-    if (id) items.set(id, result);
+    if (id) { items.set(id, result); result.name = 'Sample_' + id; }
     return result;
   }
   function box(parent, w, h, d, x, y, z, mat, radius = 0) {
@@ -132,24 +133,35 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     const balloons = balloonGases.map((gas, index) => {
       const balloonMat = material(colors[gas], { roughness: .3 });
       const model = group(gas, rack[index], balloonY(.76), .10);
-      const bulb = orb(model, .36, 0, .08, 0, balloonMat, gas);
-      bulb.scale.y = 1.16;
-      cyl(model, .046, .086, .10, 0, -.34, 0, balloonMat, gas);
-      cyl(model, .007, .007, .21, 0, -.49, 0, dark, gas, 10);
-      box(model, .12, .10, .11, 0, -.60, 0, brass, .02);
-      const name = label(model, .66, .19, 0, .115, .369, '#254143', '#f9f2d9');
+      const latex = new THREE.Group();
+      model.add(latex);
+      // Rounded crown, tapered latex and a tied neck. Volume scales cubically.
+      const profile = [[.016,-.34],[.035,-.30],[.13,-.245],[.232,-.17],[.301,-.074],[.351,.04],[.364,.15],[.341,.27],[.288,.356],[.206,.437],[.10,.479],[.001,.49]];
+      mesh(latex,new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),40),balloonMat,0,0,0,gas);
+      mesh(latex,new THREE.TorusGeometry(.036,.014,8,22),balloonMat,0,-.335,0).rotation.x=Math.PI/2;
+      cyl(latex,.024,.06,.056,0,-.37,0,balloonMat,gas);
+      const line = cyl(model,.006,.006,.17,0,-.483,0,dark,gas,10);
+      const hook = mesh(model,new THREE.TorusGeometry(.035,.008,8,18),brass,0,-.563,0);
+      const mass = cyl(model,.067,.072,.09,0,-.622,0,brass,gas,24);
+      const name = label(latex, .66, .19, 0, .115, .369, '#254143', '#f9f2d9');
       cyl(scene, .30, .31, .06, rack[index], .15, .10, pale);
       cyl(scene, .018, .022, .67, rack[index], .50, -.12, frameMat, null, 12);
       box(scene, .12, .042, .20, rack[index], .81, -.015, dark, .012);
-      return { gas, model, name };
+      return { gas, model, name, latex, line, hook, mass };
     });
     return (state, now, grip) => {
       let flying = false;
-      for (const { gas, model, name } of balloons) {
+      for (const { gas, model, name, latex, line, hook, mass } of balloons) {
         const point = grip?.id === gas ? grip : releasedBalloon(state, gas, now);
         model.position.x = point.x;
         model.position.y = balloonY(point.meters);
-        model.scale.setScalar(.72 + .28 * Math.cbrt(state.liters / 6));
+        const radius = Math.cbrt(state.liters / 6);
+        latex.scale.setScalar(radius);
+        const length = .538 - .38*radius;
+        line.scale.y = length/.17;
+        line.position.y = -.538+length/2;
+        hook.visible = mass.visible = state.payload > 0;
+        mass.scale.x = mass.scale.z = Math.cbrt(Math.max(.01,state.payload));
         name(gasNames[gas]);
         flying ||= Boolean(point.flying);
       }
@@ -192,8 +204,19 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       bubble.castShadow = false;
       return bubble;
     });
+    const hose = new THREE.CatmullRomCurve3([new THREE.Vector3(.27,1.80,.17),new THREE.Vector3(.54,1.84,.19),
+      new THREE.Vector3(.63,.67,.13),new THREE.Vector3(.79,.49,.16)]);
+    mesh(scene,new THREE.TubeGeometry(hose,28,.032,10,false),rubber,0,0,0);
+    const ferrule = cyl(bottle,.058,.058,.126,.293,1.81,0,brass,null,8);
+    ferrule.rotation.z=Math.PI/2;
+    for(const y of [.322,.393,1.38,1.47])
+      mesh(bottle,new THREE.TorusGeometry(.43,.011,8,40),glass,0,y,0).rotation.x=Math.PI/2;
     const gauge = group(null, 1.61, .15, .12);
     box(gauge, 1.72, 1.18, .45, 0, .59, 0, teal, .08);
+    for(const side of [-1,1]) {
+      for(let row=0;row<3;row++)box(gauge,.38,.023,.04,.41*side,.18+row*.052,.22,dark,.01);
+      for(const y of [.14,1.025])cyl(gauge,.034,.034,.029,side*.757,y,.229,brass,null,8).rotation.x=Math.PI/2;
+    }
     box(gauge, 1.45, .38, .05, 0, .67, .246, dark, .022);
     label(gauge, 1.43, .22, 0, .989, .23)('병 안 압력');
     const display = label(gauge, 1.28, .26, 0, .67, .277, '#244447', '#c3d9ad');
@@ -205,12 +228,14 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       cap.rotation.y = turn * Math.PI * 2.35;
       const liquid = bottleReading(state, now);
       display(liquid.pressure.toFixed(1) + ' kPa');
-      const count = Math.min(26, Math.ceil(liquid.bubbleRate * 52));
+      const count = Math.min(26, Math.round(liquid.bubbleRate * 42));
       bubbles.forEach((bubble, index) => {
         bubble.visible = index < count;
-        bubble.position.y = .28 + ((now * (.00072 + (index % 4) * .000075) + index * .289) % 1) * 1.06;
+        const cycle = (now * (.00074 + (index % 4) * .000085) + index * .289) % 1;
+        bubble.position.y = .29 + cycle ** 1.31 * .986;
+        bubble.scale.setScalar(.39 + cycle*.73);
       });
-      return count > 0;
+      return count > 0 || (state.startedAt && now-state.startedAt < (state.opening ? 23000 : 4500));
     };
   }
 
@@ -222,6 +247,11 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     box(stand, 2.05, .48, .70, 0, 2.13, .0, teal, .055);
     for (const x of [-.91, .91]) box(stand, .20, 1.79, .68, x, 1.34, 0, teal, .04);
     cyl(stand, .245, .30, .105, 0, .705, .31, pale);
+    for (const x of [-.80,.80]) {
+      cyl(stand,.025,.025,1.25,x,1.26,.31,brass,null,16);
+      for(const y of [.37,2.16]) cyl(stand,.047,.047,.032,x,y,.36,pale,null,8).rotation.x=Math.PI/2;
+    }
+    for(let i=0;i<5;i++) box(stand,.075,.022,.075,0,1.64+i*.047,.31,brass);
     const receptor = cyl(stand, .265, .20, .14, 0, 1.83, .31, dark);
     label(stand, 1.72, .20, 0, .48, .542)('산소 분석기');
     const display = label(stand, 1.62, .265, 0, 2.16, .356, '#204448', '#b9d6ae');
@@ -230,18 +260,23 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       const finish = material(colors[gas], { metalness: .27, roughness: .4 });
       cyl(container, .206, .206, .75, 0, 0, 0, finish, gas);
       cyl(container, .111, .208, .14, 0, .417, 0, finish, gas);
+      for (const y of [-.335,.319]) {
+        mesh(container,new THREE.TorusGeometry(.201,.015,8,28),pale,0,y,0).rotation.x=Math.PI/2;
+      }
+      cyl(container,.09,.101,.024,0,.59,0,rubber,gas);
       cyl(container, .109, .109, .14, 0, .52, 0, brass, gas, 16);
       label(container, .36, .16, 0, -.09, .213)(gas === 'carbonDioxide' ? 'CO₂' : gas === 'oxygen' ? '산소' : '공기');
     });
-    return (state, _now, grip) => {
+    return (state, now, grip) => {
       for (const [id, model] of items) {
         const point = grip?.id === id ? grip : id === state.installed ? socket : state.poses?.[id];
         model.position.set(point?.x ?? sampleHome[Object.keys(oxygenContents).indexOf(id)], point?.y ?? .51, .22);
       }
       const aligned = grip && Math.hypot(grip.x - socket.x, grip.y - socket.y) < .48;
       receptor.material = aligned && (!state.installed || state.installed === grip.id) ? pale : dark;
-      display(state.installed && grip?.id !== state.installed ? 'O₂ ' + oxygenContents[state.installed] + '%' : '—  %');
-      return false;
+      const reading = oxygenReading(state,now);
+      display(reading && grip?.id !== state.installed ? 'O₂ ' + reading.percent.toFixed(1) + '%' : '—  %');
+      return reading && !reading.stable;
     };
   }
 
@@ -294,12 +329,13 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     const point = planePoint(model.position.z);
     if (!point) return;
     event.preventDefault();
+    canvas.focus({preventScroll:true});
+    canvas.dataset.grip = id;
     canvas.setPointerCapture(event.pointerId);
     const state = getState();
     grip = { id, pointerId: event.pointerId, z: model.position.z, last: point,
       x: model.position.x, y: model.position.y, meters: balloonMeters(model.position.y),
       turn: state.turn, loose: Boolean(state.cap), startedLoose: Boolean(state.cap), startingY: point.y };
-    if (station === 'bottle' && !state.before && state.opening === 0) onAction({ type: 'inspect' });
     if (station === 'oxygen') onHint('표본 통을 분석기 가운데의 받침에 놓으세요.');
     if (station === 'bottle') onHint(state.cap ? '뚜껑을 병 입구에 돌려놓을 수 있어요.' : '뚜껑을 잡고 오른쪽으로 밀어 돌린 뒤, 위로 들어 보세요.');
     if (station === 'balloon') onHint('풍선을 들어 올리고 손을 놓으면 어떻게 움직일까요?');
@@ -323,8 +359,7 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
       if (grip.turn >= .91 && desired.y - grip.startingY > .12) {
         grip.loose = true;
         grip.y = bottleTop + .22;
-        onAction({ type: 'cap-loosen', turn: grip.turn });
-      } else if (grip.turn !== getState().turn) onAction({ type: 'cap-turn', turn: grip.turn });
+      }
     } else {
       grip.x = constrain(grip.x + delta.x, -2.94, 2.94);
       grip.y = constrain(grip.y + delta.y, station === 'oxygen' ? .51 : .20, 2.79);
@@ -341,7 +376,11 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     grip = null;
     canvas.style.cursor = 'default';
     onHint('');
+    delete canvas.dataset.grip;
+    if (event.type !== 'pointerup') { requestDraw(); return; }
     if (station === 'balloon') onAction({ type: 'release', id, x, meters });
+    if (station === 'bottle' && !getState().before && !getState().opening) onAction({type:'inspect'});
+    if (station === 'bottle' && !loose && getState().turn !== turn) onAction({type:'cap-turn',turn});
     if (station === 'bottle' && loose) {
       const seated = startedLoose && Math.abs(x) < .30 && Math.abs(y - bottleTop) < .27;
       const gaugeTop = x > .85 && x < 2.37 && y > 1.44;
@@ -351,6 +390,8 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     if (station === 'oxygen') {
       const state = getState();
       const installed = Math.hypot(x - socket.x, y - socket.y) < .47 && (!state.installed || state.installed === id);
+      if (state.installed && state.installed !== id && Math.hypot(x-socket.x,y-socket.y)<.47)
+        onHint('분석기에 표본이 남아 있어요. 먼저 꺼내 빈 자리를 만들어요.');
       onAction({ type: 'sample', id, x, installed });
     }
     requestDraw();
@@ -374,15 +415,37 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     if (animated) frame = requestAnimationFrame(draw);
   }
   let lastDraw = 0, animated = false;
-  const events = { pointerdown: down, pointermove: move, pointerup: release, pointercancel: release, lostpointercapture: release };
+  function cancel(event){
+    if (!grip || (event.type==='keydown' && event.key !== 'Escape')) return;
+    event.preventDefault();
+    const {pointerId} = grip;
+    release({type:'pointercancel',pointerId});
+    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+  }
+  window.addEventListener('blur',cancel);
+  const events = { keydown:cancel, pointerdown: down, pointermove: move, pointerup: release, pointercancel: release, lostpointercapture: release };
   for (const [name, handler] of Object.entries(events)) canvas.addEventListener(name, handler);
   const detachZoom = attachProjectionZoom(canvas, camera, requestDraw);
+  const removeLight = reflectLab(scene);
+  const stopFocus = bindInstrumentFocus(canvas,camera,i=>{
+    if (station === 'balloon') {
+      const p = items.get(balloonGases[i]).position;
+      return [p.x,p.y,p.z,1.97];
+    }
+    if (station === 'bottle') {
+      const cap = items.get('cap').position;
+      return [[0,.984,.2],[cap.x,cap.y,cap.z],[1.58,.91,.13]][i];
+    }
+    return [[1.69,1.43,.11,1.53],[-1.77,.68,.22,2.01],[.22,.61,.22]][i];
+  });
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
   return {
     invalidate: requestDraw,
     dispose() {
+      window.removeEventListener('blur',cancel);
+      removeLight();stopFocus();
       detachZoom();
       cancelAnimationFrame(frame);
       observer.disconnect();

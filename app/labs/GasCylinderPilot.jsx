@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { GasConsole } from './GasConsole.jsx';
 import { Icon } from '../icons.jsx';
 import { hasBathComparison } from '../gas.js';
 import { clearChangedWeight, mountedGasWeights, moveGasWeight } from '../physics/cylinder-weights.js';
@@ -44,7 +45,17 @@ function PilotStage({ variant, reading, bath = 'room', bathApparatus, value, onW
   const [gestureHint, setGestureHint] = useState('');
   const buttonTitle = variant === 'pressure' ? '추 받침과 피스톤' : baths[bath].name;
 
+  const trials = value.pressureObservations ?? [];
+  const thermal = value.thermalObservations ?? [];
+  const has = key => thermal.some(r => r.bath === key);
+  const loads = trials.filter(t => t.weights > 0);
+  const steps = variant === 'pressure'
+    ? [['빈 받침',trials.some(t=>!t.weights)],['추 한 조건',loads.length >= 1],['다른 무게',loads.length >= 2]]
+    : [['실내',has('room')],['찬물',has('cold')],['온수',has('warm')],['비교',hasBathComparison(thermal)]];
   return <>
+    {!error && <GasConsole steps={steps} views={3} label={variant === 'pressure' ? '눈금·추·받침' : '눈금·냉수·온수'} reset={() => rotate(0)}>
+      {`${reading.temp.toFixed(1)} °C · ${reading.volume.toFixed(1)} mL · ${variant === 'pressure' ? '안 ' + reading.pressure.toFixed(1) + ' kPa' : '접촉 ' + Math.round(reading.immersion * 100) + '%'}`}
+    </GasConsole>}
     <div className="pilot-stage-tools">
       <span><Icon name={variant === 'pressure' ? 'scale' : 'thermometer'} size={18} />{buttonTitle}</span>
     </div>
@@ -106,6 +117,20 @@ function ObservationGraph({ observations, variant }) {
       for (const tick of temperature ? [0, 20, 40, 60] : [100, 120, 140, 160]) {
         context.fillText(tick, x(tick), height - 9);
       }
+      // Thin dashed reference traced from PV/T = constant. The measured
+      // points below come from the dynamic piston and heat exchange, not this curve.
+      context.strokeStyle = '#63768c';
+      context.lineWidth = 1.4;
+      context.setLineDash([4,4]);
+      context.beginPath();
+      for (let i=0;i<=60;i++) {
+        const v = xMin + (xMax - xMin)*i/60;
+        const ideal = temperature ? 80*(v+273.15)/293.15 : 8000/v;
+        if (i) context.lineTo(x(v),y(ideal));
+        else context.moveTo(x(v),y(ideal));
+      }
+      context.stroke();
+      context.setLineDash([]);
       const points = observations
         .map((point) => ({ x: x(temperature ? point.temp : point.pressure), y: y(point.volume) }))
         .sort((a, b) => a.x - b.x);
@@ -133,7 +158,7 @@ function ObservationGraph({ observations, variant }) {
 
   if (!observations.length) return null;
   return <figure className="pilot-chart">
-    <figcaption>기록한 부피의 변화</figcaption>
+    <figcaption>점은 모의 측정값 · 점선은 {temperature ? '같은 압력' : '20 °C'}에서의 계산값</figcaption>
     <span className="pilot-axis-title">부피 (mL)</span>
     <canvas ref={canvas} aria-hidden="true" />
     <span className="pilot-axis-title horizontal">{temperature ? '공기 온도 (°C)' : '바깥 압력 (kPa)'}</span>
@@ -189,7 +214,7 @@ function TemperaturePilot({ value = {}, change }) {
 
   const last = observations.at(-1);
   const sameReading = last?.bath === bath && last.temp === measured(result.temp) && last.volume === measured(result.volume);
-  const prepared = bath === 'room' || (result.immersion > .12 && !bowls[bath].open);
+  const prepared = bath === 'room' || result.immersion > 0;
   const canRecord = !held && prepared && !sameReading;
 
   function placeCylinder(nextBath) {
@@ -200,7 +225,7 @@ function TemperaturePilot({ value = {}, change }) {
 
   function record() {
     if (!canRecord) return;
-    const next = [...observations, { ...observation(result), bath, seconds: Math.floor(exposure.current) }];
+    const next = [...observations, { ...observation(result), bath, contact:result.immersion, waterTemp:bowls[bath]?.temp, seconds: Math.floor(exposure.current) }];
     commit({ ...snapshot(), exposure: exposure.current, thermalObservations: next, ready: value.ready || hasBathComparison(next) });
   }
 
@@ -222,8 +247,9 @@ function TemperaturePilot({ value = {}, change }) {
       </button>
     </div>
     <p className="pilot-feedback" role="status">{held ? result.immersion > 0 ? '실린더가 물에 닿아 열을 주고받고 있어요.' : '실린더를 들고 있어요. 물에 닿는 높이까지 내려 보세요.'
-      : !prepared ? '물통 꼭지를 열어 욕조를 채우고 잠가요. 실린더 아랫부분을 물에 담가요.'
+      : !prepared ? '물통 꼭지를 눌러 물을 받아요. 실린더 밑면에 물이 닿으면 채우면서도 기록할 수 있어요.'
       : value.ready ? '세 곳에서 얻은 점을 이었어요. 공기의 온도와 부피가 어떻게 달라졌나요?'
+      : ['room','cold','warm'].every(id => observations.some(row => row.bath === id)) ? '눈금이 같으면 비교하기 어려워요. 찬물에서 실내보다 부피가 작아지고 온수에서 커질 때 다시 재요.'
       : !baseline && bath === 'room' ? '실내에 놓인 실린더의 온도와 부피도 기록해요.'
         : sameReading ? '이 눈금을 기록했어요. 눈금이 달라지면 다시 기록하거나 다른 욕조로 옮겨 보세요.'
           : '현재 공기 온도와 부피를 기록해요. 찬물과 따뜻한 물에서 실내 기준값과 비교해 보세요.'}</p>
@@ -239,8 +265,9 @@ function PressurePilot({ value = {}, change }) {
     initialTemp: 20, snapshot: value.cylinderState, weights, onPlate: false,
     onSave: (state) => commit({ cylinderState: state }),
   });
-  const settled = !busy && result.stable;
+  const settled = !busy && result.stable && Math.abs(result.temp - 20) <= .3;
   const observations = value.pressureObservations ?? [];
+  const transients = value.compressionTrace ?? [];
   const existing = observations.some((item) => item.weights === weights);
   const baseline = observations.some((item) => item.weights === 0);
   function moveWeight(amount, id, position, impactSpeedMps) {
@@ -255,13 +282,22 @@ function PressurePilot({ value = {}, change }) {
 
 
   function record() {
+    if (busy) return;
     if (!settled || existing) return;
     const next = [...observations, observation(result)].sort((a, b) => a.weights - b.weights);
     commit({ cylinderState: snapshot(), pressureObservations: next, ready: next.length >= 3 && next[0].weights === 0 });
   }
 
+  function captureInstant() {
+    if (!busy && !settled) {
+      const sample = { ...observation(result), inside: measured(result.pressure) };
+      commit({ cylinderState:snapshot(), compressionTrace:[...transients.slice(-5),sample] });
+      return;
+    }
+  }
+
   return <div className="gas-pilot pressure-pilot">
-    <p className="pilot-condition"><Icon name="lock" size={16} /> 같은 양의 밀폐된 공기 · 실내 온도 20 °C</p>
+    <p className="pilot-condition"><Icon name="lock" size={16} /> 실내 20 °C · 추 1개 8 N · 피스톤 4 cm²</p>
     <PilotStage variant="pressure" reading={result} value={value} onWeightDrop={moveWeight}
       onInteractionChange={setBusy}
       onLooseWeightPlace={(id, point) => commit({ looseWeightPositions: { ...latest.current.looseWeightPositions, [id]: point } })} />
@@ -275,13 +311,18 @@ function PressurePilot({ value = {}, change }) {
     <p className="pilot-drag-hint">추를 피스톤 위에 올리거나 내려놓으세요. 키보드로는 실험대를 선택하고 숫자 1~3을 눌러 해당 추를 옮겨요.</p>
     <div className="lab-actions">
       <button type="button" className="button primary" disabled={!settled || existing} onClick={record}><Icon name="notebook" size={18} /> 압력과 부피 기록</button>
+      <button type="button" className="button" disabled={busy || settled} onClick={captureInstant}>변하는 중의 눈금 저장</button>
     </div>
     <p className="pilot-feedback" role="status">{busy ? '추를 놓고 움직임을 관찰해요.'
-      : !settled ? '공기 온도와 부피가 변하고 있어요. 실내 온도로 돌아오는 과정도 살펴봐요.'
+      : !settled ? '지금은 변화 중인 눈금을 남길 수 있어요. 실온으로 돌아와 눈금이 멈추면 비교용으로 기록해요.'
       : value.ready ? '세 가지 압력 기록을 비교해요. 압력이 커질수록 부피는 어떻게 되었나요?'
         : !baseline ? '추를 모두 내린 상태의 기준값을 기록해요.'
           : existing ? '추 개수를 바꿔 아직 기록하지 않은 상태를 찾아요.'
             : '피스톤이 멈췄어요. 이 압력에서의 부피를 기록할 수 있어요.'}</p>
+    {!!transients.length && <details className="air-scale-guide"><summary>변화 중에 남긴 눈금 · 최근 {transients.length}개</summary>
+      <p>온도가 달라서 실온 비교에서는 따로 두었어요.</p>
+      <ul>{transients.map((s,i) => <li key={i}>추 {s.weights}개 · 안 {s.inside} kPa · {s.temp} °C · {s.volume} mL</li>)}</ul>
+    </details>}
     <Observations observations={observations} variant="pressure" />
   </div>;
 }

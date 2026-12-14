@@ -15,10 +15,37 @@ const externalPressure = 100;
 const areaInSquareCentimeters = 2;
 const newtonsPerKpa = areaInSquareCentimeters * 0.1;
 
-export function measureLift({ sealed, displacement }, height) {
+// Charge in equivalent mL at atmospheric pressure (nRT / P0). A wide
+// coupling vents the working chamber. An intake check valve admits fresh
+// air on the return stroke, without restoring gas that has already escaped.
+export function liftCharge(current, sealed, push) {
+  const deadAndInlet = initialVolume - push;
+  if (!sealed || !current.sealed) return deadAndInlet;
+  return Math.max(deadAndInlet, current.charge ?? initialVolume);
+}
+
+export function liftEvidence(current, reading) {
+  const { sealed, push, cargo } = current;
+  if (push < liftMinTrialPush || !reading.steady || current.delivered) return null;
+  if (sealed && (current.charge ?? initialVolume) < initialVolume) return null;
+  const key = cargo + '/' + push;
+  const kind = sealed ? 'sealedTrial' : 'leak';
+  const opposite = sealed ? 'leak' : 'sealedTrial';
+  const match = current.trials?.[key]?.[opposite] ??
+    (current[opposite]?.cargo === cargo && current[opposite]?.push === push ? current[opposite] : null);
+  const reached = current.reached || (sealed && cargo === 'light' && reading.height >= liftTarget);
+  if (current.trials?.[key]?.[kind] && !(!current.reached && reached)) return null;
+  const sample = { push, cargo, height: reading.height, pressure: reading.pressure };
+  const paired = Boolean(current.paired || match);
+  const trials = { ...current.trials, [key]: { ...current.trials?.[key], [kind]: sample } };
+  return { trials, reached, paired, delivered: paired && reached,
+    ...(!current.paired ? { [kind]: sample, ...(match ? { [opposite]: match } : {}) } : {}) };
+}
+
+export function measureLift({ sealed, displacement, charge = initialVolume }, height) {
   if (!sealed) return externalPressure;
   const volume = initialVolume - displacement + height * areaInSquareCentimeters;
-  return externalPressure * initialVolume / volume;
+  return externalPressure * charge / volume;
 }
 
 export async function initializeLift() {

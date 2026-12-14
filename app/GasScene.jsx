@@ -6,6 +6,7 @@ import { chamberFloor, chamberSpan, createPiston, initializePhysics, pistonSetti
 import { createPressureWeights, heaterBench, limitWeightPosition, metresPerSceneUnit, onPressureBench, parkingPosition, pressureBench, pressureWeightIds, reconcileWeightStack, restoreWeightPosition, sceneGravity } from './physics/pressure-weights.js';
 import { cylinderSeats, makeCylinderHotplate } from './labs/cylinderHotplate.js';
 import { addThermalBench, thermalSeats } from './labs/thermal-bench.js';
+import { bindInstrumentFocus, dressCylinder, reflectLab } from './labs/gasHardware.js';
 import { frameApparatus } from './labs/frameApparatus.js';
 import { attachProjectionZoom } from './labs/apparatusZoom.js';
 
@@ -78,6 +79,8 @@ export default function GasScene({
     const scene = new THREE.Scene();
     const isPressure = variant === 'pressure';
     const isBath = variant === 'temperature';
+    const pilot = (isBath || isPressure) && !hasHeater;
+    const removeLight = pilot ? reflectLab(scene) : null;
     const camera = isBath || hasHeater
       ? new THREE.OrthographicCamera(-4.6, 4.6, 2.4, -2.4, .1, 30)
       : new THREE.PerspectiveCamera(33, 1, 0.1, 30);
@@ -239,7 +242,7 @@ export default function GasScene({
       rig.position.y = Math.max(landing.dest.y, landing.startY - sceneGravity * seconds ** 2 / 2);
       if (!landing.touched && fraction === 1) {
         landing.touched = true;
-        interactions.current.onBathDrop?.(landing.bathId);
+        if (!landing.reverted) interactions.current.onBathDrop?.(landing.bathId);
         interactions.current.onCylinderHold?.(false);
       }
       if (fraction === 1) settlingCylinder = undefined;
@@ -508,6 +511,7 @@ export default function GasScene({
       thermalBench?.highlight(null);
       const fallback = destination ?? inputs.current.bath;
       seatCylinder(fallback, true, Math.abs(rig.position.x - thermalSeats[fallback].x) > .20);
+      if (settlingCylinder) settlingCylinder.reverted = !destination || destination === inputs.current.bath;
       if (!destination && !cancelled) interactions.current.onManipulationHint?.('실린더의 바닥을 욕조 입구나 실내 받침대 위에 맞춰 놓아 보세요.');
       schedule();
     }
@@ -643,6 +647,27 @@ export default function GasScene({
       surface.addEventListener('keydown', keyFaucet);
     }
     const detachZoom = attachProjectionZoom(renderer.domElement, camera, schedule);
+    const stopFocus = pilot && bindInstrumentFocus(renderer.domElement, camera, index => {
+      if (!rig || !piston) return null;
+      if (index === 0) return [rig.position.x-.33, rig.position.y + piston.position.y, .46];
+      if (isBath) return [index === 1 ? -3.35 : 3.35,.02,0,2.05];
+      return index === 1 ? [1.37,-1.01,.15] : [0,piston.position.y+.32,0,1.77];
+    }, () => {
+      state.heading = isPressure ? .24 : .44;
+      state.elevation = isPressure ? .29 : .21;
+      schedule();
+    });
+    function cancelDrag(event) {
+      if (!drag.current || (event.type === 'keydown' && event.key !== 'Escape')) return;
+      if (event.key === 'Escape') event.preventDefault();
+      const id = drag.current.id;
+      endPointer({pointerId:id}, true);
+      if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
+    }
+    if (pilot) {
+      window.addEventListener('blur',cancelDrag);
+      surface.addEventListener('keydown',cancelDrag);
+    }
     const watcher = new ResizeObserver(resize);
     watcher.observe(surface);
     const onLost = (event) => { event.preventDefault(); interactions.current.onError?.(true); };
@@ -692,6 +717,13 @@ export default function GasScene({
           node.material.color.set(weightCaps[index]);
         }));
       }
+      if (pilot) {
+        dressCylinder(rig, piston, loads, chamberFloor, chamberSpan);
+        glass.material.roughness = .2;
+        glass.material.opacity = .18;
+        chamber.material.opacity = .27;
+        rig.name = 'SealedCylinder';
+      }
       scene.add(rig);
       if (station) {
         // The rack and loose weights stay in the world when the glass vessel is lifted.
@@ -704,6 +736,12 @@ export default function GasScene({
 
     return () => {
       disposed = true;
+      if (pilot) {
+        stopFocus();
+        removeLight();
+        surface.removeEventListener('keydown',cancelDrag);
+        window.removeEventListener('blur',cancelDrag);
+      }
       detachZoom();
       if (frame) cancelAnimationFrame(frame);
       watcher.disconnect();
@@ -742,6 +780,14 @@ export default function GasScene({
 
   useEffect(() => { world.current?.schedule(); }, [heaterApparatus]);
 
+  // On touchscreens the browser may retarget a contact several pixels
+  // outside a button. Pass those gestures on to the underlying cylinder.
+  function onTapHead(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return Math.abs(event.clientX-rect.left-rect.width/2) <= 12 &&
+      Math.abs(event.clientY-rect.top-rect.height/2) <= 12;
+  }
+
   function endPointer(event, cancelled) {
     const active = drag.current;
     if (active?.id !== event.pointerId) return;
@@ -755,7 +801,7 @@ export default function GasScene({
     role={variant === 'classic' && !hasHeater ? 'img' : 'group'} tabIndex={variant === 'classic' && !hasHeater ? undefined : 0}
     aria-keyshortcuts={variant === 'classic' ? undefined : variant === 'temperature' ? '1 2 3 Q E' : '1 2 3'}
     onKeyDown={(event) => {
-      if (variant === 'classic' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !['1', '2', '3'].includes(event.key)) return;
+      if (drag.current || variant === 'classic' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !['1', '2', '3'].includes(event.key)) return;
       event.preventDefault();
       world.current?.operate(event.key);
     }}
@@ -764,6 +810,7 @@ export default function GasScene({
         : '회전할 수 있는 3D 공기 실린더'} ref={host}
     onPointerDown={(event) => {
       if (event.button !== 0 || drag.current) return;
+      if (!hasHeater && variant !== 'classic') event.currentTarget.focus({preventScroll:true});
       event.currentTarget.setPointerCapture(event.pointerId);
       const item = world.current?.startWeight(event.clientX, event.clientY) ? 'weight'
         : world.current?.startHardware(event.clientX,event.clientY) ? 'hardware'
@@ -788,7 +835,8 @@ export default function GasScene({
     {bathApparatus && ['cold','warm'].map(id =>
       <button type="button" key={id} className="bath-tap-target" data-bath-tap={id}
         aria-label={(id === 'cold' ? '찬물' : '온수') + ' 보온 물통 꼭지'} aria-pressed={bathApparatus.bowls[id].open}
-        onPointerDown={e => e.stopPropagation()} onClick={() => bathApparatus.tap(id)} />)}
+        onPointerDown={e => { if (onTapHead(e)) e.stopPropagation(); }}
+        onClick={e => { if (!e.detail || onTapHead(e)) bathApparatus.tap(id); }} />)}
     {hasHeater && <>{[['vessel','실린더 들어 옮기기'],['plug','전원 플러그'],['rocker','가열기 전원 스위치'],['dial','가열기 출력 손잡이']].map(([id,name]) =>
       <button key={id} type="button" className="gas-hardware-target" data-apparatus-part={id}
         style={{left:`var(--part-${id}-x)`,top:`var(--part-${id}-y)`}} aria-label={name}

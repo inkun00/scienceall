@@ -1,0 +1,40 @@
+.gas-console {
+  container-type: inline-size;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  color: #fff;
+  background: #102e43;
+  border-radius: 12px 12px 6px 6px;
+  margin: 4px 0;
+  word-break: keep-all;
+}
+.gas-console .research-readout {
+  grid-row:2;
+  font-size:14px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+  color:#a5ffe2;
+  padding:6px 12px;
+  line-height:1.42;
+}
+.gas-console .research-view { grid-row:3; }
+.gas-console .research-view button { flex:1 0 42%; min-height:40px; }
+.gas-console .research-view button:first-child { flex-grow:1.5; }
+.gas-pilot .lab-vessel.pilot-vessel {
+  height:clamp(270px,62vw,min(475px,60dvh));
+  border:1px solid #76918c;
+  background:radial-gradient(ellipse at 50% 35%,#f4faf5 10%,#d4e3e3 72%,#abbec1);
+}
+.gas-pilot .pilot-stage-tools { margin-bottom:2px; }
+.gas-pilot .pilot-condition { margin-bottom:5px; }
+.gas-pilot .pilot-results { min-width:0; }
+.gas-pilot .pilot-results .trial-table { font-variant-numeric:tabular-nums; }
+@container (max-width: 450px) {
+  .gas-console .research-readout { font-size:12px; padding:5px 7px; }
+  .gas-console .research-view button { min-height:39px; }
+}
+@media (max-width: 440px) {
+  .gas-pilot .lab-vessel.pilot-vessel { height: min(82vw, 314px); }
+  .gas-pilot .pilot-results .trial-table :is(td,th) { font-size:12px; padding:6px 2px; }
+}

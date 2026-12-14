@@ -42,15 +42,22 @@ export function bindLiftGesture(surface, { hit, project, settings, preview, comm
       rotate(held.angle - x * .008);
       return;
     }
-    preview({ part, value: held.next });
+    if (part === 'handle') {
+      const step = Math.round(held.next * settings().maxPush);
+      held.minimum = Math.min(held.minimum ?? settings().push, step);
+    }
+    preview({ part, value: held.next, minimum:held.minimum });
   }
 
   function release(event, cancelled = false) {
     if (!held || held.id !== event.pointerId) return;
-    const { part, next, cargo } = held;
+    if (!cancelled && held.next !== undefined) move(event);
+    const { part, next, cargo, minimum } = held;
+    const heldAngle = held.angle;
     held = undefined;
     surface.style.cursor = '';
     if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
+    if (cancelled && !part) rotate(heldAngle);
     if (cancelled || next === undefined) {
       preview(null);
       return;
@@ -61,14 +68,21 @@ export function bindLiftGesture(surface, { hit, project, settings, preview, comm
       const tolerance = Math.max(25, Math.min(54, surface.clientWidth * .09));
       commit(part, Math.hypot(next.x - dock.x, next.y - dock.y) <= tolerance ? destination : cargo);
     } else {
-      commit(part, next);
+      commit(part, next, minimum);
     }
   }
 
   const cancel = (event) => release(event, true);
-  const events = { pointerdown: press, pointermove: move, pointerup: release, pointercancel: cancel, lostpointercapture: cancel };
+  function abort(event) {
+    if (!held || (event.type === 'keydown' && event.key !== 'Escape')) return;
+    event.preventDefault();
+    cancel({pointerId:held.id});
+  }
+  window.addEventListener('blur',abort);
+  const events = { keydown:abort,pointerdown: press, pointermove: move, pointerup: release, pointercancel: cancel, lostpointercapture: cancel };
   for (const [name, callback] of Object.entries(events)) surface.addEventListener(name, callback);
   return () => {
+    window.removeEventListener('blur',abort);
     for (const [name, callback] of Object.entries(events)) surface.removeEventListener(name, callback);
     if (held && surface.hasPointerCapture(held.id)) surface.releasePointerCapture(held.id);
     surface.style.cursor = '';

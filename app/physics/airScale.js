@@ -72,10 +72,10 @@ function measure(state) {
   if (!state.onScale || !state.zeroed || state.tareGrams !== 0 || state.connected || state.valve > 0) return state;
   const { pressure, displayMass: mass } = readAirScale(state);
   const sample = { pressure, mass, strokes: state.addedGrams / airPerStroke };
-  if (!state.before) {
-    return state.addedGrams === 0 ? { ...state, before: sample } : state;
-  }
-  if (mass <= state.before.mass || mass === state.after?.mass) return state;
+  if (state.addedGrams === 0) return state.before ? state : { ...state, before: sample };
+  // Classify the weighed sample by its physical state, not its time of arrival.
+  // A sub-division pressure change is not a resolvable mass difference.
+  if (mass <= indicated(baseMass) || mass === state.after?.mass) return state;
   return { ...state, after: sample };
 }
 

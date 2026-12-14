@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { GasConsole } from './GasConsole.jsx';
 import { Icon } from '../icons.jsx';
 import { balloonFlight, balloonReading, freshBottle, gasNames } from '../physics/gasWorkbench2d.js';
-import { balloonGases, bottleReading, oxygenContents } from './gasUseMeasurements.js';
+import { balloonGases, bottleReading, oxygenContents, oxygenReading, sampleRackX } from './gasUseMeasurements.js';
 import { SceneRetry } from './SceneRetry.jsx';
 import { InstrumentDial } from './InstrumentDial.jsx';
 import './gas-exhibit.css';
@@ -21,13 +22,13 @@ const stations = {
   bottle: {
     title: '탄산수',
     label: '돌려서 여는 뚜껑이 있는 탄산수 병과 압력계',
-    hint: '뚜껑을 잡고 오른쪽으로 밀어 돌린 뒤 위로 들어 보세요. 압력계와 기포를 함께 살펴봐요.',
+    hint: '뚜껑을 오른쪽으로 밀어 돌린 뒤 위로 들어 놓아요. 손을 놓으면 바꾼 틈으로 기체가 나와요. 압력계와 기포를 함께 살펴봐요.',
     defaults: { ...freshBottle, opening: 0, turn: 0, cap: null, startedAt: null, before: null, after: null },
   },
   oxygen: {
     title: '산소 분석',
     label: '공기, 산소, 이산화 탄소 표본 통과 산소 분석기',
-    hint: '공기 표본 통을 분석기의 빈 받침에 놓으세요. 수치를 읽고 나서 표본을 꺼내 산소 표본과 비교해요.',
+    hint: '빈 받침에 표본 통을 끌어 놓고 1초간 측정해요. 통을 꺼낸 뒤 공기와 산소 표본의 값을 비교해 보세요.',
     defaults: { installed: null, samples: {}, poses: {} },
   },
 };
@@ -73,11 +74,15 @@ function dispatch(station, state, action, now) {
     return { ...state, ...current, startedAt: now, opening, turn,
       cap: action.type === 'cap-place' ? action.cap : state.cap };
   }
+  if (action.type === 'read') {
+    if (!state.installed || !oxygenReading(state,now)?.stable) return state;
+    return { ...state, samples: { ...state.samples, [state.installed]:oxygenContents[state.installed] } };
+  }
   const { id, x, installed } = action;
   return { ...state, selected: id,
     installed: installed ? id : state.installed === id ? null : state.installed,
-    poses: { ...state.poses, [id]: { x: x > 1 ? .45 : x } },
-    samples: installed ? { ...state.samples, [id]: oxygenContents[id] } : state.samples };
+    installedAt: installed ? now : state.installedAt,
+    poses: { ...state.poses, [id]: { x: sampleRackX(state,id,x) } } };
 }
 
 function isComplete(station, state) {
@@ -95,8 +100,10 @@ function StationReadings({ station, state, now }) {
         const { gasMass } = balloonReading({ ...state, gas });
         const direction = sameConditions[gas];
         const motion = direction === 'neutral' ? '높이 유지' : direction ? '떠오름' : '내려감';
+        const released = state.flights?.[gas]?.meters;
         return <div key={gas}><dt>{gasNames[gas]} 풍선 · {state.liters} L</dt>
           <dd>{Object.hasOwn(sameConditions, gas) ? `${motion} · 기체 ${massText(gasMass)}` : '미관찰'}</dd>
+          {released != null && <dd>놓은 높이 {released.toFixed(2)} m</dd>}
         </div>;
       })}
     </dl>;
@@ -109,6 +116,7 @@ function StationReadings({ station, state, now }) {
         <div><dt>현재 압력</dt><dd>{pressureText(current)}</dd></div>
         <div><dt>물에 녹은 이산화 탄소</dt><dd>{massText(current.dissolved)}</dd></div>
       </dl>
+      {state.after && <p className="gas-station-note">열었을 때 {pressureText(state.after)} · 다시 닫으면 남은 기체가 물과 빈 공간 사이를 오가요. (25 °C 모형)</p>}
       {state.after && <p className="gas-station-note">압력이 내려가면 물에 녹아 있던 이산화 탄소가 기포로 나와요.</p>}
     </>;
   }
@@ -126,6 +134,21 @@ const totalWeight = mask => weights.reduce((sum, mass, i) => sum + ((mask & (1 <
 
 function BalloonWeights({ state, handle }) {
   const held = useRef(null);
+  useEffect(() => {
+    function abort(event) {
+      if (!held.current || (event.type === 'keydown' && event.key !== 'Escape')) return;
+      if (event.key === 'Escape') event.preventDefault();
+      const { id, button } = held.current;
+      clear({pointerId:id,currentTarget:button});
+      if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
+    }
+    window.addEventListener('keydown',abort,true);
+    window.addEventListener('blur',abort);
+    return () => {
+      window.removeEventListener('keydown',abort,true);
+      window.removeEventListener('blur',abort);
+    };
+  }, []);
   let mask = state.weightMask ?? 0;
   // Restore older trials which recorded only the total weight.
   if (totalWeight(mask) !== state.payload) {
@@ -153,7 +176,7 @@ function BalloonWeights({ state, handle }) {
         onPointerDown={e => {
           if (held.current || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          held.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          held.current = { id: e.pointerId, button:e.currentTarget, x: e.clientX, y: e.clientY };
           e.currentTarget.style.zIndex = 2;
         }}
         onPointerMove={e => {
@@ -169,9 +192,9 @@ function BalloonWeights({ state, handle }) {
           clear(e);
           if (e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) toggle(i);
         }}
-        onLostPointerCapture={clear}
+        onPointerCancel={clear} onLostPointerCapture={clear}
         onClick={e => {
-          if (e.detail !== 0) return;
+          if (held.current || e.detail !== 0) return;
           const board = e.currentTarget.parentElement.parentElement;
           toggle(i);
           requestAnimationFrame(() => board.querySelector(`[data-weight="${i}"]`)?.focus());
@@ -181,7 +204,7 @@ function BalloonWeights({ state, handle }) {
   </div>;
 }
 
-function GasStation({ station, state, commit }) {
+function GasStation({ station, state, commit, complete }) {
   const config = stations[station];
   const [failed, setFailed] = useState(false);
   const canvas = useRef(null);
@@ -246,10 +269,17 @@ function GasStation({ station, state, commit }) {
   }, [station, failed]);
 
   useEffect(() => {
-    if (station === 'oxygen') return undefined;
     function tick() {
       const time = clock();
       const current = latest.current.state;
+      if (station === 'oxygen') {
+        const measurement = oxygenReading(current,time);
+        if (!measurement || canvas.current?.dataset.grip === current.installed) return;
+        const stop = (current.installedAt ?? 0)+1300;
+        if (time >= stop && Object.hasOwn(current.samples,current.installed)) clearInterval(timer);
+        setNow(Math.min(time,stop));
+        if (measurement.stable && !Object.hasOwn(current.samples,current.installed)) act.current({type:'read'});
+      }
       if (station === 'balloon') {
         for (const [id, flight] of Object.entries(current.flights)) {
           const seconds = (time - flight.at) / 1000;
@@ -258,9 +288,10 @@ function GasStation({ station, state, commit }) {
           if (!reading.flying || Math.abs(reading.meters - flight.meters) >= .02) act.current({ type: 'observe', id });
         }
       }
-      if (station === 'bottle' && current.opening) {
-        setNow(Math.min(time, (current.startedAt ?? time) + 16000));
-        if (current.before && !current.after) {
+      if (station === 'bottle' && current.startedAt) {
+        if (time > current.startedAt+60000) clearInterval(timer);
+        setNow(Math.min(time, current.startedAt + 60000));
+        if (current.opening && current.before && !current.after) {
           const reading = bottleReading(current, time);
           if (current.before.pressure - reading.pressure > 4 && current.before.dissolved - reading.dissolved > .025) {
             act.current({ type: 'observe' });
@@ -268,12 +299,16 @@ function GasStation({ station, state, commit }) {
         }
       }
     }
-    const timer = setInterval(tick, 160);
+    const pending = station === 'balloon' ? Object.values(state.flights).some(f => !f.observed)
+      : station === 'oxygen' ? state.installed && (now < (state.installedAt ?? 0)+1200 || !Object.hasOwn(state.samples,state.installed))
+      : state.startedAt && now < state.startedAt + 60000;
+    if (!pending) return undefined;
+    const timer = setInterval(tick, 140);
     return () => clearInterval(timer);
-  }, [station]);
+  }, [station,state]);
 
   function operate(event) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || canvas.current?.hasAttribute('data-grip')) return;
     const index = ['1', '2', '3'].indexOf(event.key);
     if (station === 'balloon' && index >= 0) {
       handle({ type: 'release', id: balloonGases[index], x: (index - 1) * 1.9, meters: releaseHeight });
@@ -289,7 +324,12 @@ function GasStation({ station, state, commit }) {
     event.preventDefault();
   }
 
+  const oxygen = station === 'oxygen' && oxygenReading(state, now);
+  const meter = station === 'balloon' ? `각 ${state.liters} L · 추 ${state.payload} g · 밀어낸 공기 ${massText(balloonReading({...state,gas:'air'}).displacedAir)}`
+    : station === 'oxygen' ? (oxygen ? `${gasNames[state.installed]} · O₂ ${oxygen.percent.toFixed(1)}% · ${oxygen.stable ? '안정' : '응답 중'}` : '표본 받침 비어 있음 · O₂ —')
+      : `${pressureText(bottleReading(state,now))} · 녹은 CO₂ ${bottleReading(state,now).dissolved.toFixed(2)} g · ${state.opening ? '열림' : '밀폐'}`;
   return <>
+    {!failed && <GasConsole steps={Object.entries(stations).map(([id,entry])=>[entry.title,complete[id]])} views={3} label="기구 확대">{meter}</GasConsole>}
     {failed ? <SceneRetry onRetry={() => setFailed(false)} /> : <div className="gas-exhibit-stage">
       <canvas ref={canvas} tabIndex={0} aria-label={config.label} onKeyDown={operate}
         aria-keyshortcuts={station === 'bottle' ? 'ArrowLeft ArrowRight' : '1 2 3'} />
@@ -336,6 +376,6 @@ export function GasUses({ value = {}, change }) {
         {complete[id] && <Icon name="check" size={15} />}{entry.title}
       </button>)}
     </div>
-    <GasStation key={station} {...{ station, state }} commit={save} />
+    <GasStation key={station} {...{ station, state, complete }} commit={save} />
   </div>;
 }

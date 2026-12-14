@@ -98,6 +98,11 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
   let held = null, hovered = null, dirty = false, panTime = 0, lastPublish = 0;
   let redraw = true;
   let lastTime = performance.now(), accumulator = 0, frameId, disposed = false;
+  function wake() {
+    if (frameId != null || disposed) return;
+    lastTime = performance.now();
+    frameId = requestAnimationFrame(frame);
+  }
   const ray = new THREE.Raycaster();
   const touchProbe = new THREE.Raycaster();
   const smallParts = [
@@ -114,6 +119,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     if (next !== state) { state = next; dirty = true; redraw = true; }
   }
   function publish(force = false) {
+    if (held) return;
     if ((!dirty && !force) || (!force && performance.now() - lastPublish < 250)) return;
     dirty = false;
     lastPublish = performance.now();
@@ -181,12 +187,15 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     const picked = hit(event);
     if (!picked) return;
     event.preventDefault();
+    wake();
+    canvas.focus({preventScroll:true});
     canvas.setPointerCapture(event.pointerId);
     const tank = tankAt(), plug = plugAt();
     held = { ...picked, id: event.pointerId, clientX: event.clientX, clientY: event.clientY,
-      tank, plug, plugYaw, handle: state.handle, wasConnected: state.connected };
+      original: state, tank, plug, plugYaw, handle: state.handle, wasConnected: state.connected };
     if (picked.part === 'tank') {
-      held.destination = tank.clone().addScaledVector(up, .53);
+      held.vertical = event.shiftKey || canvas.dataset.lift === 'true';
+      held.destination = held.vertical ? tank.clone() : tank.clone().addScaledVector(up, .53);
       physics.tank.setGravityScale(0, true);
       moveScaleGrip(physics, physics.tank, held.destination);
       panTime = 0;
@@ -210,10 +219,11 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
   }
 
   function dragTank() {
-    const at = onPlane(up, held.point);
+    const at = onPlane(held.vertical ? forward : up, held.point);
     if (!at) return;
     const destination = held.tank.clone().add(at.sub(held.point));
-    destination.y = Math.max(.57, held.tank.y + .45);
+    if (!held.vertical) destination.y = Math.max(.57, held.tank.y + .45);
+    else destination.y = Math.min(1.05, destination.y);
     held.destination = benchPosition(destination, .4, 0);
     moveScaleGrip(physics, physics.tank, held.destination);
   }
@@ -280,7 +290,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     setRay(event);
     if (!held) {
       const next = hit()?.part ?? null;
-      if (next !== hovered) { hovered = next; redraw = true; }
+      if (next !== hovered) { wake(); hovered = next; redraw = true; }
       setCursor(hovered);
       return;
     }
@@ -299,26 +309,34 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
       setRay(event);
       if (hit(event)?.part === 'zero') apply('zero');
     }
-    if (held.part === 'tank' || held.part === 'plug') {
-      const body = held.part === 'tank' ? physics.tank : physics.plug;
-      if (cancelled) {
-        body.setTranslation(held[held.part], true);
-        plugYaw = held.plugYaw;
-        if (state.connected !== held.wasConnected) {
-          apply('connect', held.wasConnected);
-          physics.plug.setEnabled(!held.wasConnected);
-        }
+    if (cancelled) {
+      state = held.original;
+      plugYaw = held.plugYaw;
+      physics.plug.setEnabled(!state.connected);
+      for (const key of ['tank','plug']) {
+        physics[key].setGravityScale(1, true);
+        physics[key].setTranslation(held[key], true);
+        physics[key].setLinvel(still,true);
       }
+      panTime = state.onScale ? .36 : 0;
+    } else if (held.part === 'tank' || held.part === 'plug') {
+      const body = held.part === 'tank' ? physics.tank : physics.plug;
       body.setGravityScale(1, true);
       body.setLinvel(still, true);
     }
     const id = held.id;
+    if (!disposed) canvas.dispatchEvent(new CustomEvent('air-preview', {detail:null}));
     held = null;
     hovered = null;
     redraw = true;
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     setCursor(null);
+    if (!cancelled) weighIsolatedTank();
     publish(true);
+  }
+
+  function weighIsolatedTank() {
+    if (!held && state.onScale && state.zeroed && !state.connected && state.valve === 0) apply('measure');
   }
 
   function simulate() {
@@ -340,7 +358,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
     const stable = panTime > .35;
     if (stable !== state.onScale) apply('support', stable);
     if (state.valve > 0 && !state.connected && state.addedGrams > 0) apply('tick', step);
-    if (stable && state.zeroed && !state.connected && state.valve === 0) apply('measure');
+    if (stable) weighIsolatedTank();
   }
   let lastTank = tankAt(), lastPlug = plugAt();
   function frame(now) {
@@ -353,17 +371,24 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
       dirty = true;
       lastTank = tank; lastPlug = plug;
     }
+    if (held && held.preview !== state && !disposed) {
+      held.preview = state;
+      canvas.dispatchEvent(new CustomEvent('air-preview', {detail:state}));
+    }
     if (redraw || held || !physics.tank.isSleeping() || (!state.connected && !physics.plug.isSleeping())) {
       render();
       redraw = false;
     }
     publish();
-    frameId = requestAnimationFrame(frame);
+    const active = held || dirty || !physics.tank.isSleeping() || (!state.connected && !physics.plug.isSleeping())
+      || (!state.connected && state.valve > 0 && state.addedGrams > 0) || (panTime > 0 && panTime <= .35);
+    frameId = active ? requestAnimationFrame(frame) : null;
   }
 
   const cancel = event => release(event, true);
-  function leave() { if (!held) { hovered = null; redraw = true; setCursor(null); } }
-  const listeners = { pointerdown: pointerDown, pointermove: pointerMove, pointerup: release,
+  function leave() { if (!held) { wake(); hovered = null; redraw = true; setCursor(null); } }
+  const escape = e => { if (held && e.key === 'Escape') { e.preventDefault(); cancel(); } };
+  const listeners = { keydown: escape, pointerdown: pointerDown, pointermove: pointerMove, pointerup: release,
     pointercancel: cancel, lostpointercapture: cancel, pointerleave: leave };
   for (const [name, fn] of Object.entries(listeners)) canvas.addEventListener(name, fn);
   window.addEventListener('blur', cancel);
@@ -378,6 +403,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
   return {
     operate(key) {
       if (held || disposed) return;
+      wake();
       if (key === '1') apply('zero');
       else if (key === '2') {
         const dest = state.onScale ? layout.tank : layout.scale;
@@ -397,6 +423,9 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
         plugYaw = 0;
       } else if (key === '4') apply('valve', state.valve > .01 ? 0 : 1);
       else if (key === 'ArrowUp' || key === 'ArrowDown') apply('handle', clamp(state.handle + (key === 'ArrowUp' ? .25 : -.25), 0, 1));
+      // A valve or hose can change without moving the sleeping load. Sample
+      // that already stable pan even if the next frame is less than one step.
+      weighIsolatedTank();
       redraw = true;
       publish(true);
     },

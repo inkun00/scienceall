@@ -58,13 +58,26 @@ const sealedPressure = airPressure * 2.3;
 export const freshBottle = { pressure: sealedPressure, co2Pressure: sealedPressure, dissolved: dissolvedAt(sealedPressure) };
 
 export function carbonationReading(bottle, opening, seconds) {
-  const ventTime = Math.max(0, seconds) * opening;
-  if (!ventTime) return { pressure: bottle.pressure, co2Pressure: bottle.co2Pressure, dissolved: bottle.dissolved, bubbleRate: 0 };
-  const pressureDecay = Math.exp(-3.1 * ventTime);
-  const pressure = airPressure + (bottle.pressure - airPressure) * pressureDecay;
-  const co2Pressure = co2InAir + (bottle.co2Pressure - co2InAir) * pressureDecay;
-  const flatSoda = dissolvedAt(co2InAir);
-  const dissolved = flatSoda + (bottle.dissolved - flatSoda) * Math.exp(-0.32 * ventTime);
-  const bubbleRate = Math.max(0, dissolved - dissolvedAt(co2Pressure)) * opening;
+  // 25 °C, 100 mL headspace. D = dissolved CO₂ (g), P = partial pressure.
+  // D' = -k(D - bP), aP' = -D' - aλ(P - Pout). Solve exactly per cap
+  // position, including the pressure rebound and constant total CO₂ on reseal.
+  const t = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const leak = 90 * Math.max(0, Math.min(1, opening));
+  const a = idealGasMass('carbonDioxide', 1, .100, 298.15);
+  const b = dissolvedAt(1);
+  const k = .32;
+  const d = bottle.dissolved - dissolvedAt(co2InAir);
+  const p = bottle.co2Pressure - co2InAir;
+  const flux = k * (d - b * p);
+  const trace = k * (1 + b / a) + leak;
+  const fast = (trace + Math.sqrt(trace ** 2 - 4 * k * leak)) / 2;
+  const slow = k * leak / fast;
+  const s = Math.exp(-slow * t), f = Math.exp(-fast * t);
+  const evolve = (x, rate) => x * s + (rate + slow * x) * (s - f) / (fast - slow);
+  const co2Pressure = co2InAir + evolve(p, flux / a - leak * p);
+  const dissolved = dissolvedAt(co2InAir) + evolve(d, -flux);
+  const other = airPressure - co2InAir;
+  const pressure = t === 0 ? bottle.pressure : co2Pressure + other + (bottle.pressure - bottle.co2Pressure - other) * Math.exp(-leak * t);
+  const bubbleRate = Math.max(0, dissolved - dissolvedAt(co2Pressure));
   return { pressure, co2Pressure, dissolved, bubbleRate };
 }

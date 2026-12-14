@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindInstrumentFocus, reflectLab, ruler } from './gasHardware.js';
 import { frameApparatus } from './frameApparatus.js';
 import { attachProjectionZoom } from './apparatusZoom.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -28,7 +29,9 @@ function freeScene(scene) {
 
 export async function openGasLiftScene(canvas, callbacks, signal) {
   const { settings, onError } = callbacks;
-  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/gas-lift.glb`);
+  const { scene: assembly } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/gas-lift.glb`);
+  const scene = new THREE.Scene();
+  scene.add(assembly);
   if (signal.aborted) { freeScene(scene); return null; }
 
   const parts = new Map();
@@ -47,6 +50,50 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
   const fault = get('FaultMarker');
   const weight = get('HeavyLoad');
   scene.attach(weight);
+  ruler(scene,'InputTravel',-2.030,1.005,.364,.208,.91,22,2,true);
+  ruler(scene,'LoadTravel',1.95,.91,.365,.196,.78,8,1);
+  const polished = new THREE.MeshStandardMaterial({color:'#becbd0',metalness:.78,roughness:.25});
+  for (const [piston, x, width] of [[inlet,-.62,.46],[outlet,.56,.356]]) {
+    const cursor = new THREE.Mesh(new THREE.BoxGeometry(.32,.027,.032),new THREE.MeshBasicMaterial({color:'#ff6440'}));
+    cursor.position.set(x*.8,0,.39);
+    piston.add(cursor);
+    const seal = new THREE.Mesh(new THREE.TorusGeometry(width,.018,8,60),polished);
+    seal.rotation.x = Math.PI/2;
+    seal.position.y=.012;
+    piston.add(seal);
+  }
+  // Compact Bourdon gauge connected to the joint.
+  const gauge = new THREE.Group();
+  gauge.position.set(-.64,.59,.709);
+  scene.add(gauge);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.038,.038,.24,12),polished);
+  stem.position.y=-.228;
+  gauge.add(stem);
+  const dial = new THREE.Mesh(new THREE.CylinderGeometry(.196,.196,.068,44),polished);
+  dial.rotation.x=Math.PI/2;
+  gauge.add(dial);
+  const face = document.createElement('canvas');
+  face.width=face.height=256;
+  const pen = face.getContext('2d');
+  pen.fillStyle='#fff7dd';pen.fillRect(0,0,256,256);
+  pen.fillStyle='#1b3442';pen.textAlign='center';pen.font='bold 25px monospace';
+  pen.fillText('kPa',128,194);
+  for (let i=0;i<=30;i++) {
+    pen.save();
+    pen.translate(128,128);pen.rotate((-.75 + i*.05)*Math.PI);
+    pen.fillRect(-2,-117,4,i%5 ? 10:18);
+    if(i%10===0) {pen.translate(0,-80);pen.rotate((.75-i*.05)*Math.PI);pen.fillText(String(100+10*i),0,8);}
+    pen.restore();
+  }
+  const map = new THREE.CanvasTexture(face);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const scale = new THREE.Mesh(new THREE.CircleGeometry(.175,48),new THREE.MeshBasicMaterial({map}));
+  scale.material.addEventListener('dispose',()=>map.dispose());
+  scale.position.z=.036;
+  gauge.add(scale);
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(.009,.156,.008),new THREE.MeshBasicMaterial({color:0xdd3616}));
+  needle.geometry.translate(0,.052,0);needle.position.z=.044;
+  gauge.add(needle);
 
   for (const name of ['InletGlass', 'OutletGlass', 'InletAir', 'OutletAir']) {
     const object = get(name);
@@ -130,6 +177,7 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
   function draw() {
     frame = 0;
     const { angle, push, cargo, sealed, height, jointFit, heldWeight } = settings();
+    needle.rotation.z = (.75 - 1.5 * THREE.MathUtils.clamp((settings().pressure-100)/300,0,1))*Math.PI;
     const heading = .31 + angle;
     if (heading !== fittedHeading || aspect !== fittedAspect) {
       direction.set(Math.sin(heading), .37, Math.cos(heading));
@@ -175,6 +223,8 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
   }
   const stop = bindLiftGesture(canvas, { ...callbacks, hit, project });
   const detachZoom = attachProjectionZoom(canvas, camera, redraw);
+  const removeLight = reflectLab(scene);
+  const stopFocus = bindInstrumentFocus(canvas,camera,index => [[0,.42,.72],[-1.47,1.45,0,1.45],[1.5,1.3,0,1.46]][index]);
   const resize = new ResizeObserver(fit);
   resize.observe(canvas);
   fit();
@@ -183,6 +233,7 @@ export async function openGasLiftScene(canvas, callbacks, signal) {
   return {
     redraw,
     dispose() {
+      stopFocus(); removeLight();
       detachZoom();
       stop();
       resize.disconnect();
