@@ -162,7 +162,7 @@ export function streamSurface(channel,grains){
   for(let i=0;i<count;i++)froth.setColorAt(i,color.set(i%3?'#cce6e6':'#8bc1cb'));
   function pour(jet,rate,time){
     fall.mesh.visible=rate>0;
-    froth.visible=rate>0 && jet.hits;
+    froth.visible=rate>0 && (jet.hits||jet.channel);
     if(!rate)return;
     const floor=jet.hits || jet.x>=-1.21 && jet.x<=1.34 && jet.z>-.45 && jet.z<.13?
       elevation(jet.x,jet.z):.079;
@@ -209,7 +209,7 @@ export function streamSurface(channel,grains){
   let lastBed=-1;
   return {
     update(jet,rate,inflow,source,side,age,time){
-      if(!inflow||time-lastBed>.1){shapeBed();lastBed=time;}
+      if(!jet||time<lastBed||time-lastBed>.1||(!rate&&!inflow)){shapeBed();lastBed=time;}
       drawGrains();
       pour(jet,rate,time);flow(inflow,source,side,age,time);
     },

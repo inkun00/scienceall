@@ -10,6 +10,16 @@ export function eruption(time, viscosity=2) {
   const volume=1-Math.exp(-Math.max(0,time)/1.4);
   return { volume, runout:volume*(1-Math.exp(-Math.max(0,time)/viscosity)) };
 }
+// Integrate supply and mobility over time. Reducing the input rate changes
+// subsequent travel only. The deposited length remains as the rock cools.
+export function lavaStep(prev,pressure,dt) {
+  const flow=pressure>.12?clamp01(pressure):0;
+  const feed=Math.min(40,(prev?.feed??0)+flow*dt);
+  const mobility=Math.min(40,(prev?.mobility??0)+flow*dt/(2.8-1.8*flow));
+  const volume=-Math.expm1(-feed/1.4);
+  const heat=flow?1:Math.max(0,(prev?.heat??0)-dt/3.5);
+  return {feed,mobility,heat,volume,runout:volume*-Math.expm1(-mobility)};
+}
 export const classifyRock = (light,grain) => light<.4 && grain<1 ? 'Basalt'
   : light>.55 && grain>1 ? 'Granite' : null;
 export const samples={ A:[.23,.3], B:[.71,3], C:[.64,2], D:[.19,.5] };
@@ -32,7 +42,7 @@ export const stations={
 export const pieces={
   'volcano-model':{Melt:['흐르는 붉은 띠','Lava'],Dust:['흩날리는 재','Ash'],Steam:['솟아나는 기체','Gas']},
   'rock-samples':Object.fromEntries(Object.entries(samples).map(([id,traits])=>[id,['표본 '+id,classifyRock(...traits)]])),
-  'ground-alert':{Cover:['책상 아래 머리 보호','Desk'],Leave:['안내에 따라 대피','Exit'],Shelter:['실내로 이동','Ashfall']},
+  'ground-alert':{Cover:['책상 아래 머리 보호','Desk'],Leave:['흔들림이 멎은 뒤 대피','Exit'],Shelter:['실내로 이동','Ashfall']},
   'fungi-cabinet':{Cap:['갓과 대','MushroomBin'],BreadMold:['빵 위의 솜털','MoldBin'],Damp:['습하고 온화한 곳','Forest']},
   'bacteria-cards':{Decay:['낙엽 분해','Soil'],Wash:['병원성 세균 줄이기','Sink'],Ferment:['식품 발효','Food']},
   'microbe-impacts':{Milk:['세균','Dairy'],Yeast:['균류인 효모','Bakery'],Plankton:['원생생물','Sea']},
@@ -41,13 +51,13 @@ export const pieces={
 };
 export const matches=(quest,id,zone)=>Boolean(zone && pieces[quest]?.[id]?.[1]===zone);
 export const lessons={
-  'river-trail':['흙 언덕의 물길','물뿌리개를 들어 주둥이를 상류 모래 위에 맞추고 휠이나 두 번째 손가락으로 기울여 물을 뿌려요.',{erosion:'깎이는 상류',transport:'이동하는 모래',deposit:'쌓이는 하류'}],
+  'river-trail':['흙 언덕의 물길','물뿌리개 주둥이를 상류 모래 위에 맞추고 휠이나 두 번째 손가락으로 기울여요. 모래가 어디에 쌓일까요?',{erosion:'깎이는 상류',transport:'이동하는 모래',deposit:'쌓이는 하류'}],
   'pond-slide':['연못 물 현미경','프레파라트를 재물대에 놓고 금색 손잡이를 좌우로 끌어 초점을 맞춰 두 생물을 관찰해요.',{Algae:'해캄',Ciliate:'짚신벌레'}],
 };
 for(const [quest,title,guide] of [
-  ['volcano-model','분출 흔적 복원','오른쪽 금색 손잡이를 오른쪽으로 끌어 분출시키고 세 표지를 알맞은 칸에 놓아요.'],
+  ['volcano-model','분출 흔적 복원','금색 다이얼로 분출 세기를 바꿔요. 용암, 화산재, 기체의 움직임을 비교하고 표지 세 개를 놓아요.'],
   ['rock-samples','암석 보관함','돋보기를 표본 위로 옮겨 밝기와 결정 크기를 보고 각 표본을 보관함에 놓아요.'],
-  ['ground-alert','흔들리는 교실','오른쪽 금색 손잡이를 끌어 교실을 관찰하고 세 상황에 알맞은 안전 표지를 놓아요.'],
+  ['ground-alert','흔들리는 교실','금색 다이얼로 교실을 흔들었다가 멈춰 책이 어떻게 되는지 살펴요. 안전 표지는 먼저 놓아도 돼요.'],
   ['fungi-cabinet','균류 관찰 전시대','돋보기로 버섯과 곰팡이를 보고 분류해요. 환경 카드는 습한 숲에 놓아요.'],
   ['bacteria-cards','세균이 하는 일','역할 블록을 들어 그 일이 일어나는 장소에 놓아요.'],
   ['microbe-impacts','생활 속 미생물','세 장면을 살펴보고 표본 핀을 해당 생물이 활동하는 곳에 놓아요.'],
@@ -70,7 +80,34 @@ export function streamJet(p,tilt){
   const y=p.y-.34*Math.sin(tilt)+.14*Math.cos(tilt);
   const flow=clamp01((tilt-.32)/.56);
   const hits=x>=-1.27&&x<=-.78&&Math.abs(p.z+.16)<.20&&y>=bedHeight(x)+.012;
-  return {x,y,z:p.z,flow,hits};
+  const channel=x>=-1.24&&x<=1.32&&p.z>=-.445&&p.z<=.13&&y>=bedHeight(x)+.012;
+  return {x,y,z:p.z,flow,hits,channel};
+}
+export const underTap=p=>Math.hypot(p.x-.91,p.z-.431)<.096&&p.y<.23;
+export const refillCan=(remaining,dt)=>clamp01(remaining+dt/3.2);
+
+// A classroom shake table, not an estimate of a seismic magnitude.
+export const groundAcceleration=(time,level)=>-28*28*shake(time,level);
+export function safetyEvent(id,level,shaken) {
+  if(id==='Cover')return level>0;
+  if(id==='Leave')return level===0&&shaken;
+  return id==='Shelter';
+}
+
+// Scaled cone. The flow and the mesh share the same furrows and slope.
+export function flank(t,a) {
+  const y=.25-.5*t;
+  const r=(.066+.344*t)*(1+.089*Math.sin(9*a+y)+.05*Math.cos(a*16-y*5)+.036*Math.sin(35*a+8*y));
+  return {x:r*Math.cos(a),y:.35+y,z:-.32+r*Math.sin(a)*.83};
+}
+// A particle advected by the wind catches up over its drag time. Ash settles
+// under gravity, while the hot gas has a positive terminal ascent speed.
+export function ejecta(t,pressure,wind,ash,azimuth) {
+  const tau=ash?.29:.105,launch=(ash?2.5:.45)*(1+pressure);
+  const rise=ash?-9.81*tau:.69+pressure*.27;
+  const k=-tau*Math.expm1(-t/tau),spread=(ash?.76:.18)*k;
+  return {x:wind*(t-k)+spread*Math.cos(azimuth),y:.606+rise*t+(launch-rise)*k,
+    z:-.32+spread*.86*Math.sin(azimuth)};
 }
 export function inFocus(lens,sample){
   const gap=lens.y-sample.y;

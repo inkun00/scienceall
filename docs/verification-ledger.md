@@ -1178,3 +1178,17 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 - vapor-route 충족. 빈 열판 켬/물 전달 0 W, 비커 440 W 구분, 32°C 젖은 천과 비커를 양 순서로 측정. 잠열 모델 유지 및 80초 비등 전, 1 ms 기준 81.622초, 매 단계 열수지·질량 검증. condensation-trail 충족. 선택 탐구로 문구 일치. 4°C 표면에서 습도 10% 건조, 95% 결로, 조절 취소와 복원, 32°C 대조군. collector-design 충족. 컵 또는 뚜껑 먼저, 미조립 전원 유지, 가동 중 중단 시 재시작 안내. 설치한 판의 물리 경사 표시. 6초 평판·구멍판 0, 경사판 0° 0(미인정)→20° 0.45 mL.
 - PC 및 390px 모사 회전 프레임 간격 중앙값 17 ms, p95 정지 배경 17~19 ms, 수증기 활동 33 ms(입력 종료 120 ms 포함), 가로 넘침 0. 1.15초 대기 중 정지 화면 약 70→1회, 애니메이션 34~37회. 실기기 FPS·실험실 실측 또는 유료 Labster 동일성은 의미하지 않는다. 근거는 root-w2{,t,edge,res,perf,perft}.log, sv-w2.log, lab-w2.log, freedom-w2{power,reset,v,both}.log, gd-w2.log, w2-{build,test}.log와 같은 이름의 화면.
 - 다음 11 · g4-1-land-change · river-trail, volcano-model, rock-samples, ground-alert.
+
+### 11 · 4-1 땅의 변화 · y1 · 2026-12-14
+
+- [수로 실험](https://earthsciencelab.org/tools/river-erosion/activity/)과 [설치 모식도](https://www.exploratorium.edu/sites/default/files/pdfs/ifi/Stream_Table.pdf#page=73), [화산재와 기체](https://volcanoes.usgs.gov/volcanic_ash/ash_gas.html), [용암 사진](https://www.usgs.gov/media/images/lava-moving-down-steep-slope), [암석 결정 사진](https://www.usgs.gov/media/images/components-igneous-rocks), [미 국립공원관리청의 화성암](https://www.nps.gov/subjects/geology/igneous.htm), [지진파 모형](https://www.iris.edu/hq/inclass/lesson/seismic_slinkymodeling_p_and_s_waves), [행정안전부 지진 행동 요령](https://www.safekorea.go.kr/safekorea-kor/acts/nacts/action-guide.do?actsHeaderTitle=%EC%A7%80%EC%A7%84&category=earthQuake&menuSn=4)과 [화산재 대응](https://volcanoes.usgs.gov/volcanic_ash/protecting_against_ash.html) 대조.
+- e5d0565a → bd17b82eb8ea8a22fd02ada887af5da30ad69e4b. 수로 중간 급수·수도꼭지 및 모래 유지, 화산 지형과 용암 띠·바람 다이얼·재와 기체 궤적, 암석 렌즈 선분류·위치 복원, 실제 두 상판·옮기는 책·진동 그래프·안전 표지 선설치, 직접 조작·취소·근접·저장·절전. 빌드·47/47, PC 각 보상 1회·4/4, 터치 완주 4/4, PC 취소·복귀·초기화 4/4.
+- 1차 과학 미충족(분출 약화 시 용암 전면이 역행하고 전원 차단 시 즉시 소멸), Labster 미충족(물 붓는 도중 3D 게시판만 3/3, 화강암 정면 무늬가 방사형으로 늘어나고 표본별 확대에 마지막 계기값 노출), 자유도 미충족(지진 80% 2/4 복귀 중 이미 켜진 진동을 켜라고 안내), 총괄 네 활동 미충족(지진 87% 3/4 대피 시점 안내 누락 포함). 모두 직접 재현. 97%→20% 용암 진행률 74.85→57.67%, 0% 흔적 없음. C 상세에서 B의 3 mm 표기. 근거 root-y1{,t,edge,more,back}.log·해당 화면, sv-y1f-run.log, lab-y1.log, freedom-y1.log, gd-y1.log. 기구별 조작이 끝나기 전 임시 상태를 보존하며 수정 필요.
+
+### 11 · y2 충족 · 누적 53/149 · 2026-12-14
+
+- 002c07e88d895813765d086bcc2a9409f3b52b01 과학·Labster·자유도·총괄 각각 4/4 충족. 48/48 빌드 통과. 1350×885 실제 브라우저 마우스 4개 체험 보상 1회씩 및 기지 복원, 320×568 터치 모사 4개 완주, 390px 취소·오류·재접속·초기화 후 복귀 4/4.
+- river-trail 충족. 급수 도중 보드와 계기 모두 미확정 안내, 취소 시 잔량 100%·이동 0, 중류 0/3·상류 급수 손 놓은 뒤 3/3, 재급수 후 43개 이동과 퇴적 기록 유지. volcano-model 충족. 공급 누적과 유동성·냉각 분리 후 97%→20%에서 74.85→78.37→80.89%, 중단 82.32%에서 굳고 재진입 동일, 초기화 0. 표지 먼저 배치해도 실제 분출 시에만 3/3.
+- rock-samples 충족. 삼축 무늬 투영으로 화강암 앞쪽 수렴 왜곡 해소. 선분류·렌즈 취소·순서 변경·재접속 후 A~D 확대 0.3·3·2·0.5 mm 기록과 일치. ground-alert 충족. 진동 80% 2/4 및 87% 3/4 복귀 시 0%로 멈춘 뒤 대피 안내, 선배치 시에도 정지 뒤 인정. 총괄이 대피 문구 반복을 발견해 다음 공용 로직 조정 때 정리.
+- PC 및 390px 터치 모사 35회전 프레임 간격 중앙값 17 ms, p95 17~19 ms(진동 초기 안정화 33 ms), 1.15초 정지 렌더 1회, 진동대 안정화 중 15~18회, 가로 넘침 0. 하천 입자 수·용암 전면은 탁상 모형의 상대량이며 실제 강이나 분화 예측치가 아니다. 실기기 FPS 미측정. 근거 root-y2{,t,more,edge,back,perf1350,perf390}.log와 화면, sv-y2f.log, lab-y2.log, freedom-y2{,b,c}.log, gd-y2.log 및 y2-{build,test}.log.
+- 다음 12 · g4-1-small-living-things · fungi-cabinet, pond-slide, bacteria-cards, microbe-impacts, science-exhibit.

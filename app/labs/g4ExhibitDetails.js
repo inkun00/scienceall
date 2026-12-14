@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {flank} from '../physics/g4Term1BUnit3d.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -29,10 +30,10 @@ function glass(color=0xc6f4f5,opacity=.32){
 function ruler(o,n,x,y,z,step){
   for(let i=0;i<=n;i++)box(o,white,x+i*step,y,z,.004,.003,i%5?.017:.034,0);
 }
-function dial(model,x,y,z){
-  const knob=group(model,'Dial',x,y,z);
+function dial(model,x,y,z,id='Dial'){
+  const knob=group(model,id,x,y,z);
   cyl(knob,ink,0,0,0,.112,.07);
-  cyl(knob,brass,0,.044,0,.092,.032);
+  cyl(knob,id==='Dial'?brass:steel,0,.044,0,.092,.032);
   box(knob,ink,0,.062,-.046,.014,.005,.07);
   for(let i=0;i<18;i++){
     const a=tau*i/18;
@@ -87,7 +88,34 @@ function stream(model,n){
   for(const y of [-.095,.1,.12])ring(can,steel,0,y,0,y<0?.122:.134,.006);
   cyl(can,0x51bdd5,0,.052,0,.128,.009).name='Reservoir';
   pipe(can,teal,[[-.09,-.08,0],[-.19,-.034,0],[-.32,.12,0]],.026);
-  cyl(can,brass,-.32,.12,0,.064,.065,.027).rotation.z=.79;
+  const rose=group(can,'Rose',-.32,.12,0);
+  rose.rotation.z=.79;
+  cyl(rose,brass,0,0,0,.064,.065,.027);
+  cyl(rose,steel,0,.034,0,.062,.005);
+  ring(rose,brass,0,.036,0,.060,.003);
+  const holes=Array.from({length:24},(_,i)=>{
+    const r=i<8?.021:.044,a=i*Math.PI/(i<8?4:8);
+    return [r*Math.cos(a),.037,r*Math.sin(a),.005,.002,.005];
+  });
+  cluster(rose,ink,holes);
+  // A swan-neck tap and a ribbed handle. Its outlet sits over the brass ring.
+  cyl(model,steel,1.27,.102,.43,.09,.048);
+  ring(model,ink,1.27,.131,.43,.076,.006);
+  pipe(model,steel,[[1.27,.12,.43],[1.27,.566,.43],[1.21,.64,.43],[.975,.64,.43],[.91,.566,.43]],.024);
+  cyl(model,ink,.91,.561,.43,.031,.024);
+  cyl(model,steel,.91,.545,.43,.029,.016);
+  ring(model,brass,.91,.084,.431,.152,.011);
+  const tap=group(model,'Tap',1.27,.329,.43);
+  cyl(tap,steel,0,0,.051,.044,.077).rotation.x=Math.PI/2;
+  const head=group(tap,'TapHandle',0,0,.088);
+  cyl(head,0x2282cc,0,0,0,.073,.039).rotation.x=Math.PI/2;
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    box(head,0x3189c9,.077*Math.sin(a),.077*Math.cos(a),0,.045,.071,.047,.012).rotation.z=-a;
+  }
+  cyl(head,steel,0,0,.022,.027,.011).rotation.x=Math.PI/2;
+  const water=cyl(model,glass(0x82dffd,.82),.91,.45,.431,.014,1,.011);
+  water.name='TapStream';water.visible=false;
   pipe(can,ink,[[.11,.07,0],[.225,.097,0],[.232,-.016,0],[.121,-.088,0]],.016);
   pipe(can,teal,[[0,.087,-.12],[0,.226,0],[0,.087,.12]],.014);
   const rng=i=>Math.abs(Math.sin(97*i+8)*897)%1;
@@ -101,8 +129,30 @@ function stream(model,n){
   }
   ruler(model,25,-1.26,.084,.29,.10);
 }
-// Continuous grain and relief on the whole rock. The UV poles are on its sides,
-// so that the upper observation surface has no seam or pinched coordinates.
+// Blend three object-space projections of both colour and surface relief.
+// The lens clones the rock, so the texture must stay anchored as it turns.
+class StoneMaterial extends T.MeshStandardMaterial {
+  onBeforeCompile(shader) {
+    const local='varying vec3 vStone;\n';
+    shader.vertexShader=local+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvStone=position;');
+    shader.fragmentShader=local+`
+      vec4 stoneTexture(sampler2D tex){
+        vec3 a=abs(vStone/vec3(.131,.081,.101));
+        vec3 w=pow(a,vec3(6.));
+        w/=max(.000001,w.x+w.y+w.z);
+        vec2 uv=vec2(1.60,3.20);
+        return w.x*texture2D(tex,vStone.zy*uv+.5)
+              +w.y*texture2D(tex,vStone.xz*uv+.5)
+              +w.z*texture2D(tex,vStone.xy*uv+.5);
+      }
+    `+shader.fragmentShader
+      .replace('#include <map_fragment>','diffuseColor*=stoneTexture(map);')
+      .replace('#include <bumpmap_pars_fragment>',T.ShaderChunk.bumpmap_pars_fragment.replace(
+        /vec2 dHdxy_fwd\(\)\s*\{[^}]+\}/,
+        'vec2 dHdxy_fwd(){float h=bumpScale*stoneTexture(bumpMap).r;return vec2(dFdx(h),dFdy(h));}'));
+  }
+}
 function rock(root,i,textures){
   root.clear();
   const dark=i===0||i===3;
@@ -152,14 +202,14 @@ function rock(root,i,textures){
   }
   function texture(data,format){
     const t=new T.DataTexture(new Uint8Array(data.buffer),w,h,format);
-    t.wrapS=T.RepeatWrapping;t.generateMipmaps=true;
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;
     t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;
     t.needsUpdate=true;textures.push(t);return t;
   }
   const map=texture(rgb,T.RGBAFormat);map.colorSpace=T.SRGBColorSpace;
-  const material=new T.MeshStandardMaterial({map,bumpMap:texture(relief,T.RedFormat),
+  const material=new StoneMaterial({map,bumpMap:texture(relief,T.RedFormat),
     bumpScale:dark?.0019:.0012,roughness:dark?.9:.64});
-  const g=new T.SphereGeometry(1,112,72).rotateX(Math.PI/2);
+  const g=new T.SphereGeometry(1,112,72);
   const attr=g.attributes.position;
   for(let j=0;j<attr.count;j++){
     const x=attr.getX(j),y=attr.getY(j),z=attr.getZ(j);
@@ -179,16 +229,46 @@ function lens(root){
 }
 function volcano(model,n){
   for(const c of model.children)if(/^Detail/.test(c.name))c.visible=false;
-  const g=new T.CylinderGeometry(.066,.41,.50,72,22,true);
+  for(const child of n('Ash').children)child.visible=false;
+  cyl(model,0x403b39,0,.091,-.32,.465,.026).scale.z=.84;
+  const g=new T.CylinderGeometry(.066,.41,.50,156,45,true);
   const attr=g.attributes.position;
   for(let i=0;i<attr.count;i++){
     const x=attr.getX(i),y=attr.getY(i),z=attr.getZ(i),a=Math.atan2(z,x);
-    const f=1+.089*Math.sin(9*a+y)+.05*Math.cos(a*16-y*5)+.036*Math.sin(35*a+8*y);
-    attr.setXYZ(i,x*f,y,z*f*.83);
+    const p=flank(.5-2*y,a);
+    attr.setXYZ(i,p.x,y,p.z+.32);
   }
-  g.computeVertexNormals();part(model,g,0x654c42,0,.35,-.32).material.flatShading=true;
+  const colors=[],stone=new T.Color();
+  for(let i=0;i<attr.count;i++){
+    const y=attr.getY(i),x=attr.getX(i),z=attr.getZ(i),a=Math.atan2(z,x);
+    const cut=Math.sin(142*y+8*a+1.2*Math.sin(8*a))*.029+.027*Math.sin(i*9.3);
+    stone.setHSL(.043+.025*Math.cos(13*y+a),.16+.11*Math.sin(17*a),.173-.14*y+cut+.034*Math.cos(11*a));
+    colors.push(stone.r,stone.g,stone.b);
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+  part(model,g,new T.MeshStandardMaterial({vertexColors:true,roughness:.93,flatShading:true}),0,.35,-.32);
+  const wall=part(model,new T.CylinderGeometry(.066,.051,.081,52,1,true),0x352729,0,.556,-.32);
+  wall.material.side=T.DoubleSide;
   ring(model,0x372b28,0,.598,-.32,.065,.012);
   n('Magma').position.y=.51;
+  box(model,ink,-1.205,.136,.19,.37,.103,.37,.018);
+  dial(model,-1.205,.218,.19,'Wind');
+  const pole=group(model,'WindVane',-.514,.088,-.45);
+  cyl(pole,steel,0,.192,0,.008,.384);
+  cyl(pole,ink,0,.03,0,.053,.04);
+  const vane=group(pole,'Vane',0,.384,0);
+  for(let i=0;i<5;i++){
+    const section=part(vane,new T.CylinderGeometry(.048-.006*i,.042-.006*i,.048,22,1,true),
+      i%2?white:0xf07b2f,.024+.048*i,0,0);
+    section.material.side=T.DoubleSide;section.rotation.z=Math.PI/2;
+  }
+  for(const [i,id] of ['Melt','Dust','Steam'].entries()){
+    const marker=n(id);
+    cyl(marker,brass,0,.011,0,.061,.021);
+    ring(marker,ink,0,.011,0,.061,.004);
+    for(let j=0;j<2;j++)ring(marker,steel,0,.056+j*.012,0,.017,.003);
+    egg(marker,[0xc84016,0x493d3c,0x4ab0cf][i],0,.149,0,.074,.068,.044);
+  }
   n('Switch').visible=false;
   box(model,ink,1.205,.136,.19,.37,.103,.37,.018);
   dial(model,1.205,.218,.19);
@@ -400,6 +480,34 @@ export function dressExhibit(model,quest,textures){
     box(model,ink,1.205,.136,.19,.37,.103,.37,.018);
     dial(model,1.205,.218,.19);
     for(const x of [-.22,.22])cyl(room,steel,x,.015,0,.025,.05);
+    for(const x of [-.17,.12]){
+      box(room,0x95562e,x,.146,.02,.204,.012,.13);
+      for(const sign of [-1,1]){
+        cyl(room,steel,x+sign*.082,.092,.075,.006,.093);
+        box(room,ink,x+sign*.082,.053,.021,.019,.01,.132);
+      }
+    }
+    const book=n('Book');
+    book.material.color.set('#fbefc8');
+    for(const y of [-.51,.51])box(book,0x226489,0,y,0,1.04,.089,1.03,.02);
+    box(book,0x173d54,-.52,0,0,.08,1.09,1.04,.02);
+    box(book,white,.08,.57,0,.56,.045,.25,.01);
+    box(room,0x276052,-.048,.233,-.12,.362,.116,.012);
+    for(let i=0;i<5;i++)box(room,white,-.178,.27-i*.018,-.11,.062+.018*(i%3),.002,.002);
+    const clock=group(room,'ClassClock',.218,.259,-.118);
+    cyl(clock,ink,0,0,0,.049,.012).rotation.x=Math.PI/2;
+    cyl(clock,white,0,0,.008,.043,.006).rotation.x=Math.PI/2;
+    box(clock,ink,.01,.005,.012,.029,.003,.005).rotation.z=.43;
+    box(clock,ink,.002,-.014,.012,.003,.032,.004);
+    // Moving pen trace for the scale model. Screen ordinate is displacement.
+    box(model,ink,-.928,.494,-.407,.494,.274,.042);
+    const screen=box(model,0x193040,-.928,.494,-.38,.468,.253,.012);
+    for(let i=0;i<7;i++)box(model,0x47747a,-.928,.397+i*.032,-.371,.461,.001,.002);
+    const graph=new T.BufferGeometry();
+    graph.setAttribute('position',new T.BufferAttribute(new Float32Array(96*3),3));
+    const trace=new T.Line(graph,new T.LineBasicMaterial({color:0x79ffdd}));
+    trace.name='Trace';trace.frustumCulled=false;trace.position.copy(screen.position);trace.position.z+=.018;
+    model.add(trace);
   }
   stationLife(n,quest);
   printCards(n,quest,textures);

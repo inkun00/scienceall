@@ -14,8 +14,8 @@ const stations={
   'vapor-route':['Beaker 비커|Switch 열판|Probe 탐지기|Cloth 젖은천','젖은 천은 물이 끓지 않아도 마를까요?','말라요','끓어야 해요','증발은 물의 표면에서 일어나요. 끓을 때는 물속에서도 수증기 기포가 생겨요.'],
   'condensation-trail':['Cubes 얼음|Cold 찬컵|Warm 수조|Probe 탐침','컵 바깥의 물방울은 어디서 왔을까요?','공기 중 수증기','컵 안의 얼음','공기 중 수증기가 차가운 표면에서 열을 잃어 액체로 변해요.'],
   'collector-design':['Cup 받는컵|Flat 평평한판|Hole 구멍판|Slope 경사판|Switch 전원','같은 시간 동안 물방울을 컵으로 모으기 좋은 판은 무엇일까요?','경사판','평평한 판','판에서 응결한 물방울은 중력이 작용해 낮은 쪽으로 흘러요. 그 아래에 컵이 있어야 해요.'],
-  'river-trail':['Can 물뿌리개|Channel 상류|Basin 하류','완만한 하류에서 흐름이 느려지면 모래는 어떻게 될까요?','쌓여요','더 빨리 가요','물 흐름이 약해지면 모래를 운반하는 힘이 줄어들어 퇴적이 일어나요.'],
-  'volcano-model':['Dial 조절부|Magma 분화구|Melt 붉은띠|Dust 재|Steam 기체','산비탈을 따라 흘러내리는 붉은 띠는 무엇을 나타낼까요?','용암','화산재','지표로 흘러나온 마그마가 용암이에요. 작은 화산재와 기체는 공기 중에 퍼져요.'],
+  'river-trail':['Can 물뿌리개|Channel 상류|Basin 하류|Tap 수도꼭지','완만한 하류에서 흐름이 느려지면 모래는 어떻게 될까요?','쌓여요','더 빨리 가요','물 흐름이 약해지면 모래를 운반하는 힘이 줄어들어 퇴적이 일어나요.'],
+  'volcano-model':['Dial 조절부|Magma 분화구|Melt 붉은띠|Dust 재|Steam 기체|Wind 바람','산비탈을 따라 흘러내리는 붉은 띠는 무엇을 나타낼까요?','용암','화산재','지표로 흘러나온 마그마가 용암이에요. 작은 화산재와 기체는 공기 중에 퍼져요.'],
   'rock-samples':['Lens 돋보기|A 표본A|B 표본B|C 표본C|D 표본D','천천히 식은 암석에서 더 잘 보이는 것은 무엇일까요?','큰 결정','작은 결정','마그마가 천천히 식으면 결정이 자랄 시간이 길어요. 이 표본들은 밝기와 알갱이 크기를 함께 비교해요.'],
   'ground-alert':['Dial 조절부|Book 책|Cover 보호|Leave 대피|Shelter 실내','책상과 책이 다르게 움직일 수 있는 이유는 무엇일까요?','책이 원래 운동을 유지하려 해요','책의 무게가 사라져요','책상은 바닥을 따라 움직이지만 책에는 관성이 있어요. 마찰이 충분하지 않으면 미끄러져요.'],
   'fungi-cabinet':['Lens 돋보기|Cap 버섯|BreadMold 곰팡이|Damp 환경','빵 표면의 솜털처럼 얽힌 부분은 무엇일까요?','균사','잎맥','곰팡이는 가느다란 균사가 얽혀 있어요. 버섯도 곰팡이와 같은 균류예요.'],
@@ -36,6 +36,7 @@ function nextTool(q,v,index,tools){
   if(q==='vapor-route')return !poses.Beaker?.site?'Beaker':!setup.drive&&!v.entries?.boil?'Switch':'Probe';
   if(q==='condensation-trail')return !poses.Cubes?.site?'Cubes':'Probe';
   if(q==='pond-slide')return v.apparatus?.slide&&!v.entries?.[v.apparatus.slide]?'Dial':tools[index]?.[0];
+  if(q==='river-trail')return v.apparatus?.remaining===0&&Math.hypot((v.apparatus?.can?.[0]??0)-.91,(v.apparatus?.can?.[1]??0)-.431)<.096?'Tap':'Can';
   if(q==='volcano-model')return v.apparatus?.observed?tools[index+2]?.[0]:'Dial';
   if(q==='ground-alert')return !v.entries?.vibration?'Dial':index===1&&v.apparatus?.level?'Dial':tools[index+2]?.[0];
   if(q==='magnetic-latch')return v.entries?.wind?'Handle':v.magnetKit?.experiment?.windLevel?'FanSwitch':'Magnet';
