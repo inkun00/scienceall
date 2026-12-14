@@ -1,398 +1,340 @@
-import {createFieldPainter} from './g4Optics.js';
-import {optics,opticalField,samples as specimens} from '../physics/microscope.js';
-import { plantDetails } from './fieldBotany.js';
-import { experimentLoop, moving } from './experimentLoop.js';
-import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { initializePhysics } from '../physics/piston3d.js';
-import * as science from '../physics/g6Term1BUnit3d.js';
-import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
+import * as T from 'three';
+import { lessons } from '../physics/g6Term1BUnit3d.js';
+import * as sky from '../physics/earthMotion.js';
+import { createMatterWorkshop,drawBoard } from './matterUnit3dRuntime.js';
+import { observatoryKit,timeRail,arcPosition } from './g6Observatory.js';
+import { drawChart,brightStar,nearby } from './g6SkyChart.js';
+import { bindSafePointerController,createResourceBag } from './labPhysicsBench3d.js';
+import { liveInstrument } from './benchTools.js';
+import { experimentLoop } from './experimentLoop.js';
+export { mountG6PlantCells3D,mountG6PlantRoots3D,mountG6PlantStems3D,
+  mountG6PlantLeaves3D,mountG6PlantFlower3D } from './g6Plant3dRuntime.js';
 
-const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
-const dt=1/120;
-const controls={cells:'Focus','sun-path':'Time','star-path':'Time','day-night':'Globe'};
-
-function drawSection(ctx,w,h,q,i,sharpness,zoom=false) {
-  ctx.fillStyle='#eef1d4';ctx.fillRect(0,0,w,h);
-  if(i<0) return;
-  ctx.save();
-  ctx.translate(w/2,h/2);
-  const scale=Math.min(w/768,h/224);
-  ctx.scale(scale,scale);
-  ctx.translate(-384,-112);
-  w=768;h=224;
-  ctx.filter='blur('+Math.round((1-sharpness)*20)+'px)';
-  function oval(x,y,rx,ry,color) {
-    ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+const point=(x,y,z)=>new T.Vector3(x,y,z);
+const up=point(0,1,0),flat=new T.Plane(up,-.533);
+function report(a){
+  const {q,p,saved,held,dropping}=a,{value:v,parameter:n}=p;
+  let line,detail,more,hint=lessons[q][1],caption='';
+  if(q==='sun-path'){
+    const s=sky.sunPath(v/60,n/100);
+    line=sky.clockLabel(v)+' · '+sky.bearing(s.shadowBearing)+'쪽 '+(100*s.length).toFixed(1)+' cm';
+    detail='막대 '+n+' cm · 태양 고도 '+s.altitude.toFixed(1)+'°';
+    more='태양 방위 '+s.azimuth.toFixed(1)+'° · 그림자 '+s.shadowBearing.toFixed(1)+'°';
+    if(held==='Rod')hint='막대를 위아래로 끌어 길이를 바꿔요. 같은 높이에서 시간에 따른 그림자를 비교하세요.';
+    else if(!sky.sighting(q,v,n))hint='중간 시간의 그림자를 자유롭게 재 보세요. 손잡이의 양 끝과 가운데가 비교 시각이에요.';
+  }else if(q==='star-path'){
+    const angle=sky.starAngle(v/60),star=nearby(p);
+    line=sky.clockLabel(v)+' 경과 · 반시계 '+angle.toFixed(1)+'°';
+    detail='조준점 근처 · '+star.name+' · 고도 '+star.sky.altitude.toFixed(1)+'°';
+    more='천구의 북극에서 '+(90-star.star.dec).toFixed(2)+'° · '+(p.trails?'별 자취 표시':'별 자취 숨김');
+    caption=detail+' · '+more+' · 작은 금색 점이 북극성이에요. 청록색 원 중심이 천구의 북극이에요.';
+    if(held==='Sky')hint='북쪽을 향해 본 별판이에요. 반시계로 돌리면 시간이 흐르고 시계 방향은 되감기예요.';
+  }else if(q==='day-night'){
+    const m=sky.village(v/4,n,p.lamp);
+    line=m.time+' · '+m.phase+(p.lamp?' · '+(100*m.light).toFixed(1)+'%':'');
+    detail=sky.latitudeName(n)+' · '+(p.lamp?'태양 고도 '+m.altitude.toFixed(1)+'°':'빛이 없어 낮밤을 판정할 수 없어요');
+    more='정오에서 '+(v/4).toFixed(2)+'° · 맑은 날의 직달광 모형';
+    if(!p.lamp)hint='전원을 켜야 지구가 어느 쪽을 향하는지 관찰할 수 있어요.';
+    else if(held==='Village')hint='마을 표식을 위로 끌면 북쪽으로, 아래로 끌면 남쪽으로 옮겨요.';
+    else if(!sky.sighting(q,v,n))hint='해가 뜨거나 지는 경계 근처예요. 마을이 밝은 쪽과 어두운 쪽에 충분히 들어가도록 돌려요.';
+  }else{
+    const s=sky.seasonAt(v,n),star=brightStar(s);
+    const hour=n===24?'자정':n+'시';
+    const name=s.station===null?'계절 사이':sky.stationNames[s.i];
+    const scale=p.mode==='scale',bench=p.mode==='bench';
+    const ratio=sky.solidScale(v,p.mode,p.focus,p.zoom);
+    line=p.off?'공전 고리 밖':name+' · '+s.au.toFixed(3)+' AU';
+    detail=p.off?'지구의를 다시 공전 고리에 올려요.':
+      '춘분에서 '+s.day.toFixed(1)+'일 · '+s.speed.toFixed(2)+' km/s · 빛 '+s.seconds.toFixed(1)+'초';
+    more=scale?'실제 비율 · '+(p.focus==='earth'?'지구':'태양')+' 중심 '+ratio.zoom.toFixed(1)+'배':
+      bench?'실험 모형 · 크기 과장':'궤도 관찰 · 천체 크기 과장';
+    if(!p.off){
+      more+=' · '+hour+' '+s.sky+(s.station==null?' 쪽':'');
+      caption=hour+' · '+s.sky+'의 '+star.name+' · 고도 '+star.altitude.toFixed(1)+'° · 방위 '+star.azimuth.toFixed(1)+'°';
+    }else caption='지구의를 고리에 놓으면 관측지의 밤하늘이 열려요.';
+    if(p.off)hint='탁자나 궤도 사이에 놓았어요. 날짜를 비교하려면 지구의를 공전 고리에 올려요.';
+    else if(dropping)hint='지구의가 놓일 때까지 기다려요.';
+    else if(scale)hint='작은 원은 천체 위치 표시예요. 지구와 태양을 선택하고 거리 배율을 올려 실제 크기 차이를 확인해요.';
+    else if(bench)hint='고리를 따라 지구의를 옮겨요. 고리 밖에도 놓을 수 있어요. 계절의 네 눈금이 관측 위치예요.';
   }
-  {
-    const stem=q==='stems';
-    const radius=stem?96:72+15*i;
-    oval(w/2,h/2,radius*1.65,radius,stem?'#83ae69':['#709555','#86ab58','#dd6045'][i]);
-    oval(w/2,h/2,radius*1.32,radius*.79,stem?'#dbdba4':'#f1d69b');
-    const count=stem?6:8;
-    for(let j=0;j<count;j++){
-      const a=j*2*Math.PI/count;
-      oval(w/2+radius*(stem?1.19:.60)*Math.cos(a),h/2+radius*(stem?.68:.45)*Math.sin(a),
-        stem?12:8+2*i,stem?11:7+2*i,stem?'#b62e32':i===2?'#704e34':'#936231');
-    }
-  }
-  ctx.restore();
+  if(saved.ready&&!held&&!dropping&&!p.off&&p.lamp&&p.mode!=='scale')hint='비교 기록을 모았어요. 다른 조건도 관찰하거나 퀘스트 답을 확인하세요.';
+  if(saved.mixed)hint='비교 조건이 달라요. '+(q==='sun-path'?'막대 높이를':q==='day-night'?'마을의 위도를':'밤하늘을 본 시각을')+' 같게 두고 다른 기록을 다시 재요.';
+  if(a.feedback)hint=a.feedback;
+  return {line,detail,more,hint,caption};
 }
 
-async function mount(canvas,q,options={}) {
-  await initializePhysics();
-  const earth=['sun-path','star-path','day-night','orbit'].includes(q);
-  const model=(await new GLTFLoader().loadAsync('/models/g6-'+(earth?'earth-':'plant-')+q+'.glb')).scene;
-  const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.52,0,-1.58),vec(1.52,1.91,1.30)),
-    {direction:vec(.22,4.5,6.8),minZoom:.35,maxPolar:1.565});
-  bench.scene.add(model);
-  const node=id=>model.getObjectByName(id);
-  if(!earth)plantDetails(q,node);
-  const world=new RAPIER.World(vec(0,-9.81,0));
-  world.timestep=dt;
-  const targets=[],highlights={},items={},sockets=science.mounts[q]??{};
-  const handle=controls[q];
-  const ids=q==='orbit'?['Earth']:Object.keys(sockets);
-  const shapes=new Map();
-  // Each support collides only with objects intended for that surface (lens above stem, etc.).
-  for(const [id,[x,y,z]] of Object.entries(sockets)){
-    const key=[x,y,z].join(',');
-    if(!shapes.has(key)){
-      const bit=1<<shapes.size;
-      const desc=RAPIER.ColliderDesc.cuboid(.20,.025,.17).setTranslation(x,y-.025,z)
-        .setCollisionGroups((bit<<16)|0x4000);
-      world.createCollider(desc);
-      shapes.set(key,bit);
+async function mount(canvas,q,options={}){
+  const sun=q==='sun-path',star=q==='star-path',day=q==='day-night',orbit=q==='orbit';
+  const bench=await createMatterWorkshop(canvas,new T.Box3(point(-1.49,0,-1.27),point(1.49,star?1.985:orbit?1.15:1.61,1.27)),
+    {direction:point(0,star?2.85:day?3.16:sun?8.2:10,star?8:day?7.8:sun?5.14:2.68),station:true,
+      padding:orbit?1.06:1.02,minZoom:.118,minPolar:.036,maxPolar:1.568,
+      minAzimuth:orbit?-Math.PI:-1.44,maxAzimuth:orbit?Math.PI:1.44,boardY:1.38});
+  const {scene,camera,cameraRig:rig}=bench,targets=[],highlights={},bag=createResourceBag();
+  const board=sun||day?bench.createWallBoard(0,1.38,-1.29,2.98,.59):null;
+  const landscape=scene.children.filter(m=>!m.isLight);
+  const {background,fog}=scene;
+  const kit=await observatoryKit(bench,q);
+  const view=sky.createObservatory(q,options);
+  for(const obj of [kit.root,kit.space]){
+    obj.traverse(m=>{if(m.material)bag.track(m.material);});
+    bench.preparePart(obj,null,targets,highlights);
+  }
+  for(const part of kit.parts)bench.preparePart(part,part.name,targets,highlights);
+  const get=name=>kit.parts.find(m=>m.name===name);
+  // Workshop lamps must not cast a second shadow on a calibrated sundial
+  // or brighten the hemisphere facing away from the demonstration lamp.
+  if(!star)bench.renderer.shadowMap.enabled=false;
+  let inSpace=null;
+  function surroundings(p){
+    const space=orbit&&p.mode!=='bench';
+    if(inSpace===space)return;
+    inSpace=space;
+    for(const m of landscape)m.visible=!space;
+    scene.background=space?kit.sky:background;
+    scene.backgroundIntensity=space?.53:1;
+    scene.fog=space?null:fog;
+  }
+  const plane=new T.Plane(),hit=point(),delta=point();
+  const readout=liveInstrument(canvas);
+  const events=new AbortController();
+  let drag,chart,notify,previous,lastUI,lastText,lastHint,pan,nextReading=0,closeIndex=0,lastMap;
+  function pixel(p,rect=canvas.getBoundingClientRect()){
+    const a=p.clone().project(camera);
+    return new T.Vector2(rect.left+(1+a.x)*rect.width/2,rect.top+(1-a.y)*rect.height/2);
+  }
+  function polarHeading(ray){
+    const face=get('Sky');
+    if(!ray.ray.intersectPlane(plane,hit))return;
+    const p=face.worldToLocal(hit);
+    if(Math.hypot(p.x,p.y)<.073)return;
+    return Math.atan2(p.y,p.x);
+  }
+  function adjust(height){
+    if(!drag)return;
+    const {p,model}=view.state;
+    if(drag.id==='Earth'&&p.mode==='bench'){
+      drag.lift=sky.clampSky(model.y+height,.16,1.18);
+      view.setEarth(model.x,model.z,drag.lift);
+    }else if(drag.id==='Rod'||drag.id==='Village'){
+      view.parameter(sky.clampSky(p.parameter+Math.sign(height),sun?10:-65,sun?40:65));
     }
   }
-  bench.preparePart(model,null,targets,highlights);
-  for(const id of [...ids,...(handle?[handle]:[])]){
-    const mesh=node(id),home=mesh.position.clone();
-    const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
-      .setTranslation(...home.toArray()).lockRotations().setCcdEnabled(true));
-    if(id!==handle){
-      const socket=sockets[q==='orbit'?'Station0':id];
-      const shape=science.contactShape(id,socket[3]);
-      const desc=shape.radius?RAPIER.ColliderDesc.ball(shape.radius):
-        RAPIER.ColliderDesc.cuboid(...shape.half).setTranslation(0,shape.centerY,0);
-      const mask=q==='orbit'?15:shapes.get(socket.slice(0,3).join(','));
-      world.createCollider(desc.setCollisionGroups((0x4000<<16)|mask),body);
-    }
-    items[id]={mesh,body,home,socket:null};
-    bench.preparePart(mesh,id,targets,highlights);
-  }
-  const [title,guide,labels]=science.lessons[q];
-  // The workshop light would cast a second, stationary gnomon shadow.
-  if(q==='sun-path') model.traverse(mesh=>{mesh.receiveShadow=false;});
-  const board=bench.createWallBoard(0,1.61,-1.48,2.85,.50);
-  const screen=['cells','stems','flower-fruit'].includes(q)
-    ? bench.createWallBoard(0,q==='cells'?.98:1.02,q==='cells'?-.41:-.66,q==='cells'?.81:1.0,.39):null;
-  const paint=q==='cells'?createFieldPainter():null;
-  let detailCanvas,section,notify,config=optics(),lastField;
-  function scopeField(){
-    return opticalField(ids.find(landed),{...config,focus:setting});
-  }
-  function storeScope(field){
-    const apparatus={...config,focus:field.focus,slide:field.id};
-    saved={...saved,apparatus};
-    options.onChange?.(saved);
-  }
-  function updateSection(i,sharpness=1){
-    const key=i+'|'+Math.round(100*sharpness);
-    if(section?.key===key)return;
-    section={key,i,sharpness};
-    screen(key,(ctx,w,h)=>drawSection(ctx,w,h,q,i,sharpness));
-    paintDetail();
-  }
-  function paintDetail(){
-    if(!detailCanvas || !section)return;
-    const {i,sharpness}=section;
-    const caption=detailCanvas.nextElementSibling;
-    const ready=i>=0;
-    detailCanvas.hidden=!ready;
-    if(ready)drawSection(detailCanvas.getContext('2d'),detailCanvas.width,detailCanvas.height,q,i,sharpness,true);
-    const description=!ready?(q==='stems'?'색소가 올라오면 줄기 끝에 확대경을 놓으세요.':'표본을 관찰대에 올려 보세요.')
-      :q==='stems'?'줄기 단면 · 붉게 물든 물관이 둘레를 따라 놓여 있어요.'
-      :science.flowerSection(i);
-    detailCanvas.setAttribute('aria-label',description);
-    caption.textContent=description;
-  }
-  const plaque=(label,x,z,w=.52)=>bench.createPlaque(label,'#245363',x,.11,z,w,.085,-1);
-  if(!earth && q!=='stems') ids.forEach((id,i)=>plaque(labels[i],items[id].home.x,q==='cells'?.43:.69));
-  if(q==='star-path'){plaque('북두칠성',-.65,.30);plaque('북극성',0,.30);plaque('카시오페이아자리',.65,.30);}
-  if(q==='stems'){plaque('줄기',-.84,.60);plaque('돋보기',.84,.60);}
-  if(q==='sun-path') for(const [label,x,z] of [['동',1,0],['서',-1,0],['북',0,-.69],['남',0,.59]]) plaque(label,x,z,.18);
-  if(q==='orbit') labels.forEach((label,i)=>{
-    const [x,,z]=sockets['Station'+i];plaque(label+' · '+science.constellations[i],x*1.62,z*1.62+.18,.55);
-  });
-  const drops=[];
-  if(q==='leaves'){
-    const geometry=new THREE.SphereGeometry(.019,9,7);
-    const material=new THREE.MeshStandardMaterial({color:0x91ddea,roughness:.14});
-    for(let j=0;j<32;j++){
-      const dot=new THREE.Mesh(geometry,material),y=.31+.38*((j*7)%31)/31,r=.274-.045*y;
-      dot.position.set(r*Math.cos(j*2.4),y,r*Math.sin(j*2.4));node('Cover0').add(dot);drops.push(dot);
-    }
-  }
-  if(q==='day-night'){
-    // Maintain the terminator under camera motion and independent workshop lighting.
-    node('Globe').traverse(mesh=>{
-      if(!mesh.isMesh) return;
-      const mat=mesh.material;
-      mat.onBeforeCompile=shader=>{
-        shader.vertexShader='varying vec3 solarNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-          '#include <begin_vertex>\nsolarNormal = (modelMatrix * vec4(transformed,1.0)).xyz - vec3(.48,.64,-.18);');
-        shader.fragmentShader='varying vec3 solarNormal;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
-          'outgoingLight *= 0.09 + 0.91 * smoothstep(-0.08,0.35,-normalize(solarNormal).x);\n#include <opaque_fragment>');
-      };
-      mat.needsUpdate=true;
-    });
-  }
-  const sight=q==='orbit'?new THREE.ArrowHelper(vec(1),vec(),.38,0xffcd4f,.08,.05):null;
-  if(sight) model.add(sight);
-  let saved,held,setting,elapsed,times,engaged,current,previous,acc=0;
-  let origin,notice;
-  const plane=new THREE.Plane(),hit=vec(),offset=vec();
-  function park(id){
-    const item=items[id];
-    item.socket=null;
-    item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-    item.mesh.position.copy(item.home);
-    item.body.setTranslation(item.home,true);item.body.setNextKinematicTranslation(item.home);
-  }
-  function reset(value){
-    held=null;elapsed=0;setting=0;engaged=false;current=guide;
-    times=[0,0];notice='';
-    saved=science.record(q,value);Object.keys(items).forEach(park);
-    if(q==='cells'){
-      const apparatus=value?.apparatus;
-      config=optics(apparatus);setting=config.focus;lastField=null;
-      const id=apparatus?.slide;
-      if(ids.includes(id)){
-        const [x,y,z,h]=sockets[id],item=items[id],p=vec(x,y+h,z);
-        item.mesh.position.copy(p);item.socket=id;
-        item.body.setTranslation(p,true);item.body.setNextKinematicTranslation(p);
-        item.body.setLinvel(vec(),true);
+  const unbind=bindSafePointerController(canvas,rig,targets,{
+    rollback:true,onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
+    onItemDown({part:id,point:contact},ray,e){
+      if(slider)finishSlider(true);
+      if(!view.begin(id))return {mode:'orbit'};
+      const {p,model}=view.state;
+      const rect=canvas.getBoundingClientRect();
+      drag={id,rect,x:e.clientX,y:e.clientY,down:e.timeStamp,start:p.value,parameter:p.parameter,progress:p.value};
+      canvas.dataset.pickedItem=id;
+      const obj=get(id);
+      delta.copy(obj.getWorldPosition(point())).sub(contact);
+      plane.setFromNormalAndCoplanarPoint(up,contact);
+      if(id==='Sky'){
+        plane.setFromNormalAndCoplanarPoint(point(0,0,1).transformDirection(obj.matrixWorld),obj.getWorldPosition(point()));
+        drag.angle=polarHeading(ray);
       }
-      saved.apparatus={...config,slide:ids.includes(id)?id:null};
-    }
-    if(q==='roots'||q==='leaves')times=saved.entries.map(e=>e?5:0);
-    bench.showHand(null);bench.setHighlights(highlights,null);options.onChange?.(saved);
-  }
-  function log(i,value){
-    if((held && held===handle) || saved.entries[i]===value) return;
-    const entries=saved.entries.slice();entries[i]=value;
-    saved={...saved,...science.record(q,{...saved,entries})};
-    options.onChange?.(saved);
-  }
-  function landed(id){
-    const item=items[id],s=sockets[item.socket];
-    return s && Math.abs(item.mesh.position.y-s[1]-s[3])<.009 && Math.abs(item.body.linvel().y)<.04;
-  }
-  function release(cancelled){
-    if(!held) return;
-    const id=held,item=items[id],p=item.mesh.position;
-    held=null;bench.showHand(null);
-    if(id===handle){
-      if(cancelled){
-        setting=origin.setting;
-        engaged=origin.engaged;
-        notice='조작을 취소해 이전 값으로 돌아왔어요.';
+      if(id==='Sun'){
+        drag.origin=pixel(arcPosition(p.value));
+        drag.arc=Array.from({length:97},(_,j)=>pixel(arcPosition(480+5*j),rect));
       }
-      observe();
-      return;
-    }
-    if(cancelled){
-      park(id);item.socket=origin.socket;p.copy(origin.p);
-      item.body.setTranslation(p,true);item.body.setNextKinematicTranslation(p);
-      if(origin.dynamic) item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
-      notice='이동을 취소했어요';return;
-    }
-    let slot=id;
-    if(id==='Stem') park('Lens');
-    if(q==='orbit'){
-      const view=science.orbitView(p.x,p.z);
-      if(!view){park(id);notice='지구를 둥근 궤도 위에 놓으세요';return;}
-      p.set(.65*view.x,.215,.65*view.z);
-      if(view.station===null){item.socket='Ring';return;}
-      slot='Station'+view.station;
-    } else {
-      if(id==='Lens'&&!landed('Stem')){park(id);notice='먼저 줄기를 물에 담그세요';return;}
-      const [x,,z]=id==='Lens'?items.Stem.mesh.position.toArray():sockets[id];
-      if(!science.fits(id,p.x-x,p.z-z)){
-        park(id);
-        notice=q==='roots'||q==='leaves'?'같은 쪽 받침 안에 맞추세요':id==='Lens'?'줄기 끝에 맞추세요':'받침 가운데에 맞추세요';
-        return;
+      if(id==='Earth'&&p.mode!=='bench'&&ray.ray.intersectPlane(flat,hit)){
+        const r=sky.solidScale(p.value,p.mode,p.focus,p.zoom);
+        drag.offset=point(r.ex,.533,r.ez).sub(hit);
       }
-    }
-    const [,y,,base]=sockets[slot];
-    if(q==='cells'||q==='flower-fruit') ids.filter(k=>k!==id).forEach(park);
-    item.socket=slot;p.y=y+base+.12;
-    item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
-    item.body.setTranslation(p,true);item.body.setLinvel(vec(),true);
-  }
-  const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
-    onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
-    onItemDown(pick){
-      held=pick.part;
-      const item=items[held];
-      origin={setting,engaged,socket:item.socket,p:item.mesh.position.clone(),dynamic:item.body.isDynamic()};
-      notice='';item.socket=null;
-      item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
-      plane.setFromNormalAndCoplanarPoint(vec(0,1,0),pick.point);
-      offset.copy(item.mesh.position).sub(pick.point);
+      if(id==='Earth'&&p.mode==='bench')drag.source=model;
+      if(id==='Globe'){
+        const pos=obj.getWorldPosition(point());
+        drag.diameter=Math.max(60,pixel(pos,rect).distanceTo(pixel(pos.clone().add(point(.533,0,0).applyQuaternion(camera.quaternion)),rect))*2);
+      }
+      bench.setHighlights(highlights,id);
     },
-    onItemMove(ray,e,dx){
-      if(!held) return;
-      if(held===handle) engaged=true;
-      if(held==='Globe'){
-        setting+=dx/canvas.clientWidth*2;
-        node('Globe').rotation.y=setting*2*Math.PI;
-        return;
-      }
-      if(!ray.ray.intersectPlane(plane,hit)) return;
-      hit.add(offset);
-      if(held===handle) {
-        setting=science.clamp((hit.x+.78)/1.56,0,1);
-        const mark=Math.round(setting*2)/2;
-        if(held==='Time' && Math.abs(setting-mark)<.005) setting=mark;
-        items[held].mesh.position.x=1.56*setting-.78;
-      }
-      else items[held].mesh.position.set(science.clamp(hit.x,-1.38,1.38),
-        held==='Lens'?.86:q==='cells'?.54:q==='orbit'?.215:.40,science.clamp(hit.z,-1.17,1.17));
-    },onItemUp:release,
-  });
-  function observe(){
-    if(handle && handle!=='Globe') items[handle].mesh.position.x=1.56*setting-.78;
-    current=guide;
-    if(q==='cells'){
-      const field=scopeField();
-      const key=[field.id,setting,field.objective,field.x,field.y,field.light].join('|');
-      if(key!==lastField){
-        lastField=key;
-        screen(key,(ctx,w,h)=>paint(ctx,w,h,field));notify?.(field);
-      }
-      if(!held){
-        const old=saved.apparatus;
-        if(old.slide!==field.id||old.focus!==setting||old.light!==config.light||
-           old.objective!==config.objective||old.x!==config.x||old.y!==config.y)storeScope(field);
-      }
-      if(field.id){
-        const i=ids.indexOf(field.id);
-        current=labels[i]+' · '+field.magnification+'× · '+(field.visible?'선명도 '+Math.round(100*field.clarity)+'%':'재물대 위치와 조명을 확인해요');
-        if(!held && field.sharp)log(i,field.magnification+'× · '+specimens[field.id].feature);
-      }
-    } else if(q==='flower-fruit'){
-      const i=ids.findIndex(landed);
-      updateSection(i);
-      if(i>=0){current=science.flowerSection(i);log(i,current);}
-    } else if(q==='roots'||q==='leaves'){
-      ids.forEach((id,i)=>{times[i]=science.contactTime(times[i],landed(id),dt);});
-      elapsed=Math.min(...times);
-      const levels=times.map((t,i)=>science.waterLevel(i,t));
-      const count=science.dropletCount(true,times[0]);
-      if(q==='roots'){
-        levels.forEach((ml,i)=>{
-          const mesh=node('Water'+i);mesh.scale.y=.30*ml/100;mesh.position.y=.02+mesh.scale.y/2;
+    onItemMove(ray,e,dx,dy){
+      if(!drag)return;
+      const {id,rect,x,y,start}=drag,dX=e.clientX-x,dY=e.clientY-y;
+      if(!drag.moved&&Math.hypot(dX,dY)<2)return;
+      if(!drag.moved&&e.pointerType==='touch'&&e.timeStamp-drag.down>=1000)drag.vertical=true;
+      drag.moved=true;
+      if(id==='Earth'){
+        const {p}=view.state;
+        if(p.mode==='bench'){
+          if(e.altKey||drag.vertical){adjust(-dy/146);return;}
+          if(!ray.ray.intersectPlane(plane,hit))return;
+          hit.add(delta);view.setEarth(hit.x,hit.z,drag.lift??.531);return;
+        }
+        if(p.mode==='scale'&&p.zoom>0){
+          view.setValue(start+360*dX/Math.max(148,rect.width*.79));return;
+        }
+        if(!drag.offset||!ray.ray.intersectPlane(flat,hit))return;
+        hit.add(drag.offset);
+        if(Math.hypot(hit.x,hit.z)>.14)view.setValue(Math.atan2(-hit.z,hit.x)/sky.degree);
+      }else if(id==='Time'){
+        if(!ray.ray.intersectPlane(plane,hit))return;
+        const fraction=sky.clampSky((hit.x+delta.x)/timeRail.length+.5,0,1);
+        view.setValue(day?Math.min(1439,fraction*1440):star?fraction*360:480+fraction*480,true);
+      }else if(id==='Sun'){
+        const pos=drag.origin.clone().add(new T.Vector2(dX,dY));
+        let distance=Infinity,best=0;
+        drag.arc.forEach((t,i)=>{
+          const d=pos.distanceToSquared(t);
+          if(d<distance){best=i;distance=d;}
         });
-        current='왼쪽 '+levels[0].toFixed(0)+' mL · 오른쪽 '+levels[1].toFixed(0)+' mL';
-      } else {
-        drops.forEach((dot,j)=>{dot.visible=j<count;});
-        current='왼쪽 '+count+'방울 · 오른쪽 0방울';
+        view.setValue(480+best*5,true);
+      }else if(id==='Rod')view.parameter(sky.clampSky(drag.parameter-dY*76/rect.height,10,40));
+      else if(id==='Globe')view.setValue(start+dX*720/drag.diameter);
+      else if(id==='Village')view.parameter(sky.clampSky(drag.parameter-dY*245/rect.height,-65,65));
+      else if(id==='Sky'){
+        const angle=polarHeading(ray);
+        if(drag.angle!==undefined&&angle!==undefined){
+          const step=angle-drag.angle;
+          drag.progress=sky.clampSky(drag.progress+Math.atan2(Math.sin(step),Math.cos(step))/sky.degree*60/sky.starAngle(1),0,360);
+          view.setValue(drag.progress,true);
+        }
+        drag.angle=angle;
       }
-      current+=' · '+times.map(t=>t.toFixed(1)+'초').join(' / ');
-      ids.forEach((_,i)=>{
-        if(times[i]===5)log(i,q==='roots'?Math.round(levels[i])+' mL':science.dropletCount(!i,times[i])+'방울');
-      });
-    } else if(q==='stems'){
-      elapsed=science.contactTime(elapsed,landed('Stem'),dt);
-      const height=science.capillaryHeight(elapsed);
-      for(let j=0;j<6;j++){
-        const m=node('Dye'+j);m.visible=height>.001;m.scale.y=height;m.position.y=height/2;
-      }
-      const inspecting=elapsed===5 && landed('Stem') && landed('Lens');
-      updateSection(inspecting?0:-1);
-      current='물관을 따라 '+Math.round(height*100)+' cm 상승';
-      if(elapsed===5) log(0,current);
-      if(inspecting) log(1,'단면 둘레에 붉게 물든 물관');
-    } else if(q==='sun-path'){
-      const hour=8+8*setting,s=science.sunPath(hour),shadow=node('Shadow');
-      node('Sun').position.set(.95*s.x,.10+.95*s.y,.95*s.z);
-      shadow.position.set(s.shadowX/2,.106,s.shadowZ/2);shadow.scale.z=s.length;
-      shadow.rotation.y=Math.atan2(s.shadowX,s.shadowZ);
-      const minutes=Math.round(hour*60);
-      current=Math.floor(minutes/60)+'시 '+minutes%60+'분 · 고도 '+s.altitude.toFixed(1)+'° · 그림자 '+(s.length*100).toFixed(1)+' cm';
-      const i=Math.round(setting*2);
-      if(engaged && setting*2===i) log(i,['서북서','북','동북동'][i]+'쪽 · '+(s.length*100).toFixed(0)+' cm');
-    } else if(q==='star-path'){
-      const hours=setting*6,deg=science.starAngle(hours);
-      node('Sky').rotation.z=THREE.MathUtils.degToRad(deg);
-      current=hours.toFixed(2)+'시간 · 북쪽을 볼 때 반시계 방향 '+deg.toFixed(1)+'°';
-      const i=Math.round(setting*2);
-      if(engaged && setting*2===i) log(i,deg.toFixed(0)+'° · 북극성 위치 거의 일정');
-    } else if(q==='day-night'){
-      const angle=setting*360,light=science.illuminance(angle);
-      node('Globe').rotation.y=THREE.MathUtils.degToRad(angle);
-      current=((Math.round(angle)%360+360)%360)+'° · 마을의 상대 조도 '+Math.round(light*100)+'% · '+science.dayPhase(angle);
-      if(engaged && (light>.8||Math.cos(angle*Math.PI/180)<-.5)) log(light>.8?0:1,light>.8?'태양 쪽을 향함':'태양 반대쪽을 향함');
-    } else if(q==='orbit'){
-      const p=node('Earth').position,s=science.orbitView(p.x,p.z);
-      const settled=landed('Earth');
-      sight.visible=Boolean(s && (held==='Earth'||items.Earth.socket==='Ring'||settled));
-      if(sight.visible){
-        sight.position.copy(p);sight.setDirection(vec(p.x,p.y-.245,p.z).normalize());
-        current='봄 기준 '+(Math.round(s.degrees)%360)+'° · 태양 반대쪽';
-        if(settled && s.station!==null){
-          current+=' · '+labels[s.i]+' 별자리 예 '+s.sky;log(s.i,s.sky);
+    },
+    onItemAdjust(dx,dy){adjust(-dy/146);},
+    onTilt(direction,e){adjust((e.type==='wheel'?-direction:direction)*.076);},
+    onItemUp(cancelled){
+      if(!drag)return;
+      const lamp=drag.id==='Lamp'&&!cancelled&&!drag.moved;
+      view.finish(cancelled);
+      if(lamp)view.control('lamp');
+      delete canvas.dataset.pickedItem;
+      drag=null;nextReading=0;
+      bench.showHand(null);bench.setHighlights(highlights,null);
+    },
+  });
+  function head(a){
+    return JSON.stringify({...a.p,held:a.held,dropping:a.dropping,feedback:a.feedback,ready:a.saved.ready,mixed:a.saved.mixed});
+  }
+  function updateUi(a){
+    const ui=head(a);
+    if(lastUI!==ui){
+      lastUI=ui;notify?.({...a.p});
+    }
+  }
+  function animate(now){
+    view.advance((now-(previous??now))/1000);previous=now;
+    const a=view.state;
+    surroundings(a.p);
+    if(pan){
+      if(!rig.state.panOffset.equals(pan.offset)||a.p.mode!==pan.mode)pan=null;
+      else{
+        const position=target(a);
+        if(pan.position.distanceToSquared(position)>1e-7){
+          rig.setView({targetWorld:position});pan.offset.copy(rig.state.panOffset);pan.position.copy(position);
         }
       }
     }
-    if(notice) current=current===guide?notice:notice+' · '+current;
-  }
-  function advance(){
-    for(const {body,mesh} of Object.values(items)){
-      body.resetForces(true);body.resetTorques(true);
-      if(body.isKinematic()) body.setNextKinematicTranslation(mesh.position);
+    kit.render(a);
+    if(drag&&drag.source){
+      const m=a.model;
+      bench.showHand({x:m.x+.062,y:m.y+.141,z:m.z+.042,pose:'grab'});
     }
-    world.step();
-    for(const {body,mesh} of Object.values(items)) if(body.isDynamic()) mesh.position.copy(body.translation());
-    observe();
-  }
-  let lastReading, nextReading=0;
-  function animate(now){
-    acc+=Math.min(.075,(now-(previous??now))/1000);previous=now;
-    while(acc>=dt){advance();acc-=dt;}
-    if(held){
-      const p=items[held].mesh.position;
-      bench.showHand({x:p.x+.05,y:p.y+.10,z:p.z+.06,pose:'grab'});
+    updateUi(a);
+    if(now>=nextReading||!view.active()){
+      const {line,detail,more,hint,caption}=report(a);
+      const message=[line,detail,more].join(' · ');
+      if(lastText!==message){
+        readout(line);
+        board?.(message,(c,w,h)=>drawBoard(c,w,h,lessons[q][0],[line,detail,more]));
+        options.onLiveReading?.(message);lastText=message;
+      }
+      if(lastHint!==hint){lastHint=hint;options.onHint?.(hint);}
+      if(chart){
+        const key=[a.p.value,a.p.parameter,a.p.off!==null,a.p.lines,a.p.trails,...a.p.reticle].join('|');
+        if(key!==lastMap){
+          lastMap=key;
+          drawChart(chart.getContext('2d'),chart.width,q,a.p);
+          chart.nextElementSibling.textContent=caption;
+        }
+      }
+      nextReading=now+70;
     }
-    if (now>=nextReading && current!==lastReading) {
-      lastReading=current;
-      options.onLiveReading?.(lastReading===guide?'관찰 전':lastReading);
-      nextReading=now+100;
-    }
-    const lines=[current,'관찰 기록 '+saved.entries.filter(Boolean).length+' / '+labels.length];
-    board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
-    bench.renderer.render(bench.scene,bench.camera);
+    bench.renderer.render(scene,camera);
   }
-  reset(options.initialValue);observe();
-  return experimentLoop(bench,animate,()=>held || moving(world) || current!==lastReading ||
-    (q==='stems' && landed('Stem') && elapsed<5) ||
-    (['roots','leaves'].includes(q) && ids.some((id,i)=>landed(id) && times[i]<5)),
-    ()=>{previous=undefined;},{
-    connectScope(cb){notify=cb;notify?.(scopeField());},
-    setScope(delta){config=optics({...config,focus:setting,...delta});setting=config.focus;notice='';observe();},
-    connectSection(el){detailCanvas=el;paintDetail();},
-    eyeLevel(){bench.cameraRig.setView({azimuth:.03,polar:1.42,distanceRatio:.93,targetWorld:{x:0,y:.59,z:0}});},
-    resetCamera:bench.cameraRig.reset,resetApparatus(){reset();options.onHint?.(guide);},
-    dispose(){unbind();world.free();bench.dispose([model]);},
+  let slider;
+  function finishSlider(cancel){
+    if(!slider)return;
+    slider=null;view.finish(cancel);nextReading=0;updateUi(view.state);
+  }
+  function cancel(){
+    unbind.cancel();finishSlider(true);nextReading=0;
+  }
+  window.addEventListener('keydown',e=>{
+    if(slider&&e.key==='Escape'){
+      e.preventDefault();e.stopImmediatePropagation();finishSlider(true);
+    }
+  },{signal:events.signal,capture:true});
+  window.addEventListener('blur',()=>finishSlider(true),{signal:events.signal});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)finishSlider(true);},{signal:events.signal});
+  function resetCamera(){
+    pan=null;closeIndex=0;rig.reset();
+    if(orbit&&view.state.p.mode==='scale')view.control('zoom',0);
+  }
+  function target(a){
+    if(a.p.mode==='bench')return point(a.model.x,a.model.y,a.model.z);
+    const r=sky.solidScale(a.p.value,a.p.mode,a.p.focus,a.p.zoom);
+    return point(r.ex,.533,r.ez);
+  }
+  function closeView(){
+    const a=view.state;
+    const index=closeIndex++%3;
+    pan=null;
+    if(orbit&&a.p.mode==='scale'){
+      view.control('focus',index===1?'sun':'earth');
+      view.control('zoom',index===2?0:100);rig.reset();return;
+    }
+    const centre=orbit?target(a):null;
+    const views=sun?[[0,.149,-.08,.59,.078],[0,.229,-.074,.359,1.19],[0,.16,1.067,.777,.565]]:
+      star?[[0,.968,-.124,.326,1.15],[0,.973,-.12,.594,1.19],[0,.15,.749,.873,.42]]:
+      day?[[.423,.74,-.124,.502,1.31],[-.885,.67,-.124,.406,1.31],[.04,.74,-.124,.836,.075]]:
+      [[centre.x,centre.y,centre.z,a.p.mode==='bench'?.159:.172,1.3],
+       [0,a.p.mode==='bench'?.348:.533,0,.215,.795],[0,a.p.mode==='bench'?.371:.533,0,a.p.mode==='bench'?.78:1.05,.072]];
+    const [x,y,z,distanceRatio,polar]=views[index];
+    rig.setView({azimuth:.016,polar,distanceRatio,targetWorld:{x,y,z}});
+    if(orbit&&!index)pan={mode:a.p.mode,position:centre,offset:rig.state.panOffset.clone()};
+  }
+  const command=fn=>(...args)=>{cancel();return fn(...args);};
+  function configure(key,value){
+    view.control(key,value);
+    if(key==='mode'||key==='focus'){
+      rig.reset();closeIndex=0;pan=null;
+    }
+    if(key==='zoom')pan=null;
+    updateUi(view.state);
+  }
+  function reset(keep){
+    cancel();pan=null;closeIndex=0;lastText=lastHint=lastMap=lastUI=previous=undefined;
+    bench.showHand(null);bench.setHighlights(highlights,null);rig.reset();
+    if(keep)view.reposition();else view.reset();
+    updateUi(view.state);
+  }
+  return experimentLoop(bench,animate,view.active,()=>{previous=undefined;},{
+    configure:command(configure),
+    changeBy:command((key,amount)=>configure(key,view.state.p[key]+amount)),
+    connectSky(fn,el){notify=fn;chart=el;lastUI=lastMap=null;updateUi(view.state);},
+    startInput:command(key=>{
+      if(key==='value'&&view.state.p.off)return false;
+      if(!view.begin(key==='aim'?'Finder':key==='zoom'?'Zoom':'Scale'))return false;
+      slider=key;return true;
+    }),
+    preview(key,value){
+      if(key!==slider)return;
+      if(key==='aim')view.aim(...value);
+      else view.preview(key,value);
+      updateUi(view.state);
+    },
+    finishInput:finishSlider,
+    closeView:command(closeView),resetCamera:command(resetCamera),
+    eyeLevel:command(()=>{pan=null;closeIndex=0;rig.setView({azimuth:.03,polar:orbit?.934:1.377,distanceRatio:.94,targetWorld:{x:0,y:star?.952:day?.73:.46,z:0}});}),
+    newTrial:()=>reset(true),resetApparatus:()=>reset(false),
+    dispose(){events.abort();unbind();bag.dispose();bench.dispose([kit.root,kit.space]);},
   });
 }
 
-export { mountG6PlantCells3D,mountG6PlantRoots3D,mountG6PlantStems3D,
-  mountG6PlantLeaves3D,mountG6PlantFlower3D } from './g6Plant3dRuntime.js';
 export const mountG6EarthSunPath3D=(canvas,options)=>mount(canvas,'sun-path',options);
 export const mountG6EarthStarPath3D=(canvas,options)=>mount(canvas,'star-path',options);
 export const mountG6EarthDayNight3D=(canvas,options)=>mount(canvas,'day-night',options);

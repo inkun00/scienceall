@@ -34,8 +34,8 @@ test('horizontal projection of the gnomon points away from the Sun',()=>{
     close(p.shadowX,-.30*p.x/p.y);close(p.shadowZ,-.30*p.z/p.y);
   }
 });
-test('northern sky turns counterclockwise by a quarter turn in six hours',()=>{
-  close(s.starAngle(0),0);close(s.starAngle(3),45);close(s.starAngle(6),90);
+test('northern stars turn slightly more than a quarter turn in six solar hours',()=>{
+  close(s.starAngle(0),0);close(s.starAngle(3),45.1232062);close(s.starAngle(6),90.2464124);
 });
 test('eastward rotation carries a village across the terminator',()=>{
   [1,0,0,0,1].forEach((light,i)=>close(s.illuminance(i*90),light));
@@ -88,7 +88,7 @@ test('all nine GLBs expose the required apparatus and replace the upper-grade la
     const tray=nodes.get('Tray');assert.ok(tray.translation[1]-tray.scale[1]/2>=.012);
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=s.lessons[q][2].map(()=> '관찰 완료');
-    assert.equal(s.record(q,{entries}).ready,!plant);
+    assert.equal(s.record(q,{entries}).ready,false);
     if(plant)assert.equal(s.record(q,{entries:entries.map((_,i)=>s.plantReading(q,i))}).ready,true);
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }

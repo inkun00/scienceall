@@ -1,4 +1,5 @@
 import React from 'react';
+import { SkyActions, SkyConsole } from './G6SkyConsole.jsx';
 import {Microscope} from './Microscope.jsx';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, record, isPlant, plantEntry } from '../physics/g6Term1BUnit3d.js';
@@ -11,10 +12,10 @@ const notes={
   stems:'색소가 든 물에서 꺼내면 멈춰요. 5초를 1시간으로 보고, 모세관에서 액체의 높이가 시간의 제곱근에 따라 커지는 예를 써요. 잘라 낸 60 cm 줄기에서 중력의 영향과 잎에서 일어나는 증산은 생략했어요.',
   leaves:'밀봉한 화분에 덮개를 씌우면 5초 동안 1시간이 흘러요. 잎 있는 가지에서 수증기가 100 mg, 잎 없는 가지에서 1 mg 나온다고 가정해요. 0.65 L 안에 처음 7.5 mg이 있고, 찬 벽에서 11.3 mg을 넘는 양이 맺혀요. 3 mg마다 한 방울로 표시하고 나머지는 물막으로 봐요. 화분 옆 계기는 지금 씌운 덮개의 값을 보여요. 벗기면 시계를 멈추고 다시 마르는 과정은 생략해요.',
   'flower-fruit':'관찰대와 표본을 각각 돌릴 수 있어요. 세 칸인 토마토 예시예요. 단면을 같은 크기로 확대해서 씨방벽과 밑씨가 무엇으로 변했는지 살펴보세요.',
-  'sun-path':'북위 37도에서 춘분·추분 무렵을 나타냈어요. 막대는 30 cm예요. 태양이 가장 높을 때를 정오로 잡았어요.',
-  'star-path':'북극성이 거의 움직이지 않는다고 보고 별이 한 시간에 약 15도씩 도는 모습으로 나타냈어요.',
-  'day-night':'적도의 마을에 나란한 햇빛이 비친다고 보았어요. 정면에서 받을 때가 100%예요. 오른쪽으로 끌면 서쪽에서 동쪽으로 자전하고 왼쪽은 되감기예요. 지축 기울기와 대기는 생략했어요.',
-  orbit:'북쪽 위에서 본 모형이에요. 궤도를 따라 끌면 한밤중에 태양 반대쪽을 향하는 화살표가 돌아요. 받침의 별자리는 우리나라에서 그 계절 밤에 보기 좋은 예예요. 별의 정확한 방향이나 거리를 표시한 것은 아니에요.',
+  'sun-path':'북위 37° 춘분·추분의 태양시예요. 고정된 막대를 위아래로 잡아 10~40 cm로 조절해요. 원 눈금은 10 cm 간격이고 방위는 북쪽에서 시계 방향으로 재요. 태양 공의 위치는 햇빛이 오는 방향을 나타내요.',
+  'star-path':'북쪽을 바라본 별판이에요. 지구가 자전해 별이 한 시간에 약 15°씩 반시계 방향으로 돌아 보여요. 북극성도 한가운데서 약 0.74° 떨어져 있어요. 기준 항성시 16시간 30분부터 관측한 예예요.',
+  'day-night':'춘분 무렵의 나란한 빛을 가정했어요. 지구본을 오른쪽으로 밀면 동쪽으로 자전하고 왼쪽은 되감기예요. 주황색 마을을 위아래로 끌어 위도를 바꿔요. 동경 127°에서 정면으로 받는 빛이 100%예요. 경계에서 조금 더 돌려 낮과 밤을 기록해요.',
+  orbit:'황도 북쪽에서 내려다본 궤도예요. 손으로 지구를 움직여 관찰 날짜를 바꿔요. 화살표는 지구에서 태양 반대쪽을 가리켜요. 춘분·하지·추분·동지에서 앞뒤로 9° 안에 오면 관측해요. 밤하늘은 북위 37°와 선택한 태양시 기준이에요.',
 };
 
 function SectionView({controls}){
@@ -35,10 +36,16 @@ function SectionView({controls}){
 function Lab({quest,mountName,value,change}) {
   const opener=React.useRef(null);
   const [title,guide,labels]=lessons[quest];
-  const {entries,legacyEntries}=record(quest,value);
+  const {entries,legacyEntries,mixed}=record(quest,value);
   const plant=isPlant(quest), timed=['roots','leaves','stems'].includes(quest);
   const steps=labels.map((label,i)=>[label,plant?plantEntry(quest,i,entries[i]):!!entries[i]]);
   const guideItems=[guide,notes[quest]];
+  if(!plant){
+    guideItems.push('시간을 거꾸로 돌려도 돼요. 기구를 놓으면 알맞은 위치에서 기록해요. 처음 위치도 바로 관찰할 수 있어요. 시간 손잡이는 비교 시각 가까이에서 표시된 눈금에 맞춰지고 아래 조절기로 더 세밀하게 움직여요.');
+    guideItems.push('기구를 잡고 Esc를 누르거나 화면 밖에서 놓으면 취소해요. 재배치는 기록을 남기고, 처음 자리로 돌리면 이번 관측 기록도 지워요.');
+    if(quest==='orbit')guideItems.push('실험대에서는 지구의를 들어 고리 밖에 놓을 수도 있어요. 높이는 둘째 손가락, 터치 1초 뒤 세로 끌기, Q / E, Shift+휠, Alt+끌기로 바꿔요. 우주에서 실제 비율로 확대할 때는 지구를 좌우로 끌어 시간을 조절해요.');
+    if(quest==='star-path')guideItems.push('별판의 바깥쪽을 잡고 반시계로 돌려요. 아래 관측창에서 별을 짚어 고도와 회전 중심까지의 각도를 살펴요.');
+  }
   if(plant){
     guideItems.push('한 손으로 끌어서 옮겨요. 도구는 똑바로 잡고, 민트색 테두리가 보이면 중심에 맞아요. 잡은 채 둘째 손가락을 위아래로 움직이거나 1초간 누른 뒤 세로로 밀면 높이를 바꿔요. PC는 Q / E나 Alt+드래그, Shift+휠을 써요.');
     if(quest!=='cells')guideItems.push('잡고 둘째 손가락을 좌우로 밀거나 좌우 방향키, Shift+드래그로 돌려요.');
@@ -46,6 +53,10 @@ function Lab({quest,mountName,value,change}) {
     if(quest==='roots'||quest==='leaves')guideItems.push('한 번의 측정에 두 조건이 섞이면 비교 기록에서 빠져요. 완료된 측정기는 값을 보관해요. 같은 쪽을 다시 재려면 새 시료를 써요.');
   }
   const logItems=labels.map((label,i)=>({label,value:steps[i][1]?entries[i]:'관찰 전'}));
+  if(mixed){
+    steps.push(['같은 조건',false]);
+    logItems.push({label:'비교 조건',value:(quest==='sun-path'?'막대 높이를':quest==='day-night'?'마을의 위도를':'관측 시각을')+' 같게 두고 다시 관찰해요.'});
+  }
   if(plant)entries.forEach((v,i)=>{
     if(v&&!steps[i][1])logItems.push({label:'이전 기록 · '+labels[i],value:v+' · 다시 관찰해요.'});
   });
@@ -53,14 +64,15 @@ function Lab({quest,mountName,value,change}) {
     if (entry) logItems.push({label:'이전 모형 · '+labels[i],value:entry+' · 바뀐 모형에서 다시 비교해요'});
   });
   const save=next=>change(current=>({...next,tools:current?.tools}));
-  return <Matter3DShell {...{mountName,loadRuntime,value}} change={plant?save:change}
+  return <Matter3DShell {...{mountName,loadRuntime,value}} change={save}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={guideItems}
-    research={plant?{steps,close:'가까이 보기'}:undefined}
+    research={{steps,close:'가까이 보기'}}
     logItems={logItems} showLiveReading="below"
     activityControls={quest==='cells'?controls=><Microscope controls={controls} opener={opener}/>:['stems','flower-fruit'].includes(quest)
-      ? controls=><SectionView controls={controls}/> : undefined}
+      ? controls=><SectionView controls={controls}/> : !plant?controls=><SkyConsole controls={controls} q={quest}/>:undefined}
     toolbar={controls=><div className="story-controls-row">
+      {!plant&&<SkyActions controls={controls} q={quest} p={value?.skySetup}/>}
       {quest==='cells'&&<button type="button" onClick={()=>opener.current?.()}>접안렌즈 보기</button>}
       {timed&&[0,.5,1,2].map(rate=><button key={rate} type="button"
         aria-pressed={(value?.setup?.rate??1)===rate} onClick={()=>controls.current?.setRate(rate)}>{rate?rate+'배속':'일시 정지'}</button>)}

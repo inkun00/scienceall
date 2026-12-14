@@ -1,0 +1,43 @@
+.sky-console {
+  margin: .75rem 0;
+  padding: clamp(.68rem, 2vw, 1rem);
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+  border: 1px solid #40697c;
+  border-radius: 15px;
+  background: radial-gradient(ellipse at 80% 100%, #164354, transparent 64%), #0b2339;
+  color: #e4f5ff;
+  font-size: .92rem;
+  line-height: 1.5;
+  box-shadow: inset 0 0 0 3px #ffffff07;
+}
+.sky-console :is(small,p,figcaption,summary,strong) { color: #cee4ef; font-size: inherit; }
+.sky-console small { font-size: .87rem; }
+.sky-console a { color: #8fedd7; text-decoration: underline; }
+.sky-console summary {cursor:pointer}
+.sky-instrument {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-weight: 700;
+}
+.sky-instrument output { color: #84f1ce; font-variant-numeric:tabular-nums; }
+.sky-instrument input[type=range] {
+  grid-column: 1/-1;
+  min-height: 2rem;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  accent-color: #77dfc2;
+  touch-action: none;
+}
+.sky-console figure {margin: .35rem 0 0;display: grid;justify-items: center;gap: .42rem;}
+.sky-console canvas {display: block;width: min(100%, 32rem);height: auto;max-width:100%;min-width:0;aspect-ratio:1;}
+.sky-console.north-sight canvas {touch-action: none;cursor: crosshair;}
+.sky-console .sky-switch {display:flex;gap:.45rem;flex-wrap:wrap;}
+.sky-console .sky-switch button {
+  appearance:none;background:#21465c;border:1px solid #557185;border-radius:9px;color:white;
+  padding:.56rem .8rem;min-height:2.65rem;cursor:pointer;font:inherit;
+}
+.sky-console .sky-switch button[aria-pressed=true] {background:#84f1ce;color:#0f3040;}
