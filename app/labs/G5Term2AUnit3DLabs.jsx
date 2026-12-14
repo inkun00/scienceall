@@ -24,11 +24,26 @@ function Lab({quest,mountName,value,change}) {
     'clean-water':'통 속 물이 줄면 느리게 나와요. 탁도와 거르는 시간은 비교를 위한 모형 값이에요. 맑아도 마시지 마세요.'
   };
   const state=record(quest,value);
+  const weatherSteps={
+    station:['나무 그늘','운동장','강가'],
+    'dew-fog-cloud':['마른 뚜껑','이슬','안개','구름'],
+    'pressure-map':['서쪽 맑음','서쪽 구름','동쪽 맑음','동쪽 구름'],
+    'sea-breeze':['해풍','육풍']
+  };
+  const setting={
+    station:'설치한 기구의 높이',
+    'dew-fog-cloud':'냉각팩의 세기와 스펀지의 수분',
+    'pressure-map':'피스톤의 팽창·압축과 스펀지의 수분',
+    'sea-breeze':'열등의 세기'
+  }[quest];
+  const weatherGuide='기구를 잡고 둘째 손가락을 위아래로 밀어 '+setting+'을 조절해요. PC에서는 잡은 채 Q/E, Shift+휠이나 Shift+드래그를 써요. Esc로 취소해요.';
+  const steps=mixtures?labels.map((name,i)=>[name,!!state.entries[i]]):
+    weatherSteps[quest].map((name,i)=>[name,!!state.samples[i]]);
   return <Matter3DShell {...{mountName,loadRuntime,value}}
     change={mixtures ? next=>change(current=>({...next,tools:current?.tools})) : change}
-    research={mixtures?{steps:labels.map((name,i)=>[name,!!state.entries[i]]),close:'가까이 보기'}:undefined}
+    research={{steps,close:'가까이 보기'}}
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
-    showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling,...(pouring?['입구가 받는 곳 위에 오도록 옮겨요. 한 손으로 부으려면 기울임 도움을 켜세요.']:[]),details[quest]]:[guide]}
+    showLiveReading="below" defaultHint={guide} guideItems={mixtures?[guide,handling,...(pouring?['입구가 받는 곳 위에 오도록 옮겨요. 한 손으로 부으려면 기울임 도움을 켜세요.']:[]),details[quest]]:[guide,weatherGuide,notes[quest]]}
     activityControls={mixtures?undefined:()=> <div className="weather-note">
       <p>{notes[quest]} 변화 속도와 수치는 학습용 모형이에요. 두 손가락을 벌려 확대해요.</p>
       {state.legacy.some(Boolean) && <details><summary>이전 모형의 기록 · 새 비교에서 제외</summary>

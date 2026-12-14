@@ -4,7 +4,10 @@ import { fallingBead } from './waterFlow3d.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as wx from '../physics/g5Weather.js';
-import { createMatterWorkshop, bindPointerController, drawBoard } from './matterUnit3dRuntime.js';
+import { liveInstrument } from './benchTools.js';
+import { bindSafePointerController, createResourceBag } from './labPhysicsBench3d.js';
+import { mountWeatherKit } from './g5WeatherKit.js';
+import { createMatterWorkshop, drawBoard } from './matterUnit3dRuntime.js';
 
 const {parts,sites,centerZ}=wx;
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -14,8 +17,15 @@ async function mount(canvas,q,options={}) {
   const sea=q==='sea-breeze', dew=q==='dew-fog-cloud', station=q==='station', pressure=q==='pressure-map';
   const model=(await new GLTFLoader().loadAsync('/models/g5-wx-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(vec(-1.55,0,-1.40),vec(1.55,1.35,.88)),
-    {direction:vec(.12,5,6.5),padding:1.01,fov:26,minZoom:.35,maxPolar:1.565});
+    {direction:vec(.12,5,6.5),padding:1.01,fov:26,minZoom:.155,maxPolar:1.565});
   bench.scene.add(model);
+  const bag=createResourceBag();
+  const track=()=>model.traverse(object=>{
+    if(object.isInstancedMesh)bag.track(object);
+    if(object.isMesh)bag.track(object.geometry);
+    if(object.material)for(const material of [].concat(object.material))bag.track(material);
+  });
+  track();
   const node=name=>model.getObjectByName(name);
   const xs=wx.positions(q);
   const labels=sea?['모래 · 육지','물 · 바다']:dew?wx.zones:pressure?['서쪽 저기압','동쪽 고기압']:wx.places;
@@ -32,46 +42,26 @@ async function mount(canvas,q,options={}) {
   function tool(id,x) {
     const g=new THREE.Group(); g.name=id;g.position.set(x,.085,.49);model.add(g);return g;
   }
-  let arrow,water,upper;
+  let upper,view=0,meterView=null;
   const stands=[],lights=[];
-  if(dew || pressure) {
-    const wet=tool('Wet',.91);
-    block(wet,0x139391,0,.029,0,.21,.056,.17);
-    block(wet,0xffbc32,0,.098,0,.21,.095,.17);
-    for(let j=0;j<6;j++) shape(wet,new THREE.SphereGeometry(.014,8,6),0xb26914,(j%3-1)*.055,.14,j<3?-.04:.04);
-  }
+  if(dew||pressure)tool('Wet',.91);
   if(dew) {
-    // Replace the decorative ball of permanent droplets with a measuring probe.
     const old=node('Parcel');old.visible=false;old.name='UnusedParcel';
-    const meter=tool('Parcel',0);
-    block(meter,0xf0f5ed,0,.13,0,.16,.26,.08);
-    block(meter,0x174a57,0,.18,.042,.12,.09,.01);
-    block(meter,0xe24e33,0,.07,.045,.035,.035,.012);
-    const pack=tool('Ice',-.91);
-    block(pack,0x36bdfa,0,.09,0,.21,.17,.15);
-    for(const x of [-.055,0,.055]) block(pack,0xd4ffff,x,.09,.077,.014,.125,.01);
-    shape(model,new THREE.CylinderGeometry(.18,.14,.19,32),0x638d99,-.91,.26,-.29);
-    shape(model,new THREE.CylinderGeometry(.19,.19,.024,32),0xc6d3da,-.91,.365,-.29);
+    tool('Parcel',0);
+    tool('Ice',-.91);
   }
-  if(pressure) {
-    // The source GLB includes fixed clouds above the houses.
-    for(const child of model.children) if(child.position.y>.5) child.visible=false;
-    const lift=tool('Lift',-.91);
-    arrow=new THREE.Group();arrow.position.y=.17;lift.add(arrow);
-    block(arrow,0xe65728,0,-.05,0,.075,.18,.075);
-    shape(arrow,new THREE.ConeGeometry(.105,.14,12),0xe65728,0,.095,0);
-  }
+  if(pressure)tool('Lift',-.91);
   if(sea) {
-    node('Shade').scale.x=1;
-    node('Shade').position.set(.96,.11,.51);
+    node('Shade').position.set(.93,.11,.51);
     for(const x of xs) {
-      const glow=new THREE.PointLight(0xffbc4a,0,.62);
+      const glow=new THREE.PointLight(0xffbc4a,0,.65);
       glow.position.set(x,.52,centerZ);model.add(glow);lights.push(glow);
     }
-    block(model,0x556775,0,1.075,centerZ,2,.025,.025);
     upper=node('Arrow').clone();upper.name='Return';upper.position.y=.62;model.add(upper);
   }
-  if(station) water=shape(node('Rain'),new THREE.CylinderGeometry(.074,.074,1,24),0x078fde,0,.055,0);
+  const kit=mountWeatherKit({q,bench,model,node}),{water}=kit;
+  const readout=liveInstrument(canvas);
+  track();
   for(const id of parts[q]) {
     const mesh=node(id),home=mesh.position.clone();
     bench.preparePart(mesh,id,targets,highlights);
@@ -79,7 +69,7 @@ async function mount(canvas,q,options={}) {
       const grip=new THREE.Group();grip.position.y=.12;mesh.add(grip);
       bench.addGrabHitbox(grip,.236,.24,.20,id,targets);
     }
-  if(station) stands.push(block(model,0x815d41,0,.24,-.08,.19,.18,.19));
+    if(station) stands.push(block(model,0x815d41,0,.24,-.08,.19,.18,.19));
     tools[id]={mesh,home};
   }
   if(sea) node('Shade').material.color.setHex(0xa9582b);
@@ -100,10 +90,28 @@ async function mount(canvas,q,options={}) {
     dot.name='Rain:Gauge'+i;
     return dot;
   }):[];
+  track();
+  let before,adjusted,modifier,piston;
   function display(save=false) {
     const lines=wx.reading(q,state.scene);
     const progress=state.entries.filter(Boolean).length+' / '+state.entries.length;
-    options.onLiveReading?.(lines.join('\n')+' · 기록 '+progress);
+    const s=state.scene;
+    let measure=lines[0],extra='';
+    if(station&&s.Rain>=0) {
+      const {ml,depthMm}=wx.rainGauge(s);
+      extra='빗물 '+ml.toFixed(1)+' mL · 관 속 깊이 '+depthMm.toFixed(1)+' mm';
+      measure=wx.stationDisplay(s,2);
+    }
+    if(station&&meterView!=null)measure=wx.stationDisplay(s,meterView);
+    if(pressure&&s.Barometer>=0){
+      const air=wx.air(s);
+      measure='지상 '+air.ground+' hPa · 공기 '+Math.round(air.p)+' hPa · '+s.t.toFixed(1)+' °C';
+      extra='마른 공기 1 kg당 응결량 '+air.excess.toFixed(2)+' g';
+    }
+    if(dew&&s.Parcel>=0)measure=lines[0]+' · 이슬점 '+wx.air(s).point.toFixed(1)+' °C';
+    if(sea)measure=lines[0]+' · '+(wx.flow(s)<0?'해풍':wx.flow(s)>0?'육풍':'잔잔함');
+    readout(held?wx.setting(q,s,held):measure);
+    options.onLiveReading?.(lines.join('\n')+(extra?'\n'+extra:'')+' · 기록 '+progress);
     const full=station&&lines.length===4;
     board(lines.join('|')+progress,(ctx,w,h)=>drawBoard(ctx,w,h,
       (full?lines[0].split(' · ')[0]:title)+'   '+progress,full?lines.slice(1):lines));
@@ -124,24 +132,34 @@ async function mount(canvas,q,options={}) {
         if(id==='Lamp') p.x=i;
         else if(i!==2) p.set(i,.64,centerZ);
       } else if(i>=0) {
-        const y=station ? 0.15+((s.raised>>k)&1)*.18:pressure ? 0.19:[.17,.19,.71][i];
+        const y=station ? (i===2?.166:.155)+((s.raised>>k)&1)*.18:pressure ? 0.204:[.17,.19,.71][i];
         p.set(xs[i]+(k-1)*.25,y,station?-.08:pressure ? 0.01:k===1 ? 0.01:-.14);
       }
       if(station) {
         stands[k].visible=i>=0&&p.y>.2;
         stands[k].position.x=p.x;
+        stands[k].position.y=p.y-.09;
       }
     }
-    if(pressure) arrow.rotation.z=s.down?Math.PI:0;
-    if(dew) node('Ice').children[0].material.color.setHex(s.weak?0xa6dafa:0x36bdfa);
     if(sea) {
-      node('Lamp').material.color.setHex(s.on?0xffb217:0xba8681);
       lights.forEach((light,i)=>{light.intensity=.13*wx.light(s,xs[i]);});
     }
     model.updateMatrixWorld(true);
   }
-  function move(ray,e) {
+  function adjust(delta) {
+    if(!held||!wx.adjust(q,state.scene,held,delta))return;
+    adjusted=true;
+    if(station&&!moved)place();
+    readout(wx.setting(q,state.scene,held));
+  }
+  function move(ray,e,dx=0,dy=0) {
     if(!held) return;
+    if(piston||e.shiftKey||e.altKey){
+      modifier=true;
+      adjust(-dy*.013);
+      return;
+    }
+    if(modifier)return;
     moved ||= Math.hypot(e.clientX-start[0],e.clientY-start[1])>4;
     if(!moved) return;
     if(!ray.ray.intersectPlane(plane,hit)) {hit.set(9,0,9);return;}
@@ -152,7 +170,12 @@ async function mount(canvas,q,options={}) {
     }
     // Also accept the visible elevated shelf/rail when dragged from table level.
     const high=dew ? 0.71:sea&&held==='Shade' ? 0.64:null;
-    if(high && (hit.z<-.58 || hit.y>.6&&hit.z>.18)) {
+    // A pull towards the front can end in the rail plane or down
+    // on the resting pad. Resolve the first before projecting the second.
+    // A cloud-shelf tool, however, can also be lowered to the cup
+    // and ground platform. Keep its target in the lower projection.
+    const pulled=sea&&held==='Shade'&&hit.y>.6&&hit.z>.26&&hit.z<.75&&Math.abs(hit.x)<1.46;
+    if(high && !pulled && (hit.z<-.58 || hit.y>.6&&hit.z>.18)) {
       const level=hit.y>.6 ? 0.12:high;
       const alt=ray.ray.intersectPlane(new THREE.Plane(up,offset.y-level),vec())?.add(offset);
       if(alt && (level<.2 || !dew || Math.abs(alt.x-.91)<.39)) hit.copy(alt);
@@ -163,23 +186,30 @@ async function mount(canvas,q,options={}) {
   function release(cancelled,e) {
     if(!held) return;
     const rect=canvas.getBoundingClientRect();
-    const inside=e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom;
+    const inside=e&&e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom;
     if(inside&&!cancelled) {
       const ray=new THREE.Raycaster();
       ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},bench.camera);
       move(ray,e);
     }
-    const ok=wx.drop(q,state.scene,held,hit,!moved,cancelled||!inside);
-    if(!cancelled) {
-      if(ok) lastSlot=-1;
-      options.onHint?.(ok?wx.tip(q,state):wx.names[held]+' 위치를 유지했어요. 표시된 자리 위에 놓아 보세요.');
-    }
-    held=null;bench.showHand(null);place();display(!cancelled);
+    const ok=!cancelled&&inside&&((adjusted&&!moved)||wx.drop(q,state.scene,held,hit,!moved,false));
+    if(!ok)state.scene=before;
+    if(ok)lastSlot=-1;
+    options.onHint?.(ok?wx.tip(q,state):wx.names[held]+' 위치와 설정을 유지했어요. 표시된 자리 위에 놓아 보세요.');
+    held=null;
+    bench.setHighlights(highlights,null);bench.showHand(null);place();visuals(0);display(ok);
   }
-  const unbind=bindPointerController(canvas,bench.cameraRig,targets,{
+  const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
+    rollback:true,
+    onItemAdjust(dx,dy){adjust(-dy*.013);},
+    onTilt(sign,e){adjust(.1*(e.type==='wheel'?-sign:sign));},
     onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
     onItemDown(pick,ray,e) {
+      adjusted=modifier=false;
+      before={...state.scene};
       held=pick.part;start=[e.clientX,e.clientY];moved=false;
+      piston=held==='Lift'&&state.scene.Lift>=0&&pick.hit?.object.parent?.name==='PistonRod';
+      bench.setHighlights(highlights,held);readout(wx.setting(q,state.scene,held));
       hit.copy(node(held).position);offset.copy(hit).sub(pick.point);
       plane.setFromNormalAndCoplanarPoint(up,pick.point);
     },
@@ -187,6 +217,7 @@ async function mount(canvas,q,options={}) {
   });
   function visuals(dt) {
     const s=state.scene;
+    kit.update(s,dt,phase);
     const v=sea?wx.flow(s):0, wind=station?wx.wind(s):null;
     if(sea) {
       const lower=node('Arrow');
@@ -199,22 +230,23 @@ async function mount(canvas,q,options={}) {
       });
     }
     if(station) {
-      node('Wind').rotation.y+=wind.speed*dt*2;
-      water.scale.y=wx.rainfall(s)*.25+.001;
-      water.position.y=.055+water.scale.y/2;
-      water.visible=wx.rainfall(s)>0;
+      const {mm}=wx.rainGauge(s);
+      water.scale.y=mm*.25;
+      water.position.y=.036+water.scale.y/2;
+      water.visible=mm>0;
       const gauge=node('Rain').position;
       showers.forEach((drop,i)=>{
         // Model clock: 12 observation minutes per second. End each
         // trajectory inside the gauge before the last reading is taken.
-        const seconds=(s.minutes-10)/12, offset=i*.37/showers.length;
+        const seconds=(wx.timeFor(s,'Rain')-10)/12, offset=i*.37/showers.length;
         const age=seconds-offset, cycle=.39;
         drop.visible=!held && age>=0 && offset+(Math.floor(age/cycle)+1)*cycle<=50/12;
         if(!drop.visible)return;
         const r=.054*Math.sqrt((i+.5)/showers.length);
-        drop.position.x=gauge.x+r*Math.sin(i*2.4);
-        drop.position.z=gauge.z+r*Math.cos(i*2.4);
-        fallingBead(drop,gauge.y+.81,gauge.y+.055+water.scale.y,(age%cycle)/cycle,.009);
+        fallingBead(drop,gauge.y+.81,gauge.y+.036+water.scale.y,(age%cycle)/cycle,.008);
+        const spread=r*(.33+.67*clamp((drop.position.y-gauge.y-.285)/.044,0,1));
+        drop.position.x=gauge.x+spread*Math.sin(i*2.4);
+        drop.position.z=gauge.z+spread*Math.cos(i*2.4);
       });
     }
     const air=dew||pressure?wx.air(s):null;
@@ -242,25 +274,25 @@ async function mount(canvas,q,options={}) {
       else if(dew) {
         const lid=air.site===0, r=Math.sqrt((i+.5)/36);
         dot.visible=s.drops>=.02;
-        dot.scale.setScalar((lid ? 0.016:.024)*Math.cbrt(s.drops));
+        dot.material.color.setHex(lid?0x499fcc:0xc5f6ff);
+        dot.scale.setScalar((lid?.015:.008)*Math.cbrt(s.drops)*(.87+.18*Math.sin(i)));
+        dot.scale.y*=lid?.64:1;
         dot.position.set(xs[air.site]+(lid ? 0.168:.24)*Math.cos(angle)*r,
-          lid ? 0.38:[0,.46,1.01][air.site]+.08*Math.sin(phase+i),
+          lid ? 0.379:[0,.46,1.01][air.site]+.08*Math.sin(phase+i),
           -.29+.16*Math.sin(angle)*r);
-      } else if(i<24) {
-        dot.visible=s.drops>=.005;
-        dot.scale.set(.15,.09,.098).multiplyScalar(Math.sqrt(s.drops));
-        dot.position.set(xs[air.site]+(i%6-2.5)*.128,.72+.06*Math.cos(i),-.43+.058*Math.floor(i/6));
+      } else if(i<24 || (s.Lift===air.site&&s.stroke===0)) {
+        dot.visible=false;
       } else {
         // Blue air tracers remain visible in a clear sky.
         dot.material.color.setHex(0x178ace);
         dot.scale.setScalar(.018);
-        dot.userData.f=(dot.userData.f+dt*(air.up ? 0.55:-.55)+1)%1;
+        dot.userData.f=(dot.userData.f+dt*(air.up ? 0.55:-.55)*(s.Lift===air.site?s.stroke??1:1)+1)%1;
         dot.position.set(xs[air.site]+.42+.04*Math.sin(angle),.24+.48*dot.userData.f,-.28);
       }
     }
   }
   function reset(saved) {
-    held=null;phase=elapsed=0;
+    held=null;meterView=null;phase=elapsed=view=0;previous=undefined;
     state=wx.restore(q,saved);
     lastSlot=state.samples[wx.slot(q,state.scene)]?wx.slot(q,state.scene):-1;
     drops.forEach((d,i)=>{d.userData.f=sea?i/36:(i%18)/18;});
@@ -273,11 +305,14 @@ async function mount(canvas,q,options={}) {
     previous=now;phase+=dt;elapsed+=dt;
     if(dt>0) {
       wx.advance(q,state.scene,dt);
+      if(sea&&wx.warmPair(state.scene))state.warming={...state.scene};
       const slot=wx.slot(q,state.scene);
       if(slot>=0&&slot!==lastSlot) {
         state=wx.capture(q,state);display(true);options.onHint?.(wx.tip(q,state));
       }
       lastSlot=slot;
+      if(station&&wx.meters.some(id=>state.scene[id]>=0&&wx.timeFor(state.scene,id)===60)
+        &&state.scene.Wind<0&&wx.meters.every(id=>state.scene[id]<0||wx.timeFor(state.scene,id)===60))display(true);
       if(elapsed>=.12) {
         display(Math.floor(phase*2)!==Math.floor((phase-elapsed)*2));
         elapsed=0;
@@ -287,14 +322,38 @@ async function mount(canvas,q,options={}) {
     if(held){const p=node(held).position;bench.showHand({x:p.x+.06,y:p.y+.08,z:p.z+.05,pose:'grab'});}
     bench.renderer.render(bench.scene,bench.camera);
   }
+  function focus(id,h,dist=.23,polar=1.35,az=.04){
+    const p=node(id).getWorldPosition(vec());
+    return [az,dist,polar,p.x,p.y+h,p.z];
+  }
+  function closeView(){
+    unbind.cancel();
+    const list={
+      station:()=>[focus('Thermo',.174,.207),focus('Wind',.316,.267,.85),focus('Rain',.153,.215,1.47)],
+      'dew-fog-cloud':()=>[[.16,.272,.69,-.91,.37,-.29],focus('Parcel',.172,.231),focus('Wet',.082,.217,.98)],
+      'sea-breeze':()=>[focus('Lamp',.01,.319,1.35,.56),focus('Basin0',.304,.367,1.42),focus('Basin1',.304,.367,1.42)],
+      'pressure-map':()=>[focus('Barometer',.161,.205,1.12),focus('Lift',.214,.261,1.3),
+        [.065,.59,1.09,xs[state.scene.Barometer]??-.73,.43,-.206]]
+    }[q]();
+    if(station){meterView=view%list.length;display();}
+    const [azimuth,distanceRatio,polar,x,y,z]=list[view++%list.length];
+    bench.cameraRig.setView({azimuth,distanceRatio,polar,targetWorld:{x,y,z}});
+  }
   reset(options.initialValue);
-  return experimentLoop(bench,animate,()=>held || (station ? state.scene.Wind>=0 :
-    sea ? state.scene.on || state.scene.land!==22 || state.scene.sea!==22 :
-      wx.air(state.scene).site>=0),
-    ()=>{previous=undefined;},{
-    eyeLevel(){bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.40,z:0}});},
-    resetCamera:bench.cameraRig.reset,resetApparatus(){reset();},
-    dispose(){unbind();bench.dispose([model]);},
+  function moving(){
+    const s=state.scene;
+    if(held)return true;
+    if(station)return s.Wind>=0||wx.meters.some(id=>s[id]>=0&&wx.timeFor(s,id)<60);
+    if(sea)return s.on||s.land!==22||s.sea!==22;
+    const air=wx.air(s);
+    return air.site>=0&&(pressure||s.age<10||s.drops!==air.amount||s.t!==air.target||s.drops>0&&air.site>0);
+  }
+  return experimentLoop(bench,animate,moving,()=>{previous=undefined;},{
+    closeView,
+    eyeLevel(){unbind.cancel();meterView=null;display();bench.cameraRig.setView({azimuth:.10,polar:1.45,distanceRatio:.86,targetWorld:{x:0,y:.40,z:0}});},
+    resetCamera(){unbind.cancel();view=0;meterView=null;display();bench.cameraRig.reset();},
+    resetApparatus(){unbind.cancel();reset();},
+    dispose(){unbind();bag.dispose();bench.dispose();},
   });
 }
 

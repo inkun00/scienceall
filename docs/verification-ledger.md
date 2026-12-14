@@ -1388,3 +1388,22 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |clean-water|층 교체·역순·적층. 자갈·모래·천 각각 100mL에서 상대 탁도 65·33·12, 용존 물질 2g 유지. 수두와 저항에 따른 비교용 배수 모형, 음용 불가.|
 
 **과학** 5개 충족, 50조건 관통과 질량·증거 대조. **Labster** 5개 충족, 역순 분리·기구 세부와 성능. **자유도** 5개 충족, 320 역순 및 24개 추가 조건·취소와 재개. **총괄** 5개 충족, 역순과 퀘스트·보상·저장. review-ai4.md, ai4-test.log, root-ai4{,t,edge,edget,perf,perft,timed,sweep}.log 및 PNG, sv-ai4*, lab-ai4*, freedom-ai4*, gd-ai4*. 누계 101/149. 다음 22 g5-2-weather.
+
+### 22 · g5-2-weather · aj1 최초 검증
+검사 트리 `e6d4c801b392436bfcfa00e5f85c841faae30e8d`. [영국 기상청의 바람 측정](https://weather.metoffice.gov.uk/guides/observations/how-we-measure-wind)과 [온도 관측](https://weather.metoffice.gov.uk/guides/observations/how-we-measure-temperature), [NWS 우량계](https://www.weather.gov/iwx/coop_8inch), [계측기 사진](https://www.weather.gov/media/meg/education/Weather_Instruments_handout1.pdf), [NPL 이슬점 계산](https://www.npl.co.uk/resources/q-a/dew-point-and-relative-humidity), [NWS 포화](https://www.weather.gov/lmk/humidity), [UCAR 응결](https://scied.ucar.edu/activity/clouds-air-why-are-they-there), [NASA 육지와 물의 가열](https://gpm.nasa.gov/education/sites/default/files/lesson_plan_files/Global%20Energy%20Budget/GPM%20Global%20Energy%20Budget%20-%20Land%20vs%20Water%20Lab.pdf), [해륙풍](https://weather.metoffice.gov.uk/learn-about/weather/types-of-weather/wind/types-of-wind), [고저기압](https://weather.metoffice.gov.uk/learn-about/weather/how-weather-works/high-and-low-pressure), [단열 팽창](https://open.maricopa.edu/mccphy131jg/chapter/adiabatic-processes-for-an-ideal-gas/), [Labster 열역학](https://www.labster.com/simulations/basic-chemistry-thermodynamics) 대조.
+기존 root-aj0trial 4개 기준 화면을 비교. 개별 관측 시계, 우량계 면적, 컵형 풍속계·풍향 화살, 표면 이슬과 공기 응결, 이동·점등 분리, 열등·가림판과 눈금, 마을 피스톤·기압계, 퀘스트 판독과 조절·취소. 빌드 83/83, PC 보상 4/4, PC·320 예외 8/8, 터치 역순 3/4와 실제 받침 높이 복귀 보강 1/1. **과학·Labster** 각각 관측소·해륙풍 충족, 응결·지도 미충족. 14°C 포화 후 초기 수증기량 기준 18.4°C와 16.9°C를 현재 이슬점으로 표시, 계기 80% 유지. **자유도** 4개 충족. **총괄** 해륙풍 충족, 응결·지도와 관측소 확대 판독 미충족. 직접 재현에서 온습도계·풍향계 확대에도 우량계 값 고정. 가림판을 레일 높이로 당기면 오조작 처리, 실제 거치대로 내리면 복귀 확인. 다음 aj2 세 오류 수정과 앞쪽 당기기 지원. review-aj1.md, root-aj1{,t,edge,edget,perf,perft,return}.log, root-aj1t-station-detail-0.png, root-aj1-dew-fog-cloud-detail-1.png, sv-aj1*, lab-aj1*, freedom-aj1*, gd-aj1*.
+
+### 22 · aj2 재검증 · 선반 이동 미충족
+검사 트리 `c0f1aad4a63bf915cb1537264c1c46e91f03e6eb`. 응결 후 남은 수증기로 이슬점과 현재 습도를 구하고, 찬 뚜껑에서는 공기와 표면 표시를 구분. 확대 기구별 시각·측정량, 가림판 수평 회수와 내려놓기 확인. **과학** 4개 충족, 2,205조건 대조. **Labster** 4개 충족, 기상계 확대와 기록 대조. **총괄·자유도** 각각 관측소·기압·해륙풍 충족. 높은 공기에서 지표·컵으로 내릴 때 세 도구가 앞줄로 가서 응결 미충족. 가림판 회수 조건의 영향. 직접 PC 냉각팩 2/2 실패, 320 설치/복귀 18건 중 6건 실패. 빌드·85/85 시험, PC 관측소는 체험 모드 전환 후 현장 진입 전 화면 시간 초과, 화면에서 진입을 확인하는 재실행으로 각각 보상 1회. 320 역순 4/4, 오류·복귀 8/8, 카메라 중앙 17ms p95 17~18ms. root-aj2{,win,t,measure,edge,edget,perf,perft,shelf,actual,return}.log, sv-aj2*, lab-aj2*, gd-aj2*, freedom-aj2*. 다음 aj3에서 내려놓기 18건과 가림판 두 경로 재검증.
+
+### 22 · g5-2-weather · aj3
+검사 트리 `19fe158108acfa504582257c431e7f28d200801a`. 앞당기기 판정을 열등 가림판으로 제한하여 아래쪽 실험대를 다시 인식. 최종 빌드, 85/85 자동 검사, PC 1350×885 퀘스트·보상·기지 복귀 4/4, 터치 320×568 역순과 재접속 4/4, 양쪽 취소·예외·재시도·초기화 8/8, 선반 36/36. 카메라 회전 PC와 390 터치 모사에서 간격 중앙값 17ms p95 17~18ms, 가로 넘침 0, 1.15초 정지 렌더 0. 실기기 속도는 미측정.
+
+|활동|관찰과 재현 범위|
+|---|---|
+|station|기구 단독·분산 측정, 한 지점에서 다시 시작하고 받침별 기준 높이 3/3 지점 9기록. 강가 25.0°C·74%, 남서풍 4.6m/s, 0.80mm·25.9mL·관 깊이 8mm. 8인치 입구와 1/10 단면 집수관, 수직 눈금 확대, 학교 지형과 기상 예시값.|
+|dew-fog-cloud|컵 주변 22°C·80%, 이슬점 18.4°C와 뚜껑 14°C 분리. 건조 조건은 이슬점 9.5°C. 안개·구름 14°C·100%·현재 이슬점 14°C, 응결 3.3g/kg. 열교환·물방울 가시화 시간 근사. 세 기구 × 지표·컵·보관자리 × 상하행 PC 18/18, 터치 18/18.|
+|sea-breeze|가림판 수평과 받침 반환, 열등 이동과 전원·출력 분리. 양쪽 74%에서 모래 28.9°C 물 24.0°C 해풍, 가린 뒤 잔잔함을 거쳐 육풍. 비열 차이와 선형 냉각, 온도차에 비례한 순환은 비교용.|
+|pressure-map|동쪽 기압계 1024hPa 고정, 공기 상승 930hPa/14°C/100%, 하강 1073hPa/26°C/66%. 서쪽 1003hPa에서 911·1051hPa. 피스톤 직접 조절·취소, 건조 단열과 포화량 대조, 응결열 생략. 실제 일기 예측에는 부적합.|
+
+**과학** 4개 충족, 수치 2,205건 및 기록 1,463건 복원 일치. **Labster** 4개 충족, 계기와 도구·이동·학습 피드백. **자유도** 4개 충족, 6개 실패 경로 및 피스톤 취소와 2종 회수. **총괄** 4개 충족, 선반 왕복·재진입·보상 확인. review-aj3.md·aj3-test.log·root-aj3{,t,actual,actualt,edge,edget,measure,return,perf,perft}.log와 PNG, sv-aj3*, lab-aj3*, freedom-aj3*, gd-aj3*. 누계 105/149. 다음 23 g5-2-heat.
