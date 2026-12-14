@@ -92,9 +92,9 @@ export const lessons = {
     ['눈까지 빛이 닿을 때','불투명판으로 빛길을 막을 때'],[
       '손전등을 상자 뒤쪽으로 조금씩 밀어 노란 빛길을 표본 가운데에 맞춰 보세요. 청록색 화살표는 표본에서 여러 방향으로 반사된 빛 중 눈 쪽으로 가는 한 갈래예요.',
       '눈 표시는 관찰자의 위치예요. 화면을 돌려도 눈은 같은 자리에 있어요. 불투명판을 손전등과 표본 사이, 표본과 눈 사이에 번갈아 놓아 보세요.',
-      '실험대에서는 기구를 찾도록 어두운 곳의 윤곽도 보여 줘요. 좁은 빛 한 줄기가 가는 길만 살펴봐요. 반투명판을 지날 때 빛이 약해지는 정도는 예시예요.',
+      '실험대에서는 기구를 찾도록 어두운 곳의 윤곽도 보여 줘요. 좁은 빛 한 줄기가 가는 길만 살펴봐요. 수광량은 정면에서 비췄을 때를 100%로 놓고 표본 면의 방향과 가림판 통과율(한 번에 38%)을 반영한 상대값이에요. 거리와 눈의 적응은 생략했어요.',
     ]],
-  straight: ['구멍판 세 장','손전등에 가까운 판부터 구멍을 빛길에 맞추세요. 세 구멍을 지난 빛이 스크린에 닿으면 기록돼요.',['스크린'],[
+  straight: ['구멍판 세 장','어느 판부터든 높이와 앞뒤 위치를 바꿔 구멍을 빛길에 맞추세요. 세 구멍을 지난 빛이 스크린에 닿으면 기록돼요.',['스크린'],[
     '‘높이’를 누르고 판을 위아래로 끌어 보세요. 깊이만 조절하려면 ‘위에서 보기’와 ‘옮기기’를 누르고 판을 앞뒤로 끌어요.',
     '빛이 멈춘 판을 위아래로, 또 내 쪽이나 반대쪽으로 옮겨 보세요. 손전등을 기울였다면 세 구멍의 높이가 달라도 빛이 모두 통과할 수 있어요.',
     '색 선은 공기 중에서 곧게 나아가는 빛 한 줄기의 길을 보여 줘요. 선의 가운데가 구멍 안쪽 벽에 닿아도 빛은 거기서 멈춰요.',
@@ -107,7 +107,7 @@ export const lessons = {
     ]],
   refraction: ['수조 앞면에서 꺾이는 빛길','공기에서 물로 빛을 비추세요. 광원을 돌려 입사각이 10~30°일 때와 40~65°일 때 각각 놓고 물속 굴절각을 비교하세요.',['작은 입사각 (10~30°)','큰 입사각 (40~65°)'],[
     '점선은 빛이 닿은 곳에서 수조 앞면에 수직인 선(법선)이에요. 이 선과 들어오는 빛 사이의 각이 입사각, 이 선과 물로 들어간 빛 사이의 각이 굴절각이에요. 위에서 보면 두 각을 표시한 곡선이 잘 보여요.',
-    '이 모형에서는 수조 벽의 두께를 무시하고 앞면에서 빛이 꺾이거나 반사되는 모습만 보여 줘요. 공기에서 물로 비스듬히 들어간 빛은 법선 쪽으로 꺾여요.',
+    '수조 앞면 한 곳에서 꺾이고 반사되는 빛을 계산해요. 흡수와 유리 두께는 생략해요. 들어온 빛을 100%로 놓고 반사와 통과 비율을 표시해요. 공기에서 물로 비스듬히 들어간 빛은 법선 쪽으로 꺾여요.',
     '수조 속 물질이나 빛의 방향을 바꿔서도 살펴보세요. n은 물질의 굴절률이에요. 물이나 아크릴에서 공기로 향할 때 입사각이 임계각보다 크면 빛이 모두 반사돼요(전반사).',
   ]],
   lens: ['렌즈 뒤에 밝은 점 맞추기','이 광원에서는 빛이 나란히 나와요. 볼록 렌즈 뒤에서 받이판을 밀어 밝은 점이 가장 작아지는 곳에 놓으세요.',['초점'],[
@@ -124,6 +124,37 @@ export const defaults = {
   straight:{heights:[.35,.59,.39]}, reflection:{x:-.23}, refraction:{x:-.23}, lens:{distance:.36},
 };
 
+// Only observations that actually identify the required optical event count.
+// Earlier versions of the same experiment saved the short Korean readings.
+function validLightEntry(q,text,i){
+  if(!text)return false;
+  if(q==='visibility')return i===0?/^(표본이 밝게 보임|표본에서 반사된 빛이 눈에 닿아 보여요)$/.test(text):
+    /^(빛이 가림판에서 멈춤|가림판이 (표본으로 가는 빛|눈으로 가는 반사광)을 막아요)$/.test(text);
+  if(q==='straight')return /^세 구멍을 지나 (스크린에 닿았어요|밝은 점 형성)$/.test(text);
+  if(q==='reflection'){
+    const a=text.match(/^입사각 (\d+\.\d)° = 반사각 (\d+\.\d)° · 빛받이에 닿음$/)
+      ?? text.match(/^입사 (\d+\.\d)° · 반사 (\d+\.\d)°$/);
+    return a && +a[1]<=90 && +a[1]===+a[2];
+  }
+  if(q==='lens'){
+    const reading=text.match(/^볼록 · 초점 부근 · 거리 (\d+\.\d) cm · 반지름 (\d+\.\d) cm$/)
+      ?? text.match(/^렌즈에서 (\d+\.\d) cm$/);
+    if(!reading)return false;
+    const expected=spotRadius(+reading[1]/100)*100;
+    return expected<.61 && (reading[2]===undefined || Math.abs(expected-Number(reading[2]))<=.061);
+  }
+  return true; // refraction derives both entries from independent measurements below.
+}
+export function opticalReading(q,o){
+  if(o.off)return o.message;
+  if(q==='visibility')return o.message+' · 상대 수광량 '+(100*(o.eyeIntensity||0)).toFixed(1)+'%';
+  if(q==='refraction' && Number.isFinite(o.reflectance)){
+    const tenths=Math.round(1000*o.reflectance);
+    return o.message+' · 반사 '+(tenths/10).toFixed(1)+'% · 통과 '+((1000-tenths)/10).toFixed(1)+'%';
+  }
+  if(q==='straight' && o.gates)return o.message+' · 통과 '+o.gates.filter(Boolean).length+'/3';
+  return o.message;
+}
 export function record(quest, saved={}) {
   if (quest==='mold') return moldRecord(saved || {});
   if (quest==='clues') return cluesRecord(saved || {});
@@ -137,7 +168,12 @@ export function record(quest, saved={}) {
         Number.isFinite(input?.[i]) ? input[i] : v);
     } else state[key]=Number.isFinite(input) ? input : initial;
   }
-  state.entries=lessons[quest][2].map((_,i)=>typeof saved?.entries?.[i]==='string' ? saved.entries[i] : '');
+  state.powered=saved?.powered!==false;
+  state.recent=Array.isArray(saved?.recent)?saved.recent.filter(v=>typeof v==='string' && v.length<170).slice(0,4):[];
+  state.entries=lessons[quest][2].map((_,i)=>{
+    const text=saved?.entries?.[i];
+    return typeof text==='string' && validLightEntry(quest,text,i)?text:'';
+  });
   if (quest==='refraction') {
     state.medium=[0,1,2].includes(saved?.medium)?saved.medium:0;
     state.underwater=saved?.underwater===true;

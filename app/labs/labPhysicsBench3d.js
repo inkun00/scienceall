@@ -181,7 +181,12 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
   const ndc = new THREE.Vector2();
   const listeners = new AbortController();
   let active = null;
-  let hovered = null;
+  let hovered = null,second=null;
+  function endAdjustment(){
+    const id=second?.id;
+    second=null;
+    if(id!=null && canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+  }
 
   function cursor(mode) {
     applyHandCursor(canvas, mode);
@@ -200,18 +205,37 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
   }
 
   function down(e) {
+    if(handlers.onItemAdjust && active?.mode==='item' && !second && e.pointerType==='touch' && e.pointerId!==active.id){
+      e.preventDefault();
+      try{canvas.setPointerCapture(e.pointerId);}catch{return;}
+      second={id:e.pointerId,x:e.clientX,y:e.clientY};
+      return;
+    }
     if (active || (e.button !== 0 && e.button !== 2)) return;
     e.preventDefault();
+    if(handlers.rollback)canvas.focus?.({preventScroll:true});
     setRay(e);
     const picked = e.button === 0 && (pick() ?? handlers.pickMiss?.(ray, e));
     const result = picked && handlers.onItemDown?.(picked, ray, e);
     const mode = picked ? (result?.mode ?? 'item') : (e.button === 2 ? 'pan' : 'orbit');
     active = { id: e.pointerId, mode, x: e.clientX, y: e.clientY };
+    // The parent panel uses a second contact to zoom unless the held
+    // instrument explicitly consumes it. Background pinches stay available.
+    if(mode==='item' && handlers.onItemAdjust){
+      canvas.dataset.apparatusTwist='';
+      canvas.dataset.apparatusHeld='';
+    }
     try { canvas.setPointerCapture(e.pointerId); } catch { finish(e, true); return; }
     cursor(result?.cursor ?? (mode === 'item' ? 'grab' : mode));
   }
 
   function move(e) {
+    if(second && e.pointerId===second.id){
+      const dx=e.clientX-second.x,dy=e.clientY-second.y;
+      second.x=e.clientX;second.y=e.clientY;
+      handlers.onItemAdjust(dx,dy,e);
+      return;
+    }
     if (active && active.id !== e.pointerId) return;
     if (!active) {
       setRay(e);
@@ -237,9 +261,23 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
 
   // onItemUp(cancelled) is the common place to release the held body's pull.
   function finish(e, cancelled) {
+    if(second && e?.pointerId===second.id){
+      endAdjustment();
+      if(cancelled && handlers.rollback)finish(null,true);
+      return;
+    }
     if (!active || (e?.pointerId != null && e.pointerId !== active.id)) return;
     const { id, mode } = active;
     active = null;
+    if(mode==='item' && handlers.onItemAdjust){
+      delete canvas.dataset.apparatusTwist;
+      delete canvas.dataset.apparatusHeld;
+    }
+    endAdjustment();
+    if(handlers.rollback && mode==='item' && e && !cancelled){
+      const r=canvas.getBoundingClientRect();
+      cancelled=e.clientX<r.left || e.clientY<r.top || e.clientX>r.right || e.clientY>r.bottom;
+    }
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     hovered = null;
     cursor('idle');
@@ -253,6 +291,11 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
   }
 
   function keydown(e) {
+    if(handlers.rollback && e.key==='Escape' && active?.mode==='item'){
+      e.preventDefault();e.stopImmediatePropagation();
+      finish(null,true);
+      return;
+    }
     if (active?.mode !== 'item' || !handlers.onTilt || !['KeyQ', 'KeyE'].includes(e.code)) return;
     e.preventDefault();
     handlers.onTilt(e.code === 'KeyQ' ? -1 : 1, e);
@@ -267,7 +310,10 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
   canvas.addEventListener('contextmenu', e => e.preventDefault(), options);
   canvas.addEventListener('wheel', wheel, { ...options, passive: false });
   window.addEventListener('blur', () => finish(null, true), options);
-  window.addEventListener('keydown', keydown, options);
+  window.addEventListener('keydown', keydown, handlers.rollback?{...options,capture:true}:options);
+  if(handlers.rollback)document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)finish(null,true);
+  },options);
   const dispose = () => {
     listeners.abort();
     finish(null, true);

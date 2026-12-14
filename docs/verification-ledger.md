@@ -1309,3 +1309,24 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |clues|예측→쓸기 취소 0/3, 재시도 1/3 안내, 개별 해제. 암모나이트·고사리·세 발가락 자국을 자료와 대조하고 3/3. 화석 형태는 대표 조형물, 실측 스캔 아님.|
 
 근거 review-ae4.md, ae4-test.log, root-ae4{,t,ret,edge,dock,down,lift,perf,perft}.log와 화면, sv-ae4*, lab-ae4*, freedom-ae4*, gd-ae4*. 다음 18 g5-1-light.
+
+### 18 · g5-1-light 빛의 성질 · 5개
+[과학학습허브 시각 경로](https://www.sciencelearn.org.nz/resources/39-light-and-sight-introduction), [MIT 영상 형성](https://visionbook.mit.edu/imaging.html), [Labster 광학](https://www.labster.com/simulation-units/optics), PhET [굴절](https://phet.colorado.edu/en/simulations/bending-light)·[기하광학](https://phet.colorado.edu/en/simulations/geometric-optics), [UCLA 실험](https://demoweb.physics.ucla.edu/content/experiment-3-geometrical-optics), [광선 상자](https://www.isu.edu/physics/outreach/physics-class-demos/optics/ray-box-with-2-d-lenses/), [PASCO 장비·사진·실험도 3~5쪽](https://cdn.pasco.com/product_document/012-09655B.pdf), OpenStax [반사](https://openstax.org/books/physics/pages/16-1-reflection)·[굴절](https://openstax.org/books/physics/pages/16-2-refraction)·[렌즈](https://openstax.org/books/physics/pages/16-3-lenses)·[전반사](https://openstax.org/books/college-physics/pages/25-4-total-internal-reflection). 실물의 형태·원리와 조작을 기준으로 새로 구성. 초기 5종 PC 완주. 굴절 45°·초점 84cm Esc에도 적립됨(root-af0edge).
+#### 18 · af1 · 미충족
+트리 `cf3675bffc57a40090b2e7b027c20bc760370cf3`. 실물형 광원·거울 반사면·눈·좌표계에 맞춘 눈금·수조·레일·원형 표적과 15개 근접 시점, 전원·높이·세밀 조정, 최근 4회와 목표 분리, 오류 기록 제외, 취소 복구를 적용. PC 5개 보상 각 1회와 320 터치 기본 완주·재접속·초기화, 빌드와 72/72 통과. 과학은 5개 계산 충족, 굴절 방향 변경 후 전반사 100%인데 기록은 이전 5%인 문제와 두 손 조작 미충족. Labster는 직진·굴절·렌즈 통과, 눈·반사판을 뒷면에서 확대해 접점을 가려 미충족. 자유도는 5개 취소 적립은 해결했으나 다음 관찰 후 취소 안내 잔류 미충족. 총괄은 5개 모두 두 손 조절이 핀치로 처리되어 미충족. 직접 재현한 창 이벤트에서 둘째 포인터 직후 첫 포인터 취소가 확인됨. 근거 review-af1.md, root-af1{,t,edge,ret,double,debug}.log, sv-af1*, lab-af1*, freedom-af1*, gd-af1*. 재검은 5종 두 손·취소 직후 조작, 이동 후 관찰면, 전반사 방향·복원.
+
+#### 18 · af2 · 미충족
+검사 트리 `e0950ccde13a469f6b1f52a28b38002ca745a8f2` 일치. 5개에서 잡은 동안만 패널 핀치보다 기구 조절 우선. 취소 안내는 재시도와 새 측정에 맞춰 갱신, 방향 변경 후 정지한 광선은 목표와 분리 저장. 320px 높이 세 기구 12cm, 굴절 37.6°, 렌즈 이동 5.8cm, 전반사 100/0% 재접속 확인. 73/73. 자유도는 취소·두 손 충족. 과학은 직진·굴절 충족, 눈·표적 가림과 렌즈 미세이동 미충족. Labster·총괄은 확대 5개 미충족. 주 작업자도 미사용 실험의 Target 접근 예외로 4종 12회 확대 실패, 방위각 제한으로 반사 표적 뒷면, 명중 후 빗나가도 성공 안내, Q/E 5mm 중 4.066mm만 이동함을 확인. review-af2.md, root-af2{,t,cam,double,edge,more,ret}.log 및 sv-af2*, freedom-af2*, lab-af2*, gd-af2*.
+
+#### 18 · af3 · 5/5 충족 · 누적 86/149
+검사 트리 `622da7e2ada61bb52f3370bb30529459d92df39a` 직접 일치. 과학·Labster·자유도·총괄 모두 5개 충족. 각 활동 기구만 조회, 방위각 ±π·이동한 표적 앞면, 레일 마지막 1mm 마무리, 목표 달성 뒤 현재 빛길 피드백. 75/75, PC 체험 모드 단서 5/5와 1회씩 보상·기지 복원, 320×568 터치 전부 완료·전원 껐다가 복귀·두 손 조절·취소·재시도·15개 시점과 원위치·관찰 초기화. 1350·390px 회전 중앙 17 ms, p95 17~18 ms, 대기 1.15초 렌더 0, 가로 넘침 0. 거울 반사용 내부 렌더 제외해 다시 측정. 기기 실측 별도.
+
+|활동|직접 관찰·계산 범위|
+|---|---|
+|visibility|손전등을 높이고 내린 뒤 가림판부터 놓아도 2/2. 눈까지 닿는 빛 100%, 불투명 0%, 반투명 38%(설정 투과율). 고정 관찰자·한 면에서 산란하는 대표 광선. 동공·홍채 도착점 확인.|
+|straight|구멍판 3→2→1 및 1→2→3 정렬. 막혔다가 세 구멍을 모두 통과하고 스크린 도달. 직진 광선과 판 양쪽 면·받침 판정.|
+|reflection|법선 기준 34.1°=34.1°, 마분지 난반사(대표 7방향) 제외. 표적 이동 후 앞면의 입사점 확대. 명중 기록을 둔 채 실제로 빗나간 상태 표시.|
+|refraction|45°→25° 역순도 물에서 32.1°·18.5°. 아크릴에서 45→28.1°, 역방향 45°는 임계각 41.8°보다 커서 전반사 100%, 복귀 후에도 물 0/2. 굴절률 1.33·1.50과 비편광 프레넬 반사, 단일 경계·흡수 생략.|
+|lens|안정된 평행 입사, 얇은 렌즈 모형. 볼록 84.0cm 수렴, 111.9cm 반지름 5.6cm, 오목렌즈에서 퍼짐. E/Q 33.9→34.4→33.9cm, 두 손 5.8cm, 화면 밖 놓기와 Esc 취소.|
+
+근거 review-af3.md, af3-test.log, root-af3{,t,edge,ret,cam,more,double,perf,perft,mirror1350,mirror390}.log와 화면, sv-af3*, lab-af3*, freedom-af3*, gd-af3*. 다음 19 g5-1-solutions.

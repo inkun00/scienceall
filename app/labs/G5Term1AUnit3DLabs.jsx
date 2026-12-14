@@ -86,7 +86,8 @@ function FossilLog({state,i}) {
 function LightTools({quest,controls}) {
   const [mode,setMode]=React.useState('move');
   const modes=[['move','옮기기'],['turn','돌리기']];
-  if (quest==='straight') modes.push(['height','높이'],['pitch','기울기']);
+  if (quest!=='refraction') modes.push(['height','높이']);
+  if (quest==='straight') modes.push(['pitch','기울기']);
   return <div className="story-controls-row" role="group" aria-label="기구 끌기 방식" style={{width:'100%'}}>
     {modes.map(([key,label])=><button key={key} type="button" aria-pressed={mode===key}
       onClick={()=>controls.current?.setDragMode(key,setMode)}>{label}</button>)}
@@ -98,7 +99,9 @@ const goals={
   layers:['경계 1','경계 2','경계 3','단층','습곡'],
   grains:['이암','사암','역암','산 반응'],
   mold:['누르기','꺼내기','채우기','굳히기','분리'],
-  clues:['왼쪽 표본','가운데 표본','오른쪽 표본']
+  clues:['왼쪽 표본','가운데 표본','오른쪽 표본'],
+  visibility:['눈에 도달','빛길 차단'],straight:['세 구멍 통과'],
+  reflection:['정반사로 명중'],refraction:['10~30°','40~65°'],lens:['초점 찾기']
 };
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels,details=[]]=lessons[quest];
@@ -113,19 +116,25 @@ function Lab({quest,mountName,value,change}) {
     if (quest==='clues') result=<FossilLog state={state} i={i}/>;
     return {label,value:result};
   });
-  const lightGuide=['손가락이나 마우스로 기구를 끌어요. 손을 놓고 기구가 멈추면 기록해요. 두 손가락을 벌리면 확대돼요.',
-    ...(quest==='lens'?[]:['‘돌리기’를 누르고 광원이나 거울을 좌우로 끌어요. PC에서는 기구를 잡은 채 Q/E 또는 Shift+휠로도 돌려요.']),
-    ...(quest==='straight'?['‘높이’에서 위아래로 끌면 깊이는 그대로예요. ‘기울기’에서는 손전등의 앞쪽을 올리거나 내려요. PC에서는 Alt+드래그와 Shift+Q/E로도 조절해요.']:[]),
+  if(!strata && state.recent.length)logItems.push({label:'최근 관찰 · 최신순',
+    value:<ol className="optical-records">{state.recent.map((v,i)=><li key={i}>{v}</li>)}</ol>});
+  const lightGuide=['광원 위 전원 스위치를 눌러 끄고 켜세요. 기구가 멈추면 빗나간 경우까지 최근 4회를 남겨요. 끌던 중 Esc나 화면 밖에서 놓으면 취소해요.',
+    ...(quest==='lens'?[]:['‘돌리기’를 누르고 광원이나 거울을 좌우로 끌어요. 잡은 채 둘째 손가락을 좌우로 움직이거나 Q/E, Shift+휠로도 돌려요.']),
+    ...(['visibility','straight','reflection'].includes(quest)?['‘높이’에서 위아래로 끌면 깊이는 그대로예요. 잡은 채 둘째 손가락을 위아래로 움직이거나 Alt+드래그로도 높이를 바꿔요.']:[]),
+    ...(quest==='straight'?['‘기울기’에서 손전등을 위아래로 끌거나 잡고 Shift+Q/E로 빛을 올리고 내려요.']:[]),
+    ...(quest==='refraction'?['광원은 수조 앞면에서 같은 높이로 비춰요. 방향을 바꾸면 수조를 넘어 반대편으로 옮겨요.']:[]),
+    ...(quest==='lens'?['기구는 레일을 따라 움직여요. 잡은 채 둘째 손가락을 좌우로 움직여 조금씩 밀거나 Q/E, Shift+휠로 0.5 cm씩 옮겨요.']:[]),
     ...details];
   const save=next=>change(current=>({...next,tools:current?.tools}));
-  return <Matter3DShell {...{value,mountName,loadRuntime,logItems}} change={save} showLiveReading={strata?false:'below'}
-    research={strata?{steps:goals[quest].map((l,i)=>[l,!!state.entries[i]]),close:'가까이 보기'}:undefined}
+  return <Matter3DShell {...{value,mountName,loadRuntime,logItems}} change={save} research={{steps:goals[quest].map((l,i)=>[l,!!state.entries[i]]),close:'가까이 보기'}}
     resetLabel="기구·기록 초기화"
     ariaLabel={title+' 3D 실험대'} loadingText="실험 기구를 준비하고 있어요…"
     defaultHint={guide} guideItems={[guide,...(strata ? [...(deposition ? depositionGuide : details),'기구를 잡고 Q/E, Shift+휠 또는 둘째 손가락을 위아래로 움직여 높이를 조절해요. 컵은 휠이나 둘째 손가락 좌우로 기울여요. Esc 또는 화면 밖에서 놓으면 이번 동작을 취소해요.'] : lightGuide)]}
     toolbar={controls=><div className={strata ? 'story-controls-row strata-toolbar' : 'story-controls-row'}>
       <button type="button" onClick={()=>controls.current?.eyeLevel()}>눈높이에서 보기</button>
       {(deposition || !strata) && <button type="button" onClick={()=>controls.current?.overhead()}>위에서 보기</button>}
+      {!strata && <button type="button" aria-pressed={state.powered}
+        onClick={()=>controls.current?.togglePower()}>광원 {state.powered?'켜짐':'꺼짐'}</button>}
       {!strata && quest!=='lens' && <LightTools key={quest} {...{quest,controls}}/>}
       {deposition && <div className="strata-time" role="group" aria-label="가라앉는 과정 보기">
         <label>모래 밀도 <select value={state.sandDensity} disabled={state.remaining[1]!==capacity}

@@ -1,3 +1,5 @@
+import { liveInstrument } from './benchTools.js';
+import { makeOpticalKit } from './g5OpticalKit.js';
 import { experimentLoop, moving } from './experimentLoop.js';
 import { sweepGrip } from './gripSweep.js';
 import * as THREE from 'three';
@@ -10,9 +12,12 @@ import { createPhysicsBenchWorld, bindSafePointerController, syncMeshFromBody,
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const floorY = .078;
+const railX=(id,x)=>id==='Screen'?s.clamp(x,.086,1.229):s.clamp(x,-1.195,-.235);
 const lensScreen = {hx:.021,hy:.265,hz:.27,y:.425};
 const underside=id=>id.startsWith('Gate')?.23:id==='Screen'?.275:id==='Mirror'?.185:id==='Target'?.11:.089;
 const supportRadius=.026;
+const adjustable=q=>q==='straight' || q==='visibility' || q==='reflection';
+const minHeight=id=>floorY+(id==='Block'?.242:Math.max(.11,underside(id)+.006));
 const bounds = {xMin:-1.46,xMax:1.46,zMin:-.73,zMax:.73};
 const rad = Math.PI/180;
 const up = v(0,1,0);
@@ -136,6 +141,10 @@ export async function createLightApparatus(q,options={}) {
       if (entry!=null) result.observation={index:entry,text};
       return result;
     }
+    if(!state.powered){
+      result.off=true;
+      return finish('광원 꺼짐 · 기구를 배치하고 광원을 켜 보세요.');
+    }
     if (q==='visibility') {
       const {origin,dir}=emitter('Lamp');
       const behind=cast(origin,dir,[['Sample',sample],...walls]);
@@ -204,21 +213,21 @@ export async function createLightApparatus(q,options={}) {
         }
       }
       segment('incident',origin,hit?.point??boundary(origin,dir));
+      result.gates=[0,1,2].map(i=>{
+        const p=pos('Gate'+i);
+        return [-.0215,.0215].every(dx=>{
+          const t=(p.x+dx-origin.x)/dir.x;
+          return t>0 && t<(hit?.distance??Infinity) &&
+            Math.abs(origin.y+t*dir.y-p.y)<.04 && Math.abs(origin.z+t*dir.z-p.z)<.041;
+        });
+      });
       if (hit) spot(hit,1,.009);
       if (hit?.id==='Support') return finish('빛이 받침대에서 멈췄어요');
       if (hit?.id.startsWith('Gate')) return finish((Number(hit.id.at(-1))+1)+'번 구멍판에서 멈췄어요');
-      const skipped=[0,1,2].find(i=>{
-        const p=pos('Gate'+i);
-        // Both faces of the 43 mm thick gate must be crossed inside its 80 × 82 mm opening.
-        return [-.0215,.0215].some(dx=>{
-          const t=(p.x+dx-origin.x)/dir.x;
-          return !(t>0 && t<(hit?.distance??Infinity) && Math.abs(origin.y+t*dir.y-p.y)<.04 &&
-            Math.abs(origin.z+t*dir.z-p.z)<.041);
-        });
-      });
-      if (!hit) return finish(skipped==null?'세 구멍은 통과했어요. 스크린을 옮겨 보세요':'빛이 스크린을 빗나갔어요');
+      const skipped=result.gates.indexOf(false);
+      if (!hit) return finish(skipped<0?'세 구멍은 통과했어요. 스크린을 옮겨 보세요':'빛이 스크린을 빗나갔어요');
       if (Math.abs(hit.normal.x)<.99) return finish('빛이 스크린 옆면에 닿았어요');
-      if (skipped!=null) return finish('스크린에 닿았지만 '+(skipped+1)+'번 구멍을 지나지 않았어요');
+      if (skipped>=0) return finish('스크린에 닿았지만 '+(skipped+1)+'번 구멍을 지나지 않았어요');
       return finish('세 구멍을 지나 스크린에 닿았어요',0);
     }
     if (q==='reflection') {
@@ -324,7 +333,7 @@ export async function createLightApparatus(q,options={}) {
     return finish(mode+' · 거리 '+(100*result.distance).toFixed(1)+' cm · 반지름 '+(100*result.spotRadius).toFixed(1)+' cm',
       result.focused?0:null);
   }
-  function publish(index,text) {
+  function publish(index,text,measured=false) {
     const entries=[...state.saved.entries];
     if (index!=null) entries[index]=text;
     const poses={};
@@ -341,7 +350,13 @@ export async function createLightApparatus(q,options={}) {
       legacy.rereadWater=state.saved.rereadWater;
       if (index!=null) legacy.trials[index]=state.optics.trial;
     }
-    state.saved={...s.record(q,{...legacy,entries}),poses,translucent,diffuse,medium,underwater,concave};
+    const {powered}=state;
+    let recent=state.saved.recent;
+    if(measured && powered && !transfer.length){
+      const reading=s.opticalReading(q,state.optics);
+      recent=[reading,...recent].slice(0,4);
+    }
+    state.saved={...s.record(q,{...legacy,entries,recent,powered}),poses,translucent,diffuse,medium,underwater,concave};
     options.onChange?.(state.saved);
   }
   function observe() {
@@ -350,7 +365,7 @@ export async function createLightApparatus(q,options={}) {
   }
   function commit() {
     const obs=state.optics.observation;
-    publish(obs?.index,obs?.text);
+    publish(obs?.index,obs?.text,true);
   }
   // A quick flick can end before the first physics tick. Finish the pull
   // against the real colliders, then read the resting beam, never its sweep.
@@ -372,7 +387,7 @@ export async function createLightApparatus(q,options={}) {
   function reset(saved,rollback=false) {
     target=pending=null;
     transfer=[];
-    state={saved:s.record(q,saved),held:null,translucent:saved?.translucent===true,
+    state={saved:s.record(q,saved),powered:saved?.powered!==false,held:null,translucent:saved?.translucent===true,
       diffuse:saved?.diffuse===true,concave:saved?.concave===true,underwater:q==='refraction' && saved?.underwater===true,
       medium:[0,1,2].includes(saved?.medium)?saved.medium:0};
     for (const [id,item] of Object.entries(items)) {
@@ -388,7 +403,7 @@ export async function createLightApparatus(q,options={}) {
       if (q==='straight' && id.startsWith('Gate')) home.x=item.home.x;
       if (q==='lens') {
         // Older saves could leave either carriage off the rail or beyond the lens.
-        home.set(id==='Screen'?s.clamp(home.x,.086,1.229):s.clamp(home.x,-1.195,-.235),item.home.y,0);
+        home.set(railX(id,home.x),item.home.y,0);
       }
       item.yaw=item.directional && Number.isFinite(p?.yaw)?p.yaw:item.initialYaw;
       item.pitch=item.directional && Number.isFinite(p?.pitch)?p.pitch:0;
@@ -418,12 +433,12 @@ export async function createLightApparatus(q,options={}) {
     target=physics.clampToBounds(point,.03);
     const id=state.held;
     if (q==='straight' && id.startsWith('Gate')) target.x=items[id].home.x;
-    if (q==='straight') target.y=s.clamp(target.y,id.startsWith('Gate')?floorY+.232:floorY+.11,.94);
+    if (q==='straight' || options.directGrip && adjustable(q)) target.y=s.clamp(target.y,minHeight(id),.94);
     if (q==='refraction') {
       target.z=state.underwater?s.clamp(target.z,-.63,-.005):Math.max(.005,target.z);
       if (state.underwater) target.x=s.clamp(target.x,-.735,.735);
     }
-    if (q==='lens') { target.y=items[id].home.y; target.z=0; }
+    if (q==='lens') { target.x=railX(id,target.x); target.y=items[id].home.y; target.z=0; }
     if(options.directGrip) {
       // Clear the bench rail with the barrel during a lateral transfer.
       // The support still collides with the rail and the solver seats it again.
@@ -464,16 +479,19 @@ export async function createLightApparatus(q,options={}) {
     if (key==='medium') state.medium=(state.medium+1)%s.media.length;
     else state[key]=!state[key];
     observe();
-    if (key==='medium') publish();
+    if (key==='medium') publish(undefined,undefined,true);
     else commit();
   }
   function step(dt=STEP) {
     physics.stepFixed(dt,()=>{
       if (pending) {
-        const {id}=pending, body=items[id].body;
+        const {id,freeObservation}=pending, body=items[id].body;
         pending.ticks++;
         if (target && (pos(id).distanceTo(target)<.001 || pending.ticks>=60 ||
             (pending.ticks>=6 && v().copy(body.linvel()).length()<.002))) {
+          // The last fraction of a millimetre is visible on the optical
+          // bench. Seat the carriage on its mark only within the clear rail.
+          if(q==='lens' && pos(id).distanceTo(target)<.001)body.setTranslation(target,true);
           physics.pullBodyToward(body,null);
           body.setLinvel(v(),true);
           target=null;
@@ -494,8 +512,8 @@ export async function createLightApparatus(q,options={}) {
               }
             }
             observe();
-            if (still) commit();
-            else publish();
+            if (still && !freeObservation) commit();
+            else publish(undefined,undefined,still);
           }
         }
       }
@@ -506,7 +524,7 @@ export async function createLightApparatus(q,options={}) {
           item.body.setAngvel(v(error.x,error.y,error.z).multiplyScalar(26).clampLength(0,5),true);
         }
         if ((state.held??pending?.id)===id && target) {
-          if (q==='straight') item.extension=Math.max(.10,Math.min(pos(id).y,target.y)-floorY);
+          if (q==='straight' || options.directGrip && item.foot && adjustable(q)) item.extension=Math.max(.10,Math.min(pos(id).y,target.y)-floorY);
           physics.pullBodyToward(item.body,target);
         }
         adjustFoot(item);
@@ -516,7 +534,12 @@ export async function createLightApparatus(q,options={}) {
         physics.pullBodyToward(items.Laser.body,goal);
         if (pos('Laser').distanceTo(goal)<.006) {
           transfer.shift();
-          if (!transfer.length) {physics.pullBodyToward(items.Laser.body,null);publish();}
+          if (!transfer.length) {
+            // The fixture may still be falling into place. Log the final ray
+            // once it rests, separately from a pupil's two water trials.
+            physics.pullBodyToward(items.Laser.body,null);
+            pending={id:'Laser',ticks:0,freeObservation:true};
+          }
         }
       }
     });
@@ -525,15 +548,31 @@ export async function createLightApparatus(q,options={}) {
   }
   reset(options.initialValue);
   return {physics,items,busy:()=>pending || transfer.length,get state(){return state;},step,trace,grab,move,release,aim,rotate,reset,
-    toggleBlocker:()=>changeMode('translucent'),toggleSurface:()=>changeMode('diffuse'),
+    togglePower:()=>changeMode('powered'),toggleBlocker:()=>changeMode('translucent'),toggleSurface:()=>changeMode('diffuse'),
     cycleMedium:()=>changeMode('medium'),toggleSide:flipSide,toggleLens:()=>changeMode('concave'),
     dispose:physics.dispose};
+}
+
+// Build only this station's presets. Every close-up follows its own
+// instrument after it moves and faces the receiving side of the surface.
+export function opticalViews(q,meshes,light,point=v(0,.30,0)){
+  const source=meshes[light].position;
+  return {
+    visibility:()=>[[0,.28,.54,...source],[.38,.36,.83,.845,.305,-.015],[2.24,.217,1.25,...eye]],
+    straight:()=>[[-.67,.45,1.04,-.55,meshes.Gate0.position.y,0],[-.68,.56,1.13,.22,.46,0],
+      [-1.15,.37,1.24,...meshes.Screen.position]],
+    reflection:()=>[[0,.46,.056,...point],[-2.78,.218,1.08,...meshes.Target.position],[.38,.285,.59,...source]],
+    refraction:()=>[[0,.475,.055,...point],[.436,.493,1.21,.10,.277,-.23],[.158,.316,.58,...source]],
+    lens:()=>[[-.73,.345,1.09,0,.42,0],[-1.05,.334,1.29,meshes.Screen.position.x,.42,0],
+      [0,.524,.30,.60,.207,.174]]
+  }[q]();
 }
 
 async function mount(canvas,q,options={}) {
   const model=(await new GLTFLoader().loadAsync('/models/g5-light-'+q+'.glb')).scene;
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(v(-1.5,0,-.74),v(1.5,.88,.74)),
-    {direction:v(q==='reflection' ? .65 : -2.2,5,6.7),padding:1.04,minPolar:.001});
+    {direction:v(q==='reflection' ? .65 : -2.2,5,6.7),padding:1.04,minPolar:.001,minZoom:.132,maxPolar:1.57,
+      minAzimuth:-Math.PI,maxAzimuth:Math.PI,station:true,boardY:1.03});
   bench.scene.add(model);
   const lab=await createLightApparatus(q,{...options,directGrip:true});
   const bag=createResourceBag(),effects=new THREE.Group();
@@ -555,6 +594,8 @@ async function mount(canvas,q,options={}) {
     // The fixed protractor marks cannot measure angles at a moving hit point.
     for (let i=1;i<=35;i++) node('Detail'+i).visible=false;
   }
+  const readout=liveInstrument(canvas);
+  const kit=await makeOpticalKit({q,node,bench,effects,eye,bag,lab});
   const supportGeo=bag.track(new THREE.CylinderGeometry(1,1,1,12));
   const supportMat=bag.track(new THREE.MeshStandardMaterial({color:0x626e74,metalness:.3,roughness:.55}));
   for (const [id,item] of Object.entries(lab.items)) {
@@ -565,6 +606,7 @@ async function mount(canvas,q,options={}) {
       effects.add(supports[id]);
     }
   }
+  kit.switch.traverse(m=>{if(m.isMesh)m.userData.part='Power';});
   let concaveGlass;
   if (q==='lens') {
     const post=node('Detail9');
@@ -596,7 +638,7 @@ async function mount(canvas,q,options={}) {
     effects.add(concaveGlass);
   }
   const [title,guide,labels]=s.lessons[q];
-  const board=bench.createWallBoard(0,1.03,-1.33,2.55,.48);
+  const board=bench.createWallBoard(0,1.03,-1.33,3.2,.69);
   function pool(geometry,count) {
     bag.track(geometry);
     return Array.from({length:count},()=>{
@@ -625,34 +667,6 @@ async function mount(canvas,q,options={}) {
     effects.add(arc);
     return arc;
   }):[];
-  let observer;
-  if (q==='visibility') {
-    const icon=document.createElement('canvas');
-    icon.width=128;
-    icon.height=84;
-    const ctx=icon.getContext('2d');
-    ctx.beginPath();
-    ctx.moveTo(5,42);
-    ctx.quadraticCurveTo(64,-27,123,42);
-    ctx.quadraticCurveTo(64,111,5,42);
-    ctx.fillStyle='#ffffff';
-    ctx.fill();
-    ctx.lineWidth=7;
-    ctx.strokeStyle='#17364b';
-    ctx.stroke();
-    for (const [radius,color] of [[26,'#42d3c4'],[14,'#12354b']]) {
-      ctx.beginPath();
-      ctx.arc(64,42,radius,0,2*Math.PI);
-      ctx.fillStyle=color;
-      ctx.fill();
-    }
-    const map=bag.track(new THREE.CanvasTexture(icon));
-    map.colorSpace=THREE.SRGBColorSpace;
-    observer=new THREE.Sprite(bag.track(new THREE.SpriteMaterial({map,depthWrite:false})));
-    observer.position.copy(eye);
-    observer.scale.set(.20,.20*84/128,1);
-    effects.add(observer);
-  }
   const normalGeometry=bag.track(new THREE.BufferGeometry().setFromPoints([v(0,0,-.26),v(0,0,.26)]));
   const normal=new THREE.Line(normalGeometry,bag.track(new THREE.LineDashedMaterial({
     color:0xffdb53,dashSize:.032,gapSize:.018})));
@@ -680,6 +694,7 @@ async function mount(canvas,q,options={}) {
   for (const mesh of [sample,liquid].filter(Boolean)) mesh.material=mesh.material.clone();
   trackModelResources();
   function renderOptics(o) {
+    kit.view(o,meshes,supports);
     if (concaveGlass) {
       concaveGlass.visible=lab.state.concave;
       node('Detail8').visible=!lab.state.concave;
@@ -744,12 +759,11 @@ async function mount(canvas,q,options={}) {
     });
     if (sample) {
       // Illuminate the local facet, without making the whole stone emissive.
-      sample.material.color.setHex(0x5c4530);
+      sample.material.color.setHex(0xb88050);
       sample.material.emissiveIntensity=0;
       litFacet.intensity=.18*o.sampleIntensity;
       const onStone=o.spots.find(p=>p.id==='Sample');
       if (onStone) litFacet.position.copy(onStone.point).addScaledVector(onStone.normal,.05);
-      observer.material.color.setHex(o.eyeIntensity>0?0xffffff:0xabb8c8);
       const block=meshes.Block.material;
       block.transparent=lab.state.translucent;
       block.opacity=lab.state.translucent ? .62 : 1;
@@ -767,7 +781,32 @@ async function mount(canvas,q,options={}) {
       mirror.opacity=lab.state.diffuse?1:mirrorOpacity;
     }
   }
-  let drag=null,previous,reading,mode='move',showMode;
+  let drag=null,previous,reading,mode='move',showMode,viewIndex=0,restored,complete;
+  const names={visibility:'물체와 가림판을 비교했어요. 빛이 눈까지 닿는 경로를 설명해요.',
+    straight:'세 구멍을 지난 빛이 스크린에 닿았어요. 판을 움직여 다시 비교할 수 있어요.',
+    reflection:'반사점을 맞췄어요. 법선 양쪽의 입사각과 반사각을 비교하세요.',
+    refraction:'두 각도를 기록했어요. 물속에서 꺾인 각도를 비교하세요.',
+    lens:'볼록 렌즈의 초점을 기록했어요. 받이판을 더 멀리 움직여 빛의 퍼짐도 살펴보세요.'};
+  function guideForState(){
+    const {saved,powered}=lab.state;
+    if(!powered)return '광원이 꺼져 있어요. 기구를 옮기고 광원 위 스위치를 눌러 켜세요.';
+    if(q==='refraction' && (lab.state.medium!==0 || lab.state.underwater))
+      return '자유 관찰 중이에요. 최근 관찰에 빛길을 남겨요. 목표를 기록할 때는 공기에서 물로 비추세요.';
+    if(saved.ready && !lab.state.optics.observation && q!=='visibility'){
+      const now=lab.state.optics.message;
+      return '목표 기록은 보관했어요. 지금은 '+now;
+    }
+    if(saved.ready)return names[q];
+    if(q==='visibility'){
+      if(saved.entries[1])return '빛을 막은 기록이 있어요. 가림판을 옆으로 옮겨 반사광이 눈까지 닿게 해요.';
+      if(saved.entries[0])return '눈까지 닿았어요. 불투명판으로 빛이 가는 길을 가려 보세요.';
+    }
+    if(q==='refraction'){
+      if(saved.entries[1])return '큰 입사각을 기록했어요. 공기에서 물로 10~30°로도 비춰요.';
+      if(saved.entries[0])return '작은 입사각을 기록했어요. 공기에서 물로 40~65°로도 비춰요.';
+    }
+    return guide;
+  }
   const modeHints={
     move:guide,
     turn:'광원'+(q==='reflection'?'이나 거울':'')+'을 잡고 좌우로 끌어 돌려요. 다른 기구는 끌어 옮길 수 있어요.',
@@ -778,11 +817,12 @@ async function mount(canvas,q,options={}) {
     mode=next;
     showMode=notify;
     notify?.(mode);
-    options.onHint?.(modeHints[mode]);
+    options.onHint?.(mode==='move'?guideForState():modeHints[mode]);
   }
   const plane=new THREE.Plane(),hit=v();
   const unbind=bindSafePointerController(canvas,bench.cameraRig,targets,{
-    onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id),
+    rollback:true,
+    onHandMode:options.onHandMode,onHover:id=>bench.setHighlights(highlights,id==='Power'?kit.source:id),
     // Edge-on plates can be only a few pixels wide. Prefer every real hit,
     // then allow touch near the closest projected center, even in a hole.
     pickMiss(ray,e) {
@@ -800,7 +840,10 @@ async function mount(canvas,q,options={}) {
       return nearest;
     },
     onItemDown({part,point},ray) {
+      const toggle=part==='Power';
+      if(toggle)part=kit.source;
       if (!lab.grab(part)) return {mode:'orbit',cursor:'orbit'};
+      options.onHint?.(mode==='move'?guideForState():modeHints[mode]);
       const origin=v().copy(lab.items[part].body.translation());
       // Looking edge-on along a gate plane makes ray/plane dragging singular.
       // From above move depth only, and from the side move height only.
@@ -808,11 +851,15 @@ async function mount(canvas,q,options={}) {
       const d=ray.ray.direction;
       const axis=!gate?'table':Math.abs(d.y)>.91?'depth':Math.abs(d.x)<.16?'height':'gate';
       plane.setFromNormalAndCoplanarPoint(axis==='gate'?v(1):up,point);
-      drag={part,mode,axis,offset:origin.clone().sub(point),target:origin};
+      drag={part,mode,axis,offset:origin.clone().sub(point),target:origin,toggle,travel:0};
     },
     onItemMove(ray,e,dx,dy) {
       if (!drag) return;
-      if (q==='straight' && (e.altKey || drag.mode==='height' || drag.axis==='height')) drag.target.y-=dy*.003;
+      drag.travel+=Math.hypot(dx,dy);
+      if(drag.toggle && drag.travel<4)return;
+      drag.toggle=false;
+      if (adjustable(q) && (e.altKey || drag.mode==='height' || drag.axis==='height' && drag.mode==='move'))
+        drag.target.y=s.clamp(drag.target.y-dy*.003,minHeight(drag.part),.94);
       else if (drag.mode==='turn' && lab.items[drag.part].directional) return lab.rotate(drag.part,-dx*.25*rad);
       else if (drag.mode==='pitch' && drag.part==='Lamp') return lab.rotate('Lamp',0,-dy*.10*rad);
       else if (ray.ray.intersectPlane(plane,hit)) {
@@ -822,12 +869,38 @@ async function mount(canvas,q,options={}) {
       }
       lab.move(drag.target);
     },
+    onItemAdjust(dx,dy){
+      if(!drag)return;
+      drag.toggle=false;
+      if(lab.items[drag.part].directional)lab.rotate(drag.part,-dx*.25*rad);
+      if(q==='lens'){
+        drag.target.x+=dx*.001;
+        lab.move(drag.target);
+      }else if(adjustable(q)){
+        drag.target.y=s.clamp(drag.target.y-dy*.003,minHeight(drag.part),.94);
+        lab.move(drag.target);
+      }
+    },
     onTilt(sign,e) {
       if (!drag) return;
+      drag.toggle=false;
+      if(q==='lens'){
+        drag.target.x+=sign*.005;
+        lab.move(drag.target);
+        return;
+      }
       const pitch=q==='straight' && e.shiftKey && e.type==='keydown';
       lab.rotate(drag.part,pitch?0:sign*4*rad,pitch?sign*2*rad:0);
     },
-    onItemUp(cancelled){drag=null;lab.release(!cancelled);bench.showHand(null);},
+    onItemUp(cancelled){
+      const toggle=drag?.toggle;
+      drag=null;
+      lab.release(!cancelled && !toggle);
+      if(!cancelled && toggle)lab.togglePower();
+      bench.showHand(null);
+      bench.setHighlights(highlights,null);
+      if(cancelled)options.onHint?.('이번 조작을 취소했어요. '+guideForState());
+    },
   });
   function animate(now) {
     const o=lab.step((now-(previous??now))/1000);
@@ -837,7 +910,7 @@ async function mount(canvas,q,options={}) {
       syncMeshFromBody(mesh,item.body);
       if (supports[id]) {
         const bottom=underside(id);
-        const h=Math.max(.001,(q==='straight'?mesh.position.y-floorY:item.extension)-bottom);
+        const h=Math.max(.001,(adjustable(q)?mesh.position.y-floorY:item.extension)-bottom);
         supports[id].position.copy(mesh.position);
         supports[id].position.y-=bottom+h/2;
         supports[id].scale.set(supportRadius,h,supportRadius);
@@ -845,9 +918,16 @@ async function mount(canvas,q,options={}) {
     }
     renderOptics(o);
     const held=lab.state.held;
-    const height=q==='straight' && held ? '높이 '+((meshes[held].position.y-floorY)*100).toFixed(1)+' cm · ' : '';
-    const live=height+o.message+(held && o.observation?' · 놓으면 기록해요':'');
-    if (reading!==live) options.onLiveReading?.(reading=live);
+    const height=adjustable(q) && held ? '높이 '+((meshes[held].position.y-floorY)*100).toFixed(1)+' cm · ' : '';
+    const live=height+s.opticalReading(q,o)+(held && o.observation?' · 놓으면 기록해요':'');
+    if (reading!==live) readout(reading=live);
+    // Position, material or direction can change with identical mission progress.
+    // A cancelled gesture keeps the previous snapshot and its cancellation hint.
+    const status=lab.state.saved;
+    if(!restored || status!==complete){
+      options.onHint?.(guideForState());
+      restored=true;complete=status;
+    }
     if (lab.state.held) {
       const p=meshes[lab.state.held].position;
       bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
@@ -860,8 +940,8 @@ async function mount(canvas,q,options={}) {
   return experimentLoop(bench,animate,()=>drag || moving(lab.physics.world) || lab.busy(),
     ()=>{previous=undefined;},{
     setDragMode,
-    toggleBlocker:lab.toggleBlocker,toggleSurface:lab.toggleSurface,cycleMedium:lab.cycleMedium,
-    toggleSide:lab.toggleSide,toggleLens:lab.toggleLens,
+    ...Object.fromEntries(['togglePower','toggleBlocker','toggleSurface','cycleMedium','toggleSide','toggleLens']
+      .map(name=>[name,()=>{unbind.cancel();lab[name]();}])),
     eyeLevel(){bench.cameraRig.setView({azimuth:q==='reflection' ? .35 : -.45,polar:1.47,distanceRatio:.85,targetWorld:{x:0,y:.34,z:0}});},
     overhead(){
       bench.cameraRig.reset();
@@ -869,8 +949,13 @@ async function mount(canvas,q,options={}) {
       const distance=.30+Math.max(1.6/aspect,1.04)/Math.tan(fov*rad/2);
       bench.cameraRig.setView({azimuth:0,polar:.001,distance,targetWorld:{x:0,y:.30,z:-.18}});
     },
-    resetCamera:bench.cameraRig.reset,
-    resetApparatus(){drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);setDragMode('move');},
+    closeView(){
+      const views=opticalViews(q,meshes,kit.source,lab.state.optics.normal?.point);
+      const [azimuth,distanceRatio,polar,x,y,z]=views[viewIndex++%views.length];
+      bench.cameraRig.setView({azimuth,distanceRatio,polar,targetWorld:{x,y,z}});
+    },
+    resetCamera(){viewIndex=0;bench.cameraRig.reset();},
+    resetApparatus(){unbind.cancel();viewIndex=0;restored=false;drag=null;lab.reset();bench.showHand(null);bench.setHighlights(highlights,null);setDragMode('move');},
     dispose(){unbind();effects.removeFromParent();model.removeFromParent();bag.dispose();lab.dispose();bench.dispose();},
   });
 }

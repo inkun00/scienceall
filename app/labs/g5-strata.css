@@ -81,3 +81,13 @@
 }
 .strata-fossil select:disabled { opacity: 1; border-color: #bccfc8; background: #eaf1ee; }
 .strata-fossil span { color: #8a3910; }
+.optical-records {
+  display: grid;
+  gap: .4rem;
+  padding-left: 1.2rem;
+  margin: .1rem 0;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
