@@ -143,3 +143,30 @@ test('five registered 3D quests have complete model hierarchies',()=>{
     }
   }
 });
+
+test('forecasts can precede physical evidence and remain reversible independently',()=>{
+  for(const q of ['climate-records','rising-sea','climate-plan','human-activities','climate-impacts']){
+    let s=record(q);
+    const [id,,zone]=lessons[q].rows[0];
+    if(s.changes) s=climateAction(q,s,{type:'change',id:'Middle',delta:5});
+    if(s.plan) s=climateAction(q,s,{type:'evidence',id:'Bus',evidence:'road'});
+    const pending=climateAction(q,s,{type:'place',id,zone});
+    assert.deepEqual(record(q,JSON.parse(JSON.stringify(pending))),pending);
+    assert.equal(pending.ready,false);
+    assert.equal(pending.entries[id]??pending.pending[id],zone);
+    if(s.gas) {
+      assert.equal(pending.entries[id],undefined);
+      assert.equal(record(q,gasSample(pending,id)).entries[id],zone);
+    }
+    if(s.coastal) {
+      assert.equal(pending.entries[id],undefined);
+      const coastal={...s.coastal,ice:[{at:'rack',grams:40},...s.coastal.ice.slice(1)],seaGrams:30};
+      assert.equal(record(q,{...pending,coastal}).entries[id],zone);
+    }
+    if(s.plan)assert.equal(pending.plan.Bus,'road');
+    if(s.changes)assert.equal(pending.estimates.Middle,5);
+    const removed=climateAction(q,pending,{type:'place',id,zone:''});
+    assert.equal(removed.entries[id]??removed.pending[id],undefined);
+    if(s.plan)assert.deepEqual(removed.plan,{});
+  }
+});

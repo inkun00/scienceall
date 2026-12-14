@@ -1257,3 +1257,28 @@ Chrome에서 73개 활동 모두 초기 안정화 후 540ms 동안 추가 렌더
 |air-powered-device|무거운 짐 5.4 cm, 가벼운 짐 8.0 cm. 밀폐 먼저 성공한 뒤 열면 0 cm, 현재 강조 해제와 과거 성공 동시 확인. 열린 채 누른 뒤 밀폐해도 0 cm, 흡기 후 재작동, 2/2.|
 
 빌드 및 ac2-test.log 75/75 통과. SSR은 grade4-direct와 같은 독립 설정, 기존 검사·제한 시간 유지. root-ac2t·edge·cancel·vent.log에서 5개 터치 및 PC 정상·취소·초기화·복원 확인. 처음 root-ac2.log에서 빈 페이지 전환 시 체험 모드가 풀려 제출 대기 만료. acWin.mjs는 해당 활동으로 들어간 후 체험 표시를 확인하고, 필요한 경우 화면에서 체험을 선택. root-ac2win.log 5개 결과 각각 once true, 5/5 복원. root-ac2drag 및 dragt의 35단계 실제 드래그에서 5개 모두 중앙 17ms, p95 PC 17ms, 390px 모사 터치 33~49ms, 정지 1150ms 렌더 0, 가로 넘침 0. 휠 입력 간격은 각 33ms 중앙값. 실제 휴대폰·실물 정밀 교정은 별도. 독립 근거는 sv-ac2*, lab-ac2*, freedom-ac2*, gd-ac2* 및 review-ac2.md. 다음 16 g4-2-climate-change.
+
+### 16 · 4-2 기후변화와 우리 생활 · ad1 보완 필요
+
+- 기준과 구현. [기상청 인천 112](https://data.kma.go.kr/resources/normals/pdf_data/korea_pdf_0106_v2.pdf#page=1045), [백엽통·온도계](https://weather.metoffice.gov.uk/guides/observations/how-we-measure-temperature), [CO₂ 탐침](https://www.vernier.com/manuals/co2-bta/), [배출 예시](https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle), [NOAA 배경 농도](https://www.climate.gov/news-features/understanding-climate/climate-change-atmospheric-carbon-dioxide), [JPL 얼음 비교](https://www.jpl.nasa.gov/edu/resources/lesson-plan/melting-ice-experiment/), [해수면 모의실험](https://vesl.jpl.nasa.gov/ice-sheets/), [EPA 지붕과 열](https://www.epa.gov/heatislands/using-cool-roofs-reduce-heat-islands), [농업·생태계](https://toolkit.climate.gov/agriculture-and-ecosystems), [기후 대응](https://science.nasa.gov/climate-change/adaptation-mitigation/), 계획서의 Labster 공개 화면 대조. 관측값은 인천 10년 평균 기온. 마을·기기는 교육용 축소 모형. 마을의 공기 세 구역 각 5000 m³, 바깥 420 ppm, 20℃·101.3 kPa, 화면 1.4초/모형 1분, 교환·혼합 및 차량 한 대당 91.45 g/분 CO₂는 가정. 1.2초는 탐침 입력 확인. 수조 단면은 유효 10 cm², 컵 35 cm², 0°C 민물 얼음 334 J/g, 유효 열 0~15W/개·120배, 배수 지연 포함. 지붕·마을 비용·주민은 가상 시나리오. 지붕 32°C 시작, 평형 56/36°C 및 시정수 20분을 가정하고 변경 시점마다 지수 해를 연속 적용.
+- ad1 `730b9e1450fe98aadedfc98c1aa4247c673fb700` 트리 동일. 관측소·3D 주차장과 탐침·얼음 3개 자유 교환·그늘막의 가열 중 조작과 정지·마을 주민과 동전, 예상과 실제 확인을 분리. PC·320 터치 5개 증거와 PC 체험 보상 각 1회 5/5 복원. 빌드, 관련 53/53, 취소·복귀·초기화 각각 5/5. root-ad1{,t,edge2,edgeT,zero}.log. 5193 dev 응답 지연으로 첫 edge 중단, 5387 운영 빌드로 재검사. 해당 개발 서버 재시작은 자동 승인 검토에서 정책 차단되어 실행하지 않음.
+- 과학 4/5 충족, rising-sea 미충족. Labster와 총괄 각각 climate-impacts 충족, 나머지 4개 미충족. 자유도 5/5 충족. sv-ad1*, lab-ad1*, gd-ad1*, freedom-ad1*와 주 검사에서 재현. climate-records 백엽통 개방 후 열기 표시와 가림, human-activities 항목명이 포트에 가림, rising-sea 컵만 설치·0W·소진 후 녹거나 흐른다는 잘못된 설명, climate-plan 버스 창 가림·3/3 복귀 때 첫 안내. ad2에서 같은 경로 재검사 필요.
+
+### 16 · ad2 독립 재검사
+
+- `92f7a2083c5594358bb945ca5eb01f0cad9b8d71` 검사 전후 일치. 백엽통 상단 표지와 여닫기 상태, 측정 포트 별도 옆 이름판, 버스 모형·카드 창·출입문과 지붕·거울, 완료·진행 복귀, 실시간 가열·배수·소진 안내 수정. 빌드·관련 54/54. root-ad2*.log로 PC 5/5 보상 각 1회, 320×568 터치 5/5 완료 복원, 예측·회수·초기화 PC 5/5, 0W와 컵만 6W 구분. 계기 조작 35프레임 중앙 17 ms·대기 0.
+- 과학 5/5 충족, Labster 5/5 충족, 자유도 5/5 충족, 총괄 4/5 충족. 총괄에서 rising-sea 추가 미충족 발견. root-ad2.log drained 및 rising-sea-0에 잔류량이 있는 동안 ‘흐르는 중 0.0 mL’, 유입량 140.0 mL와 수위 13.9 cm가 나란히 표시. 유입량과 수위 반올림 불일치, 극소량 표시를 ad3에서 수정하고 같은 경로 확인. 근거 sv-ad2*, lab-ad2*, freedom-ad2*, gd-ad2*.
+
+### 16 · ad3 기후변화와 우리 생활 5개 충족 · 76/149, 16/32단원
+
+과학 검증 5/5, Labster 5/5, 자유도 5/5, 총괄 5/5 충족. 최종 트리 `9a1346a2163a3be8266de0532c44e3e3cc3b172a` 직접 일치. 수조 계기·전광판·조사 기록의 유입량을 0.1 mL 해상도로 통일하고 이를 수위에 환산. 실제 접촉 전에는 문턱값 미만을 표시. 잔류량 0과 0.1 mL 미만 구분.
+
+|활동|최종 실조작 결과|
+|---|---|
+|climate-records|백엽통 문 여닫기·표지, 두 차이 선입력·역순, 12.2→12.7→12.6 °C 및 처음 대비 +0.4, 4/4 복원.|
+|human-activities|차량 1·2·4대별 429·435·447 ppm, 4대일 때 숲 425·발전소 443 ppm 모형값. 지점명과 포트 분리. 탐침 취소·대기·재측정, 5/5.|
+|rising-sea|침수 예상 후 교차 이동, 7 cm 미만 1/3, 닿는 순간 2/3, 언덕까지 3/3. 컵만 0·6W와 15W 동시 가열. 3.8초 배수 후 수조 140.0 mL·14.0 cm, 흐르는 중 0.1 mL 미만. 완전 배수 및 복귀 뒤 흐르는 물 없음. 컵 4.0 cm 유지. 직접 14,001건, 과학 독립 140,001건, Labster 표시 변화 126건 대조.|
+|climate-impacts|지붕 0→75%, 도중 멈춤·재진입·이어서 가열, 변경 시각별 경로와 30분 온도 보존. 8.5분에 바꾼 경우 50.6/40.8 °C. 4/4.|
+|climate-plan|마을 버스와 카드 양쪽 창·문 확인, 주민 의견 예상과 정정, 예산 부족 거절 및 2→5개 환급. 두 안 5개 사용·4개 사용 각 3/3과 완료 문구 복원.|
+
+빌드와 ad3-test.log 55/55. root-ad3.log PC 전 활동 체험 보상 각 once true와 기지 복원. root-ad3t.log 320×568 전 활동 직접 조작·완료 재진입. root-ad3edge, zero 및 sv-ad3*, lab-ad3*, freedom-ad3*, gd-ad3*, review-ad3.md 참고. root-ad3perf·perft.log PC/390 모사 각각 카메라 입력 35프레임 중앙 17 ms, p95 17~19 ms, 가로 넘침·대기 1.15초 렌더 0. 실기기 별도. 다음 17 g5-1-strata.

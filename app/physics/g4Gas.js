@@ -1,8 +1,8 @@
 export const gasLesson = {
   model: 'human-activities', title: '마을의 이산화 탄소 조사',
-  guide: '자동차 1대와 4대일 때 값이 일정해지면 자동차 옆에서 각각 재세요. 발전소와 숲도 조사한 뒤 카드를 나누어 놓으세요.',
+  guide: '도로와 주차장 사이로 차를 옮겨요. 1대와 4대일 때 일정해진 농도와 숲·발전소의 값을 재요. 분류는 먼저 해도 돼요.',
   notes: [
-    '탐침 끝을 파란 곳에 대고 표시가 차면 놓으세요. 탐침은 같은 크기의 공기 속에 이산화 탄소(CO₂)가 얼마나 있는지 보여 줘요.',
+    '파란 곳을 누르거나 탐침 끝을 대고 표시가 차면 놓으세요. 탐침은 같은 크기의 공기 속에 이산화 탄소(CO₂)가 얼마나 있는지 보여 줘요.',
     '세 곳의 공기가 서로 섞이고 마을 밖의 공기도 드나들어요. 숲이 CO₂를 흡수해도 다른 곳에서 흘러와 숲의 농도가 높아질 수 있어요.',
     '카드는 각 활동이 CO₂를 내보내는지, 흡수하는지에 따라 나눠요. 수치와 변화 속도는 비교를 위해 정한 모형값이에요.'
   ],
@@ -11,7 +11,13 @@ export const gasLesson = {
 };
 
 const sites = gasLesson.rows.map(([id]) => id);
-const settings = [1, 4];
+const settings = [1, 2, 3, 4];
+// One normalized increment = 5 ppm in 5,000 m³ of dry air at 20 °C, 101.3 kPa.
+// The 420 ppm boundary, activity levels and exchange times are scenario choices.
+export const gasPPM = value => 420 + 5 * (value - 10);
+export const gasMassRate = rate => rate * 5e-6 * 101300 * 5000 / (8.314462618 * 293.15) * 44.01;
+const count = mask => 1 + [1,2,4].filter(bit => mask & bit).length;
+const validMask = (mask, cars) => Number.isInteger(mask) && mask>=0 && mask<=7 && count(mask)===cars;
 const names = { Car: '자동차 옆', Forest: '숲', Plant: '발전소 옆' };
 export const gasSources = cars => ({ Car: 2 * cars, Plant: 6, Forest: -3 });
 const mean = values => sites.reduce((n, id) => n + values[id], 0) / sites.length;
@@ -46,9 +52,13 @@ export function stepGas(state, seconds) {
 }
 
 export function gasAction(state, action) {
-  const cars = action?.cars;
-  if (!state.gas || !settings.includes(cars) || cars === state.gas.cars) return state;
-  return { ...state, gas: { ...state.gas, cars } };
+  if (!state.gas) return state;
+  const bit = action?.car;
+  const single = [1,2,4].includes(bit);
+  const mask = single ? state.gas.mask ^ bit : (1 << (action?.cars-1)) - 1;
+  const cars = single ? count(mask) : action?.cars;
+  if (!settings.includes(cars) || cars === state.gas.cars) return state;
+  return { ...state, gas: { ...state.gas, cars, mask } };
 }
 
 // Only called on release after the runtime checks tip alignment and dwell.
@@ -78,30 +88,31 @@ export function gasState(saved) {
   if (measured.Car) for (const n of settings) {
     if (g.pair?.[n] === equilibria[n].Car) pair[n] = g.pair[n];
   }
-  return { gas: { cars, air, samples, pair }, measured };
+  const mask = validMask(g?.mask,cars) ? g.mask : (1 << (cars-1)) - 1;
+  return { gas: { cars, air, samples, pair, mask }, measured };
 }
 
-const compared = gas => settings.every(n => gas.pair[n] === equilibria[n].Car);
+const compared = gas => [1,4].every(n => gas.pair[n] === equilibria[n].Car);
 export const gasReady = state => Boolean(state.gas && compared(state.gas) &&
   gasLesson.rows.every(([id,,zone]) => state.measured[id] && state.entries?.[id] === zone));
 
 export function gasReading({ gas }, site) {
-  return names[site] + ' CO₂ 농도 ' + gas.air[site].toFixed(1) + ' (모형 · 차 ' + gas.cars + '대)';
+  return names[site] + ' CO₂ 농도 ' + gasPPM(gas.air[site]).toFixed(1) + ' ppm (모형 · 차 ' + gas.cars + '대)';
 }
 
 export function gasLog({ gas, entries }, id) {
   const sample = gas.samples[id];
   if (!sample) return '측정 전';
-  const reading = '차 ' + sample.cars + '대 · 농도 ' + sample.value.toFixed(1) + (sample.settled ? '' : ' (변화 중)');
+  const reading = '차 ' + sample.cars + '대 · 농도 ' + gasPPM(sample.value).toFixed(1) + ' ppm' + (sample.settled ? '' : ' (변화 중)');
   return reading + ' · ' + (gasLesson.zones[entries[id]] || '분류 전');
 }
 
 export function gasObservation({ gas }) {
   if (!gas || !Object.keys(gas.samples).length) return '';
   if (!compared(gas)) {
-    const n = settings.find(n => gas.pair[n] === undefined);
+    const n = [1,4].find(n => gas.pair[n] === undefined);
     return '차 ' + n + '대일 때 농도가 일정해지면 자동차 옆에서 재세요.';
   }
-  return '자동차 옆 CO₂ 농도는 1대일 때 ' + gas.pair[1].toFixed(1) +
-    ', 4대일 때 ' + gas.pair[4].toFixed(1) + '로 더 높았어요.';
+  return '자동차 옆 CO₂ 농도는 1대일 때 ' + gasPPM(gas.pair[1]).toFixed(1) + ' ppm' +
+    ', 4대일 때 ' + gasPPM(gas.pair[4]).toFixed(1) + ' ppm으로 더 높았어요.';
 }

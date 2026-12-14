@@ -4,9 +4,9 @@ import {
 } from '../physics/g4Plan.js';
 
 export function PlanControls({state, act}) {
-  const {entries, plan} = state;
+  const {entries, plan, drafts} = state;
   return <section aria-label="마을 계획 세우기" style={{flex: '1 1 100%', minWidth: 0, lineHeight: 1.5}}>
-    <div>가상 마을 주민의 말을 읽고 먼저 할 일을 정해요. 카드에 적힌 비용은 활동용이에요.</div>
+    <div>마을 모형을 눌러 주민의 말을 들어 보세요. 이유를 먼저 고르고 카드를 놓아도 돼요. 카드에 적힌 비용은 활동용이에요.</div>
     <div style={{display: 'flex', flexWrap: 'wrap', columnGap: '1em'}}>
       {Object.entries(planReports).map(([key, text]) => <span key={key}>“{text}”</span>)}
     </div>
@@ -29,18 +29,18 @@ export function PlanControls({state, act}) {
               </button>;
             })}
           </div>
-          {rows.filter(([id]) => entries[id]).map(([id]) => {
+          {rows.map(([id]) => {
             const {name, purpose, report} = planCards[id];
             return <div key={id} style={{marginTop: '.5rem'}}>
               <label>{name} 선택 이유
                 <select style={{display: 'block', width: '100%', minHeight: 44, fontSize: '1rem'}}
-                  value={plan[id] ?? ''}
+                  value={plan[id] ?? drafts[id] ?? ''}
                   onChange={event => act({type: 'evidence', id, evidence: event.target.value})}>
                   <option value="" disabled>주민의 말을 골라요</option>
                   {Object.entries(planReports).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
                 </select>
               </label>
-              <div aria-live="polite">{plan[id] && (plan[id] === report
+              <div aria-live="polite">{drafts[id]?'예상 · 카드를 놓아 확인해요.':plan[id] && (plan[id] === report
                 ? purpose : '이 일로 누구를 도울 수 있을까요? 주민의 말을 다시 골라요.')}</div>
             </div>;
           })}

@@ -14,3 +14,19 @@
 .climate-tools select, .climate-tools button { max-width: 100%; min-height: 44px; }
 .climate-tools select { margin: .25rem 0; font-size: 1rem; }
 .climate-tools :focus-visible { outline: 3px solid #136a9e; outline-offset: 2px; }
+
+.climate-tools button {
+  border-radius: .65rem;
+  background: #173f53;
+  color: white;
+  border: 1px solid #315568;
+  padding: .5rem .85rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+.climate-tools button:disabled { opacity: .66; cursor: default; }
+.climate-tools button[aria-pressed=true] { color: #14293b; background: #ffcf76; }
+.climate-tools input, .climate-tools select { min-width: 0; max-width: 100%; }
+.climate-tools select { border: 1px solid #588395; border-radius: .5rem; color: #0f3444; background: white; }
+.climate-tools details, .climate-tools fieldset { color: #183946; }
+.climate-tools > section { min-width: 0; }

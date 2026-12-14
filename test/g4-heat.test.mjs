@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heatAction, heatObservation, heatReading, heatReady, heatState, stepHeat } from '../app/physics/g4Heat.js';
+import { heatTemperatures, heatAction, heatObservation, heatReading, heatReady, heatState, stepHeat } from '../app/physics/g4Heat.js';
 
 const shade = (state, amount) => heatAction(state, { type: 'heat-shade', shade: amount });
 const start = state => heatAction(state, { type: 'heat-start' });
@@ -25,10 +25,22 @@ test('greater shade reduces warming on only the tested roof', () => {
   }
 });
 
-test('lock shade during a trial, restore mid-run and reach the same endpoint at 120 Hz', () => {
+test('edit shade continuously during a trial, restore mid-run and reach the same endpoint at 120 Hz', () => {
   const state = start(shade(heatState(), 75));
   let next = stepHeat(state, 2);
-  assert.equal(shade(next, 100), next);
+  const shifted=shade(next,100);
+  assert.equal(shifted.heat.shade,100);
+  assert.deepEqual(heatTemperatures(shifted.heat),heatTemperatures(next.heat));
+  const paused=heatAction(shifted,{type:'heat-pause'});
+  assert.equal(stepHeat(paused,1),paused);
+  const resumed=heatState(JSON.parse(JSON.stringify(paused)));
+  assert.deepEqual(start(resumed),shifted);
+  const changed=stepHeat(start(resumed),4);
+  const expected=36+(41+(32-41)*Math.exp(-.5)-36)*Math.exp(-1);
+  assert.ok(Math.abs(heatTemperatures(changed.heat).right-expected)<1e-10);
+  assert.ok(heatReady(record(changed)));
+  assert.deepEqual(heatState(record(changed)),record(changed));
+  assert.deepEqual(shade(shifted,75),next);
   assert.equal(record(next), next);
   assert.equal(start(next), next);
   for (const seconds of [-1, 0, NaN, Infinity]) assert.equal(stepHeat(next, seconds), next);
@@ -67,4 +79,16 @@ test('reject legacy completion flags, impossible records and broken timers', () 
     assert.equal(heatReady(state), false);
   }
   assert.deepEqual(heatState({ heat: { records: [row, row] } }).heat.records, [row]);
+});
+
+test('all 25 changes preserve temperature and validation rejects false histories',()=>{
+  for (const a of [0,25,50,75,100]) for (const b of [0,25,50,75,100]) {
+    const before=stepHeat(start(shade(heatState(),a)),3);
+    const after=shade(before,b);
+    assert.deepEqual(heatTemperatures(before.heat),heatTemperatures(after.heat));
+    const result=record(stepHeat(after,3));
+    assert.equal(heatReady(result),Boolean(a||b));
+    const broken={...result.heat.records[0],segments:[[25,25],[10,50]]};
+    assert.deepEqual(heatState({heat:{records:[broken]}}).heat.records,[]);
+  }
 });

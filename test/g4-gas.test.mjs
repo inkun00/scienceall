@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {gasLesson, gasState, gasReady, gasSample, gasObservation, gasLog,
-  gasSources, gasSettled, gasAction, stepGas} from '../app/physics/g4Gas.js';
+  gasSources, gasMassRate, gasPPM, gasSettled, gasAction, stepGas} from '../app/physics/g4Gas.js';
 
 const start = () => ({entries:{}, ...gasState()});
 const drive = (s,cars=4) => gasAction(s,{cars});
@@ -55,11 +55,26 @@ test('pair requires both stable roadside readings, and completion requires all t
   s=gasSample(s,'Car');
   assert.equal(gasReady(s),true);
   assert.equal(gasReady({...s,entries:{}}),false);
-  assert.match(gasObservation(s),/11\.8.*15\.4/);
+  assert.match(gasObservation(s),/429\.0 ppm.*447\.0 ppm/);
   const later=gasSample(stepGas(drive(s,1),2),'Car');
   assert.deepEqual(gasState(later).gas.pair,s.gas.pair);
   assert.deepEqual(gasState({measured:s.measured}).measured,{});
   const bad=gasState({gas:{...s.gas,pair:{1:true,4:-2},samples:{Car:{cars:1,value:NaN}}}});
   assert.deepEqual(bad.gas.pair,{});
   assert.deepEqual(bad.measured,{});
+});
+
+test('all eight traffic patterns preserve identity, exchange, ppm and endpoint requirements',()=>{
+  for(let mask=0;mask<8;mask++){
+    let s=start();
+    for(const car of [1,2,4])if(mask & car)s=gasAction(s,{car});
+    assert.equal(s.gas.mask,mask);
+    const n=1+mask.toString(2).split('1').length-1;
+    assert.equal(s.gas.cars,n);
+    const steady=stepGas(s,60);
+    close(gasPPM(steady.gas.air.Car),429+(n-1)*6);
+    assert.deepEqual(gasState(steady).gas,steady.gas);
+    assert.equal(gasReady(gasSample(steady,'Car')),false);
+  }
+  assert.ok(Math.abs(gasMassRate(2)-91.46)<.02);
 });

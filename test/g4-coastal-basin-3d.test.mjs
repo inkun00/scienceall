@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BASIN_AREA_CM2, coastalLevel, coastalState, floatingCupLevel, FUSION_J_PER_G,
-  ICE_GRAMS, placeCoastalIce, stepCoastal, TIME_ACCELERATION } from '../app/physics/g4CoastalBasin3d.js';
-import { accepts, floodedSites, record } from '../app/physics/g4Term2BUnit3d.js';
+  ICE_GRAMS, coastalStatus, placeCoastalIce, stepCoastal, TIME_ACCELERATION } from '../app/physics/g4CoastalBasin3d.js';
+import { accepts, floodedSites, record, basinReadings } from '../app/physics/g4Term2BUnit3d.js';
 
 const run=(s,seconds,held=-1)=>{
   for(let i=0;i<Math.round(seconds*120);i++) s=stepCoastal(s,1/120,held);
@@ -66,7 +66,7 @@ test('floating freshwater ice displaces the same volume of water while melting w
   let s=coastalState(warm);
   assert.equal(s.ice[2].grams,0);
   assert.deepEqual(coastalState(s),s);
-  assert.equal(placeCoastalIce(initial,2,'land'),initial);
+  assert.equal(placeCoastalIce(initial,2,'land').ice[2].at,'land');
   for(const i of [0,1]) {
     assert.equal(placeCoastalIce(s,i,'floating'),s);
     s=run(placeCoastalIce(s,i,'land'),25);
@@ -97,4 +97,57 @@ test('the runoff calculation is timestep independent, including when a block mel
   const direct=stepCoastal(half,1), sliced=run(half,1);
   close(direct.runoffGrams,sliced.runoffGrams);
   close(direct.seaGrams,sliced.seaGrams);
+});
+
+test('each block can float, move to land or leave a partial melt for the cup',()=>{
+  const mass=s=>s.ice.reduce((total,b)=>total+b.grams,0)+s.seaGrams+s.runoffGrams+s.cupGrams;
+  for(let i=0;i<3;i++){
+    for(const watts of [0,1,7,15]){
+      let s=placeCoastalIce({...coastalState(),lamp:true,watts},i,'floating');
+      s=run(s,2);
+      close(floatingCupLevel(s),4);
+      close(s.cupGrams,watts*2*TIME_ACCELERATION/FUSION_J_PER_G);
+      close(mass(s),210);
+      s=coastalState(JSON.parse(JSON.stringify(s)));
+      s=placeCoastalIce(s,i,'land');
+      assert.equal(s.ice[i].at,'land');
+      for(const j of [i,(i+1)%3,(i+2)%3]){
+        s=run(placeCoastalIce({...s,watts:15},j,'land'),24);
+        close(mass(s),210);
+      }
+      close(coastalLevel(s),14);
+      const remaining=s.ice.findIndex(b=>b.grams>0);
+      s=run(placeCoastalIce(coastalState(s),remaining,'floating'),25);
+      close(mass(s),210);
+      close(s.cupGrams,70);
+    }
+  }
+});
+
+test('the heater explanation distinguishes power, active vessel and residual drainage',()=>{
+  const idle={...placeCoastalIce(coastalState(),1,'floating'),lamp:true,watts:0};
+  assert.match(coastalStatus(idle),/0 W/);
+  const cup=stepCoastal({...idle,watts:6},1);
+  assert.match(coastalStatus(cup),/컵에서만/);
+  assert.doesNotMatch(coastalStatus({...cup,lamp:false}),/흘러|녹아요/);
+  const land=stepCoastal(placeCoastalIce(cup,0,'land'),2);
+  assert.match(coastalStatus({...land,lamp:false}),/흘러/);
+  const final=run(placeCoastalIce(run(land,40),2,'land'),43);
+  assert.match(coastalStatus(final),/다 녹았어요.*최종/);
+  assert.doesNotMatch(coastalStatus(final),/흘러|녹아요/);
+});
+
+test('gauge and volume use a shared rounding rule, with trace drainage and exact flood contacts',()=>{
+  const tail=basinReadings({seaGrams:139.99991,runoffGrams:.00009});
+  assert.deepEqual(tail,{volume:'140.0',depth:'14.0',flow:'흐르는 중 0.1 mL 미만'});
+  assert.equal(basinReadings({seaGrams:140,runoffGrams:0}).flow,'흐르는 물 없음');
+  for(const n of [3,7,12]){
+    const before=basinReadings({seaGrams:n*10-.001,runoffGrams:.001});
+    assert.equal(before.depth,'<'+n.toFixed(1));
+    assert.equal(basinReadings({seaGrams:n*10,runoffGrams:0}).depth,n.toFixed(1));
+  }
+  for(let i=0;i<=14000;i++){
+    const {volume,depth}=basinReadings({seaGrams:i/100,runoffGrams:0});
+    close(Number(volume.replace('<','')),Number(depth.replace('<',''))*BASIN_AREA_CM2);
+  }
 });
