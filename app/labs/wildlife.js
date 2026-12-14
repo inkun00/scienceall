@@ -58,7 +58,7 @@ function sculpt(name){
     g.setIndex(idx);g.computeVertexNormals();piece(parent,g,c,glass);
   }
   // Interpolated cross sections give neck, back and belly a continuous profile.
-  function profile(parent,c,sections,belly){
+  function profile(parent,c,sections,belly,pattern){
     const g=new T.BufferGeometry(),positions=[],idx=[],colors=[];
     const path=new T.CatmullRomCurve3(sections.map(([x,y,h])=>v(x,y,h)));
     const widths=new T.CatmullRomCurve3(sections.map(([x,,h,d])=>v(x,d,h)));
@@ -70,6 +70,7 @@ function sculpt(name){
         positions.push(x,y+h*cos(a),d*sin(a));
         const pigment=new T.Color(c);
         if(belly)pigment.lerp(new T.Color(belly),T.MathUtils.smoothstep(-cos(a),.25,.88));
+        pattern?.(pigment,x,y+h*cos(a),d*sin(a),a);
         colors.push(...pigment.multiplyScalar(.94+.055*sin(i*3+j*13)).toArray());
         if(i===steps)continue;
         const k=i*28+j,l=i*28+(j+1)%28;
@@ -289,11 +290,15 @@ function mammal(k,kind){
   });
 }
 
-function frog(k){
+function frog(k,spotted=false){
   const {root:r,joint,oval,vein,branch,eye,patch,profile,motion}=k;
-  const green=0x629343,light=0xe2da92,spot=0x34562f;
+  const green=spotted?0x668743:0x629343,light=spotted?0xefe9cd:0xe2da92,spot=spotted?0x243621:0x34562f;
   profile(r,green,[[-.43,.19,.016,.027],[-.27,.206,.154,.219],[-.08,.238,.199,.239],
-    [.16,.278,.168,.245],[.315,.279,.132,.213],[.464,.233,.046,.091],[.48,.225,.011,.024]],light);
+    [.16,.278,.168,.245],[.315,.279,.132,.213],[.464,.233,.046,.091],[.48,.225,.011,.024]],light,spotted?(pigment,x,y,z,angle)=>{
+      if(cos(angle)<.3)return;
+      if(abs(z)<.016)pigment.setHex(0xe1d67f);
+      else if(abs(z)>.086&&sin(x*57+z*21)+cos(41*z-x*6)>.57)pigment.setHex(0x203822);
+    }:null);
   const throat=joint(r,'Buccal floor',.291,.164,0);
   oval(throat,light,0,0,0,.145,.069,.16);
   motion(t=>throat.scale.y=1+.18*sin(7.4*t)+.066*sin(t*14.8));
@@ -430,7 +435,7 @@ function crab(k){
   }
 }
 
-function snail(k){
+function snail(k,aquatic=false){
   const {root:r,joint,oval,vein,branch,motion}=k;
   profileFoot();
   function profileFoot(){
@@ -449,6 +454,14 @@ function snail(k){
       const a=i*.18;
       const p=d=>[-.091+cos(a)*.346*d,.335+sin(a)*.333*d,.294*s*Math.sqrt(1-d*d)];
       vein(r,0xc3844e,[p(.62),p(.82),p(.94),p(.995)],.003);
+    }
+    // Ramshorn pond snails have one pair of feelers and eyes at their bases.
+    if(aquatic){
+      const feeler=joint(r,'Tentacle '+s,.399,.168,.045*s);
+      vein(feeler,0x775d42,[[0,0,0],[.099,.105,.078*s],[.258,.137,.147*s]],.011);
+      oval(r,black,.398,.188,.082*s,.018,.018,.018);
+      motion(t=>{feeler.rotation.z=.23*sin(t*2.54+s);feeler.rotation.y=.21*cos(t*2.1+s);});
+      continue;
     }
     for(let j=0;j<2;j++){
       const stalk=joint(r,'Tentacle '+s+' '+j,.396,.175,.037*s);
@@ -578,6 +591,8 @@ export function wildlife(kind){
     case 'rabbit':rabbit(k);break;
     case 'mole':mole(k);break;
     case 'fennec':case 'arctic':case 'goral':mammal(k,kind);break;
+    case 'pondFrog':frog(k,true);break;
+    case 'ramshorn':snail(k,true);break;
     case 'frog':frog(k);break;
     case 'snail':snail(k);break;
     case 'fish':fish(k);break;

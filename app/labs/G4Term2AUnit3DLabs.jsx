@@ -117,30 +117,37 @@ const SELECTED_LABELS = {
   Snail: '연못 달팽이',
   Grasshopper: '벼메뚜기',
   Moth: '연못 나방',
-  Snake: '물뱀(유혈목이)',
+  Snake: '유혈목이',
+  Leaves:'마른 잎', Float:'수위 조절 손잡이',
   Fungus: '버섯(균류)',
   Deck: '목재 관찰 데크',
   Bin: '분리수거함',
   Sign: '보전 안내판',
 };
 
+const POND_GOALS={
+  'pond-components':['물','돌','풀','개구리','변화'],
+  'pond-roles':['갈대','달팽이','균류'],
+  'pond-food-web':['풀','메뚜기','나방','개구리','감소 실험'],
+  'pond-protection':['데크','수거함','안내판','회복'],
+};
 const ECO_GUIDE_ITEMS = {
   'pond-components': [
     '연못 속 물·돌·풀·참개구리를 직접 누르거나 아래 관찰 버튼으로 가까이 살펴보세요.',
     '선택한 요소가 살아 있는 생물인지, 비생물 환경인지 분류 버튼으로 기록하세요.',
-    '햇빛 세기나 연못 수위를 낮춰 물풀의 광합성과 개구리 활동이 어떻게 변하는지 확인하세요.',
+    '수위표의 주황 손잡이를 위아래로 끌거나 햇빛과 수위를 조절해요. 처음 85%에서 10%p 이상 바꿔 차이를 비교해요. 온도와 용존산소는 낮의 평형을 단순화한 추정값이에요.',
   ],
   'pond-roles': [
     '연못에서 갈대·연못 달팽이·버섯(균류)을 가까이 관찰하고 생산자·소비자·분해자로 분류하세요.',
-    '낙엽 떨어뜨리기 버튼을 눌러 썩은 통나무 위의 버섯이 낙엽을 분해해 흙 양분을 늘리는 과정을 관찰하세요.',
+    '앞쪽 나무 쟁반의 잎을 버섯 위로 끌어 놓아요. 분해자부터 예상해도 좋아요. 분해가 진행되면 낙엽 질량과 흙 양분이 바뀌어요.',
   ],
   'pond-food-web': [
-    '먹이가 되는 생물을 먼저 누르고, 그 생물을 먹는 포식자를 이어서 눌러 먹이그물 4개를 연결하세요.',
-    '메뚜기 감소 실험 버튼을 눌러 개구리가 나방으로 먹이를 전환하며 개체 수가 어떻게 변하는지 관찰하세요.',
+    '먹이에서 먹는 생물로 끌거나 하나씩 눌러 연결해요. 같은 대상을 다시 누르면 선택이 풀려요. 화살표는 연못 전체 보기에서 확인해요.',
+    '감소율을 바꾸고 실험을 반복해요. 같은 시점에서 출발한 두 모형의 3.2일 뒤 개체 수 지수를 비교해요. 화살표는 관찰 기록이고 동물은 한 종의 대표 모습이에요.',
   ],
   'pond-protection': [
     '목재 관찰 데크·분리수거함·보전 안내판을 직접 끌어 붉은 원으로 표시된 알맞은 훼손 구역에 놓으세요.',
-    '세 시설을 모두 설치한 뒤 연못의 물 맑기, 용존산소, 개구리 활동과 생태 건강도가 회복되는 모습을 관찰하세요.',
+    '잘못 놓으면 전 위치로, 설치 후 빈 곳으로 옮기면 원래 자리로 돌아와요. 시설을 이용하고 쓰레기도 꾸준히 수거하는 모형이에요. 세 시설을 함께 2.2주 유지해 변화를 기록해요.',
   ],
 };
 
@@ -155,6 +162,7 @@ function EcoLab({ quest, mountName, value, change }) {
     detritusAdded: false,
     perturbed: false,
     inspected: {},
+    paused:false,rate:1,reduction:80,
     placed: {},
   });
 
@@ -185,7 +193,10 @@ function EcoLab({ quest, mountName, value, change }) {
       ariaLabel={`${title} 3D 연못 생태계`}
       loadingText="살아 있는 연못 생태계를 불러오고 있어요…"
       defaultHint={guide}
-      guideItems={ECO_GUIDE_ITEMS[quest]}
+      research={{close:'현장 확대',steps:Object.keys(ecoLabelsFor(quest)).map((id,i)=>[POND_GOALS[quest][i],!!entries[id]])}}
+      guideItems={[...ECO_GUIDE_ITEMS[quest],
+        '확대해도 동물이 움직이면 시점이 따라가요. 시점 초기화로 연못 전체를 봐요. 수치와 시간은 비교용 모형이고 동물·시설은 보기 쉽게 크기를 조정했어요.',
+        ...(['pond-roles','pond-protection'].includes(quest)?['물체를 들고 휠로 회전, Shift와 휠이나 Q·E로 높이 조절, 터치는 두 번째 손가락으로 회전·높이 조절. Esc로 취소해요.']:[])]}
       showLiveReading="below"
       resetLabel="연못 초기화"
       logItems={Object.entries(ecoLabelsFor(quest)).map(([id, label]) => ({
@@ -207,7 +218,7 @@ function EcoLab({ quest, mountName, value, change }) {
               />
             </label>
           )}
-          {quest === 'pond-components' && (
+          {(quest === 'pond-components' || quest === 'pond-roles') && (
             <label>
               연못 수위 ({ecoState.waterLevel}%)
               <input
@@ -224,20 +235,25 @@ function EcoLab({ quest, mountName, value, change }) {
             <button
               type="button"
               onClick={() => controls.current?.action('addDetritus')}
-              disabled={ecoState.detritusAdded}
             >
-              {ecoState.detritusAdded ? '낙엽 분해 관찰 중' : '낙엽 떨어뜨리기'}
+              낙엽 떨어뜨리기
             </button>
           )}
-          {quest === 'pond-food-web' && (
-            <button
-              type="button"
-              onClick={() => controls.current?.action('perturb')}
-              disabled={ecoState.perturbed}
-            >
-              {ecoState.perturbed ? '메뚜기 감소 실험 중' : '메뚜기 감소 실험'}
-            </button>
-          )}
+          {quest === 'pond-food-web' && <>
+            <label>메뚜기 감소율 {ecoState.reduction}%
+              <input type="range" min="10" max="95" step="5" value={ecoState.reduction}
+                onChange={e=>controls.current?.action('reduction',Number(e.target.value))}/>
+            </label>
+            <button type="button" onClick={()=>controls.current?.action('perturb')}>메뚜기 감소 실험</button>
+            {ecoState.hasControl&&<button type="button" onClick={()=>controls.current?.action('undoPerturb')}>감소 전으로</button>}
+          </>}
+          <button type="button" aria-pressed={ecoState.paused} onClick={()=>controls.current?.action('pause')}>
+            {ecoState.paused?'시간 이어가기':'시간 멈춤'}
+          </button>
+          {ecoState.paused?<button type="button" onClick={()=>controls.current?.action('step')}>0.5초 진행</button>:
+            <select aria-label="시간 배속" value={ecoState.rate} onChange={e=>controls.current?.action('rate',Number(e.target.value))}>
+              {[.5,1,2].map(r=><option key={r} value={r}>{r}배속</option>)}
+            </select>}
           <button type="button" onClick={() => controls.current?.eyeLevel()}>
             눈높이에서 보기
           </button>
@@ -247,7 +263,7 @@ function EcoLab({ quest, mountName, value, change }) {
         <div className="story-controls-row" style={{ flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.4rem' }}>
           {quest === 'pond-components' && (
             <>
-              <span style={{ fontWeight: 600 }}>관찰 대상: {selectedLabel}</span>
+              <span style={{ fontWeight: 600 }}>관찰 대상 · {selectedLabel}</span>
               {ecoLessons['pond-components'].items.map((item) => (
                 <button
                   key={item.id}
@@ -275,7 +291,7 @@ function EcoLab({ quest, mountName, value, change }) {
 
           {quest === 'pond-roles' && (
             <>
-              <span style={{ fontWeight: 600 }}>관찰 생물: {selectedLabel}</span>
+              <span style={{ fontWeight: 600 }}>관찰 생물 · {selectedLabel}{ecoState.pending?' · 분해자 예상 중':''}</span>
               {ecoLessons['pond-roles'].items.map((item) => (
                 <button
                   key={item.id}
@@ -301,14 +317,14 @@ function EcoLab({ quest, mountName, value, change }) {
           {quest === 'pond-food-web' && (
             <>
               <span style={{ fontWeight: 600 }}>
-                {linkFromLabel ? `먹이 출발: ${linkFromLabel} → 포식자 선택` : '먹이가 되는 생물부터 선택하세요'}
+                {linkFromLabel ? `먹이 출발 · ${linkFromLabel} → 포식자 선택` : '먹이가 되는 생물부터 선택하세요'}
               </span>
               {[
                 { id: 'Grass', label: '풀' },
                 { id: 'Grasshopper', label: '벼메뚜기' },
                 { id: 'Moth', label: '연못 나방' },
                 { id: 'Frog', label: '참개구리' },
-                { id: 'Snake', label: '물뱀' },
+                { id: 'Snake', label: '유혈목이' },
               ].map((sp) => (
                 <button
                   key={sp.id}
@@ -319,13 +335,16 @@ function EcoLab({ quest, mountName, value, change }) {
                   {sp.label}
                 </button>
               ))}
+              {linkFromLabel&&<button type="button" onClick={()=>controls.current?.action('unlink')}>선택 취소</button>}
+              {ecoLessons[quest].links.filter(l=>entries[l.id]).map(link=><button key={link.id} type="button"
+                onClick={()=>controls.current?.action('unlink',link.id)}>{link.label} 해제</button>)}
             </>
           )}
 
           {quest === 'pond-protection' && (
             <>
               <span style={{ fontWeight: 600 }}>
-                시설을 3D 연못의 붉은 구역으로 직접 끌어다 놓으세요
+                붉은 원으로 끌어 놓아요. 회수하려면 설치한 시설을 빈 곳으로 옮겨요.
               </span>
               {ecoLessons['pond-protection'].measures.map((m) => (
                 <span key={m.id} style={{ opacity: ecoState.placed?.[m.id] ? 1 : 0.72 }}>

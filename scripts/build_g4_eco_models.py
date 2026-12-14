@@ -194,7 +194,7 @@ def make_box(center, size):
         for vx, vy, vz in f_verts:
             verts.append((cx + vx, cy + vy, cz + vz))
         uvs.extend(f_uvs)
-        idx.extend([base, base + 1, base + 2, base, base + 2, base + 3])
+        idx.extend([base, base + 2, base + 1, base, base + 3, base + 2])
     return np.array(verts, dtype=np.float32), np.array(uvs, dtype=np.float32), np.array(idx, dtype=np.uint32)
 
 
@@ -763,26 +763,69 @@ def build_fungus_cluster_parts():
 
 
 def build_reed_clump_parts():
-    """Natural pond reed & cattail clump (갈대/부들) with arching blades & velvety brown spikes."""
-    blades = []
-    spikes = []
+    """Phragmites. Alternate sheathing blades on jointed culms and open panicles."""
+    stems, flowers = [], []
     rng = np.random.default_rng(11)
-    for i in range(13):
-        ang = (i / 13.0) * 2.0 * math.pi + float(rng.uniform(-0.2, 0.2))
-        rad = float(rng.uniform(0.01, 0.075))
-        bx, bz = rad * math.cos(ang), rad * math.sin(ang)
-        h = float(rng.uniform(0.32, 0.54))
-        lean = float(rng.uniform(0.05, 0.14))
-        blades.append(make_blade((bx, 0.0, bz), h, 0.017, lean * math.cos(ang), lean * math.sin(ang), yaw=ang))
-    # 3 cattail stalks + brown cylindrical seed heads
-    for sx, sz, sh in [(-0.025, 0.01, 0.52), (0.032, -0.018, 0.46), (0.005, 0.032, 0.49)]:
-        stalk = loft_tube([(sx, 0.0, sz), (sx + 0.015, sh * 0.55, sz), (sx + 0.035, sh, sz)],
-                          [0.006, 0.005, 0.0035], [0.006, 0.005, 0.0035], radial_segs=8, up_hint=(1, 0, 0))
-        blades.append(stalk)
-        spike = loft_tube([(sx + 0.028, sh - 0.11, sz), (sx + 0.031, sh - 0.06, sz), (sx + 0.033, sh - 0.01, sz)],
-                          [0.009, 0.014, 0.009], [0.009, 0.014, 0.009], radial_segs=10, up_hint=(1, 0, 0))
-        spikes.append(spike)
-    return merge_meshes(blades), merge_meshes(spikes)
+    for i, height in enumerate((0.44, 0.365, 0.39, 0.34, 0.278, 0.25)):
+        phi = i * 2.39996 + 0.85
+        sx, sz = math.cos(phi), math.sin(phi)
+
+        def stem(t):
+            r = 0.032 + 0.038 * t * t
+            return np.array([r * sx + 0.024 * t, height * t, r * sz * 0.78])
+
+        joints = np.linspace(0, 1, 9)
+        radii = 0.0046 - joints * 0.0024
+        stems.append(loft_tube([stem(t) for t in joints], radii, radii,
+                               radial_segs=7, up_hint=(1, 0, 0)))
+        for j in range(1, 8):
+            u = j / 8
+            base = stem(u)
+            ang = phi + j * math.pi + rng.uniform(-0.22, 0.22)
+            tip = np.array([math.cos(ang), 0, math.sin(ang)])
+            side = np.array([-tip[2], 0, tip[0]])
+            length = rng.uniform(0.102, 0.155) * (1 - 0.26 * u)
+            span = rng.uniform(0.008, 0.014)
+            verts, uv, idx = [], [], []
+            for k in range(9):
+                f = k / 8
+                rise = f * (0.74 + 0.48 * u - (1.05 - 0.67 * u) * f)
+                mid = base + length * (tip * f ** 1.43 + [0, rise, 0])
+                half = span * (1 - f ** 1.9) * (0.38 + 0.62 * min(1, f * 5)) + 0.0002
+                for offset in (-1, 0, 1):
+                    verts.append(mid + half * (offset * side + [0, 0.26 * abs(offset), 0]))
+                    uv.append(((offset+1)/2, f))
+                if k:
+                    for m in range(2):
+                        a = (k - 1) * 3 + m
+                        idx.extend([a, a+1, a+3, a+1, a+4, a+3])
+            stems.append((verts, uv, idx))
+            stems.append(loft_tube([stem(u-0.038), base, stem(u+0.024)],
+                         [0.0048, 0.0056, 0.0042], [0.0048, 0.0056, 0.0042],
+                         radial_segs=6, up_hint=(1, 0, 0)))
+        if i >= 4:
+            continue
+        # Curved rachis. Spikelets branch along it; no solid flower cylinder.
+        top = stem(1)
+        plume = np.array([0.021 * sx + 0.03, 0.128, 0.026 * sz])
+        flowers.append(loft_tube([top, top+plume], [0.0023, 0.0007], [0.0023, 0.0007], radial_segs=6))
+        for j in range(26):
+            t = j/27
+            a = j*2.39996 + i
+            base = top + t*plume
+            spread = np.array([math.cos(a), 0, math.sin(a)]) * (1-t)**0.68
+            mid = base + plume * 0.19 + spread * 0.025
+            end = base + plume * 0.34 + spread * 0.051
+            flowers.append(loft_tube([base, mid, end], [0.0012, 0.0012, 0.00045],
+                                     [0.0012, 0.0012, 0.00045], radial_segs=4))
+            for k in range(4):
+                start = base + (end-base) * (0.16 + 0.23*k)
+                finish = start + plume * rng.uniform(0.11, 0.18) + 0.011 * spread
+                finish += rng.uniform(-0.009, 0.009, 3)
+                r = [0.00072, rng.uniform(0.0018, 0.0028), 0.00036]
+                flowers.append(loft_tube([start, 0.5*(start+finish), finish], r, r,
+                                         radial_segs=4, cap_start=False, cap_end=False))
+    return merge_meshes(stems), merge_meshes(flowers)
 
 
 def build_water_lily_parts():
@@ -1102,7 +1145,7 @@ def main():
     m_fungus_gill = g.add_material("FungusGillMat", color=(0.78, 0.70, 0.58, 1.0), roughness=0.82)
 
     m_reed = g.add_material("ReedLeafMat", color=(0.24, 0.52, 0.22, 1.0), roughness=0.62, double_sided=True)
-    m_cattail = g.add_material("CattailMat", color=(0.34, 0.20, 0.11, 1.0), roughness=0.92)
+    m_panicle = g.add_material("ReedPanicleMat", color=(0.71, 0.49, 0.34, 1.0), roughness=0.91, double_sided=True)
     m_grass = g.add_material("GrassMat", color=(0.28, 0.60, 0.22, 1.0), roughness=0.65, double_sided=True)
     m_lily_pad = g.add_material("LilyPadMat", tex_idx=g.add_texture(tex_lily_pad()), roughness=0.45, double_sided=True)
     m_petal = g.add_material("LilyPetalMat", color=(0.98, 0.94, 0.95, 1.0), roughness=0.48)
@@ -1153,7 +1196,7 @@ def main():
 
     # 3. Vegetation & Habitat Props
     reed_leaves, reed_spikes = build_reed_clump_parts()
-    reed_mesh = g.add_mesh("ReedMesh", [(reed_leaves, m_reed), (reed_spikes, m_cattail)])
+    reed_mesh = g.add_mesh("ReedMesh", [(reed_leaves, m_reed), (reed_spikes, m_panicle)])
     g.add_node("Reed", reed_mesh, translation=(-0.92, 0.01, -0.46))
     g.add_node("ReedBack", reed_mesh, translation=(-0.38, -0.02, -0.78), scale=(1.1, 1.05, 1.1))
     g.add_node("BankReeds", reed_mesh, translation=(0.76, 0.08, 0.42), scale=(0.95, 0.95, 0.95))

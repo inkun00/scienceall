@@ -1,9 +1,12 @@
+import { pondArrow, pondHabitat } from './pondHabitat.js';
+import { applyHandCursor } from './handCursor3d.js';
+import { getApparatusZoom } from './apparatusZoom.js';
 import { dress } from './wildlife.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createLabCameraRig } from './labCamera3d.js';
 import {
-  ecoLessons,
+  ecoLessons, addLeaves, reduceHoppers, leap,
   ecoLabelsFor,
   ecoRecord,
   initialEcoState,
@@ -23,23 +26,23 @@ const INSPECT_DESCRIPTIONS = {
   Grass: '물가 풀·갈대 — 햇빛과 물로 스스로 자라며 곤충과 달팽이의 먹이가 되는 생물이에요.',
   Reed: '갈대 — 햇빛을 받아 광합성으로 스스로 양분을 만들고 산소를 내보내요.',
   Frog: '참개구리 — 숨을 쉬고 뛰며 메뚜기와 나방을 잡아먹고 살아가는 생물이에요.',
-  Snail: '연못 달팽이 — 물가 돌과 갈대를 기어 다니며 물풀을 갉아 먹는 생물이에요.',
+  Snail: '연못 달팽이 — 배 쪽의 넓은 발로 기어가며 물풀과 표면에 붙은 조류를 갉아 먹어요.',
   Grasshopper: '벼메뚜기 — 뒷다리로 뛰며 물가 풀잎을 갉아 먹는 1차 소비자예요.',
   Moth: '연못 나방 — 날개를 퍼덕이며 갈대 사이를 날아다니고 개구리의 먹이가 돼요.',
-  Snake: '물뱀(유혈목이) — 물가를 기어 다니며 개구리를 잡아먹는 상위 소비자예요.',
+  Snake: '유혈목이 — 물가를 기어 다니며 개구리를 잡아먹는 상위 소비자예요.',
   Fungus: '버섯(균류) — 썩은 통나무와 떨어진 낙엽을 분해해 흙의 양분으로 되돌려요.',
 };
 
 const PROTECTION_ZONES = {
-  Bank: { pos: new THREE.Vector3(0.78, 0.08, 0.50), radius: 0.42, label: '짓밟힌 물가' },
-  Drain: { pos: new THREE.Vector3(0.62, 0.11, -0.76), radius: 0.42, label: '배수구 앞' },
-  Gate: { pos: new THREE.Vector3(1.26, 0.14, 0.62), radius: 0.42, label: '산책길 입구' },
+  Bank: { pos: new THREE.Vector3(0.78, 0.108, 0.50), radius: 0.33, label: '짓밟힌 물가' },
+  Drain: { pos: new THREE.Vector3(0.474, 0.195, -0.835), radius: 0.36, label: '배수구 앞' },
+  Gate: { pos: new THREE.Vector3(1.29, 0.186, 0.62), radius: 0.29, label: '산책길 입구' },
 };
 
 const PROTECTION_HOMES = {
-  Deck: new THREE.Vector3(-1.08, 0.16, 0.88),
-  Bin: new THREE.Vector3(-0.48, 0.16, 0.92),
-  Sign: new THREE.Vector3(0.14, 0.16, 0.92),
+  Deck: new THREE.Vector3(-1.08, 0.192, 0.88),
+  Bin: new THREE.Vector3(-0.48, 0.17, 0.92),
+  Sign: new THREE.Vector3(0.14, 0.187, 0.92),
 };
 
 function terrainHeight(x, z) {
@@ -57,37 +60,12 @@ function terrainHeight(x, z) {
   return y;
 }
 
-function makeArrowCurve(fromPos, toPos) {
-  const mid = fromPos.clone().lerp(toPos, 0.5);
-  mid.y = Math.max(fromPos.y, toPos.y) + 0.34;
-  const curve = new THREE.QuadraticBezierCurve3(
-    fromPos.clone().add(new THREE.Vector3(0, 0.10, 0)),
-    mid,
-    toPos.clone().add(new THREE.Vector3(0, 0.10, 0)),
-  );
-  const group = new THREE.Group();
-  const tube = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 24, 0.016, 8, false),
-    new THREE.MeshStandardMaterial({ color: 0xffb32c, emissive: 0xff8800, emissiveIntensity: 0.45, roughness: 0.35 }),
-  );
-  group.add(tube);
-  const tipPos = curve.getPoint(0.95);
-  const tangent = curve.getTangent(0.95).normalize();
-  const cone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.048, 0.11, 10),
-    new THREE.MeshStandardMaterial({ color: 0xff9900, emissive: 0xff6600, emissiveIntensity: 0.5, roughness: 0.3 }),
-  );
-  cone.position.copy(tipPos);
-  cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
-  group.add(cone);
-  return group;
-}
-
 export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.55));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
@@ -100,7 +78,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     direction: new THREE.Vector3(0.32, 2.35, 3.15),
     fov: 38,
     padding: 0.94,
-    minZoom: 0.16,
+    minZoom: 0.066,
     maxZoom: 2.2,
     maxPolar: 1.48,
     minPolar: 0.24,
@@ -108,6 +86,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     maxAzimuth: Math.PI,
   });
   const { camera } = cameraRig;
+  camera.near=.018;camera.updateProjectionMatrix();
   const outside = canvas.closest('[data-field-site]') ? await import('./fieldLandscape.js') : null;
   const leaveField = await outside?.fieldSurroundings(canvas,scene,null,null,terrainHeight);
 
@@ -131,7 +110,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   const world = gltf.scene;
   world.traverse((obj) => {
     if (obj.isMesh) {
-      obj.castShadow = obj.name !== 'WaterSurfaceMesh' && obj.name !== 'PondTerrainMesh';
+      obj.castShadow = !['WaterSurface','PondTerrain'].includes(obj.name);
       obj.receiveShadow = true;
       obj.material = obj.material.clone();
     }
@@ -140,11 +119,8 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
 
   const node = (name) => world.getObjectByName(name);
   const waterMesh = node('WaterSurface');
-  const waterGeom = waterMesh?.geometry;
-  const waterBasePos = waterGeom ? waterGeom.attributes.position.array.slice() : null;
 
   const frog = node('Frog');
-  const frogThroat = node('FrogThroat');
   const snail = node('Snail');
   const hopper = node('Grasshopper');
   const moth = node('Moth');
@@ -160,9 +136,9 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   const fallenLog = node('FallenLog');
   const stone = node('Stone');
   if(outside)node('PondTerrain').visible=false;
-  const frogPose=dress(frog,'frog',-Math.PI/2);
-  const snailPose=dress(snail,'snail',-Math.PI/2);
-  const hopperPose=dress(hopper,'hopper',-Math.PI/2);
+  const frogPose=dress(frog,'pondFrog',-Math.PI/2,0);
+  const snailPose=dress(snail,'ramshorn',-Math.PI/2,0);
+  const hopperPose=dress(hopper,'hopper',-Math.PI/2,0);
   // Bend the existing textured snake along the spine, from neck to tail.
   const spine=[];
   snake?.traverse(obj=>{
@@ -177,6 +153,19 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
 
   // Show conservation props only in pond-protection
   const isProtection = quest === 'pond-protection';
+  const isRoles = quest === 'pond-roles', isFood=quest==='pond-food-web', isElements=quest==='pond-components';
+  const readout=canvas.parentElement.querySelector('[data-instrument]');
+  const plants=[grass,grass2,bankReeds,reed,reedBack];
+  grass.position.set(.883,0,.012);
+  grass2.position.set(1.21,0,.467);
+  if(isProtection)bankReeds.position.set(.672,0,.259);
+  for(const plant of plants)plant.position.y=terrainHeight(plant.position.x,plant.position.z)-.012;
+  stone.position.set(-1.12,.003,.371);
+  if(isFood||isProtection)bankReeds.scale.set(.81,.75,.77);
+  if(isFood)bankReeds.position.set(.49,terrainHeight(.49,.601)-.015,.601);
+  const habitat = pondHabitat(world,quest,terrainHeight);
+  const { bundle, float }=habitat;
+  const leafHome=bundle?.position.clone();
   if (culvert) culvert.visible = isProtection;
   if (litter) litter.visible = isProtection;
   for (const [id, mesh] of [['Deck', deck], ['Bin', bin], ['Sign', sign]]) {
@@ -187,7 +176,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
 
   // Highlight selection ring
   const ringMesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.14, 0.175, 32),
+    new THREE.RingGeometry(.131, .139, 64),
     new THREE.MeshBasicMaterial({ color: 0xffcc22, side: THREE.DoubleSide, transparent: true, opacity: 0.86, depthTest: false }),
   );
   ringMesh.rotation.x = -Math.PI / 2;
@@ -203,6 +192,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
         new THREE.RingGeometry(0.20, 0.25, 28),
         new THREE.MeshBasicMaterial({ color: 0xef6c4d, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthTest: false }),
       );
+      zr.name=zid;
       zr.rotation.x = -Math.PI / 2;
       zr.renderOrder = 4;
       zr.position.set(info.pos.x, info.pos.y + 0.03, info.pos.z);
@@ -210,20 +200,6 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
       zoneRings[zid] = zr;
     }
   }
-
-  // Fallen leaves & oxygen / nutrient particles
-  const leafGroup = new THREE.Group();
-  const leafMeshes = [];
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0xb8682c, roughness: 0.85, side: THREE.DoubleSide });
-  for (let i = 0; i < 10; i++) {
-    const lf = new THREE.Mesh(new THREE.CircleGeometry(0.032, 7), leafMat);
-    lf.rotation.x = -Math.PI / 2 + (i % 3 - 1) * 0.2;
-    lf.position.set(0.84 + (i % 5) * 0.045, 0.22 + (i % 2) * 0.015, -0.73 + Math.floor(i / 5) * 0.08);
-    lf.visible = false;
-    leafGroup.add(lf);
-    leafMeshes.push(lf);
-  }
-  scene.add(leafGroup);
 
   const bubbleGroup = new THREE.Group();
   const bubbles = [];
@@ -240,6 +216,8 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   const arrowGroup = new THREE.Group();
   scene.add(arrowGroup);
   const arrowMap = new Map();
+  const preview=isFood?pondArrow(arrowGroup,'Link preview',0x56fbe8):null;
+  if(preview)preview.visible=false;
 
   // Pickable registry
   const pickables = [];
@@ -258,7 +236,10 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     registerPickable(sign, 'Sign');
     registerPickable(culvert, 'Drain');
     registerPickable(bankReeds, 'Bank');
+    for(const [name,ring] of Object.entries(zoneRings))registerPickable(ring,name);
   } else {
+    if(bundle)registerPickable(bundle,'Leaves');
+    if(float){registerPickable(float,'Float');registerPickable(habitat.staff,'Float');}
     registerPickable(frog, 'Frog');
     registerPickable(snail, 'Snail');
     registerPickable(hopper, 'Grasshopper');
@@ -268,6 +249,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     registerPickable(fallenLog, 'Fungus');
     registerPickable(reed, 'Reed');
     registerPickable(reedBack, 'Reed');
+    registerPickable(bankReeds,'Reed');
     registerPickable(grass, 'Grass');
     registerPickable(grass2, 'Grass');
     registerPickable(stone, 'Stone');
@@ -284,6 +266,14 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   let lastFrame = performance.now();
   let rafId = 0;
   let disposed = false;
+  let paused=false,rate=1,reduction=80,control=null,baseline=null;
+  let viewId=null,viewIndex=-1,needFrame=true,phase=0;
+  const views = isElements?['Frog','Stone','Grass','Water','Float']:isRoles?['Snail','Fungus','Reed','Leaves']:
+    isFood?['Grasshopper','Frog','Snake','Moth','Grass']:['Bank','Drain','Gate'];
+  const foodIds=['Grass','Grasshopper','Moth','Frog','Snake'];
+  const offsets={Frog:.054,Snail:.052,Grasshopper:.05,Moth:.02,Snake:.038,Fungus:.047,Stone:.057,Grass:.091,
+    Reed:.234,Leaves:.032,Deck:.115,Bin:.156,Sign:.24,Bank:.125,Drain:.114,Gate:.153,Water:0,Float:0};
+  const startEnv=computeEnvironment(initialEcoState(quest));
 
   const anchors = {
     Water: waterMesh,
@@ -298,14 +288,16 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     Fungus: fungus,
     Deck: deck,
     Bin: bin,
-    Sign: sign,
+    Sign: sign, Leaves:bundle, Float:float, ...zoneRings,
   };
   const anchorNode = id => anchors[id];
 
   function freeMeshes(root) {
     const resources = new Set();
     root.traverse(node => {
+      if(node.isInstancedMesh)resources.add(node);
       if(node.geometry)resources.add(node.geometry);
+      if(node.material?.map)resources.add(node.material.map);
       if(node.material)resources.add(node.material);
     });
     for(const resource of resources)resource.dispose();
@@ -325,8 +317,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
         const a = anchorNode(link.from);
         const b = anchorNode(link.to);
         if (a && b) {
-          const arr = makeArrowCurve(a.position, b.position);
-          arrowGroup.add(arr);
+          const arr = pondArrow(arrowGroup,link.id,link.from==='Moth'?0x68e8ff:0xffba42);
           arrowMap.set(link.id, arr);
         }
       }
@@ -334,265 +325,394 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   }
 
   let lastReading;
-  function emitSnapshot(hintText, refreshControls = true) {
-    const env = computeEnvironment(eco);
-    const readingParts = [
-      `햇빛 ${Math.round(eco.sunlight * 100)}%`,
-      `수위 ${Math.round(eco.waterLevel * 100)}%`,
-      `수온 ${env.temp.toFixed(1)} °C`,
-      `용존산소 ${env.dissolvedO2.toFixed(1)} mg/L`,
-      `생태 건강도 ${env.health}%`,
-    ];
-    if (quest === 'pond-roles') {
-      readingParts.push(`광합성 ${Math.round(env.photoRate * 100)}%`, `흙 양분 ${Math.round(eco.soilNutrients * 100)}%`);
-    } else if (quest === 'pond-food-web') {
-      readingParts.push(
-        `풀 ${Math.round(eco.grass)}`,
-        `메뚜기 ${Math.round(eco.grasshopper)}`,
-        `나방 ${Math.round(eco.moth)}`,
-        `개구리 ${Math.round(eco.frog)}`,
-        `뱀 ${Math.round(eco.snake)}`,
-      );
-    } else if (quest === 'pond-protection') {
-      readingParts.push(`물 맑기 ${env.clarity}%`, `개구리 활동 ${env.frogActivity}%`);
-    }
-    const reading = readingParts.join(' · ');
-    if (reading !== lastReading) {
-      lastReading = reading;
-      options.onLiveReading?.(reading);
-    }
-    // Only direct actions and new observations change the React controls.
-    // Periodic population readings belong to the live readout.
-    if (refreshControls) options.onEcoState?.({
-      selectedId,
-      linkFromId,
-      sunlight: Math.round(eco.sunlight * 100),
-      waterLevel: Math.round(eco.waterLevel * 100),
-      soilNutrients: Math.round(eco.soilNutrients * 100),
-      detritusAdded: eco.detritusAdded,
-      decompositionObserved: eco.decompositionObserved,
-      perturbed: eco.perturbed,
-      env,
-      populations: {
-        grass: Math.round(eco.grass),
-        grasshopper: Math.round(eco.grasshopper),
-        moth: Math.round(eco.moth),
-        frog: Math.round(eco.frog),
-        snake: Math.round(eco.snake),
-      },
-      inspected: { ...eco.inspected },
-      placed: { ...eco.placed },
-    });
-    if (hintText) options.onHint?.(hintText);
+  function fungusHint(){
+    return '분해자로 예상했어요. '+(!eco.detritusAdded?'마른 잎을 통나무로 옮겨요.':
+      paused?'낙엽을 놓았어요. 시간을 이어가거나 0.5초씩 진행해요.':'이미 놓은 낙엽이 줄어드는지 살펴요.');
   }
-
+  const pc=x=>Math.round(100*x);
+  const whole=x=>Math.round(10*x)/10;
+  function emitSnapshot(hintText, refreshControls=true) {
+    needFrame=true;
+    const env=computeEnvironment(eco);
+    let summary,detail;
+    if(isElements){
+      summary='수위 '+pc(eco.waterLevel)+'% · 광합성 '+pc(env.photoRate)+'% · 개구리 활동 '+env.frogActivity+'%';
+      detail='햇빛 '+pc(eco.sunlight)+'% · 수온 '+env.temp.toFixed(1)+' °C · 산소 포화량 '+env.saturation.toFixed(1)+' mg/L';
+    }else if(isRoles){
+      summary='낙엽 '+pc(eco.detritus)+' g · 흙 양분 '+pc(eco.soilNutrients)+'%';
+      detail='광합성 '+pc(env.photoRate)+'% · 양분 '+pc(eco.nutrientsStart)+' → '+pc(eco.soilNutrients)+'% · 분해된 낙엽 '+pc(eco.decomposed)+' g';
+    }else if(isFood){
+      const both=id=>(control?whole(control[id])+'→':'')+whole(eco[id]);
+      summary=(control?'비교군 → 감소군 · ':'개체 수 지수 · ')+'나방 '+both('moth')+' · 개구리 '+both('frog');
+      detail=(control?'메뚜기 '+eco.reduction+'% 감소 후 '+eco.perturbationDays.toFixed(1)+'일 · ':'')+
+        '개체 수 지수 · 풀 '+both('grass')+' · 메뚜기 '+both('grasshopper')+' · 뱀 '+both('snake');
+    }else{
+      summary='물 맑기 '+startEnv.clarity+'→'+env.clarity+'% · 개구리 활동 '+env.frogActivity+'%';
+      detail='세 시설 유지 '+eco.recoveryWeeks.toFixed(1)+'주 · 건강도 '+startEnv.health+'→'+env.health+'%';
+    }
+    const compact=(paused?'Ⅱ ':'')+(viewId?subjectName[viewId]+' · ':'')+summary;
+    if(readout&&readout.textContent!==compact)readout.textContent=compact;
+    const reading='모형 추정 · '+detail+(isFood?'':' · 용존산소 '+env.dissolvedO2.toFixed(1)+' mg/L');
+    if(reading!==lastReading){lastReading=reading;options.onLiveReading?.(reading);}
+    if(refreshControls)options.onEcoState?.({
+      selectedId,linkFromId,paused,rate,reduction,hasControl:!!control,
+      sunlight:pc(eco.sunlight),waterLevel:pc(eco.waterLevel),pending:eco.fungusPending,
+      detritusAdded:eco.detritusAdded,perturbed:eco.perturbed,placed:{...eco.placed},
+    });
+    if(hintText)options.onHint?.(hintText);
+  }
+  const subjectName={
+    Water:'물',Grass:'풀',Frog:'참개구리',Stone:'돌',Reed:'갈대',Fungus:'균류',Snail:'달팽이',
+    Moth:'나방',Grasshopper:'벼메뚜기',Snake:'유혈목이',Bank:'물가',Gate:'입구',Drain:'배수구',
+    Float:'수위표',Leaves:'마른 잎',Deck:'데크',Bin:'분리수거함',Sign:'안내판',
+  };
+  const propIds=['Deck','Bin','Sign'];
   function emitChange() {
-    options.onChange?.({
-      ecoVersion: saved.ecoVersion,
-      entries: saved.entries,
-      ready: saved.ready,
-    });
+    if(disposed)return;
+    const yaw={};
+    for(const id of propIds)if(eco.placed[id])yaw[id]=heldProp?.id===id?heldProp.yaw:anchors[id].rotation.y;
+    const current={...eco,placed:{...eco.placed},inspected:{...eco.inspected}};
+    if(pointerMode==='gauge')current.waterLevel=originalLevel;
+    options.onChange?.({...saved,pond:{current,yaw,paused,rate,reduction,control,baseline,animTime,phase,selectedId,linkFromId}});
   }
-
-  function markEntry(id, value, message) {
-    if (saved.entries[id] === value) {
-      // A repeated link still clears the pending selection in the controls.
-      emitSnapshot(quest === 'pond-food-web' ? `이미 연결했어요 · ${value}` : message);
-      return;
-    }
-    saved = ecoRecord(quest, { ecoVersion: saved.ecoVersion, entries: { ...saved.entries, [id]: value } });
+  function updateEntries(add,remove=[],message){
+    const entries={...saved.entries,...add};
+    for(const id of remove)delete entries[id];
+    saved=ecoRecord(quest,{ecoVersion:saved.ecoVersion,entries});
     syncArrows();
     emitSnapshot(message);
     emitChange();
   }
-
-  function restoreFromSaved(initialVal, notifyChange = false) {
-    cancelPointer();
-    eco = initialEcoState(quest);
-    saved = ecoRecord(quest, initialVal);
-    selectedId = null;
-    linkFromId = null;
-    heldProp = null;
-    ringMesh.visible = false;
-    if (isProtection) {
-      for (const m of ecoLessons['pond-protection'].measures) {
-        const done = Boolean(saved.entries[m.id]);
-        eco.placed[m.id] = done;
-        const mesh = anchorNode(m.id);
-        if (mesh) mesh.position.copy(done ? PROTECTION_ZONES[m.zone].pos : PROTECTION_HOMES[m.id]);
+  function markEntry(id,value,message){
+    if(saved.entries[id]===value&&isFood)message='이미 연결한 관계예요. '+value;
+    updateEntries({[id]:value},[],message);
+  }
+  function readState(raw){
+    if(raw?.quest!==quest)return null;
+    const out=initialEcoState(quest);
+    for(const [key,initial] of Object.entries(out)){
+      const val=raw[key];
+      if(typeof initial==='boolean'&&typeof val==='boolean')out[key]=val;
+      if((typeof initial==='number'||initial===null)&&Number.isFinite(val))out[key]=THREE.MathUtils.clamp(val,0,1e6);
+    }
+    out.waterLevel=THREE.MathUtils.clamp(out.waterLevel,.2,1);
+    out.sunlight=THREE.MathUtils.clamp(out.sunlight,.1,1);
+    out.detritus=Math.min(1,out.detritus);
+    for(const id of Object.keys(anchors))if(raw.inspected?.[id]===true)out.inspected[id]=true;
+    return out;
+  }
+  function resumeHint(){
+    if(saved.ready)return '모든 관찰을 기록했어요. 시점은 바꾸고 관찰은 이어갈 수 있어요.';
+    const time=paused?'시간을 이어가거나 0.5초씩 진행해요.':'계속 관찰해요.';
+    if(isRoles&&eco.fungusPending)return fungusHint();
+    if(isRoles&&eco.detritusAdded&&!saved.entries.Fungus){
+      return !eco.decompositionObserved?'낙엽을 놓았어요. '+time:
+        '낙엽이 분해됐어요. 균류를 관찰하고 양분을 얻는 방법을 골라요.';
+    }
+    if(isFood){
+      if(control&&!saved.entries.Perturb){
+        return '비교 실험 '+eco.perturbationDays.toFixed(1)+' / 3.2일 · '+time;
       }
-      if (saved.entries.Recovery) eco.recoveryWeeks = 6;
+      if(linkFromId)return subjectName[linkFromId]+' 선택 중 · 이 먹이를 먹는 생물을 골라요.';
+      const left=ecoLessons[quest].links.filter(k=>!saved.entries[k.id]).length;
+      if(!left)return '화살표를 다 이었어요. 메뚜기 감소율을 정하고 두 연못을 비교해요.';
+      if(control||left<4)return '남은 먹이 관계 '+left+'개를 연결해요.';
+    }
+    if(isProtection){
+      const placed=Object.values(eco.placed).filter(Boolean).length;
+      if(placed===3)return '세 시설 유지 '+eco.recoveryWeeks.toFixed(1)+' / 2.2주 · '+time;
+      if(placed)return '시설 '+placed+'개를 설치했어요. 남은 구역을 살펴요.';
+    }
+    if(isRoles||isElements){
+      const left=ecoLessons[quest].items.filter(it=>!saved.entries[it.id]);
+      if(!left.length)return '분류를 마쳤어요. 햇빛이나 수위를 처음 85%에서 10%p 이상 바꿔요.';
+      if(left.length<ecoLessons[quest].items.length||saved.entries.AbioticEffect)
+        return '남은 대상 · '+left.map(i=>i.label).join(', ')+'. 가까이 보고 분류해요.';
+    }
+    return ecoLessons[quest].guide;
+  }
+  function restoreFromSaved(initialVal,notifyChange=false){
+    cancelPointer();
+    const valid=initialVal?.ecoVersion===saved.ecoVersion;
+    const data=valid?initialVal.pond??{}:{};
+    saved=ecoRecord(quest,initialVal);
+    eco=readState(data.current)||initialEcoState(quest);
+    baseline=readState(data.baseline);
+    control=readState(data.control);
+    paused=!!data.paused;rate=[.5,1,2].includes(data.rate)?data.rate:1;
+    reduction=Number.isFinite(data.reduction)?THREE.MathUtils.clamp(data.reduction,10,95):80;
+    animTime=Number.isFinite(data.animTime)?data.animTime:0;
+    phase=Number.isFinite(data.phase)?data.phase:0;
+    selectedId=anchors[data.selectedId]?data.selectedId:null;
+    linkFromId=isFood&&foodIds.includes(data.linkFromId)?data.linkFromId:null;
+    viewId=null;viewIndex=-1;
+    cameraRig.reset();
+    habitat.reset();clockDebt=saveTimer=0;lastFrame=performance.now();
+    if(bundle){bundle.position.copy(leafHome);bundle.rotation.y=0;}
+    ringMesh.visible=false;
+    if(isProtection){
+      for(const m of ecoLessons[quest].measures){
+        const installed=!!saved.entries[m.id],mesh=anchors[m.id];
+        eco.placed[m.id]=installed;
+        mesh.position.copy(installed?PROTECTION_ZONES[m.zone].pos:PROTECTION_HOMES[m.id]);
+        mesh.rotation.y=installed&&Number.isFinite(data.yaw?.[m.id])?data.yaw[m.id]:0;
+      }
+      if(saved.entries.Recovery&&!data.current)for(let i=0;i<240;i++)eco=stepEcosystem(eco,1/60);
+    }
+    if(isRoles&&saved.entries.Fungus&&!data.current){
+      eco=addLeaves(eco);for(let i=0;i<90;i++)eco=stepEcosystem(eco,1/60);
     }
     syncArrows();
-    emitSnapshot(saved.ready ? '모든 관찰을 기록했어요.' : ecoLessons[quest].guide);
-    if (notifyChange) emitChange();
+    emitSnapshot(resumeHint());
+    if(notifyChange)emitChange();
   }
 
-  // Pointer & Camera Interaction
-  const raycaster = new THREE.Raycaster();
-  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
-  const hitPt = new THREE.Vector3();
-  let pointerMode = null, pointerId = null;
-  function cancelPointer(e) {
-    if (pointerId === null || (e && e.pointerId !== pointerId)) return;
-    if (heldProp) heldProp.mesh.position.copy(PROTECTION_HOMES[heldProp.id]);
-    heldProp = null;
-    pointerMode = null;
-    const id = pointerId;
-    pointerId = null;
-    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    canvas.style.cursor = 'grab';
+  // Picking, carrying and free camera movement share one pointer transaction.
+  const raycaster=new THREE.Raycaster(),dragPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-.16);
+  const hitPt=new THREE.Vector3(),linkCursor=new THREE.Vector3(),pad=new THREE.Vector3();
+  const clamp=THREE.MathUtils.clamp;
+  let pointerMode=null,pointerId=null,aux=null,downHit=null,originalLevel=0,dragMoved=false,lastCursor='';
+  let px=0,py=0,downX=0,downY=0;
+  const validProp=id=>isProtection&&propIds.includes(id)||isRoles&&id==='Leaves';
+  function setCursor(mode){
+    if(lastCursor===mode)return;
+    applyHandCursor(canvas,mode);
+    options.onHandMode?.(mode);
+    lastCursor=mode;
   }
-  let dragMoved = false;
-  let downPos = { x: 0, y: 0 };
-  let prevPos = { x: 0, y: 0 };
-
-  function setRay(e) {
-    const r = canvas.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * 2 - 1;
-    const y = -((e.clientY - r.top) / r.height) * 2 + 1;
-    raycaster.setFromCamera({ x, y }, camera);
+  function setRay(e){
+    const r=canvas.getBoundingClientRect();
+    raycaster.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera);
   }
-
-  function pickPart(e) {
+  function anchor(id,out=new THREE.Vector3()){
+    out.copy(anchors[id].position);
+    out.y+=offsets[id]??0;
+    if(id==='Water')out.set(-.326,waterMesh.position.y,.005);
+    return out;
+  }
+  function food(id){
+    if(id==='Reed')return 'Grass';
+    return foodIds.includes(id)?id:null;
+  }
+  function pickPart(e){
     setRay(e);
-    const hits = raycaster.intersectObjects(pickables, false);
-    if (!hits.length) return null;
-    // Prefer organisms/props over WaterSurface when overlapping
-    const nonWater = hits.find((h) => h.object.userData.ecoPart && h.object.userData.ecoPart !== 'Water');
-    const chosen = nonWater || hits[0];
-    return { part: chosen.object.userData.ecoPart, point: chosen.point };
+    const rect=canvas.getBoundingClientRect();
+    const hits=raycaster.intersectObjects(pickables,false);
+    let water=null,zone=null;
+    for(const h of hits){
+      const id=h.object.userData.ecoPart;
+      if(!h.object.visible||!h.object.material.visible||!anchors[id]?.visible)continue;
+      if(id==='Water'){
+        if(terrainHeight(h.point.x,h.point.z)<waterMesh.position.y+.004)water=h;
+        continue;
+      }
+      if(zoneRings[id]){zone=id;continue;}
+      if(isFood&&!food(id))continue;
+      return id;
+    }
+    const candidates=isFood?foodIds:isProtection?propIds:isRoles?['Leaves','Fungus','Snail','Reed']:['Frog','Float','Stone','Grass'];
+    let d=e.pointerType==='touch'?19:10,best=null;
+    for(const id of candidates){
+      if(!anchors[id]?.visible)continue;
+      const v=anchor(id,pad).project(camera);
+      const gap=Math.hypot(e.clientX-rect.left-(v.x+1)*rect.width/2,e.clientY-rect.top-(1-v.y)*rect.height/2);
+      if(Math.abs(v.z)<1&&gap<d){best=id;d=gap;}
+    }
+    return best||zone||(water?'Water':null);
   }
-
-  function handleSelectPart(partId) {
-    if (!partId) return;
-    if (quest === 'pond-components') {
-      const normalized = partId === 'Reed' ? 'Grass' : partId;
-      selectedId = normalized;
-      eco.inspected[normalized] = true;
-      emitSnapshot(INSPECT_DESCRIPTIONS[normalized] || ecoLessons[quest].guide);
-      return;
+  function clearGesture(){
+    const first=pointerId,second=aux?.id;
+    heldProp=null;pointerId=null;pointerMode=null;aux=null;downHit=null;
+    if(preview)preview.visible=false;
+    canvas.removeAttribute('data-apparatus-held');canvas.removeAttribute('data-apparatus-twist');
+    for(const id of [first,second])if(id!=null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+    setCursor('idle');needFrame=true;
+  }
+  function cancelPointer(e){
+    if(pointerId===null||e?.pointerId!=null&&e.pointerId!==pointerId&&e.pointerId!==aux?.id)return;
+    if(heldProp){
+      heldProp.mesh.position.copy(heldProp.start);
+      heldProp.mesh.rotation.y=heldProp.yaw;
     }
-    if (quest === 'pond-roles') {
-      selectedId = partId;
-      eco.inspected[partId] = true;
-      emitSnapshot(INSPECT_DESCRIPTIONS[partId] || ecoLessons[quest].guide);
-      return;
-    }
-    if (quest === 'pond-food-web') {
-      const foodSpecies = ['Grass', 'Grasshopper', 'Moth', 'Frog', 'Snake'];
-      const mapped = partId === 'Reed' ? 'Grass' : partId;
-      if (!foodSpecies.includes(mapped)) return;
-      selectedId = mapped;
-      eco.inspected[mapped] = true;
-      if (!linkFromId) {
-        linkFromId = mapped;
-        emitSnapshot(`${INSPECT_DESCRIPTIONS[mapped]} (먹이 출발 선택됨 → 이제 이 생물을 먹는 포식자를 누르세요)`);
-      } else if (linkFromId === mapped) {
-        linkFromId = null;
-        emitSnapshot('선택을 취소했어요. 먹이가 되는 생물부터 다시 누르세요.');
-      } else {
-        const res = validateFoodLink(linkFromId, mapped);
-        linkFromId = null;
-        if (!res.ok) {
-          emitSnapshot(res.message);
-        } else {
-          markEntry(res.id, res.value, `먹이그물 연결 완료 · ${res.value}`);
-        }
+    if(pointerMode==='gauge')eco.waterLevel=originalLevel;
+    clearGesture();
+    emitSnapshot('조작을 취소했어요. 원래 상태와 기록을 유지해요.');
+  }
+  function connect(from,to){
+    linkFromId=null;
+    const res=validateFoodLink(from,to);
+    if(!res.ok){emitSnapshot(res.message);emitChange();return;}
+    markEntry(res.id,res.value,'먹이에서 먹는 생물로 연결했어요. '+res.value);
+  }
+  function handleSelectPart(part){
+    if(!part)return;
+    const id=isElements&&part==='Reed'?'Grass':isFood?food(part):part;
+    if(!id)return;
+    eco.inspected[id]=true;
+    selectedId=id;
+    let hint=INSPECT_DESCRIPTIONS[id];
+    if(isFood){
+      if(linkFromId===id){
+        linkFromId=null;
+        hint='연결을 취소했어요. 다른 먹이를 골라요.';
+      }else if(linkFromId){connect(linkFromId,id);return;}
+      else{
+        linkFromId=id;hint+=' 다음에 이 먹이를 먹는 동물을 골라요.';
+      }
+    }else if(isProtection){
+      hint=({Bank:'물가가 밟혀 풀이 줄었어요. 땅을 밟지 않고 관찰할 방법이 필요해요.',
+        Drain:'빗물이 버려진 쓰레기를 연못으로 밀어 넣어요. 쓰레기를 모아 수거할 곳을 찾아요.',
+        Gate:'산책로 입구예요. 물가를 돌아가도록 알릴 방법을 찾아요.'})[id];
+    }else if(id==='Leaves')hint='잎을 잡고 통나무의 버섯 위로 옮긴 뒤 놓아요.';
+    emitSnapshot(hint||ecoLessons[quest].guide);
+    emitChange();
+  }
+  function onPointerDown(e){
+    if(pointerId!==null){
+      if(heldProp&&!aux&&e.pointerType==='touch'&&e.pointerId!==pointerId){
+        canvas.setPointerCapture(e.pointerId);
+        aux={id:e.pointerId,x:e.clientX,y:e.clientY};
       }
       return;
     }
-    if (quest === 'pond-protection') {
-      selectedId = partId;
-      emitSnapshot(ecoLessons[quest].guide);
-    }
+    if(e.button!==0&&e.button!==2)return;
+    pointerId=e.pointerId;
+    canvas.setPointerCapture(pointerId);
+    downX=px=e.clientX;downY=py=e.clientY;
+    dragMoved=false;needFrame=true;
+    downHit=pickPart(e);
+    if(e.button===2||e.shiftKey){pointerMode='pan';setCursor('pan');return;}
+    if(validProp(downHit)){
+      const mesh=anchors[downHit];
+      const start=mesh.position.clone(),offset=new THREE.Vector3();
+      dragPlane.constant=-anchor(downHit).y;
+      if(raycaster.ray.intersectPlane(dragPlane,hitPt))offset.copy(start).sub(hitPt);
+      heldProp={id:downHit,mesh,start,offset,yaw:mesh.rotation.y,height:start.y};
+      pointerMode='drag';viewId=null;
+      canvas.setAttribute('data-apparatus-held','');
+      canvas.setAttribute('data-apparatus-twist','');
+    }else if(downHit==='Float'){
+      originalLevel=eco.waterLevel;pointerMode='gauge';
+    }else if(isFood&&food(downHit)){
+      pointerMode='link';
+      dragPlane.constant=-.175;
+    }else pointerMode='orbit';
+    setCursor(pointerMode==='orbit'?'orbit':'grab');
   }
-
-  function onPointerDown(e) {
-    if (pointerId !== null || (e.button !== 0 && e.button !== 2)) return;
-    pointerId = e.pointerId;
-    canvas.setPointerCapture(e.pointerId);
-    downPos = { x: e.clientX, y: e.clientY };
-    prevPos = { ...downPos };
-    dragMoved = false;
-    const hit = pickPart(e);
-    if (e.button === 0 && isProtection && hit && ['Deck', 'Bin', 'Sign'].includes(hit.part) && !eco.placed[hit.part]) {
-      heldProp = { id: hit.part, mesh: anchorNode(hit.part) };
-      pointerMode = 'drag';
-      canvas.style.cursor = 'grabbing';
-      return;
-    }
-    pointerMode = e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
-    canvas.style.cursor = 'grabbing';
+  function adjust(dx,dy){
+    if(!heldProp)return;
+    const p=heldProp.mesh;
+    p.rotation.y+=dx*.018;
+    heldProp.height=clamp(heldProp.height-dy*.004,.015,.84);
+    p.position.y=Math.max(heldProp.height,terrainHeight(p.position.x,p.position.z)+.01);
+    needFrame=dragMoved=true;
   }
-
-  function onPointerMove(e) {
-    if (pointerId !== null && e.pointerId !== pointerId) return;
-    if (!pointerMode) {
-      const hit = pickPart(e);
-      canvas.style.cursor = hit ? 'pointer' : 'grab';
-      return;
+  function onPointerMove(e){
+    if(pointerId===null){setCursor(pickPart(e)?'ready':'idle');return;}
+    if(e.pointerId===aux?.id){
+      adjust(e.clientX-aux.x,e.clientY-aux.y);aux.x=e.clientX;aux.y=e.clientY;return;
     }
-    const dx = e.clientX - prevPos.x;
-    const dy = e.clientY - prevPos.y;
-    if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 4) dragMoved = true;
-    prevPos = { x: e.clientX, y: e.clientY };
-
-    if (pointerMode === 'drag' && heldProp) {
+    if(e.pointerId!==pointerId)return;
+    const dx=e.clientX-px,dy=e.clientY-py;
+    px=e.clientX;py=e.clientY;
+    if(Math.hypot(px-downX,py-downY)>4)dragMoved=true;
+    if(!dragMoved)return;
+    needFrame=true;
+    if(pointerMode==='drag'){
       setRay(e);
-      if (raycaster.ray.intersectPlane(dragPlane, hitPt)) {
-        heldProp.mesh.position.set(
-          THREE.MathUtils.clamp(hitPt.x, -1.65, 1.65),
-          0.22,
-          THREE.MathUtils.clamp(hitPt.z, -1.10, 1.10),
-        );
+      if(raycaster.ray.intersectPlane(dragPlane,hitPt)){
+        const {mesh,offset,height}=heldProp;
+        const x=clamp(hitPt.x+offset.x,-1.62,1.62),z=clamp(hitPt.z+offset.z,-1.12,1.15);
+        mesh.position.set(x,Math.max(height,terrainHeight(x,z)+.025),z);
       }
-    } else if (pointerMode === 'orbit') {
-      cameraRig.orbitBy(dx, dy);
-    } else if (pointerMode === 'pan') {
-      cameraRig.panBy(dx, dy);
+    }else if(pointerMode==='link'){
+      setRay(e);
+      if(raycaster.ray.intersectPlane(dragPlane,linkCursor))preview.visible=true;
+    }else if(pointerMode==='gauge'){
+      const dy=(downY-py)/Math.max(65,canvas.clientHeight*.31);
+      eco.waterLevel=clamp(Math.round((originalLevel+dy)*20)/20,.2,1);
+      emitSnapshot();
+    }else if(pointerMode==='pan'){
+      viewId=null;cameraRig.panBy(dx,dy);
+    }else cameraRig.orbitBy(dx,dy);
+  }
+  function place(id,zone,previous){
+    const def=ecoLessons[quest].measures.find(m=>m.id===id);
+    const mesh=anchors[id];
+    if(!def||!mesh)return;
+    const res=validateProtectionPlacement(id,zone);
+    if(res.ok){
+      mesh.position.copy(PROTECTION_ZONES[zone].pos);
+      eco.placed[id]=true;
+      markEntry(id,res.value,def.label+' 설치 · '+(id==='Bin'?'꾸준한 수거로 물가에 버려지는 쓰레기가 줄어요.':
+        id==='Deck'?'데크를 따라 다니면 풀이 덜 밟혀요.':'길을 지키면 식물이 자랄 수 있어요.'));
+      return;
+    }
+    if(zone){
+      if(previous){mesh.position.copy(previous.start);mesh.rotation.y=previous.yaw;}
+      emitSnapshot(res.message);return;
+    }
+    mesh.position.copy(PROTECTION_HOMES[id]);mesh.rotation.y=0;
+    const had=eco.placed[id];
+    eco.placed[id]=false;
+    if(had){
+      eco.recoveryWeeks=0;
+      updateEntries({},[id,'Recovery'],def.label+'을 회수했어요. 다른 시설은 그대로예요.');
+    }else emitSnapshot('표시가 있는 곳으로 시설을 옮겨요. 다른 위치에도 다시 시도할 수 있어요.');
+  }
+  function drop(grip){
+    const {id,mesh}=grip,p=mesh.position;
+    if(p.y>.69){
+      mesh.position.copy(grip.start);mesh.rotation.y=grip.yaw;
+      emitSnapshot('너무 높아요. 조금 내려서 놓아요.');return;
+    }
+    if(id==='Leaves'){
+      const log=fallenLog.position;
+      const onLog=Math.abs(p.x-log.x)<.358&&Math.abs(p.z-log.z)<.221;
+      p.copy(leafHome);mesh.rotation.y=0;
+      if(onLog)action('addDetritus');
+      else emitSnapshot('통나무에 닿지 않았어요. 마른 잎을 다시 집어 옮겨요.');
+      return;
+    }
+    let zone,closest=Infinity;
+    for(const [key,{pos,radius}] of Object.entries(PROTECTION_ZONES)){
+      const d=Math.hypot(p.x-pos.x,p.z-pos.z);
+      if(d<radius&&d<closest){zone=key;closest=d;}
+    }
+    place(id,zone,grip);
+  }
+  function onPointerUp(e){
+    if(e.pointerId===aux?.id){aux=null;return;}
+    if(e.pointerId!==pointerId)return;
+    const origin=downHit,mode=pointerMode,grip=heldProp;
+    const target=mode==='link'&&dragMoved?food(pickPart(e)):null;
+    clearGesture();
+    if(mode==='drag'&&dragMoved)drop(grip);
+    else if(mode==='gauge'&&dragMoved){
+      const next=pc(eco.waterLevel);
+      eco.waterLevel=originalLevel;
+      action('waterLevel',next);
+    }
+    else if(mode==='link'&&dragMoved){
+      if(target&&food(origin)!==target){selectedId=target;connect(food(origin),target);}
+      else emitSnapshot('다른 생물 위에서 놓으면 먹이 관계를 확인해요.');
+    }else if(!dragMoved&&mode!=='pan')handleSelectPart(origin);
+  }
+  function onKey(e){
+    if(e.key==='Escape'){
+      if(pointerId!==null)cancelPointer();
+      else if(linkFromId){linkFromId=null;emitSnapshot('선택 취소');emitChange();}
+    }else if(heldProp&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['KeyQ','KeyE'].includes(e.code)){
+      adjust(0,e.code==='KeyQ'?12:-12);e.preventDefault();
     }
   }
-
-  function onPointerUp(e) {
-    if (!pointerMode || e.pointerId !== pointerId) return;
-    pointerId = null;
-    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-    if (pointerMode === 'drag' && heldProp) {
-      const { id, mesh } = heldProp;
-      let nearestZone = null;
-      let bestDist = Infinity;
-      for (const [zid, info] of Object.entries(PROTECTION_ZONES)) {
-        const d = Math.hypot(mesh.position.x - info.pos.x, mesh.position.z - info.pos.z);
-        if (d < bestDist) { bestDist = d; nearestZone = zid; }
-      }
-      if (nearestZone && bestDist <= PROTECTION_ZONES[nearestZone].radius) {
-        const res = validateProtectionPlacement(id, nearestZone);
-        if (res.ok) {
-          eco.placed[id] = true;
-          mesh.position.copy(PROTECTION_ZONES[nearestZone].pos);
-          markEntry(id, res.value, `${ecoLessons['pond-protection'].measures.find((m) => m.id === id).label} 설치 완료!`);
-        } else {
-          mesh.position.copy(PROTECTION_HOMES[id]);
-          emitSnapshot(res.message);
-        }
-      } else {
-        mesh.position.copy(PROTECTION_HOMES[id]);
-        emitSnapshot('훼손된 구역 표시(붉은 원) 위에 시설을 놓아 주세요.');
-      }
-      heldProp = null;
-    } else if (!dragMoved) {
-      const hit = pickPart(e);
-      if (hit) handleSelectPart(hit.part);
-    }
-    pointerMode = null;
-    canvas.style.cursor = 'grab';
-  }
-
-  function onWheel(e) {
+  function onWheel(e){
     e.preventDefault();
-    cameraRig.zoomBy(e.deltaY);
+    if(heldProp)adjust(e.shiftKey?0:e.deltaY/9,e.shiftKey?e.deltaY/5.714:0);
+    else if(!pointerMode){cameraRig.zoomBy(e.deltaY);needFrame=true;}
   }
+  window.addEventListener('keydown',onKey);
+  window.addEventListener('blur',cancelPointer);
 
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
@@ -612,7 +732,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
       lastW = w;
       lastH = h;
       renderer.setSize(w, h, false);
-      cameraRig.resize();
+      cameraRig.resize();camera.near=.018;camera.updateProjectionMatrix();
     }
   }
 
@@ -621,9 +741,12 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   resize();
 
   // Expose live animation & ecological updates
+  const {sin,cos}=Math;
+  const from=new THREE.Vector3(),to=from.clone();
+  const heights=new Float32Array(19);
   function updateVisuals(dt) {
-    animTime += dt;
-    eco = stepEcosystem(eco, dt);
+    animTime+=dt;
+    habitat.update(animTime,dt,eco);
     const env = computeEnvironment(eco);
 
     // 1. Lighting & Sky respond to sunlight
@@ -635,24 +758,10 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
 
     // 2. Water level, color (clarity/pollution), and gentle surface ripples
     const waterY = -0.11 + 0.11 * eco.waterLevel;
-    if (waterMesh && waterGeom && waterBasePos) {
-      waterMesh.position.y = waterY;
-      const poll = env.pollution;
-      waterMesh.material.color.setRGB(
-        0.13 + 0.24 * poll,
-        0.48 - 0.16 * poll,
-        0.58 - 0.38 * poll,
-      );
-      waterMesh.material.opacity = 0.62 + 0.24 * poll;
-      const posArr = waterGeom.attributes.position.array;
-      for (let i = 0; i < posArr.length; i += 3) {
-        const bx = waterBasePos[i];
-        const bz = waterBasePos[i + 2];
-        posArr[i + 1] = 0.008 * Math.sin(bx * 5.2 + animTime * 2.1) * Math.cos(bz * 4.8 + animTime * 1.6);
-      }
-      waterGeom.attributes.position.needsUpdate = true;
-    }
-
+    waterMesh.position.y=waterY;
+    const poll=env.pollution;
+    waterMesh.material.color.setRGB(.074+.24*poll,.376-.162*poll,.34-.277*poll);
+    waterMesh.material.opacity=.566+.24*poll;
     // 3. Water lilies bob on water surface
     lilies.forEach((lily, idx) => {
       lily.position.y = waterY + 0.003 + 0.004 * Math.sin(animTime * 1.9 + idx * 1.4);
@@ -677,52 +786,43 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     if (grass) grass.scale.y = 0.5 + 0.55 * (eco.grass / 85);
     if (grass2) grass2.scale.y = 0.5 + 0.55 * (eco.grass / 85);
 
-    // 5. Frog living animation (throat pulse + natural hopping between lily pads)
-    if (frog) {
-      const act = env.frogActivity / 100;
-      if (frogThroat) {
-        const pulse = 1.0 + 0.26 * act * (0.5 + 0.5 * Math.sin(animTime * 5.2));
-        frogThroat.scale.set(pulse, pulse, pulse);
+    // Changing the water level influences rest time, not the position mid-hop.
+    if(frog){
+      const length=.228,rest=1.4+(1-env.frogActivity/100)*3.5;
+      let remaining=dt;
+      while(remaining>1e-8){
+        const boundary=Math.floor(phase)+(phase%1<.1999999?.2:1);
+        const speed=phase%1<.1999999?.2/length:.8/rest;
+        const slice=Math.min(remaining,(boundary-phase)/speed);
+        remaining-=slice;
+        phase=(slice*speed>=boundary-phase-1e-8?boundary:phase+slice*speed)%2;
       }
-      const hopPhase = (animTime * (0.45 + 0.45 * act)) % 4.0;
-      const stride=hopPhase%2;
-      const hopArc=stride<.7?Math.sin(stride/.7*Math.PI)*.14*act:0;
-      frogPose(animTime,hopArc/.14);
-      const padA = { x: -0.18, z: 0.28 };
-      const padB = { x: 0.12, z: -0.18 };
-      const mix = hopPhase < 0.7 ? hopPhase / 0.7 : hopPhase < 2.0 ? 1 : hopPhase < 2.7 ? 1 - (hopPhase - 2.0) / 0.7 : 0;
-      const smooth = mix * mix * (3 - 2 * mix);
-      frog.position.set(
-        THREE.MathUtils.lerp(padA.x, padB.x, smooth),
-        waterY + 0.012 + hopArc,
-        THREE.MathUtils.lerp(padA.z, padB.z, smooth),
-      );
-      frog.rotation.y = (hopPhase < 2.0 ? 2.55 : -0.58) + 0.08 * Math.sin(animTime * 1.3);
-      frog.scale.setScalar(isProtection ? 0.65 + 0.40 * act : 1.0);
+      const outbound=phase<1,u=phase%1;
+      const a=lilies[outbound?1:2].position,b=lilies[outbound?2:1].position;
+      const l=leap(u*length/.2,length,a.y+.008,b.y+.008);
+      frogPose(animTime,4*l.u*(1-l.u));
+      frog.position.lerpVectors(a,b,l.u);frog.position.y=l.y;
+      // Turn to face the next landing during the rest on each leaf.
+      frog.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)+Math.PI*THREE.MathUtils.smoothstep(u,.67,.95);
     }
 
-    // 6. Snail gliding gently along bank edge
-    if (snail) {
+    // The ramshorn grazes a submerged stone, not the water surface.
+    if(snail){
+      const t=.18*animTime;
+      const sx=-.832+.099*sin(t),sz=.408+.036*cos(t);
+      snail.position.set(sx,Math.max(terrainHeight(sx,sz),-.055)+.006,sz);
+      snail.rotation.y=Math.atan2(.099*cos(t),-.036*sin(t));
       snailPose(animTime);
-      const t = animTime * 0.16;
-      const sx = -0.78 + 0.14 * Math.sin(t);
-      const sz = 0.50 + 0.07 * Math.cos(t);
-      snail.position.set(sx, Math.max(waterY + 0.01, terrainHeight(sx, sz) + 0.004), sz);
-      snail.rotation.y = Math.atan2(0.14 * Math.cos(t), -0.07 * Math.sin(t));
     }
 
-    // 7. Grasshopper hopping between grass tufts
-    if (hopper) {
-      const hp = (animTime * 0.7) % 3.2;
-      const phase=hp%1.6;
-      const jump=phase<.45?Math.sin(phase/.45*Math.PI)*.16:0;
-      hopperPose(animTime,jump/.16);
-      const u = hp < 0.45 ? hp / 0.45 : hp < 1.6 ? 1 : hp < 2.05 ? 1 - (hp - 1.6) / 0.45 : 0;
-      const hx = THREE.MathUtils.lerp(0.68, 0.96, u);
-      const hz = THREE.MathUtils.lerp(0.38, 0.22, u);
-      hopper.position.set(hx, terrainHeight(hx, hz) + 0.012 + jump, hz);
-      hopper.rotation.y = hp < 1.6 ? 0.92 : -2.22;
-      hopper.visible = eco.grasshopper > 10;
+    if(hopper){
+      const hp=(animTime/2.13)%2,length=.212;
+      const forward=hp<1,ux=forward?.887:1.165,uz=forward?.25:.106;
+      const vx=forward?1.165:.887,vz=forward?.106:.25;
+      const l=leap((hp%1)*2.13,length,terrainHeight(ux,uz)+.003,terrainHeight(vx,vz)+.003,.51);
+      hopper.position.set(ux+(vx-ux)*l.u,l.y,uz+(vz-uz)*l.u);
+      hopper.rotation.y=Math.atan2(vx-ux,vz-uz)+Math.PI*THREE.MathUtils.smoothstep(hp%1,.77,.98);
+      hopperPose(animTime,4*l.u*(1-l.u));
     }
 
     // 8. Moth fluttering in 3D figure-8 above reeds
@@ -741,36 +841,33 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     // 9. Snake slithering smoothly along back bank (flush on terrain)
     if (snake) {
       const st = animTime * 0.28;
-      const nx = 1.06 + 0.14 * Math.sin(st);
-      const nz = -0.28 + 0.18 * Math.cos(st);
+      const nx=1.315+.106*sin(st),nz=-.283+.16*cos(st);
+      const yaw=Math.atan2(.106*cos(st),-.16*sin(st))+.1*sin(animTime*3.6);
+      const h=terrainHeight(nx,nz),s=sin(yaw),c=cos(yaw);
+      // Sample the bank along the spine instead of letting the tail cut into hills.
+      for(let j=0;j<heights.length;j++){
+        const z=.257-j*.031;
+        heights[j]=terrainHeight(nx+z*s,nz+z*c)-h;
+      }
       for(const [pos,rest] of spine){
         for(let j=0;j<pos.count;j++){
-          const u=THREE.MathUtils.clamp((.25-rest[3*j+2])/.53,0,1);
-          pos.setX(j,rest[j*3]+.045*u*Math.sin(u*8-animTime*4));
+          const u=clamp((.257-rest[3*j+2])/.031,0,17.99),i=Math.floor(u);
+          pos.setX(j,rest[j*3]+.048*u/18*sin(u*.44-animTime*4));
+          pos.setY(j,rest[j*3+1]+THREE.MathUtils.lerp(heights[i],heights[i+1],u-i));
         }
         pos.needsUpdate=true;
       }
-      snake.position.set(nx, terrainHeight(nx, nz) + 0.014, nz);
-      snake.rotation.y = Math.atan2(0.14 * Math.cos(st), -0.18 * Math.sin(st)) + 0.12 * Math.sin(animTime * 3.6);
+      snake.position.set(nx,h+.008,nz);
+      snake.rotation.y=yaw;
     }
-
-    // 10. Fungus & decomposing fallen leaves on FallenLog
-    if (fungus) {
-      const fScale = 0.88 + 0.28 * eco.fungusActivity;
-      fungus.scale.setScalar(fScale);
-    }
-    leafMeshes.forEach((lf, i) => {
-      const showLeaf = eco.detritus > (i + 0.5) / leafMeshes.length;
-      lf.visible = showLeaf;
-      lf.scale.setScalar(0.5 + 0.5 * eco.detritus);
-    });
-
+    fungus.scale.setScalar(.88+.28*eco.fungusActivity);
     // 11. Oxygen bubbles rising from reeds proportional to photosynthesis
     bubbles.forEach(({ mesh, phase }) => {
       const rate = env.photoRate;
       mesh.visible = rate > 0.15;
       const cycle = (animTime * (0.4 + 0.9 * rate) + phase) % 1.0;
-      mesh.position.y = waterY - 0.10 + cycle * 0.12;
+      mesh.position.y = waterY - 0.10 + cycle * 0.105;
+      if(terrainHeight(mesh.position.x,mesh.position.z)>mesh.position.y)mesh.visible=false;
       mesh.scale.setScalar(0.6 + 0.6 * rate);
     });
 
@@ -781,149 +878,198 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
         const zr = zoneRings[m.zone];
         if (zr) zr.visible = !eco.placed[m.id];
       }
-      if (eco.placed.Deck && eco.placed.Bin && eco.placed.Sign && eco.recoveryWeeks >= 2.2 && !saved.entries.Recovery) {
-        markEntry('Recovery', `생태 건강도 ${env.health}% · 용존산소 ${env.dissolvedO2.toFixed(1)} mg/L`,
-          `연못이 회복되었어요! (건강도 ${env.health}%, 용존산소 ${env.dissolvedO2.toFixed(1)} mg/L)`);
+    }
+    // Rings and energy paths are overview aids. Leave the specimen unobscured
+    // for close observation and follow even a moving insect across the pond.
+    if(viewId){
+      cameraRig.setView({targetWorld:anchor(viewId,pad)});
+    }
+    ringMesh.visible=!viewId&&!!anchors[selectedId]&&!validProp(selectedId)&&!zoneRings[selectedId];
+    if(ringMesh.visible){
+      const p=anchor(selectedId,ringMesh.position);
+      p.y=Math.max(waterY+.02,p.y-(offsets[selectedId]??0)+.01);
+    }
+    if(isFood){
+      arrowGroup.visible=!viewId||pointerMode==='link';
+      for(const [key,arrow] of arrowMap){
+        const [source,dest]=key.split('->');
+        anchor(source,from);anchor(dest,to);
+        from.y+=.06;to.y+=.071;
+        arrow.userData.connect(from,to,camera);
       }
-    }
-
-    // 13. Selection ring tracks inspected organism/element
-    if (selectedId && anchorNode(selectedId)) {
-      const p = anchorNode(selectedId).position;
-      ringMesh.visible = true;
-      ringMesh.position.set(p.x, Math.max(waterY + 0.02, p.y + 0.02), p.z);
-    } else {
-      ringMesh.visible = false;
-    }
-
-    // 14. Auto-record perturbation observation after model days elapse
-    if (quest === 'pond-food-web' && eco.perturbed && eco.perturbationDays >= 3.2 && !saved.entries.Perturb) {
-      markEntry(
-        'Perturb',
-        `메뚜기 감소 → 개구리 ${Math.round(eco.frog)} (나방으로 먹이 전환)`,
-        `메뚜기가 줄었지만 개구리가 나방도 먹어 급감을 일부 완화했어요 (개구리 ${Math.round(eco.frog)}, 나방 ${Math.round(eco.moth)}).`,
-      );
+      if(preview.visible)preview.userData.connect(anchor(food(downHit),from),linkCursor,camera);
     }
   }
 
-  let uiTimer = 0;
-  function animate(now) {
-    if (disposed) return;
-    const dt = Math.min(0.05, (now - lastFrame) / 1000);
-    lastFrame = now;
-    updateVisuals(dt);
-    uiTimer += dt;
-    if (uiTimer >= 0.25) {
-      uiTimer = 0;
-      emitSnapshot(undefined, false);
+  function observe(){
+    if(pointerMode)return;
+    if(isProtection&&Object.values(eco.placed).every(Boolean)&&eco.recoveryWeeks>=2.2&&!saved.entries.Recovery){
+      const env=computeEnvironment(eco);
+      markEntry('Recovery','건강도 '+startEnv.health+'→'+env.health+'% · 산소 '+env.dissolvedO2.toFixed(1)+' mg/L',
+        '시설을 이용하고 정기적으로 쓰레기를 수거하는 동안 물가 환경이 나아졌어요.');
     }
-    renderer.render(scene, camera);
-    rafId = requestAnimationFrame(animate);
+    if(isFood&&control&&eco.perturbed&&eco.perturbationDays>=3.2&&!saved.entries.Perturb){
+      const pair=k=>whole(control[k])+'→'+whole(eco[k]);
+      markEntry('Perturb','메뚜기 '+eco.reduction+'% 감소 · 나방 '+pair('moth')+' · 개구리 '+pair('frog'),
+        '같은 시간의 비교군과 나란히 읽어요. 개구리가 나방을 더 먹으면 나방과 개구리의 개체 수 지수는 어떻게 달라질까요?');
+    }
+    if(isRoles&&eco.decompositionObserved&&eco.fungusPending){
+      eco.fungusPending=false;
+      markEntry('Fungus','분해자 · 낙엽 '+pc(eco.leafStart)+'→'+pc(eco.detritus)+' g','낙엽이 줄었어요. 먼저 예상한 분해자 역할을 확인했어요.');
+    }
   }
 
+  let uiTimer=0,saveTimer=0,clockDebt=0,lastDraw=-1;
+  let visible=true;
+  const inView=new IntersectionObserver(([entry])=>{
+    visible=entry.isIntersecting;lastFrame=performance.now();needFrame=true;
+  },{rootMargin:'340px'});
+  inView.observe(canvas);
+  function advance(dt){
+    // A detached control group advances in lockstep with the changed pond.
+    // Keep both samples at the measurement day so the evidence stays legible.
+    clockDebt+=dt;
+    while(clockDebt>=1/60-1e-9){
+      if(!isFood||!control||eco.perturbationDays<3.2-1e-7){
+        eco=stepEcosystem(eco,1/60);
+        if(control)control=stepEcosystem(control,1/60);
+        if(control&&eco.perturbationDays>=3.2-1e-7)eco.perturbationDays=3.2;
+      }
+      clockDebt-=1/60;
+    }
+  }
+  function animate(now){
+    if(disposed)return;
+    rafId=requestAnimationFrame(animate);
+    if(document.hidden||!visible){lastFrame=now;return;}
+    const active=pointerMode!==null;
+    if(lastDraw!==-1&&!active&&!needFrame&&(paused||now-lastDraw<31))return;
+    const seconds=Math.min(.12,Math.max(0,now-lastFrame)/1000);
+    const elapsed=paused||pointerMode==='link'||pointerMode==='gauge'?0:seconds*rate;
+    lastFrame=now;lastDraw=now;
+    advance(elapsed);
+    updateVisuals(elapsed);
+    observe();
+    uiTimer+=seconds;saveTimer+=elapsed;
+    if(uiTimer>.24){uiTimer=0;emitSnapshot(undefined,false);}
+    if(saveTimer>1.25&&!active){
+      saveTimer=0;
+      if((eco.detritusAdded&&eco.detritus>.01)||(control&&eco.perturbationDays<3.2)||
+        (isProtection&&Object.values(eco.placed).some(Boolean)&&eco.recoveryWeeks<8))emitChange();
+    }
+    renderer.shadowMap.needsUpdate=true;
+    renderer.render(scene,camera);needFrame=false;
+  }
+  function overview(){
+    cancelPointer();viewId=null;viewIndex=-1;cameraRig.reset();emitSnapshot();
+  }
+  function focus(id){
+    if(!anchors[id])return;
+    viewId=id;
+    getApparatusZoom(canvas)?.reset();
+    const settings={
+      Water:[1.91,.1,.71],Stone:[.84,-.72,1.1],Grass:[.54,.72,1.13],Reed:[1.155,.725,1.08],Frog:[.417,1.36,1.065],
+      Snail:[.412,.73,.96],Grasshopper:[.522,-.29,.96],Moth:[.568,.32,.67],Snake:[1.04,-.41,.645],
+      Fungus:[.537,.32,.99],Leaves:[.815,.08,.74],Float:[.888,.05,1.051],
+      Bank:[1.36,.21,.86],Drain:[1.31,-.54,.95],Gate:[1.22,.35,.952],
+    }[id]??[1.35,.28,.95];
+    cameraRig.setView({distance:settings[0],azimuth:settings[1],polar:settings[2],targetWorld:anchor(id)});
+    emitSnapshot();
+  }
+  function setExperiment(key,value){
+    if(!Number.isFinite(value))return;
+    const sun=key==='sunlight';
+    const before=computeEnvironment(eco),old=pc(eco[key]);
+    eco[key]=clamp(value/100,sun?.1:.2,1);
+    const after=computeEnvironment(eco);
+    const pair=sun?[pc(before.photoRate),pc(after.photoRate)]:[before.frogActivity,after.frogActivity];
+    const label=sun?'햇빛':'수위',effect=sun?'광합성':'개구리 활동';
+    const hint=label+' '+old+'→'+pc(eco[key])+'% · '+effect+' '+pair[0]+'→'+pair[1]+'%';
+    if(isElements&&Math.abs(pc(eco[key])-85)>=10){
+      eco.abioticTested=true;
+      const reference=computeEnvironment({...eco,[key]:.85});
+      markEntry('AbioticEffect','처음과 비교 · '+label+' 85→'+pc(eco[key])+'% · '+effect+' '+(sun?pc(reference.photoRate):reference.frogActivity)+'→'+pair[1]+'%',hint);
+    }else{emitSnapshot(hint);emitChange();}
+  }
+  function action(type,payload){
+    if(pointerId!==null)return;
+    if(type==='inspect'){handleSelectPart(payload);return;}
+    if(type==='focus'){
+      handleSelectPart(payload);
+      // Inspectors can finish a connection from a close-up. Its result should
+      // appear on the whole web, even when the second animal was off screen.
+      if(isFood&&!linkFromId)overview();else focus(payload);
+      return;
+    }
+    if(type==='pause'){
+      paused=!paused;lastFrame=performance.now();
+      emitSnapshot(paused?'시간을 멈췄어요. 관찰과 도구 조작을 계속할 수 있어요.':'이어서 변화를 관찰해요.');
+      emitChange();return;
+    }
+    if(type==='rate'&&[.5,1,2].includes(payload)){
+      rate=payload;emitSnapshot();emitChange();return;
+    }
+    if(type==='step'&&paused){
+      advance(.5);updateVisuals(.5);observe();emitSnapshot(resumeHint());emitChange();return;
+    }
+    if(type==='sunlight'||type==='waterLevel'){setExperiment(type,payload);return;}
+    if(type==='classifyComponent'||type==='classifyRole'){
+      const validate=isElements?classifyComponent:classifyRole;
+      const res=validate(eco,selectedId,payload);
+      if(isRoles&&selectedId==='Fungus')eco.fungusPending=!!res.pending;
+      if(!res.ok){emitSnapshot(res.pending?fungusHint():res.message);emitChange();return;}
+      const evidence=selectedId==='Fungus'?' · 낙엽 '+pc(eco.leafStart)+'→'+pc(eco.detritus)+' g':'';
+      markEntry(selectedId,res.value+evidence,ecoLabelsFor(quest)[selectedId]+' → '+res.value+evidence);
+      return;
+    }
+    if(type==='addDetritus'&&isRoles){
+      if(eco.detritus>.79){emitSnapshot('잎이 충분해요. 시간을 진행해 분해를 살펴요.');return;}
+      eco=addLeaves(eco);
+      habitat.release();
+      emitSnapshot('통나무에 낙엽을 놓았어요. '+(paused?'시간을 진행해요.':'균사가 퍼지며 낙엽이 줄고 흙으로 양분이 돌아가요.'));
+      emitChange();return;
+    }
+    if(type==='connectFood'){connect(...payload);return;}
+    if(type==='unlink'&&isFood){
+      linkFromId=null;selectedId=null;overview();
+      updateEntries({},payload?[payload]:[],payload?'연결 하나를 지웠어요. 나머지 화살표와 실험 결과는 유지돼요.':'선택을 취소했어요.');
+      return;
+    }
+    if(type==='reduction'&&isFood&&Number.isFinite(payload)){
+      reduction=clamp(Math.round(payload),10,95);
+      emitSnapshot('다음 실험에서는 메뚜기를 '+reduction+'% 줄여 비교해요.');emitChange();return;
+    }
+    if(type==='perturb'&&isFood){
+      baseline??={...eco};
+      control={...baseline};
+      const adjusted=reduceHoppers(baseline,reduction);
+      eco={...adjusted,inspected:{...eco.inspected}};
+      clockDebt=0;
+      updateEntries({},['Perturb'],'메뚜기 '+reduction+'% 감소 실험 · '+(paused?'시간을 이어서 관찰해요.':'같은 연못의 두 조건을 모형 시간 3.2일 동안 비교해요.'));
+      return;
+    }
+    if(type==='undoPerturb'&&baseline){
+      eco={...baseline,inspected:{...eco.inspected}};
+      baseline=control=null;
+      updateEntries({},['Perturb'],'감소 전 연못으로 돌아왔어요. 먹이 연결은 유지돼요.');return;
+    }
+    if(type==='placeMeasure'&&isProtection)place(...payload);
+  }
+
+  cameraRig.onViewChange(()=>{needFrame=true;});
   restoreFromSaved(options.initialValue);
-  rafId = requestAnimationFrame(animate);
-
+  rafId=requestAnimationFrame(animate);
   return {
-    action(type, payload) {
-      if (type === 'inspect') {
-        handleSelectPart(payload);
-        return;
-      }
-      if (type === 'focus') {
-        const node = anchorNode(payload);
-        if (node) {
-          const wp = new THREE.Vector3();
-          node.getWorldPosition(wp);
-          const close = ['Frog', 'Snail', 'Grasshopper', 'Moth', 'Snake', 'Fungus'].includes(payload);
-          cameraRig.setView({
-            azimuth: 0.25,
-            polar: 1.05,
-            distanceRatio: close ? 0.22 : 0.45,
-            targetWorld: { x: wp.x, y: wp.y + 0.06, z: wp.z },
-          });
-          handleSelectPart(payload);
-        }
-        return;
-      }
-      if (type === 'sunlight') {
-        eco.sunlight = THREE.MathUtils.clamp(Number(payload) / 100, 0.1, 1.0);
-        if (quest === 'pond-components' && eco.sunlight <= 0.45 && !saved.entries.AbioticEffect) {
-          eco.abioticTested = true;
-          const env = computeEnvironment(eco);
-          markEntry('AbioticEffect', `햇빛 ${Math.round(eco.sunlight * 100)}% → 광합성 ${Math.round(env.photoRate * 100)}%`,
-            '햇빛이 줄어들자 수온과 물풀의 광합성이 함께 줄어드는 것을 관찰했어요!');
-        } else {
-          emitSnapshot(`햇빛 세기를 ${Math.round(eco.sunlight * 100)}%로 조절했어요.`);
-        }
-        return;
-      }
-      if (type === 'waterLevel') {
-        eco.waterLevel = THREE.MathUtils.clamp(Number(payload) / 100, 0.2, 1.0);
-        if (quest === 'pond-components' && eco.waterLevel <= 0.45 && !saved.entries.AbioticEffect) {
-          eco.abioticTested = true;
-          const env = computeEnvironment(eco);
-          markEntry('AbioticEffect', `수위 ${Math.round(eco.waterLevel * 100)}% → 개구리 활동 ${env.frogActivity}%`,
-            '연못 수위가 낮아지자 개구리 활동과 서식 공간이 줄어드는 것을 관찰했어요!');
-        } else {
-          emitSnapshot(`연못 수위를 ${Math.round(eco.waterLevel * 100)}%로 조절했어요.`);
-        }
-        return;
-      }
-      if (type === 'classifyComponent') {
-        const res = classifyComponent(eco, selectedId, payload);
-        if (!res.ok) emitSnapshot(res.message);
-        else markEntry(selectedId, res.value, `${ecoLabelsFor(quest)[selectedId]} → ${res.value} 분류 완료!`);
-        return;
-      }
-      if (type === 'addDetritus') {
-        eco.detritus = 0.95;
-        eco.detritusAdded = true;
-        selectedId = 'Fungus';
-        eco.inspected.Fungus = true;
-        emitSnapshot('썩은 통나무에 낙엽을 떨어뜨렸어요. 버섯이 낙엽을 분해해 흙 양분이 늘어나는 모습을 살펴보세요.');
-        return;
-      }
-      if (type === 'classifyRole') {
-        const res = classifyRole(eco, selectedId, payload);
-        if (!res.ok) emitSnapshot(res.message);
-        else markEntry(selectedId, res.value, `${ecoLabelsFor(quest)[selectedId]} → ${res.value} 분류 완료!`);
-        return;
-      }
-      if (type === 'connectFood') {
-        const [fromId, toId] = payload;
-        const res = validateFoodLink(fromId, toId);
-        if (!res.ok) emitSnapshot(res.message);
-        else markEntry(res.id, res.value, `먹이그물 연결 완료 · ${res.value}`);
-        return;
-      }
-      if (type === 'perturb') {
-        eco.perturbed = true;
-        eco.perturbationBaselineFrog = eco.frog;
-        eco.perturbationDays = 0;
-        eco.grasshopper = 12;
-        emitSnapshot('메뚜기 개체 수를 줄였어요. 개구리가 나방으로 먹이를 전환하며 연못 개체 수가 어떻게 변하는지 관찰하세요.');
-        return;
-      }
-      if (type === 'placeMeasure') {
-        if (heldProp) return;
-        const [measureId, zoneId] = payload;
-        if (eco.placed[measureId]) return;
-        const res = validateProtectionPlacement(measureId, zoneId);
-        const mesh = anchorNode(measureId);
-        if (!res.ok) {
-          if (mesh) mesh.position.copy(PROTECTION_HOMES[measureId]);
-          emitSnapshot(res.message);
-        } else {
-          eco.placed[measureId] = true;
-          if (mesh) mesh.position.copy(PROTECTION_ZONES[zoneId].pos);
-          markEntry(measureId, res.value, `${ecoLessons['pond-protection'].measures.find((m) => m.id === measureId).label} 설치 완료!`);
-        }
-        return;
-      }
+    action,
+    closeView(){
+      cancelPointer();
+      viewIndex=(viewIndex+1)%views.length;
+      focus(views[viewIndex]);
     },
-    resetCamera: () => cameraRig.reset(),
-    eyeLevel: () => cameraRig.setView({ azimuth: 0.12, polar: 1.38, distanceRatio: 0.72, targetWorld: { x: 0.1, y: 0.16, z: 0.0 } }),
+    resetCamera:overview,
+    eyeLevel(){
+      overview();cameraRig.setView({azimuth:.12,polar:1.38,distanceRatio:.72,targetWorld:{x:.1,y:.16,z:0}});
+    },
     resetApparatus: () => {
       restoreFromSaved({}, true);
       options.onReset?.();
@@ -932,6 +1078,9 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
       disposed = true;
       cancelAnimationFrame(rafId);
       cancelPointer();
+      inView.disconnect();
+      window.removeEventListener('keydown',onKey);
+      window.removeEventListener('blur',cancelPointer);
       resizeObserver.disconnect();
       cameraRig.dispose();
       canvas.removeEventListener('pointerdown', onPointerDown);
