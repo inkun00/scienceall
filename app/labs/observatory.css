@@ -90,3 +90,25 @@
 
 .cosmos .tiny-world {position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;padding:0;min-width:24px;min-height:24px;background:transparent;border:1px dashed #ffe595}
 .tiny-world span {position:absolute;bottom:115%;white-space:nowrap;color:#ffe595;background:#092135d9;padding:3px 6px;border-radius:5px}
+
+.space-signal {
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:6px 10px;background:#123753;border-block:1px solid #305b74;
+  padding:10px 12px;font-variant-numeric:tabular-nums;
+}
+.space-signal label {display:inline-flex;gap:6px;align-items:center}
+.space-signal input {flex:1 1 140px;min-width:92px;max-width:100%;height:34px;accent-color:#ffc765}
+.space-signal output,.space-signal small {
+  flex-basis:100%;color:#ffdf92;font-weight:700;text-align:center;word-break:keep-all
+}
+.space-signal small {font-size:12px;color:#bcdaea}
+.sky-source {max-width:100%;font-size:.88rem;padding:.4rem;line-height:1.55;overflow-wrap:anywhere}
+.sky-source summary {cursor:pointer;font-weight:700}
+.sky-source[open] {flex-basis:100%}
+.sky-source a {color:inherit;text-decoration:underline}
+@container (max-width:468px) {
+  .space-signal {gap:4px;padding:7px 5px;font-size:13px}
+  .space-signal label {gap:3px}
+  .space-signal select {padding:4px 2px}
+  .space-signal button {font-size:13px;min-height:34px}
+}

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {AU,bodies,cameraSpan,pairSpan,position,relative} from '../physics/solarSystem.js';
+import {AU,bodies,cameraSpan,pairSpan,position,relative,signalPath} from '../physics/solarSystem.js';
 
 export function mountSpace(canvas, tags, report) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});
@@ -53,6 +53,12 @@ export function mountSpace(canvas, tags, report) {
       new T.LineBasicMaterial({color:0x85dafe,transparent:true,opacity:.4}));
     scene.add(line);paths.push(line);
   }
+  const route=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3()]),
+    new T.LineBasicMaterial({color:0x82fff0,depthTest:false,depthWrite:false,transparent:true,opacity:.82}));
+  const packet=new T.Mesh(new T.SphereGeometry(1,18,12),
+    new T.MeshBasicMaterial({color:0xffd968,depthTest:false,depthWrite:false,transparent:true}));
+  route.renderOrder=7;packet.renderOrder=8;route.frustumCulled=false;
+  scene.add(route,packet);
   const projected=new T.Vector3();
   function draw(){
     frame=0;
@@ -101,6 +107,16 @@ export function mountSpace(canvas, tags, report) {
       line.material.color.setHex(idx+1===target?0xffce62:0x74bef6);
       line.material.opacity=idx+1===target?.98:.48;
     }
+    route.visible=packet.visible=map&&!!state.measure;
+    if(route.visible){
+      const light=signalPath(bodies[state.source],b,days,state.progress);
+      const line=route.geometry.attributes.position;
+      line.setXYZ(0,...relative(light.from,origin,span));
+      line.setXYZ(1,...relative(light.to,origin,span));
+      line.needsUpdate=true;
+      packet.position.fromArray(relative(light.point,origin,span));
+      packet.scale.setScalar(5.5/width);
+    }
     renderer.render(scene,camera);
     // A name tag is a screen-space navigation aid. Never inflate a body.
     const used=[];
@@ -108,7 +124,7 @@ export function mountSpace(canvas, tags, report) {
       const el=tags[i];
       if(!el)continue;
       const inside=x>10&&x<width-12&&y>16&&y<height-15;
-      el.hidden=pair||(!map&&span<AU*.08)||!inside||
+      el.hidden=pair||(map&&state.measure)||(!map&&span<AU*.08)||!inside||
         used.some(p=>Math.abs(p.x-x)<65&&Math.abs(p.y-y)<34);
       if(el.hidden)continue;
       used.push({x,y});

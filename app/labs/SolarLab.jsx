@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Orbit,MoveHorizontal,RotateCcw,Telescope,Check,ArrowLeftRight} from 'lucide-react';
-import {AU,bodies,position,diameter,lightSpeed,orbitNote,comparePair,comparisonNote} from '../physics/solarSystem.js';
+import {AU,bodies,position,diameter,lightSpeed,signalPath,innerOrbit,orbitNote,comparePair,comparisonNote} from '../physics/solarSystem.js';
 import {record} from '../physics/g4Term2AUnit3d.js';
 import './observatory.css';
 
@@ -11,7 +11,7 @@ const face=(i,days)=>{
   const [x,,z]=position(bodies[i],days);
   return i?Math.atan2(-x,-z)+.72:0;
 };
-const initial=i=>({mode:'flight',target:i,other:i===5?3:5,yaw:face(i,0),pitch:.23,level:0,days:0});
+const initial=i=>({mode:'flight',target:i,other:i===5?3:5,yaw:face(i,0),pitch:.23,level:0,days:0,source:i===0?3:0,progress:0,measure:false});
 const names=bodies.map(b=><option key={b.id} value={b.index}>{b.name}</option>);
 
 function Space({value,change,main,start,history}){
@@ -20,7 +20,25 @@ function Space({value,change,main,start,history}){
   const {mode,target,other,level,days}=view, size=mode==='size',map=mode==='map';
   const [display,displayAs]=useState(null), [error,fail]=useState(''),[trial,retry]=useState(0);
   const frameReady=display?.target===target&&display?.other===other&&display?.mode===mode;
-  const [play,run]=useState(false);
+  const [play,run]=useState(false),[sending,emit]=useState(false);
+  const signal=map&&view.measure;
+  const source=bodies[view.source],light=signalPath(source,bodies[target],days,view.progress);
+  useEffect(()=>{
+    if(!sending||!signal)return;
+    let prev=performance.now(),frame=0,part=view.progress;
+    function advance(now){
+      if(!document.hidden)part=Math.min(1,part+Math.min(80,now-prev)*.24/light.travel);
+      prev=now;
+      set(v=>({...v,progress:part}));
+      if(part<1)frame=requestAnimationFrame(advance);else emit(false);
+    }
+    frame=requestAnimationFrame(advance);
+    return ()=>cancelAnimationFrame(frame);
+  },[sending,signal,light.travel]);
+  function measure(active){
+    run(false);emit(false);
+    patch({measure:active,outside:null,progress:0,source:view.source===target?(target===0?3:0):view.source,...(active&&view.source>4?{level:1}:{})});
+  }
   const api=useRef(null),canvas=useRef(null),tags=useRef([]),touches=useRef(new Map());
   const b=bodies[target],peer=bodies[other];
   const {entries}=main?record('planet-map',value):{entries:{}};
@@ -52,14 +70,31 @@ function Space({value,change,main,start,history}){
   },[play]);
   function patch(delta){set(v=>({...v,...delta}));}
   function select(i){
-    patch({target:i,other:i===other?target:other,...(map&&i>4?{level:1}:{}),...(!map&&!size?{yaw:face(i,days),pitch:.23,level:0}:{})});
+    emit(false);
+    patch({target:i,outside:null,other:i===other?target:other,source:i===view.source?target:view.source,progress:0,
+      ...(map&&i>4?{level:1}:{}),...(!map&&!size?{yaw:face(i,days),pitch:.23,level:0}:{})});
+  }
+  function innerMap(){
+    const next=innerOrbit(view);
+    if(next.target!==target||next.source!==view.source){
+      emit(false);
+      if(signal)next.outside={source:view.source,target,other,progress:view.progress};
+    }
+    patch(next);
+  }
+  function fullMap(){
+    if(signal&&view.outside){
+      emit(false);
+      patch({...view.outside,level:1,outside:null});
+    }else patch({level:1});
   }
   function modeTo(next){
-    run(false);
-    patch({mode:next,level:next==='map'?1:0,yaw:next==='flight'?face(target,days):0,pitch:next==='map'?1.56:next==='size'?0:.23});
+    run(false);emit(false);
+    patch({outside:null,source:view.source===target?(target===0?3:0):view.source,measure:false,progress:0,mode:next,level:next==='map'?1:0,yaw:next==='flight'?face(target,days):0,pitch:next==='map'?1.56:next==='size'?0:.23});
   }
   function zoom(by){
-    set(v=>v.mode==='size'?v:{...v,mode:'flight',level:clamp((v.mode==='map'?1:v.level)+by,0,1)});
+    emit(false);run(false);
+    set(v=>v.mode==='size'?v:{...v,measure:false,mode:'flight',level:clamp((v.mode==='map'?1:v.level)+by,0,1)});
   }
   useEffect(()=>{
     const surface=canvas.current;
@@ -93,7 +128,7 @@ function Space({value,change,main,start,history}){
   function save(){
     if(!main||!frameReady||error||(size?!paired:!target))return;
     const id=size?'Compare':b.id, text=size?comparisonNote:orbitNote(b);
-    change(current=>({...current,...record('planet-map',{entries:{...current?.entries,[id]:text}})}));
+    change(current=>({...current,observer:{target,other,days,mode,level,yaw:view.yaw,pitch:view.pitch},...record('planet-map',{entries:{...current?.entries,[id]:text}})}));
   }
   const range=Math.hypot(...position(b,days));
   const time=Math.round(range/lightSpeed);
@@ -102,7 +137,7 @@ function Space({value,change,main,start,history}){
     <div className="cosmos-tabs">
       {[['flight','근접 비행',Telescope],['map','궤도 지도',Orbit],['size','지름 비교',MoveHorizontal]].map(([id,label,Symbol])=>
         <button key={id} type="button" aria-pressed={mode===id} onClick={()=>modeTo(id)}><Symbol size={16}/>{label}</button>)}
-      <button className="space-reset" type="button" aria-label="우주 시점 초기화" onClick={()=>{set(initial(start));run(false);}}><RotateCcw size={16}/></button>
+      <button className="space-reset" type="button" aria-label="우주 시점 초기화" onClick={()=>{set(initial(start));run(false);emit(false);}}><RotateCcw size={16}/></button>
     </div>
     <div className="cosmos-sky">
       <canvas key={trial} ref={canvas} tabIndex={0} aria-label="우주 공간. 끌거나 방향키로 돌리고, 휠이나 두 손가락 또는 더하기와 빼기 키로 거리를 바꿔요."
@@ -113,7 +148,7 @@ function Space({value,change,main,start,history}){
         }} onPointerMove={drag} onLostPointerCapture={e=>touches.current.delete(e.pointerId)} />
       {bodies.map(o=><button key={o.id} type="button" hidden ref={el=>{tags.current[o.index]=el;}}
         className="body-tag" aria-pressed={target===o.index} aria-label={o.name+' 위치 선택'} onClick={()=>select(o.index)}>{o.name}</button>)}
-      <div className="space-legend">{size?'같은 배율 · 간격 임의':map?'같은 축척 · 점은 위치 표식':level>.5?'같은 축척 · 점은 위치 표식':'같은 축척 · 끌어서 회전'}</div>
+      <div className="space-legend">{size?'같은 배율 · 간격 임의':signal?'두 천체를 고정한 모형 · 노란 점은 빛의 위치':map?'같은 축척 · 점은 위치 표식':level>.5?'같은 축척 · 점은 위치 표식':'같은 축척 · 끌어서 회전'}</div>
       {size&&frameReady&&[b,peer].map((o,i)=>o.radius*2/display.span*display.width<12&&
         <button type="button" key={o.id} className="tiny-world" style={{left:(50+display.pairX[i]*100)+'%'}}
           aria-label={o.name+' 확대 관찰'} onClick={()=>{select(o.index);patch({mode:'flight',level:0,yaw:face(o.index,days),pitch:.23});}}>
@@ -132,12 +167,28 @@ function Space({value,change,main,start,history}){
       <label>오른쪽 <select value={other} onChange={e=>{const i=+e.target.value;patch({other:i,target:i===target?other:target});}}>{names}</select><b>{diameter(peer)}</b></label>
       <strong>{b.radius>peer.radius?b.name:peer.name} 지름 ≈ {b.radius>peer.radius?peer.name:b.name}의 {Math.max(b.radius/peer.radius,peer.radius/b.radius).toFixed(2)}배</strong>
     </div>:<>
-      <div className="space-control">{map?<><button type="button" aria-pressed={!level} onClick={()=>{if(target>4)select(3);patch({level:0});}}>안쪽 궤도</button>
-        <button type="button" aria-pressed={!!level} onClick={()=>patch({level:1})}>전체 궤도</button>
+      <div className="space-control">{map?<><button type="button" aria-pressed={!level} onClick={innerMap}>안쪽 궤도</button>
+        <button type="button" aria-pressed={!!level} onClick={fullMap}>전체 궤도</button>
         <button type="button" onClick={()=>modeTo('flight')}>{b.name} 접근</button>
-        <button type="button" aria-pressed={play} onClick={()=>run(!play)}>{play?'정지':'공전'} · 1초에 10일</button></>:
+        <button type="button" aria-pressed={play} onClick={()=>{if(signal)measure(false);run(!play);}}>{play?'정지':'공전'} · 1초에 10일</button>
+        <button type="button" aria-pressed={signal} onClick={()=>measure(!signal)}>빛으로 거리 재기</button></>:
         <label>가까이 <input type="range" aria-label="우주 비행 거리" min={0} max={1} step={.001} value={level} onChange={e=>patch({level:+e.target.value})}/> 멀리</label>}
       </div>
+      {signal&&<div className="space-signal">
+        <label>출발 <select value={view.source} aria-label="빛의 출발 천체" onChange={e=>{
+          const i=+e.target.value;emit(false);
+          if(i===target)select(view.source);
+          else patch({source:i,outside:null,progress:0,...(i>4?{level:1}:{})});
+        }}>{names}</select></label>
+        <button type="button" aria-label="빛의 방향 바꾸기" onClick={()=>select(view.source)}><ArrowLeftRight size={15}/></button>
+        <label>도착 <select value={target} aria-label="빛의 도착 천체" onChange={e=>select(+e.target.value)}>{names}</select></label>
+        <button type="button" onClick={()=>{if(view.progress>=1)patch({progress:0});emit(!sending);}}>{sending?'빛 멈추기':'빛 보내기'}</button>
+        <input type="range" min="0" max="1" step=".001" aria-label="빛의 이동 비율" value={view.progress}
+          onChange={e=>{emit(false);patch({progress:+e.target.value});}}/>
+        <output>{source.name} → {b.name} · {fmt(light.length)} · 빛의 이동 {Math.round(light.elapsed)} / {Math.round(light.travel)}초</output>
+        {view.outside&&<small role="status">먼 천체는 화면 밖에 있어 안쪽 천체로 바꿨어요. ‘전체 궤도’를 누르면 {bodies[view.outside.source].name} → {bodies[view.outside.target].name}의 멈춘 지점으로 돌아가요.</small>}
+        <small>1초에 4분 · 공전을 멈춘 두 중심 사이의 직선거리예요.</small>
+      </div>}
       <div className="space-data"><b>{b.name} · 지름 {diameter(b)}</b>
         {target!==0&&<><span>태양에서 {b.au.toFixed(3)} AU · 궤도 긴반지름</span>
         <span>모형 {days}일째 · 태양까지 {fmt(range)} · 빛으로 {Math.floor(time/60)}분 {time%60}초</span></>}</div>
@@ -166,7 +217,10 @@ function Space({value,change,main,start,history}){
 
 export function SolarLab({id,value,change,children}){
   const main=id.endsWith('/planet-map');
-  const history=useRef(null);
+  const saved=value?.observer;
+  const canResume=main&&bodies[saved?.target]&&bodies[saved?.other]&&saved.target!==saved.other&&
+    ['size','map','flight'].includes(saved.mode)&&[saved.days,saved.level,saved.yaw,saved.pitch].every(Number.isFinite);
+  const history=useRef(canResume?{...initial(saved.target),...saved}:null);
   function compare(){
     history.current={...initial(3),mode:'size',days:history.current?.days??0,yaw:0,pitch:0};
     show(true);
@@ -178,10 +232,10 @@ export function SolarLab({id,value,change,children}){
     onCompare:compare,
     value:{...value,entries:{...(value?.tray??Object.fromEntries(
       bodies.slice(1).filter(o=>value?.entries?.[o.id]===o.index+'번').map(o=>[o.id,o.index+'번']))),
-      Compare:value?.entries?.Compare}},
+      Compare:value?.entries?.Compare},sky:value?.trayControls},
     change:update=>change(current=>{
       const next=typeof update==='function'?update(current):update;
-      return {...current,tray:next.entries};
+      return {...current,tray:next.entries,trayControls:next.sky};
     }),
   }:null;
   return <>

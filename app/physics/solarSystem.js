@@ -33,6 +33,23 @@ export function position(body, days=0) {
   return [u*Math.cos(n)-v*Math.cos(i)*Math.sin(n),v*Math.sin(i),-u*Math.sin(n)-v*Math.cos(i)*Math.cos(n)];
 }
 
+// A simultaneous distance for a frozen orbital snapshot. No ephemeris or
+// retarded-time correction. Interpolate in kilometres, then rebase for WebGL.
+export function signalPath(origin,target,days,progress){
+  const from=position(origin,days),to=position(target,days);
+  const vector=to.map((c,i)=>c-from[i]);
+  const length=Math.hypot(...vector),t=Math.min(1,Math.max(0,progress));
+  return {from,to,length,travel:length/lightSpeed,elapsed:t*length/lightSpeed,
+    point:t===0?from.slice():t===1?to.slice():from.map((c,i)=>c+vector[i]*t)};
+}
+// Tightening the map must keep both endpoints visible. Keep any valid
+// endpoint and any in-flight pulse when the whole segment already fits.
+export function innerOrbit({target,source,other,progress}){
+  const to=target<=4?target:source===3?4:3;
+  const from=source<=4&&source!==to?source:to===0?3:0;
+  return {target:to,source:from,other:to===other?target:other,level:0,
+    progress:target===to&&source===from?progress:0};
+}
 export const diameter = b=>Math.round(b.radius*2).toLocaleString('ko-KR')+' km';
 export const orbitNote = b=>b.index+'번 · '+b.au.toFixed(3)+' AU';
 export const comparisonNote = '목성의 지름은 지구의 약 11배';

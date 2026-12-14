@@ -8,23 +8,50 @@ export function moonPhase(age) {
 export function lunarFeature({rim,darkPlain}) {
   return rim?'Crater':darkPlain?'Mare':'Highland';
 }
-export const diameterRatio=139820/12742;
+export const diameterRatio=139822/12742.0168;
 export function extendPointers(a,b) {
   const dx=b.x-a.x, dz=b.z-a.z;
   return {x:b.x+5*dx,z:b.z+5*dz,angle:Math.atan2(dz,dx)};
 }
 
+export const phasesByDay={Crescent:3,First:8,Full:15,Last:23,Waning:28};
+export function phaseAt(day){
+  const phase=moonPhase(day-1);
+  return {...phase,sun:[Math.sin(phase.angle),0,-Math.cos(phase.angle)],
+    side:phase.illuminated<.015?'거의 보이지 않아요':phase.illuminated>.985?'둥글어요':phase.waxing?'오른쪽이 밝아요':'왼쪽이 밝아요'};
+}
+// Azimuthal equidistant chart centred on the north celestial pole. Fixed
+// J2000 directions, independent of observing location and time of day.
+export const northStars=[
+  ['Alkaid',13.793,49.31,1.86],['Mizar',13.399,54.93,2.27],['Alioth',12.900,55.96,1.77],
+  ['Megrez',12.257,57.03,3.31],['Phecda',11.898,53.69,2.44],['Merak',11.031,56.38,2.37],
+  ['Dubhe',11.062,61.75,1.79],['Polaris',2.530,89.26,1.98]
+].map(([name,ra,dec,mag])=>{
+  const a=(ra-11.9)*Math.PI/12,r=(90-dec)*.031;
+  return {name,ra,dec,mag,x:.349-r*Math.cos(a),z:-.047-r*Math.sin(a)};
+});
+export function direction(a,b){return Math.atan2(b.z-a.z,b.x-a.x);}
+export const guideAngle=direction(northStars[5],northStars[6]);
+export function sightError(angle){
+  const diff=angle-guideAngle;
+  return Math.atan2(Math.sin(diff),Math.cos(diff))*180/Math.PI;
+}
+export function validPlan(date,time){
+  return typeof date==='string'&&/^음력 (?:[1-9]|[12][0-9]|30)일$/.test(date)&&
+    typeof time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
 // Each row gives the specimen ID, its label, the destination ID and its label.
 export const lessons={
   'moon-surface': {
-    title:'달 표면 관찰대', guide:'확대경으로 어두운 평원과 둥근 구덩이를 살핀 뒤 각각의 관찰 핀을 놓아요.',
+    title:'달 표면 관찰대', guide:'두 지형 위로 확대경을 옮겨 고도를 읽고, 표면의 특징에 맞는 핀을 꽂아요. 핀을 먼저 놓아도 돼요.',
     rows:[
       ['DarkPin','어두운곳','Mare','달의바다'],
       ['RoundPin','둥근흔적','Crater','충돌구']
     ]
   },
   'moon-calendar': {
-    title:'달의 모양 달력', guide:'날짜를 돌려 밝은 면을 관찰하고 달 모형을 날짜에 놓아요. 다음 달 날짜와 시간을 정해 계획 카드를 놓아요.',
+    title:'달의 모양 달력', guide:'날짜를 돌려 8일과 23일의 밝은 쪽을 비교해요. 달 모형과 다음 달 관찰 계획도 놓아요.',
     rows:[
       ['Crescent','초승달','Day0','음력3일'],
       ['First','상현달','Day1','음력8일'],
@@ -48,7 +75,7 @@ export const lessons={
     ]
   },
   'polaris-route': {
-    title:'북극성 길잡이', guide:'태양과 금성을 분류하고 국자 끝 두 별의 간격을 바깥쪽으로 다섯 번 연장한 곳에 핀을 꽂아요.',
+    title:'북극성 길잡이', guide:'국자 끝의 두 별에 별자리 자를 맞춰요. 약 다섯 간격을 더 가서 북극성에 핀을 꽂고 태양과 금성을 구별해요.',
     rows:[
       ['SunBlock','태양','Star','별'],
       ['VenusBlock','금성','Planet','행성'],
@@ -110,6 +137,8 @@ export function protectionScore(entries) {
 export function labelsFor(quest) {
   const labels=Object.fromEntries(lessons[quest].rows.map(([id,label])=>[id,label]));
   if(quest==='moon-surface') Object.assign(labels,{InspectMare:'바다 관찰',InspectCrater:'충돌구 관찰'});
+  if(quest==='moon-calendar')labels.Sides='상현·하현 비교';
+  if(quest==='polaris-route')labels.Sight='북두칠성 방향';
   if(quest==='planet-map') labels.Compare='지름 비교';
   return labels;
 }

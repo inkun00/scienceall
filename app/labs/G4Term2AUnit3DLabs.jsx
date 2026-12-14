@@ -3,11 +3,25 @@ import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { lessons, labelsFor, record } from '../physics/g4Term2AUnit3d.js';
 import { ecoLessons, ecoLabelsFor, ecoRecord } from '../physics/g4Ecosystem.js';
 
+const skyTasks={
+  'moon-surface':['표면 확대','어두운 핀','둥근 핀','달의 바다','충돌구'],
+  'moon-calendar':['모형 확대','초승','상현','보름','하현','그믐','계획','밝은 쪽'],
+  'planet-map':['행성 확대','수','금','지','화','목','토','천','해','비교'],
+  'polaris-route':['하늘 확대','태양','금성','북쪽','방향'],
+};
+const skyGuide={
+  'moon-surface':'확대경 중심을 한 지형 안에서 조금씩 옮겨요. 적당한 높이에서 놓을 때 관찰이 기록돼요. 각 판 앞의 작은 금속 홈에 핀을 꽂아요.',
+  'moon-calendar':'금색 손잡이를 좌우로 돌리면 날짜가 바뀌어요. 8일과 23일의 밝은 면을 비교하고 다섯 달을 맞춰요. 관찰 계획은 카드를 꽂은 뒤에도 수정할 수 있어요.',
+  'polaris-route':'황금 손잡이를 끌어 투명 자의 첫 칸을 두 번째 노란 별에 맞춰요. 다섯 칸 더 나아간 끝 고리 근처에서 북극성을 찾아요.',
+  'planet-map':'실험대의 여덟 구슬은 잡기 좋은 크기의 교구예요. 자리만 맞춰도 되고 우주에서 지름부터 비교해도 돼요. 탐사 기록은 우주에서 남겨요.',
+};
 function Lab({ quest, mountName, value, change, onCompare }) {
   const {title}=lessons[quest];
   const guide=quest==='planet-map'?'칸은 거리 순서만 나타내요. 우주에서 거리를 따로 기록해요.':lessons[quest].guide;
   const { entries } = record(quest, value);
   const fields = useRef(null);
+  const rule=useRef(null);
+  const goals=skyTasks[quest],labels=labelsFor(quest);
   const keepToolsChange = useCallback(
     (next) => change((current) => ({ ...next, tools: current?.tools })),
     [change],
@@ -17,7 +31,14 @@ function Lab({ quest, mountName, value, change, onCompare }) {
     return {
       [mountName]: (canvas, options) => runtime[mountName](canvas, {
         ...options,
-        onReset: () => fields.current?.reset(),
+        onRule(angle){if(rule.current)rule.current.value=angle;},
+        onPlan(day,date,time){
+          const form=fields.current;
+          if(!form)return;
+          form.elements.lunarDay.value=day;
+          form.elements.nextDate.value=date;
+          form.elements.nextTime.value=time;
+        },
       }),
     };
   }, [mountName]);
@@ -30,8 +51,9 @@ function Lab({ quest, mountName, value, change, onCompare }) {
       ariaLabel={`${title} 3D 실험대`}
       loadingText="실험대를 준비하고 있어요…"
       defaultHint={guide}
-      guideItems={[guide]}
-      logItems={Object.entries(labelsFor(quest)).map(([id, label]) => ({ label, value: entries[id] ?? '관찰 전' }))}
+      guideItems={[guide,skyGuide[quest],'들고 휠로 회전하고 Shift와 휠로 높이를 바꿔요. Q와 E로도 높낮이를 맞춰요. 터치는 두 번째 손가락을 좌우 또는 위아래로 끌어요. Esc로 취소해요.']}
+      research={{close:goals[0],steps:Object.keys(labels).filter(k=>k!=='Compare').map((k,i)=>[goals[i+1],Boolean(entries[k])])}}
+      logItems={Object.entries(labels).filter(([id])=>id!=='Compare').map(([id, label]) => ({ label, value: entries[id] ?? '관찰 전' }))}
       toolbar={(controls) => (
         <div className="story-controls-row">
           {quest === 'moon-calendar' && (
@@ -39,7 +61,7 @@ function Lab({ quest, mountName, value, change, onCompare }) {
               <label>
                 모형의 음력 날짜
                 <input
-                  type="range"
+                  type="range" name="lunarDay"
                   min="1"
                   max="30"
                   defaultValue="1"
@@ -49,32 +71,37 @@ function Lab({ quest, mountName, value, change, onCompare }) {
               <label>
                 다음 달 관찰일
                 <select
-                  defaultValue=""
-                  disabled={Boolean(entries.Plan)}
+                  defaultValue="" name="nextDate"
                   onChange={(e) => controls.current?.action('date', e.target.value)}
                 >
                   <option value="">날짜 선택</option>
-                  {Array.from({ length: 29 }, (_, i) => <option key={i}>음력 {i + 1}일</option>)}
+                  {Array.from({ length: 30 }, (_, i) => <option key={i}>음력 {i + 1}일</option>)}
                 </select>
               </label>
               <label>
                 관찰 시각
                 <input
-                  type="time"
-                  disabled={Boolean(entries.Plan)}
+                  type="time" name="nextTime"
                   onChange={(e) => controls.current?.action('time', e.target.value)}
                 />
               </label>
             </form>
           )}
+          {quest === 'polaris-route' && <label>자의 방향 <input aria-label="별자리 자 방향" ref={rule} type="range" min="-70" max="70" step="1"
+            defaultValue="-35" onChange={e=>controls.current?.action('angle',+e.target.value)}/></label>}
           {quest === 'planet-map' && (
             <button type="button" onClick={onCompare}>
               지구·목성 지름 재기
             </button>
           )}
-          <button type="button" onClick={() => controls.current?.eyeLevel()}>
-            눈높이에서 보기
-          </button>
+          <button type="button" onClick={() => controls.current?.eyeLevel()}>눈높이에서 보기</button>
+          {quest.startsWith('moon-')&&<details className="sky-source">
+            <summary>달 관찰 자료와 축척</summary>
+            {quest==='moon-surface'?<p>달의 바다는 현무암이 만든 넓은 평원이에요. 왼쪽 비의 바다 주변은 폭 1,610 km, 높이 12배이고 오른쪽 티코 충돌구 주변은 폭 178 km, 높이 3배예요. 금색 눈금은 각 폭의 1/5이에요. 고도는 달의 기준 반지름 1,737.4 km에서 잰 값이고, 색 지도는 고도보다 흐리게 보일 수 있어요.</p>:
+              <p>북반구에서 북쪽을 위로 놓고 음력 첫날을 삭으로 둔 약 29.5일 주기 모형이에요. 실제로는 달이 뜨는 때와 기울기가 바뀌고, 음력 30일이 없는 달도 있어요. 계획한 시각에 달이 보일지는 실제 달력을 확인해요.</p>}
+            <a href="https://svs.gsfc.nasa.gov/4720/" target="_blank" rel="noreferrer">NASA / GSFC · LRO, LROC, LOLA · Ernie Wright</a>
+          </details>}
+          {quest==='polaris-route'&&<details className="sky-source"><summary>별 지도를 읽는 법</summary><p>북극 주변 하늘을 펼친 별 지도예요. 메라크에서 두베를 지나 약 다섯 간격 더 가면 북극성 가까이에 닿아요. 간격은 각도로 잰 것이고 먼 배경의 점은 장식이에요.</p></details>}
         </div>
       )}
     />
