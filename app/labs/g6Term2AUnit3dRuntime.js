@@ -42,15 +42,15 @@ function viewText({q,p,save,reading:m,pos,info,held,falling}){
     if(save.ready)hint='세 조건을 모두 기록했어요. 산소가 회복돼도 꺼진 불꽃이 다시 켜지지 않는 까닭을 찾아요.';
   }else if(q===products){
     const j=sector(pos,bottles,.102),depth=Math.max(0,collar-pos.y);
-    line=(m.i<0?'시료 밖':m.i?'연소 후':'연소 전')+' · '+(m.ready?'수증기 '+m.water+'% · CO₂ '+m.ppm+' ppm':m.i<0?'탐침 높이 '+h:'안정화 '+Math.round(m.seconds/probeDelay*100)+'%');
-    note=m.ready?'이슬점 '+gfmt(m.point)+' °C · '+p.temperature+' °C에서 '+massLabel(m.mg):
+    line=(m.i<0?'시료 밖':m.i?'연소 후':'연소 전')+' · '+(m.ready?'석회수 '+(m.cloudy?'뿌옇게 변함':'맑음'):m.i<0?'탐침 높이 '+h:'안정화 '+Math.round(m.seconds/probeDelay*100)+'%');
+    note=m.ready?'냉각판 '+p.temperature+' °C · '+(m.mg>0?'물방울이 맺혀요':'물방울이 없어요'):
       '삽입 '+gfmt(j<0?0:depth*200)+' mm · 냉각판 '+p.temperature+' °C';
-    extra=m.ready?'상대 습도 '+gfmt(m.rh)+'% · 석회수 '+(m.cloudy?'뿌연 침전':'맑음'):
+    extra=m.ready?'두 병의 냉각판 온도를 같게 맞춰요':
       '시료 35 °C · A 연소 전 · B 연소 후';
     if(m.i>=0&&!p.speed)hint='측정 시간이 멈췄어요. 배속을 선택해요.';
     else if(m.i>=0)hint=!m.ready?'감지 구멍이 시료 속에 들어왔어요. 탐침의 값이 안정될 때까지 기다려요.':
       save.mixed?'냉각판 온도가 다릅니다. 두 기록 중 한 온도로 맞춰 다른 병을 다시 재요.':
-      save.ready?'이슬점보다 온도가 높으면 물방울이 보일까요? 냉각판의 다이얼을 돌려요.':'주황 꼭지를 125 mm 이상 올리면 탐침 몸통을 잡고 다른 병으로 옮길 수 있어요.';
+      save.ready?'냉각판 온도를 바꾸면 물방울은 어떻게 될까요? 다이얼을 돌려요.':'주황 꼭지를 125 mm 이상 올리면 탐침 몸통을 잡고 다른 병으로 옮길 수 있어요.';
     else if(j>=0)hint='입구 위예요. 탐침을 높이 58~79 mm까지 내려 감지 구멍을 넣어요.';
     else hint=pos.y<collar?'주황 꼭지를 125 mm 이상 올리세요. 옆으로 움직일 때는 몸통을 잡아요.':'탐침 몸통을 병 입구까지 옮기고 꼭지를 내려요. 위에서 보면 맞추기 쉬워요.';
   }else{
@@ -59,7 +59,7 @@ function viewText({q,p,save,reading:m,pos,info,held,falling}){
     extra=m.slots.map((s,i)=>'접점 '+(i+1)+' '+(names[s]??'비었음')).join(' · ');
     if(falling)hint='발전기가 내려가고 있어요.';
     else if(held)hint=names[p.selected]+' · 높이 '+h+' · 발전기 바닥을 원형 접점에 맞춰요.';
-    else if(save.mixed)hint='두 구성의 풍속과 일사량을 맞춰요. 양쪽에 태양광이 있으면 판의 각도도 같게 해요.';
+    else if(save.mixed)hint='바람과 햇빛의 세기를 같게 맞춰요. 양쪽에 태양광이 있으면 판의 각도도 같게 해요.';
     else if(m.slots.includes(null))hint='발전기 받침을 황동 접점으로 옮겨요. 기구를 바꾸려면 먼저 빈 곳에 내려놓아요.';
     else if(m.wind>=25&&m.slots.includes('Wind'))hint='바람이 너무 세서 풍력 발전기가 멈췄어요. 풍속을 낮춰요.';
     else if(!m.target)hint='공급 전력이 부족해요. 풍속, 햇빛과 발전판의 기울기를 바꿔 보세요.';

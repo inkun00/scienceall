@@ -300,10 +300,12 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     return rect;
   }
 
+  let pickedDepth;
   function pick(event) {
+    pickedDepth=undefined;
     const rect = setRay(event);
     const first = ray.intersectObjects(targets, false)[0];
-    if (first) return first.object.userData.pick;
+    if (first) {pickedDepth=first.point.z;return first.object.userData.pick;}
     if (event.pointerType !== 'touch') return null;
     let closest = null, distance = 24;
     for (const [id, model] of items) {
@@ -326,14 +328,15 @@ export function createGasUseScene(canvas, station, { getState, onAction, onHint 
     const id = pick(event);
     if (!id) return;
     const model = items.get(id);
-    const point = planePoint(model.position.z);
+    const depth=pickedDepth??model.position.z;
+    const point = planePoint(depth);
     if (!point) return;
     event.preventDefault();
     canvas.focus({preventScroll:true});
     canvas.dataset.grip = id;
     canvas.setPointerCapture(event.pointerId);
     const state = getState();
-    grip = { id, pointerId: event.pointerId, z: model.position.z, last: point,
+    grip = { id, pointerId: event.pointerId, z: depth, last: point,
       x: model.position.x, y: model.position.y, meters: balloonMeters(model.position.y),
       turn: state.turn, loose: Boolean(state.cap), startedLoose: Boolean(state.cap), startingY: point.y };
     if (station === 'oxygen') onHint('표본 통을 분석기 가운데의 받침에 놓으세요.');

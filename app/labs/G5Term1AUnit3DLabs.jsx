@@ -1,7 +1,7 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import {
-  lessons, record, fossils, fossilClues, fossilConclusions, sediments, lightPath, media,
+  lessons, record, fossils, fossilClues, fossilConclusions, sediments, lightPath, media, lightObservation,
 } from '../physics/g5Term1AUnit3d.js';
 import { capacity, classroomSpeed, sandDensities, speedOptions, diameters, floorY, waterY, cellIndex, cellHeight, bedHeight, settlingSpeed, soilColors } from '../physics/g5Sediment.js';
 import './g5-strata.css';
@@ -19,7 +19,7 @@ const depositionGuide=[
   '컵을 더 기울일수록 흙이 빨리 나와요. 컵을 잡은 채 마우스 휠을 굴려도 기울기를 바꿀 수 있어요. 흙을 흘리면 왼쪽 흙삽을 그 위로 끌어 컵으로 돌려보내세요.',
   '흙이 모두 가라앉으면 ‘위에서 보기’를 눌러 보세요. 흙을 톡 짚으면 그곳의 층을 볼 수 있어요. 높은 곳에서 낮은 쪽으로 여러 번 밀어 보세요. 손을 뗀 뒤 한곳을 1초쯤 꾹 누르면 흙이 다져져요.',
   '어떤 재료든 막대로 저어서 띄울 수 있어요. 세 재료의 속도를 비교하려면 같은 곳에 원하는 순서로 모은 뒤 저어 보세요. 도착 순서를 관찰한 뒤 흙을 다져요. 더 부었다면 새로 쌓인 곳을 다시 다져 보세요. ‘시점 초기화’를 누르면 컵까지 모두 보여요.',
-  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 1배에서는 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요. 모래를 붓기 전에는 같은 입경의 고밀도 시료로 바꾸어 비교할 수 있어요. 600배에서는 물속 속도를 모두 600배로 높여요.`,
+  `처음 물 깊이는 ${Math.round((waterY-floorY)*100)} cm예요. 1배에서는 20 ℃의 잔잔한 물에서 크기가 다른 석영 알갱이가 가라앉는 속도를 사용해요. 모래를 붓기 전에는 알갱이 크기가 같고 더 무거운 모래로 바꾸어 비교할 수 있어요. 600배에서는 물속 속도를 모두 600배로 높여요.`,
   '‘수업용 빠르게’에서는 세 재료의 물속 속도에 같은 값을 더해요. 자갈, 모래, 진흙 순으로 빠르지만 실제 속도의 비율은 달라져요. 수조 안에서 알갱이가 떨어지는 동안 수업용 관찰 시간과 1배·600배의 모형 시간을 따로 재요.',
   '한곳에 많이 부어 흙이 수면 가까이 쌓이면 새로 들어온 흙이 옆으로 퍼져요. 이 수조의 수면 높이는 일정해요.',
   '흙은 한 묶음을 여덟 등분해서 부어요. 바닥을 작은 칸으로 나누어 쌓인 양과 빈틈으로 두께를 계산해요. 흙이 흘러나오고 퍼지고 다져지는 정도는 수업용 예시예요. 물살, 알갱이의 뭉침, 암석으로 굳는 과정은 다루지 않아요.',
@@ -101,7 +101,7 @@ const goals={
   mold:['누르기','꺼내기','채우기','굳히기','분리'],
   clues:['왼쪽 표본','가운데 표본','오른쪽 표본'],
   visibility:['눈에 도달','빛길 차단'],straight:['세 구멍 통과'],
-  reflection:['정반사로 명중'],refraction:['10~30°','40~65°'],lens:['초점 찾기']
+  reflection:['빛받이에 닿음'],refraction:['조금 비스듬히','더 비스듬히'],lens:['초점 찾기']
 };
 function Lab({quest,mountName,value,change}) {
   const [title,guide,labels,details=[]]=lessons[quest];
@@ -111,13 +111,13 @@ function Lab({quest,mountName,value,change}) {
   const loadRuntime=strata ? loadStrata : loadLight;
   const logItems=deposition ? [{label:'수조 관찰 기록',value:<SedimentLog state={state}/>}]
     : labels.map((label,i)=>{
-    let result=state.entries[i] || '관찰 전';
+    let result=state.entries[i] ? lightObservation(quest,state.entries[i]) : '관찰 전';
     if (quest==='mold' && i===0 && state.aligned && state.stage===0) result='껍데기를 아래로 누르세요';
     if (quest==='clues') result=<FossilLog state={state} i={i}/>;
     return {label,value:result};
   });
   if(!strata && state.recent.length)logItems.push({label:'최근 관찰 · 최신순',
-    value:<ol className="optical-records">{state.recent.map((v,i)=><li key={i}>{v}</li>)}</ol>});
+    value:<ol className="optical-records">{state.recent.map((v,i)=><li key={i}>{lightObservation(quest,v)}</li>)}</ol>});
   const lightGuide=['광원 위 전원 스위치를 눌러 끄고 켜세요. 기구가 멈추면 빗나간 경우까지 최근 4회를 남겨요. 끌던 중 Esc나 화면 밖에서 놓으면 취소해요.',
     ...(quest==='lens'?[]:['‘돌리기’를 누르고 광원이나 거울을 좌우로 끌어요. 잡은 채 둘째 손가락을 좌우로 움직이거나 Q/E, Shift+휠로도 돌려요.']),
     ...(['visibility','straight','reflection'].includes(quest)?['‘높이’에서 위아래로 끌면 깊이는 그대로예요. 잡은 채 둘째 손가락을 위아래로 움직이거나 Alt+드래그로도 높이를 바꿔요.']:[]),
@@ -137,9 +137,9 @@ function Lab({quest,mountName,value,change}) {
         onClick={()=>controls.current?.togglePower()}>광원 {state.powered?'켜짐':'꺼짐'}</button>}
       {!strata && quest!=='lens' && <LightTools key={quest} {...{quest,controls}}/>}
       {deposition && <div className="strata-time" role="group" aria-label="가라앉는 과정 보기">
-        <label>모래 밀도 <select value={state.sandDensity} disabled={state.remaining[1]!==capacity}
+        <label>모래 종류 <select value={state.sandDensity} disabled={state.remaining[1]!==capacity}
           onChange={e=>controls.current?.setSandDensity(Number(e.target.value))}>
-          {sandDensities.map(d=><option key={d} value={d}>{d} kg/m³</option>)}
+          {sandDensities.map(d=><option key={d} value={d}>{d===sandDensities[0]?'보통 모래':'더 무거운 모래'}</option>)}
         </select></label>
         <span>{state.speed===classroomSpeed
           ? <>관찰 시간 <b>{elapsedTime(state.classroomElapsed)}</b></>
@@ -156,14 +156,14 @@ function Lab({quest,mountName,value,change}) {
       {quest==='visibility' && <button type="button" aria-pressed={Boolean(value?.translucent)}
         onClick={()=>controls.current?.toggleBlocker?.()}>{value?.translucent?'반투명 가림판':'불투명 가림판'}</button>}
       {quest==='reflection' && <button type="button" aria-pressed={Boolean(value?.diffuse)}
-        onClick={()=>controls.current?.toggleSurface?.()}>{value?.diffuse?'거친 마분지 (난반사)':'평면 거울 (정반사)'}</button>}
+        onClick={()=>controls.current?.toggleSurface?.()}>{value?.diffuse?'거친 마분지':'평면거울'}</button>}
       {quest==='refraction' && <>
         <button type="button" onClick={()=>controls.current?.cycleMedium?.()}>
-          물질 바꾸기 · {media[state.medium].name} n={media[state.medium].n.toFixed(2)}</button>
+          물질 바꾸기 · {media[state.medium].name}</button>
         <button type="button" aria-pressed={state.underwater} onClick={()=>controls.current?.toggleSide?.()}>
           방향 바꾸기 · {lightPath(state.medium,state.underwater)}</button>
         {(state.medium!==0 || state.underwater) && <small>자유 관찰 중이에요. 미션에는 공기에서 물로 들어간 빛만 기록해요.</small>}
-        {state.rereadWater && <small>예전 기록에서 공기와 물 사이의 두 각도를 확인할 수 없어요. 빈칸에 해당하는 입사각으로 다시 비춰 보세요.</small>}
+        {state.rereadWater && <small>예전 기록에 빛의 방향이 없어요. 빈칸에 표시된 방향으로 다시 비춰 보세요.</small>}
       </>}
       {quest==='lens' && <button type="button" aria-pressed={Boolean(value?.concave)}
         onClick={()=>controls.current?.toggleLens?.()}>{value?.concave?'오목 렌즈 (f=-84 cm)':'볼록 렌즈 (f=+84 cm)'}</button>}

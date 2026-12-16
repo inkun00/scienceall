@@ -286,14 +286,14 @@ function samples(bench,root,action){
   meter.rotation.x=-.528;
   const panel=lcd(bench,meter,0,0,.04,.54,.161,0);
   soft(meter,0,-.025,-.037,.618,.274,.131,graphite,.017);
-  lettering(bench,meter,0,-.125,.031,.4,.055,'CO₂   ppm',0,'#c2f4e4');
+  lettering(bench,meter,0,-.125,.031,.4,.055,'석회수',0,'#c2f4e4');
   soft(root,0,.053,-.924,.58,.106,.184,graphite);
   return {
     active:()=>plates.some(m=>m.active()),
     render(a,dt){
       support(a.pos);knob.rotation.y=(a.p.temperature-17.5)*.113;
       const m=a.reading;
-      panel(m.ready?m.ppm+'':m.i<0?'—':'···');
+      panel(m.ready?(m.cloudy?'뿌옇게':'맑음'):m.i<0?'—':'···');
       for(const surface of plates)surface.update(a.p.temperature,dt);
     },
   };

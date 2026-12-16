@@ -63,7 +63,7 @@ export function step(s,dt){
   if(next.phase===goal&&s.play==='auto')next.hold=.36
   return next.phase===1?{...next,phase:0,depth:0,beats:s.beats+1,returning:false}:next
 }
-export const phaseName=s=>!s.phase?'박동 준비':s.phase<.22?'심방 수축':s.phase<.47?'심실 수축':'심실 이완'
+export const phaseName=s=>!s.phase?'박동 준비':s.phase<.22?'혈액이 심장 안을 지나요':s.phase<.47?'심장이 혈액을 내보내요':'심장이 다시 늘어나요'
 // Emphasise the dominant pair of vessel flows; smaller simultaneous
 // flows still contribute to the pressure and volume calculation.
 export function highlighted(s){
@@ -71,14 +71,7 @@ export function highlighted(s){
   return (f[1]+f[5]>Math.max(0,f[7])+Math.max(0,f[3])?[1,5]:[7,3]).filter(i=>f[i]>.01)
 }
 export function reading(s){
-  const {flow}=measure(s),f=v=>v.toFixed(1)
-  const valve=(name,i)=>name+' '+(flow[i]>0?'열림':'닫힘')
-  return [phaseName(s)+' · 혈액 합계 '+f(s.volume.reduce((a,b)=>a+b)),
-    ...[0,4].flatMap(i=>{
-      const side=i?'왼':'오른'
-      return [side+'심방 '+f(s.volume[i])+' · '+valve(i?'승모판':'삼첨판',i),
-        side+'심실 '+f(s.volume[i+1])+' · '+valve(i?'대동맥판':'폐동맥판',i+1)]
-    }),
-    '혈관 속 · 폐 '+f(s.volume[2]+s.volume[3])+' / 온몸 '+f(s.volume[6]+s.volume[7]),
+  const f=v=>v.toFixed(1)
+  return [phaseName(s),
     '보낸 양 합계 · 폐로 '+f(s.passed[1])+' / 온몸으로 '+f(s.passed[5])].join('\n')
 }

@@ -13,11 +13,11 @@ const skyGuide={
   'moon-surface':'확대경 중심을 한 지형 안에서 조금씩 옮겨요. 적당한 높이에서 놓을 때 관찰이 기록돼요. 각 판 앞의 작은 금속 홈에 핀을 꽂아요.',
   'moon-calendar':'금색 손잡이를 좌우로 돌리면 날짜가 바뀌어요. 8일과 23일의 밝은 면을 비교하고 다섯 달을 맞춰요. 관찰 계획은 카드를 꽂은 뒤에도 수정할 수 있어요.',
   'polaris-route':'황금 손잡이를 끌어 투명 자의 첫 칸을 두 번째 노란 별에 맞춰요. 다섯 칸 더 나아간 끝 고리 근처에서 북극성을 찾아요.',
-  'planet-map':'실험대의 여덟 구슬은 잡기 좋은 크기의 교구예요. 자리만 맞춰도 되고 우주에서 지름부터 비교해도 돼요. 탐사 기록은 우주에서 남겨요.',
+  'planet-map':'실험대의 여덟 구슬은 잡기 좋은 크기의 교구예요. 자리만 맞춰도 되고 우주에서 크기부터 비교해도 돼요. 탐사 기록은 우주에서 남겨요.',
 };
 function Lab({ quest, mountName, value, change, onCompare }) {
   const {title}=lessons[quest];
-  const guide=quest==='planet-map'?'칸은 거리 순서만 나타내요. 우주에서 거리를 따로 기록해요.':lessons[quest].guide;
+  const guide=quest==='planet-map'?'칸은 거리 순서만 나타내요. 구슬 놓기는 선택이에요. 우주에서 각 행성의 순서와 모습을 기록해요.':lessons[quest].guide;
   const { entries } = record(quest, value);
   const fields = useRef(null);
   const rule=useRef(null);
@@ -53,7 +53,7 @@ function Lab({ quest, mountName, value, change, onCompare }) {
       defaultHint={guide}
       guideItems={[guide,skyGuide[quest],'들고 휠로 회전하고 Shift와 휠로 높이를 바꿔요. Q와 E로도 높낮이를 맞춰요. 터치는 두 번째 손가락을 좌우 또는 위아래로 끌어요. Esc로 취소해요.']}
       research={{close:goals[0],steps:Object.keys(labels).filter(k=>k!=='Compare').map((k,i)=>[goals[i+1],Boolean(entries[k])])}}
-      logItems={Object.entries(labels).filter(([id])=>id!=='Compare').map(([id, label]) => ({ label, value: entries[id] ?? '관찰 전' }))}
+      logItems={Object.entries(labels).filter(([id])=>id!=='Compare').map(([id, label]) => ({ label, value: quest==='planet-map' && entries[id] ? '관찰함' : entries[id] ?? '관찰 전' }))}
       toolbar={(controls) => (
         <div className="story-controls-row">
           {quest === 'moon-calendar' && (
@@ -91,7 +91,7 @@ function Lab({ quest, mountName, value, change, onCompare }) {
             defaultValue="-35" onChange={e=>controls.current?.action('angle',+e.target.value)}/></label>}
           {quest === 'planet-map' && (
             <button type="button" onClick={onCompare}>
-              지구·목성 지름 재기
+              지구·목성 크기 비교
             </button>
           )}
           <button type="button" onClick={() => controls.current?.eyeLevel()}>눈높이에서 보기</button>
@@ -135,7 +135,7 @@ const ECO_GUIDE_ITEMS = {
   'pond-components': [
     '연못 속 물·돌·풀·참개구리를 직접 누르거나 아래 관찰 버튼으로 가까이 살펴보세요.',
     '선택한 요소가 살아 있는 생물인지, 비생물 환경인지 분류 버튼으로 기록하세요.',
-    '수위표의 주황 손잡이를 위아래로 끌거나 햇빛과 수위를 조절해요. 처음 85%에서 10%p 이상 바꿔 차이를 비교해요. 온도와 용존산소는 낮의 평형을 단순화한 추정값이에요.',
+    '수위표의 주황 손잡이를 위아래로 끌거나 햇빛과 수위를 조절해요. 처음 85%에서 10%p 이상 바꿔 차이를 비교해요. 모형에서 식물과 개구리가 어떻게 달라지는지 살펴요.',
   ],
   'pond-roles': [
     '연못에서 갈대·연못 달팽이·버섯(균류)을 가까이 관찰하고 생산자·소비자·분해자로 분류하세요.',
@@ -201,7 +201,7 @@ function EcoLab({ quest, mountName, value, change }) {
       resetLabel="연못 초기화"
       logItems={Object.entries(ecoLabelsFor(quest)).map(([id, label]) => ({
         label,
-        value: entries[id] ?? '관찰 전',
+        value: entries[id]?.replace(/ · 산소 [0-9.]+ mg\/L$/, '').replace('광합성','양분 만들기') ?? '관찰 전',
       }))}
       toolbar={(controls) => (
         <div className="story-controls-row">

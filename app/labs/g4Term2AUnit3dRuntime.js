@@ -51,7 +51,7 @@ async function mount(canvas,quest,options={}){
       ['관찰 계획',view('Plan'),.165,.761,.23,()=>state.entries.Plan??'다음 달 날짜와 시각을 정하고 카드를 놓아요.']],
     'planet-map':[
       ...rows.map(([id,name],i)=>[name,view(id),.122,.882,.056,()=>name+' 모형 · '+(i+1)+'번 궤도 · 크기와 거리는 우주에서 비교해요.']),
-      ['지구와 목성',[0,.445,-.586],.201,1.45,0,()=>'같은 축척 · 목성 지름은 지구의 약 11배']],
+      ['지구와 목성',[0,.445,-.586],.201,1.45,0,()=>'같은 비율로 줄이면 목성이 더 커요']],
     'polaris-route':[
       ['북쪽 하늘',[-.371,.14,-.178],.531,.11,0],
       ['국자 끝',[-.612,.164,.121],.235,.302,.17,()=>'첫 칸을 메라크와 두베에 맞춰요.'],
@@ -89,7 +89,7 @@ async function mount(canvas,quest,options={}){
   }
   if(calendar){room.preparePart(n('DateWheel'),'DateWheel',targets,highlights);plaque('날짜',-1.205,.239,-.51,.294);}
   if(stars)room.preparePart(n('Rule'),'Rule',targets,highlights);
-  if(planet)plaque('지름 약 11배',.72,.34,-.553,.61);
+  if(planet)plaque('크기 비교',.72,.34,-.553,.61);
 
   function move(item,p,type=fixed){
     item.rb.setBodyType(type,true);item.rb.setTranslation(p,true);
@@ -232,7 +232,7 @@ async function mount(canvas,quest,options={}){
       const item=items.get(id),mesh=n(id);
       held={id,item,mesh,start:mesh.position.clone(),yaw:mesh.rotation.y,original:id==='Rule'?angle:day};
       strip=day;
-      plane.constant=-Math.min(pick.point.y,.20);
+      plane.constant=-pick.point.y;
       if(ray.ray.intersectPlane(plane,hit))offset.copy(held.start).sub(hit);else offset.set(0,0,0);
       target.copy(held.start);
       if(item){
@@ -291,7 +291,7 @@ async function mount(canvas,quest,options={}){
       }
       scan(n('Lens').position);
     }
-    if(planet)reading='실험대는 순서 모형 · 우주에서 지름과 거리를 같은 축척으로 비교해요.';
+    if(planet)reading='실험대는 순서 모형 · 우주에서 행성의 모습과 크기를 비교해요.';
     if(stars)aim(Number.isFinite(data.angle)?data.angle:-35,false);
     if(calendar){
       sideDays=state.entries.Sides?[8,23]:[8,23].filter(d=>Array.isArray(data.sideDays)&&data.sideDays.includes(d));

@@ -1,3 +1,4 @@
+import { captureGrip, releaseGrip, surfacePick } from './surfaceGrip.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initializePhysics } from '../physics/piston3d.js';
@@ -215,8 +216,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
   }
 
   function pick() {
-    const [hit] = ray.intersectObjects(targets, false);
-    return hit && { part: hit.object.userData.part, point: hit.point.clone(), hit };
+    return surfacePick(ray.intersectObjects(targets, false));
   }
 
   function down(e) {
@@ -232,6 +232,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
     if(handlers.rollback)canvas.focus?.({preventScroll:true});
     setRay(e);
     const picked = e.button === 0 && (pick() ?? handlers.pickMiss?.(ray, e));
+    captureGrip(canvas, picked);
     const result = picked && handlers.onItemDown?.(picked, ray, e);
     const mode = picked ? (result?.mode ?? 'item') : (e.button === 2 ? 'pan' : 'orbit');
     active = { id: e.pointerId, mode, x: e.clientX, y: e.clientY };
@@ -283,6 +284,7 @@ export function bindSafePointerController(canvas, cameraRig, targets, handlers =
       return;
     }
     if (!active || (e?.pointerId != null && e.pointerId !== active.id)) return;
+    releaseGrip(canvas);
     const { id, mode } = active;
     active = null;
     if(mode==='item' && handlers.onItemAdjust){

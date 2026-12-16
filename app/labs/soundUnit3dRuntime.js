@@ -1,3 +1,4 @@
+import { wheelStroke, driveStroke, strokeBlocked, strokeContact, unobstructedFraction, startsInContact } from '../physics/toolStroke.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -101,6 +102,26 @@ async function mount(canvas, quest, options) {
   world.timestep = step;
   const targets = [], highlights = {}, bodies = new Map(), grains = [];
   const strikingSurfaces = new Map();
+  let swing=null;
+  const obstacles=[];
+  // Sweep the entire displacement, including a yaw change around an off-centre grip.
+  // Only the head can ring an instrument. A wooden support is never a sound source.
+  function moveMallet(body){
+    const p=body.translation(),head=body.collider(0);
+    const travel=pointer.copy(target).sub(p);
+    const t=unobstructedFraction(head,travel,obstacles);
+    if(t<1) {
+      target.copy(travel).multiplyScalar(t).add(p);
+      hint('받침이나 악기에 막혔어요. 북채를 올린 뒤 옮겨요.');
+    }
+    body.setNextKinematicTranslation(target);
+  }
+  function rotateHeld(angle) {
+    yaw+=angle;
+    target.sub(offset);
+    offset.applyAxisAngle(new THREE.Vector3(0,1,0),angle);
+    target.add(offset);
+  }
   const plane = new THREE.Plane(new THREE.Vector3(0,1,0));
   const target = new THREE.Vector3(), offset = new THREE.Vector3(), pointer = new THREE.Vector3();
   let state = soundRecord(quest,options.initialValue);
@@ -142,10 +163,17 @@ async function mount(canvas, quest, options) {
   function installedY() { return slot.top+slot.panelHalfHeight; }
   world.createCollider(RAPIER.ColliderDesc.cuboid(1.47,.025,.74).setTranslation(0,.035,0));
   if (quest==='vibrate') {
+    // Match the solids under the playing surfaces in build_g3_sound_models.py.
+    for(const shape of [
+      RAPIER.ColliderDesc.cylinder(.185,.36).setTranslation(-.91,.25,-.16),
+      RAPIER.ColliderDesc.cuboid(.35,.08,.215).setTranslation(0,.14,-.16),
+      RAPIER.ColliderDesc.cuboid(.36,.12,.24).setTranslation(.94,.19,-.16),
+    ]) obstacles.push(world.createCollider(shape.setCollisionGroups(0x00020004)));
     // The head strikes the instruments. Rice receives its launch from the vibrating skin.
     function surface(id,shape) {
       const p=node(id).position;
       const collider=world.createCollider(shape.setTranslation(p.x,p.y,p.z).setCollisionGroups(0x00020005));
+      obstacles.push(collider);
       strikingSurfaces.set(collider.handle,id);
     }
     surface('Skin',RAPIER.ColliderDesc.cylinder(.012,.34).setRestitution(rice.restitution));
@@ -269,7 +297,7 @@ async function mount(canvas, quest, options) {
     });
     if(quest==='vibrate')record(drum?'Drum':string?'String':'Metal',{strength:Math.max(1,Math.round(100*loudness)),hz});
     live(drum ? (hitRadius<.55?'북 가운데':'북 가장자리')+' · 기본 진동 '+Math.round(100*loudness)+' % · 쌀알을 비교하세요.' :
-      (string ? '고무줄' : '철금')+' · 약 '+Math.round(hz)+' Hz');
+      (string ? '고무줄' : '철금')+'이 떨려요.');
   }
   function panelHome(item) {
     place(item,item.home);
@@ -329,8 +357,8 @@ async function mount(canvas, quest, options) {
       if(!note) return hint('나사를 먼저 조이세요.');
       startPulse('Ruler',note.strength/100,note.hz);
       record(note.key,note);
-      live(quest==='pitch' ? state.length+' cm · 1초에 약 '+Math.round(note.hz)+'번 떨려요.' :
-        '처음 켜진 불 '+Math.ceil(note.strength*.08)+'칸 / 8칸 · '+Math.round(note.hz)+' Hz');
+      live(quest==='pitch' ? state.length+' cm · '+(state.length<12?'12 cm보다 높은 소리':state.length>12?'12 cm보다 낮은 소리':'비교할 소리') :
+        '처음 켜진 불 '+Math.ceil(note.strength*.08)+'칸 / 8칸');
       return;
     }
     if(id.startsWith('Bar') || id==='Skin' || id.startsWith('String')) {
@@ -360,6 +388,21 @@ async function mount(canvas, quest, options) {
       return;
     }
     if(id==='Mallet') {
+      const head=item.body.collider(0);
+      const resting=item.body.translation().y<=.147 ||
+        obstacles.some(o=>head.contactCollider(o,.003)?.normal1.y<-.45);
+      if(!swing && target.y<.59 && resting){
+        item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+        place(item,item.home);
+        item.mesh.rotation.y=0;
+        swing=null;
+        return;
+      }
+      if(swing) {
+        strike={hit:false,time:0,dropY:Math.max(swing.start,item.body.translation().y)};
+        swing=null;
+        return;
+      }
       item.body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
       item.body.enableCcd(true);
       place(item,target);
@@ -411,7 +454,7 @@ async function mount(canvas, quest, options) {
   }
   function rulerReadout() {
     if(state.mount==='tray')return state.ready?'자 분리 · 기록 보존 · 제출 가능':'20 cm 눈금자 · 받침에 올려 보세요.';
-    const at=state.length+' cm · '+Math.round(rulerFrequency(state.length))+' Hz';
+    const at=state.length+' cm · '+(state.length<12?'12 cm보다 높은 소리':state.length>12?'12 cm보다 낮은 소리':'비교할 소리');
     return at+(state.mount!=='locked'?' · 나사 풀림':held==='Tip'?' · '+Math.round(pressure*100)+' %':
       pulse?.id==='Ruler'?' · 처음 '+Math.round(pulse.force*100)+' %':' · 고정');
   }
@@ -438,8 +481,8 @@ async function mount(canvas, quest, options) {
   };
   const keyReadout=(...ids)=>()=>{
     const key=ids.find(id=>id===pulse?.id);
-    if(key)return Math.round(pulse.hz)+' Hz · 처음 세기 '+Math.round(pulse.force*100)+' %';
-    return ids.map(id=>Math.round(id.startsWith('String')?196*2**(+id.slice(-1)/6):rulerFrequency(lengths[+id.slice(-1)]))).join(' · ')+' Hz';
+    if(key)return '떨리기 시작한 세기 '+Math.round(pulse.force*100)+' %';
+    return '하나씩 튕겨 소리와 떨림을 비교하세요.';
   };
   const views=ruler?[
     ['고정 나사',[-.53,.573,.08],.326,1.07,.64,rulerReadout],
@@ -447,7 +490,7 @@ async function mount(canvas, quest, options) {
     quest==='volume'?['진동 크기',[.908,.575,-.293],.531,.94,-.138,()=>pulse?'처음 '+Math.ceil(pulse.force*8)+'칸 / 8칸':rulerReadout()]
       :['철금',[.9,.24,-.35],.465,.65,.32,keyReadout('Bar0','Bar1','Bar2')],
   ]:quest==='vibrate'?[
-    ['북과 쌀알',[-.91,.395,-.16],.475,.86,-.2,()=>pulse?.id==='Skin'?Math.round(pulse.hz)+' Hz · '+Math.round(100*pulse.force)+' %':'가운데와 가장자리를 비교하세요.'],
+    ['북과 쌀알',[-.91,.395,-.16],.475,.86,-.2,()=>pulse?.id==='Skin'?'떨림의 세기 '+Math.round(100*pulse.force)+' %':'가운데와 가장자리를 비교하세요.'],
     ['철금',[0,.21,-.16],.435,.74,.3,keyReadout('Bar0','Bar1','Bar2')],
     ['고무줄 상자',[.94,.24,-.16],.424,.86,.25,keyReadout('String0','String1','String2')],
   ]:quest==='medium'?Object.keys(media).map((k,i)=>[media[k].name+' 통로',[(i-1)*.9,.277,-.079],.634,.72,i===0?-.304:.27,()=>laneReading(k)]):[
@@ -465,6 +508,7 @@ async function mount(canvas, quest, options) {
       return ()=>{
         ({state,sensor,signal,age,pulse,strike,pressure,direction,lastLine,repeating,nextPing,listening}=prior);
         settling=pending;
+        swing=null;
         held=null;stringPull=0;marker.visible=false;
         for(const {body,mesh} of bodies.values())mesh.position.copy(body.translation());
         for(const [mesh,r] of angles)mesh.rotation.copy(r);
@@ -489,7 +533,7 @@ async function mount(canvas, quest, options) {
       previousTouch={state,sensor,line:lastLine,point:item?.mesh.position.clone()??hit.point.clone(),yaw:item?.mesh.rotation.y};
       if(held==='Tip') stopPulse();
       if(held==='Slide' && state.mount!=='locked') {
-        plane.constant=-.5;
+        plane.constant=-hit.point.y;
         offset.copy(ruler.position).sub(hit.point);
         target.copy(ruler.position);
         return;
@@ -500,6 +544,10 @@ async function mount(canvas, quest, options) {
         settling=null;
       }
       if(held==='Mallet') {
+        swing=null;
+        hint(e?.pointerType==='touch'
+          ? '북채 머리를 악기 위로 끌어 놓아요. 두 번째 손가락을 위아래로 움직여 높이를 바꿔요.'
+          : '휠 아래로 내리치고 위로 올려요. Alt와 휠로 높이를 조금씩 바꿔요.');
         strike=null;
         previousTouch.point=item.home;
       }
@@ -510,7 +558,7 @@ async function mount(canvas, quest, options) {
       }
       item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
       item.mesh.rotation.y=0;
-      plane.constant=held==='Mallet' ? -.36 : -.35;
+      plane.constant=-hit.point.y;
       offset.copy(item.mesh.position).sub(hit.point);
       target.copy(item.mesh.position);
       target.y=held==='Mallet' ? .88 : held==='Probe' ? .62 : .85;
@@ -539,7 +587,7 @@ async function mount(canvas, quest, options) {
         setSource(previousTouch.state.sourceDb-dy/5);
       } else if((bodies.has(held) || (held==='Slide' && state.mount!=='locked')) && ray.ray.intersectPlane(plane,pointer)) {
         target.x=clamp(pointer.x+offset.x,-1.35,1.35);
-        target.z=clamp(pointer.z+(held==='Slide' ? offset.z : 0),-.64,.67);
+        target.z=clamp(pointer.z+offset.z,-.64,.67);
         // The groove lies below the centre of the tall panel. Also accept aiming directly at its floor.
         if(held.startsWith('Panel') && !fitsSlot(target,yaw)) {
           const floor=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-slot.top),pointer);
@@ -550,7 +598,7 @@ async function mount(canvas, quest, options) {
     onItemAdjust(dx,dy) {
       if(!held || (!bodies.has(held) && !(held==='Slide' && state.mount!=='locked'))) return;
       moved=true;
-      yaw+=dx*.016;
+      rotateHeld(dx*.016);
       if(held==='Mallet') {
         target.y=clamp(target.y-.005*dy,.60,1.13);
         live('북채 높이 '+Math.round((target.y-.06)*100)+' cm');
@@ -558,14 +606,34 @@ async function mount(canvas, quest, options) {
     },
     onItemWheel(delta,event) {
       const rotating=event?.shiftKey;
-      if(held==='Mallet' && !rotating) {
+      if(held==='Mallet' && !rotating && !event?.altKey) {
+        const action=wheelStroke(event);
+        if(action) {
+          const {body}=bodies.get(held);
+          if(swing?.direction===action.direction)return true;
+          if(startsInContact(body.collider(0),obstacles,action.direction)){
+            if(swing){
+              swing=null;
+              target.copy(body.translation());
+              body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+              place(bodies.get(held),target);
+            }
+            hint(action.direction<0?'이미 악기에 닿아 있어요. 북채를 먼저 올려요.':'위가 막혀 있어요. 북채를 빼고 올려요.');
+            return true;
+          }
+          swing={...action,start:body.translation().y};
+          body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+          body.enableCcd(true);
+          body.setLinvel(zero,true);
+        }
+      } else if(held==='Mallet' && !rotating) {
         target.y=clamp(target.y-.0015*delta,.60,1.13);
         live('북채 높이 '+Math.round((target.y-.06)*100)+' cm');
       }
       else if(bodies.has(held) || (held==='Slide' && state.mount!=='locked')) {
         if(rotating && (held==='Slide' || held.startsWith('Panel')))
           tilt=clamp(tilt-Math.sign(delta)*Math.PI/24,-.6,.6);
-        else yaw+=Math.sign(delta)*Math.PI/12;
+        else rotateHeld(Math.sign(delta)*Math.PI/12);
         moved=true;
       }
       else return false;
@@ -574,12 +642,43 @@ async function mount(canvas, quest, options) {
     onItemUp:release,
   });
   function physics() {
-    bodies.get(held)?.body.setNextKinematicTranslation(target);
+    if(swing) {
+      const body=bodies.get('Mallet').body,p=body.translation();
+      body.setLinvel({x:clamp((target.x-p.x)/step,-4,4),y:0,z:clamp((target.z-p.z)/step,-4,4)},true);
+      driveStroke(body,swing,step,.145,1.14);
+    } else if(held==='Mallet') moveMallet(bodies.get(held).body);
+    else bodies.get(held)?.body.setNextKinematicTranslation(target);
     for(const {body} of bodies.values()) {
       body.resetForces(true);
       body.resetTorques(true);
     }
     world.step();
+    if(swing){
+      const item=bodies.get('Mallet'), body=item.body, p=body.translation();
+      const head=body.collider(0);
+      target.y=p.y;
+      let hit=false;
+      if((p.y-swing.start)*swing.direction>.005) {
+        for(const [handle,id] of strikingSurfaces){
+          if(id==='Skin' && (swing.direction>0 || p.y<.44))continue;
+          const contact=head.contactCollider(world.getCollider(handle),.0015);
+          if(!strokeContact(swing.direction,swing.incoming,contact))continue;
+          instrument(id,Math.min(1,swing.incoming/3.8),id==='Skin'?Math.hypot(p.x+.91,p.z+.16)/.34:0);
+          hit=true;
+          break;
+        }
+      }
+      if(hit || strokeBlocked(swing,p.y,step)) {
+        if(!hit && swing.direction<0) hint(swing.start-p.y<.006
+          ? '이미 닿아 있어요. 북채를 먼저 올려요.'
+          : '소리가 나지 않았어요. 북채를 올리고 머리 아래 고리를 악기 위에 맞춰요.');
+        swing=null;
+        body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
+        // Keep the point of contact. Further pointer motion can move the head.
+        target.copy(p);
+        place(item,target);
+      }
+    }
     if(settling) {
       const pos=settling.body.translation();
       let touching=false;
@@ -733,6 +832,7 @@ async function mount(canvas, quest, options) {
     resetApparatus() {
       station.controls(unbind).resetCamera();
       repeating=null;nextPing=0;
+      swing=null;
       held=null; strike=null; stopPulse(); lastLine=''; signal=null; sensor=null; settling=null; marker.visible=false; live('');
       state=soundRecord(quest); restRuler();
       if (quest==='noise') { listening=false; audio.noise(0); }

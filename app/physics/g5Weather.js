@@ -8,13 +8,13 @@ export const lessons = {
   station:['학교 주변 기상 관측','기구 하나만 설치해도 측정이 시작돼요. 세 기구를 한 곳에 모으면 9시부터 함께 재요. 기구를 눌러 높이를 바꿔 보세요. 세 곳을 비교할 때는 모두 낮은 받침에서 10시까지 기다려요.',places.flatMap(p=>meters.map(id=>p+' · '+names[id]))],
   'dew-fog-cloud':['응결하는 위치 찾기','컵에 온습도계와 파란 냉각팩을 놓고 기다려요. 젖은 스펀지를 더해 비교한 뒤 세 도구를 지표와 높은 공기로 옮겨요. 놓인 팩을 누르면 약하게 또는 강하게 식혀요. 앞줄로 빼면 효과가 사라져요.',['컵 · 물방울 없음','컵 · 이슬','지표 · 안개','높은 곳 · 구름']],
   'sea-breeze':['해풍과 육풍 관찰하기','열등을 눌러 켜거나 끄고, 가림판을 옮겨 온도차와 바람을 살펴요. 열등을 가운데 켜면 모래와 물이 같은 양의 빛을 받아요. 두 곳이 데워진 뒤 빛을 가려 보세요.',['함께 가열 · 해풍','가열 후 냉각 · 육풍']],
-  'pressure-map':['마을 기압 지도','마을에 기압계와 젖은 스펀지를 놓아 보세요. 공기 피스톤을 같은 곳에 놓고 손잡이를 위아래로 끌어 팽창과 압축을 바꿔요. 두 마을에서 구름이 생길 때와 없을 때를 비교해요.',towns.flatMap(t=>[t+' · 맑음',t+' · 구름'])],
+  'pressure-map':['마을 기압 지도','마을에 기압계와 젖은 스펀지를 놓아 보세요. 공기 피스톤을 같은 곳에 놓고 손잡이를 위아래로 끌어 공기의 높이를 바꿔요. 두 마을에서 구름이 생길 때와 없을 때를 비교해요.',towns.flatMap(t=>[t+' · 맑음',t+' · 구름'])],
 };
 export const notes = {
   station:'가상 관측을 매번 09시부터 재생해요. 기온·습도와 바람은 10시 값, 강수량은 한 시간 합계예요. 학교용 받침 높이는 기구마다 달라요. 우량계는 입구가 안쪽 관보다 10배 넓고 관 속 수위를 더 확대해 보여 줘요. 지도 위쪽이 북쪽이에요.',
-  'dew-fog-cloud':'22 °C 공기를 새로 넣고 식히는 모형이에요. 처음 습도와 식은 뒤의 습도를 비교해요. 공기가 포화되면 현재 이슬점은 기온과 같고 습도는 100%예요. 컵에서는 뚜껑만, 나머지 두 곳에서는 공기를 식혀요. 눈에 보이도록 작은 물방울을 확대했어요.',
+  'dew-fog-cloud':'22 °C 공기를 새로 넣고 식히는 모형이에요. 처음 습도와 식은 뒤의 습도를 비교해요. 공기가 식으면 수증기가 작은 물방울로 변할 수 있어요. 컵에서는 뚜껑만, 나머지 두 곳에서는 공기를 식혀요. 눈에 보이도록 작은 물방울을 확대했어요.',
   'sea-breeze':'같은 질량에서 모래는 물보다 빨리 데워지고 식어요. 따뜻한 쪽에서 공기가 올라가요. 노란 점은 지표, 흰 점은 위에서 돌아오는 공기예요. 빛을 가려도 온도차가 남으면 바람이 이어져요.',
-  'pressure-map':'가상 지도예요. 저기압에서는 공기가 올라가며 식기 쉽고 고기압에서는 내려오며 따뜻해지기 쉬워요. 기압계는 지상의 기압을 재요. 피스톤은 상승할 때 팽창과 하강할 때 압축을 보여 주는 작은 공기 모형이에요. 공기 속 열 교환은 생략했어요. 구름 덮임은 추정값이에요.',
+  'pressure-map':'가상 지도예요. 저기압에서는 공기가 올라가며 식기 쉽고 고기압에서는 내려오며 따뜻해지기 쉬워요. 기압계는 지상의 기압을 재요. 손잡이로 공기의 높이를 바꾸고 하늘의 모습을 살펴요. 구름 덮임은 추정값이에요.',
 };
 const initial = {
   station:{Thermo:-1,Wind:-1,Rain:-1,raised:0,minutes:0},
@@ -172,11 +172,11 @@ export function reading(q,s) {
   const {site,rh,nowRh,point,up,excess,p}=air(s);
   if(site<0) return [q==='pressure-map'?'가상 지도 · 기압계를 옮기세요':'온습도계를 옮기세요'];
   const humidity=Math.round(rh)+'%'+(q==='dew-fog-cloud'&&site===0?'':' → '+Math.round(nowRh)+'%');
-  const base='처음 22 °C · '+humidity+' · 현재 이슬점 '+n(point)+' °C';
+  const base='처음 22 °C · 습도 '+humidity;
   if(q==='pressure-map') return ['가상 '+towns[site]+' '+ambient[site]+' hPa · '+(s.Lift===site&&s.stroke===0?'정지':up?'상승':'하강'),
     '공기 '+n(s.t)+' °C · '+Math.round(p)+' hPa · 구름 덮임 '+Math.round(100*s.drops)+'%',base];
   return [zones[site]+' '+n(s.t)+' °C · '+(s.drops<.02?'물방울 없음':['이슬','안개','구름'][site]),
-    base,site===0?'주변 공기 22 °C · 맑음':'마른 공기 1 kg당 응결량 '+n(excess)+' g'];
+    base,site===0?'주변 공기 22 °C · 맑음':(excess>0?'수증기가 물방울로 변해요':'아직 물방울이 생기지 않아요')];
 }
 
 // Only settled observations count. A station sample is atomic across instruments.
@@ -316,6 +316,6 @@ export function setting(q,s,id){
   if(id==='Lamp')return '열등 '+(s.on?'켜짐':'꺼짐')+' · 세기 '+Math.round((s.power??1)*100)+'%';
   if(id==='Ice')return '냉각 '+Math.round(100*cooling(s))+'%';
   if(id==='Wet')return '스펀지 수분 '+Math.round(100*(s.damp??1))+'%';
-  if(id==='Lift')return (s.down?'압축':'팽창')+' '+Math.round(Math.abs(lift(s))*100)+'%';
+  if(id==='Lift')return (s.down?'내려감':'올라감')+' '+Math.round(Math.abs(lift(s))*100)+'%';
   return names[id];
 }

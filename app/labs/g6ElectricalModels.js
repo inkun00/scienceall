@@ -174,8 +174,8 @@ export function cell(bench,root,reversible){
   alongX(cylinder(b,-.224,.142,0,.029,.038,steel));
   const coil=group(b,.205,.142,0);coil.rotation.z=top;
   spring(coil,0,0,0,.036,.035,4,steel,.004,12);
-  lettering(bench,b,0,.143,.095,.174,.059,'1.5 V',0,'#fbf0cf');
-  lettering(bench,b,0,.237,0,.174,.059,'1.5 V',top,'#fbf0cf');
+  lettering(bench,b,0,.143,.095,.174,.059,'전지',0,'#fbf0cf');
+  lettering(bench,b,0,.237,0,.174,.059,'전지',top,'#fbf0cf');
 }
 export function jaw(p,c){
   const pair=[];
@@ -278,7 +278,7 @@ export function ammeter(bench,root){
         g.fillText((i+20)*5,h*.821*sin(a),-h*.81*cos(a)+5);
       }
     }
-    g.font='bold 40px monospace';g.fillText('mA',0,-h*.31);
+    g.font='bold 40px monospace';g.fillText('눈금',0,-h*.31);
   },0,576,426);
   const needle=group(panel,0,-.117,.029,'AmmeterNeedle');
   block(needle,0,.111,0,.004,.215,.004,red);

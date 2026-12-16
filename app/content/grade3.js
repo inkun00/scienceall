@@ -1,12 +1,12 @@
-const firstGuide = '초_과학3-1(정용재)_지도서_2쇄.pdf';
-const secondGuide = '초_과학3-2(정용재)_지도서_2쇄.pdf';
+const firstGuide = '초_과학3-1(정용재)_지도서.pdf';
+const secondGuide = '초_과학3-2(정용재)_지도서.pdf';
 
 export const grade3 = [
   {
     id: 'g3-1-force', grade: 3, term: 1, title: '힘과 우리 생활',
-    storyTitle: '산마루 기지의 고장 난 화물길',
-    opening: '산마루 기지로 보낼 상자들이 창고에 멈췄어. 상자를 움직이고, 무게를 확인하고, 기지까지 올려 보내자.',
-    ending: '화물길이 다시 열렸어. 상자를 무작정 밀기 전에 힘을 줄 방법부터 찾아 볼 수 있게 됐네.',
+    storyTitle: '말뚝 앞에 세울 관찰 창',
+    opening: '장비 상자가 창고에 있어요. 수레에 무엇을 싣고 어떻게 올리면 관찰 창을 옮길 수 있을까요?',
+    ending: '힘을 줄 방향과 무게를 알아냈어요. 길을 고를 때 수레가 차지할 자리도 표시할게요.',
     source: { file: firstGuide, pages: '116–215' },
     lessons: [
       { id: '2', title: '물체를 움직여 볼까요?', questIds: ['move'] },
@@ -76,9 +76,9 @@ export const grade3 = [
   },
   {
     id: 'g3-1-animals', grade: 3, term: 1, title: '동물의 생활',
-    storyTitle: '밤새 바뀐 동물 관찰 지도',
-    opening: '관찰 센서가 보내 온 동물 카드가 한곳에 뒤섞였어. 생김새와 움직임을 살펴 동물들의 길을 다시 그려 줘.',
-    ending: '동물 카드에 새로운 관찰 흔적을 붙였어. 모양 하나만 봐도 동물이 어떻게 사는지 짐작할 단서가 생겼네.',
+    storyTitle: '풀밭을 가로지른 흔적',
+    opening: '사진 귀퉁이에 작은 발자국이 보여요. 누가 이곳을 지나가는지 알아봐 주세요.',
+    ending: '땅 위의 길과 날아다니는 길이 달라요. 사진에 안 잡힌 곳도 비워 둘게요.',
     source: { file: firstGuide, pages: '216–315' },
     lessons: [
       { id: '2', title: '주변의 동물을 찾아요', questIds: ['classify'] },
@@ -146,9 +146,9 @@ export const grade3 = [
   },
   {
     id: 'g3-1-plants', grade: 3, term: 1, title: '식물의 생활',
-    storyTitle: '물길 정원에 돌아온 이름표',
-    opening: '밤사이 바람이 정원의 식물 이름표를 날려 버렸어. 잎과 줄기, 자라는 환경을 단서로 관찰 카드를 되찾자.',
-    ending: '이름표에 식물마다 살아가는 방법이 새겨졌어. 정원에서 본 특징을 도구에도 써 볼 수 있겠어.',
+    storyTitle: '사진에 남은 반쪽 잎',
+    opening: '말뚝은 그대로인데 풀은 자랐어요. 작년 사진의 잎과 지금 잎을 어떻게 비교할까요?',
+    ending: '잎의 생김새와 자라는 곳을 함께 보니 어느 줄기 곁을 살필지 알겠어요.',
     source: { file: firstGuide, pages: '316–411' },
     lessons: [
       { id: '2', title: '주변에 어떤 식물이 있나요?', questIds: ['leaves'] },
@@ -215,9 +215,9 @@ export const grade3 = [
   },
   {
     id: 'g3-1-life-cycles', grade: 3, term: 1, title: '생물의 한살이',
-    storyTitle: '사계절 관찰소의 사라진 날짜',
-    opening: '관찰소 시계가 멈춰 사진의 날짜가 뒤섞였어. 동물과 식물이 어떻게 자라며 달라지는지 확인하고 순서를 되찾자.',
-    ending: '관찰소 시계가 다시 움직여. 사진 한 장에 보이지 않는 생물의 시간을 기록했어.',
+    storyTitle: '달력이 빠진 사진첩',
+    opening: '잎 뒷면에 달린 작은 물체가 어제와 달라요. 날개가 없어도 나비일 수 있을까요?',
+    ending: '같은 개체를 지켜본 사진에서 알, 애벌레, 번데기, 어른벌레를 구별했어요. 오늘의 단계를 적을게요.',
     source: { file: firstGuide, pages: '412–511' },
     lessons: [
       { id: '2', title: '한살이 관찰에 알맞은 생물', questIds: ['butterfly'] },
@@ -265,11 +265,11 @@ export const grade3 = [
         id: 'growth', title: '싹이 난 뒤의 화분', mission: '관찰소에서 가장 키 큰 모종이 가장 건강하다고 적어 놨어. 빛에 따라 잎과 줄기가 어떻게 달라지는지 밝혀.',
         concept: '식물이 자라는 조건', topics: ['식물이 잘 자라는 데 필요한 조건'],
         activity: { kind: 'order', prompt: '햇빛이 어린 식물에 주는 영향을 살피는 가상 실험을 준비해.', items: ['크기가 비슷한 어린 식물을 두 화분에 놓는다', '물과 온도는 같게 하고 햇빛만 다르게 한다', '며칠 동안 잎과 줄기의 변화를 비교한다'] },
-        question: { prompt: '물을 알맞게 주면서 어린 콩의 잎과 줄기가 건강하게 자라기를 바라. 다른 조건으로 가장 알맞은 것은?', options: ['늘 어두운 곳에 둔다', '햇빛이 닿고 온도가 알맞은 곳에 둔다', '화분을 뚜껑으로 계속 덮는다'], correct: 1 },
+        question: { prompt: '물을 알맞게 주면서 어린 콩의 잎과 줄기가 건강하게 자라기를 바라. 다른 조건으로 가장 알맞은 것은?', options: ['늘 어두운 곳에 둔다', '햇빛이 잘 드는 곳에 둔다', '화분을 뚜껑으로 계속 덮는다'], correct: 1 },
         transfer: { prompt: '어린 강낭콩이 자라는 데 물의 영향을 보고 싶어. 내가 바꿔야 할 것은?', options: ['같은 빛과 온도에서 물을 주는 양만', '물과 함께 식물의 종류도', '물을 같게 두고 화분의 색만'], correct: 0 },
         remedy: { prompt: '햇빛이 있는 화분에만 물을 많이 줬어. 어느 조건이 자람에 영향을 준 건지 알고 싶다면?', options: ['잎 색을 보지 않는다', '두 조건을 더 많이 바꾼다', '두 화분의 물을 같게 하고 햇빛만 다르게 한다'], correct: 2 },
         recheck: { prompt: '어린 상추 두 포기에 물을 똑같이 주었어. 햇빛만 다른 두 자리에서 무엇을 꾸준히 기록하면 자람을 비교할 수 있을까?', options: ['화분에 적은 이름의 글자 수', '날짜마다 잎과 줄기가 어떻게 달라졌는지', '보는 사람의 앉은 자리'], correct: 1 },
-        guide: '어린 식물이 자라는 조건은 발아 조건과 구분한다. 알맞은 물, 온도, 햇빛 등을 알고 한 조건만 바꾸어 성장 차이를 확인한다.',
+        guide: '어린 식물이 잘 자라려면 물과 햇빛이 필요하다. 물을 똑같이 주고 햇빛만 다르게 하여 잎과 줄기의 변화를 비교한다.',
       },
       {
         id: 'plant-cycles', title: '계절을 건너는 식물', mission: '화단 두 곳에 센서를 꽂아 첫해 열매와 두 번째 겨울을 비교하고, 다시 자라는 식물을 찾아 앨범을 마쳐.',
@@ -285,9 +285,9 @@ export const grade3 = [
   },
   {
     id: 'g3-2-matter', grade: 3, term: 2, title: '물체와 물질',
-    storyTitle: '물건 수리점의 뒤바뀐 재료표',
-    opening: '수리점의 재료표가 뒤바뀌었어. 물건을 무엇으로 만들었는지 살피고 고장 난 관찰 상자를 고치자.',
-    ending: '새 관찰 상자가 문을 열었어. 어떤 물질을 쓰느냐에 따라 같은 물건도 다른 일을 할 수 있네.',
+    storyTitle: '물에 젖은 방송 상자',
+    opening: '부두의 상자 안쪽까지 축축해요. 덮개와 소리를 전할 부분에 어떤 재료를 쓸까요?',
+    ending: '물에 닿는 덮개와 떨려야 하는 부분을 나눠 재료를 골랐어요.',
     source: { file: secondGuide, pages: '116–221' },
     lessons: [
       { id: '2', title: '물체를 찾아라!', questIds: ['materials'] },
@@ -355,9 +355,9 @@ export const grade3 = [
   },
   {
     id: 'g3-2-earth-sea', grade: 3, term: 2, title: '지구와 바다',
-    storyTitle: '푸른 섬 관측소의 항해 기록',
-    opening: '관측소에 지구와 바닷가에서 온 기록이 쌓였어. 지구 표면부터 갯벌까지 살피고 방문 안내 지도를 만들자.',
-    ending: '항해 기록을 완성했어. 바닷가의 모습이 어떻게 달라지는지 살피고, 갯벌을 지킬 방법도 찾았네.',
+    storyTitle: '네 시의 두 물자국',
+    opening: '시계는 같은데 계단의 젖은 칸이 달라요. 바닷물이 닿는 자리를 찾아 주세요.',
+    ending: '같은 시각에도 날마다 바닷물 높이가 달랐어요. 연결부가 잠기는 때를 표시했어요.',
     source: { file: secondGuide, pages: '222–317' },
     lessons: [
       { id: '2', title: '우리 주변의 공기 찾기', questIds: ['surface'] },
@@ -434,9 +434,9 @@ export const grade3 = [
   },
   {
     id: 'g3-2-sound', grade: 3, term: 2, title: '소리의 성질',
-    storyTitle: '소리가 뒤섞인 마을 방송국',
-    opening: '방송국에서 큰 소리와 높은 소리를 헷갈리는 바람에 신호가 모두 뒤섞였어. 악기를 시험하고 조용한 방송실을 되찾자.',
-    ending: '방송 신호가 또렷해졌어. 소리를 내는 방법을 알게 됐고, 듣기 불편한 소리를 줄이는 방법도 찾았어.',
+    storyTitle: '끊겨 버린 두 음',
+    opening: '시작을 알리는 두 음이 건너편에서 뭉개져요. 어디서 떨림이 약해질까요?',
+    ending: '소리를 내는 판부터 듣는 곳까지 떨림이 이어지는지 확인할 수 있어요.',
     source: { file: secondGuide, pages: '318–413' },
     lessons: [
       { id: '2', title: '소리를 내 볼까요?', questIds: ['vibrate'] },
@@ -504,9 +504,9 @@ export const grade3 = [
   },
   {
     id: 'g3-2-health', grade: 3, term: 2, title: '감염병과 건강한 생활',
-    storyTitle: '축제 건강 지킴이',
-    opening: '마을 축제에서 모두가 건강하게 어울리도록 안내가 필요해. 가상 장면의 단서를 모아 보건 안내소를 운영하자.',
-    ending: '보건 안내소 준비를 마쳤어. 저마다 하기 쉬운 예방 행동이 모여 함께 지내는 곳을 더 안전하게 만들 수 있네.',
+    storyTitle: '두 마을의 청취석',
+    opening: '방송을 들으러 모두 좁은 부두로 오겠대요. 집에서도 함께할 방법을 찾아 주세요.',
+    ending: '한곳에 몰리지 않게 청취석을 나누고 집에서 듣는 방법도 안내할게요.',
     source: { file: secondGuide, pages: '414–503' },
     lessons: [
       { id: '2', title: '감염병과 관련된 경험 이야기하기', questIds: ['infection'] },

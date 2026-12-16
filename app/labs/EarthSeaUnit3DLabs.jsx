@@ -35,7 +35,7 @@ function EarthSeaLab({ quest, value, change }) {
     rows.push({label:'달걀을 넣어 본 물',value:samples.filter(k=>state.seen.includes('Egg'+k)).map(k=>waterNames[k]).join(' · ') || '관찰 전'});
   }
   if (quest==='tides') rows.push({label:'눈금자',value:state.gauge?'설치함':'노란 고리에 끼우기'});
-  if (quest==='coast') rows.push({label:'방파제 앞 · 뒤 진폭',value:state.waveCm+' cm · 약 '+(state.waveCm*.22).toFixed(2)+' cm 모형값'});
+  if (quest==='coast') rows.push({label:'방파제 앞 · 뒤 물이 오르내리는 크기',value:state.waveCm+' cm · 약 '+(state.waveCm*.22).toFixed(2)+' cm 모형값'});
   if (quest==='coast') for (const [key,[name,feature]] of Object.entries(shores)) {
     rows.push({label:name,value:state.seen.includes(key)?feature+(state.seen.includes('Pin'+key)?' · 핀 표시':' · 핀 없음'):state.seen.includes('Pin'+key)?'핀 표시 · 관찰 전':'관찰 전'});
   }

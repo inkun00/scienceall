@@ -91,12 +91,12 @@ export function sampleLabel(q,s,k) {
   const m=s.samples[k];
   const label=observationLabel(q,k,s.heard[k]);
   if(!m)return label;
-  if(q==='vibrate')return label+' · '+Math.round(m.hz)+' Hz';
+  if(q==='vibrate')return label;
   if(q==='medium'){
     const {distance,seconds}=reception(k,m.x,m.z);
     return label+' · '+Math.round(distance*100)+' cm · '+(seconds*1000).toFixed(2)+' ms';
   }
-  if(q==='volume')return label+' · '+m.cm+' cm · '+m.strength+' % · '+Math.round(m.hz)+' Hz';
+  if(q==='volume')return label+' · '+m.cm+' cm · '+m.strength+' %';
   if(q==='pitch')return label+' · '+m.strength+' %';
   return label;
 }

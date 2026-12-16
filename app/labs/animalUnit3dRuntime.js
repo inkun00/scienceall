@@ -1,3 +1,4 @@
+import { placeHand, planarGrip } from './surfaceGrip.js';
 import { benchRenderer, liveInstrument, checkpointBodies, closeView } from './benchTools.js';
 import { bindPointerController } from './labDragController.js';
 import { observationCamera, measuringRail, wavePool, soilSection, wormSkin } from './fieldInstruments.js';
@@ -125,10 +126,10 @@ function installSensor({body, home, part, subjects, specs, busy, start, onHint,
     const offsets = {};
     for (const [id,p] of Object.entries(subjects())) {
       const hit=ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-p.z),new THREE.Vector3());
-      if (hit) offsets[id]=hit.sub(p);
+      if (hit) offsets[id]=hit.add(held.offset).sub(p);
     }
     const hit=ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-.89),new THREE.Vector3());
-    if (hit) held.target.set(clamp(hit.x,-2.15,2.15),clamp(hit.y,.14,2.5),.89);
+    if (hit) held.target.set(clamp(hit.x+held.offset.x,-2.15,2.15),clamp(hit.y+held.offset.y,.14,2.5),.89);
     held.id=sensorTarget({x:0,y:0},offsets);
     onHint?.(held.id ? specs[held.id].label + ' 초점 · 놓으면 촬영대에 고정돼요.' : '촬영할 동물의 몸 위로 옮겨 놓으세요.');
   }
@@ -180,7 +181,7 @@ function installSensor({body, home, part, subjects, specs, busy, start, onHint,
     },
     onItemDown(picked,ray) {
       if(picked.part!==part){pending=picked.part;return {cursor:'push'};}
-      held={target:new THREE.Vector3()};
+      held={target:new THREE.Vector3(),offset:planarGrip(picked.point,body.translation(),'z')};
       tracking=null;
       body.collider(0).setSensor(true);
       body.setGravityScale(0,true);
@@ -329,8 +330,7 @@ async function createObservationRoom(canvas, envelope, camOptions = {}) {
     for (const [k, node] of Object.entries(handPoses)) {
       if (node) node.visible = k === pose;
     }
-    handRoot.position.set(spec.x, spec.y, spec.z);
-    handRoot.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+    placeHand(canvas, handRoot, spec);
   }
 
   const owned = [bench, wall, handRoot];
@@ -623,9 +623,9 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
       if (sorted[id]) { delete sorted[id]; publish(); }
       entry.body.setGravityScale(0, true);
       const liftY = id === 'magnifier' ? 0.44 : 0.48;
-      dragPlane.constant = id === 'magnifier' ? -.18 : -.07;
+      dragPlane.constant = -picked.point.y;
       const start=entry.body.translation();
-      held = { id, target: new THREE.Vector3().copy(start).setY(liftY),
+      held = { id, offset:planarGrip(picked.point,start), target: new THREE.Vector3().copy(start).setY(liftY),
         lifting:id==='magnifier',clearance:{x:start.x,y:liftY,z:start.z} };
       if (id === 'magnifier') {
         onHint?.('돋보기를 동물 위로 가져가 날개와 다리를 자세히 살펴보세요!');
@@ -638,7 +638,8 @@ export async function mountClassify3D(canvas, { initialValue = {}, onChange, onH
       if (!held) return 'grab';
       const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
       if (hit) {
-        held.target.set(clamp(hit.x, -1.9, 1.9), held.target.y, clamp(hit.z + (held.id === 'magnifier' ? .12 : 0), -1.05, .94));
+        hit.add(held.offset);
+        held.target.set(clamp(hit.x, -1.9, 1.9), held.target.y, clamp(hit.z, -1.05, .94));
       }
       return 'grab';
     },
@@ -1711,7 +1712,9 @@ export async function mountHabitats3D(canvas, { initialValue = {}, onChange, onH
       delete placements[picked.part];
       if (scouted.delete(entry.spec.habitat)) publish();
       entry.body.setGravityScale(0, true);
-      held = { id: picked.part, target: new THREE.Vector3().copy(entry.body.translation()).setY(.72) };
+      dragPlane.constant = -picked.point.y;
+      held = { id: picked.part, offset:planarGrip(picked.point,entry.body.translation()),
+        target: new THREE.Vector3().copy(entry.body.translation()).setY(.72) };
       onHint?.(`${entry.spec.label} 모형을 잡았어요. 바위산·극지방·사막 중 알맞은 곳에 놓아 보세요!`);
       return { cursor: 'grab' };
     },
@@ -1720,6 +1723,7 @@ export async function mountHabitats3D(canvas, { initialValue = {}, onChange, onH
       const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
       if (hit) {
         // Keep feet on the open foreground shelf in front of the raised scenery.
+        hit.add(held.offset);
         const x = clamp(hit.x, -2.03, 2.03);
         const back = x < -.75 ? -.13 : x > .75 ? .09 : -.17;
         held.target.set(x, .72, clamp(hit.z, back, .95));
@@ -2061,9 +2065,10 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
         const p = paddles[picked.part];
         p.body.collider(0).setSensor(false);
         p.body.setGravityScale(0, true);
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.96);
-        const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
-        held = { part: picked.part, target: new THREE.Vector3(clamp(hit.x, -1.9, 1.9), 0.68, clamp(hit.z, -0.5, 1.15)), plane };
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -picked.point.y);
+        const start = p.body.translation();
+        held = { part: picked.part, target: new THREE.Vector3(start.x,.68,start.z),
+          offset:planarGrip(picked.point,start), plane };
         onHint?.(`${picked.part === 'webbed' ? '물갈퀴 장갑' : '맨손'}을 잡았어요. 수조 위 빨간 썰매에 가까이 놓으면 끼워져요!`);
         return { cursor: 'grab' };
       }
@@ -2076,7 +2081,10 @@ export async function mountInvention3D(canvas, { initialValue = {}, onChange, on
       }
       if (!held) return 'idle';
       const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
-      if (hit) held.target.set(clamp(hit.x, -1.9, 1.9), 0.68, clamp(hit.z, -0.5, 1.15));
+      if (hit) {
+        hit.add(held.offset);
+        held.target.set(clamp(hit.x, -1.9, 1.9), 0.68, clamp(hit.z, -0.5, 1.15));
+      }
       return 'grab';
     },
     onItemUp() {

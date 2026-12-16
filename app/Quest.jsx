@@ -143,7 +143,7 @@ export function Quest({ unit, quest, record = {}, records, changeRecord, activit
     {stage === 'confirmed' ? <><section className="success-panel" tabIndex={-1} aria-live="polite">
       <span className="success-icon"><Icon name="check" size={28} /></span><QuestReward unit={unit} quest={quest} records={records} justWon={!completedOnEntry.current} demo={demo}/><p>{record.feedback}</p>
       {quest.reward && <p className="reward-line"><Icon name={tools[quest.reward]?.icon} size={18} /> 도구 획득 · {tools[quest.reward]?.name}</p>}
-      <button type="button" className="button primary" onClick={goNext}>이야기 이어가기 <Icon name="right" size={18} /></button>
+      <button type="button" className="button primary" onClick={goNext}>조사 계속하기 <Icon name="right" size={18} /></button>
     </section>
     {toolbox}
     {work && <details className="tool-drawer revisit"><summary><Icon name="reset" size={19} /> 활동 다시 해 보기</summary>{work}</details>}</> : <>

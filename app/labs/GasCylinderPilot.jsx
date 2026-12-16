@@ -3,7 +3,6 @@ import { GasConsole } from './GasConsole.jsx';
 import { Icon } from '../icons.jsx';
 import { hasBathComparison } from '../gas.js';
 import { clearChangedWeight, mountedGasWeights, moveGasWeight } from '../physics/cylinder-weights.js';
-import { GasParticleViewer } from './GasParticleViewer.jsx';
 import { SceneRetry } from './SceneRetry.jsx';
 import { useCylinderMotion } from './useCylinderMotion.js';
 import { useWaterBathMotion } from './useWaterBathMotion.js';
@@ -75,7 +74,6 @@ function PilotStage({ variant, reading, bath = 'room', bathApparatus, value, onW
     </div>
     {!error && (onBathDrop || gestureHint) && <p className="pilot-drag-hint" role="status">{gestureHint ||
       '보온 물통의 꼭지를 눌러 물을 받고, 다시 눌러 잠가요. 실린더를 들어 욕조 가장자리를 넘긴 뒤 천천히 담가 보세요. 키보드는 Q·E로 찬물·온수 꼭지를 열고 닫고, 1·2·3으로 실린더를 옮겨요.'}</p>}
-    <GasParticleViewer temperatureC={measured(reading.temp)} volume={measured(reading.volume)} mode={variant} />
   </>;
 }
 

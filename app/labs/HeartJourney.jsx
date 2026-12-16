@@ -3,8 +3,8 @@ import {example,measure,phaseName} from '../physics/g5Heart.js'
 
 const poor='#635ae0',rich='#db3349',ink='#12263e',gold='#ffe079'
 const color=edge=>edge>=3&&edge<=6?rich:poor
-const chapters=['오른심방 → 오른심실','오른심실 → 폐동맥','폐에서 산소를 받아요','폐정맥 → 왼심방',
-  '왼심방 → 왼심실','왼심실 → 대동맥','온몸에 산소를 나눠 줘요','대정맥 → 오른심방']
+const chapters=['심장 안으로 들어와요','혈관을 따라 폐로 가요','폐에서 산소를 받아요','심장으로 돌아와요',
+  '심장 안을 지나가요','혈관을 따라 온몸으로 가요','온몸에 산소를 나눠 줘요','다시 심장으로 와요']
 
 // Successive segments share end points. The larger map unfolds the same
 // loop so the return lane never crosses either ventricle or its outlet.
@@ -88,10 +88,10 @@ function Vessels({routes,s,detail}){
 
 function Valves({s}){
   const {flow}=measure(s)
-  return [[69,108,0,'삼첨판'],[69,165,1,'폐동맥판'],[158,108,4,'승모판'],[158,165,5,'대동맥판']].map(([x,y,i,name])=>{
+  return [[69,108,0],[69,165,1],[158,108,4],[158,165,5]].map(([x,y,i])=>{
     const open=flow[i]>0
     return <g key={i} transform={'translate('+x+' '+y+')'} data-valve={i} data-open={open}>
-      <title>{name} {open?'열림':'닫힘'}</title>
+      <title>혈액이 지나는 길 {open?'열림':'닫힘'}</title>
       <path d={open?'M-9 -4l2 11 M9 -4l-2 11':'M-9 -3L0 2L9 -3'}
         fill="none" stroke={gold} strokeWidth="4" strokeLinecap="round"/>
     </g>
@@ -109,7 +109,6 @@ function Walls({s,detail=false}){
     return <g key={i} transform={'translate('+x+' '+y+')'}>
       <rect data-wall={i} transform={'scale('+scale+')'} x={-w} width={w*2} y={-h} height={h*2}
         rx={detail?17:8} fill={left?'#962f46':'#413d9f'} stroke={left?'#ff9aab':'#aeaaff'} strokeWidth="3"/>
-      {detail&&<text x="-6" y="-2">{left?'왼':'오른'}<tspan x="-6" dy="19">{lower?'심실':'심방'}</tspan></text>}
     </g>
   })
 }
@@ -141,8 +140,8 @@ export function JourneyControls({s,send,reset}){
       {reset}
     </div>
     <div className="journey-key">
-      <b>● 산소 많음<br/>폐 → 왼심장 → 온몸</b>
-      <b>● 산소 적음<br/>온몸 → 오른심장 → 폐</b>
+      <b>● 산소 많음<br/>폐 → 심장 → 온몸</b>
+      <b>● 산소 적음<br/>온몸 → 심장 → 폐</b>
     </div>
     <div className="journey-title" aria-live="polite" data-step={edge} data-running={running}>
       <strong>◯ {edge+1} / 8</strong> {chapters[edge]}
@@ -155,13 +154,13 @@ export function Journey({s,children,expanded}){
     <div className="body-map"><b>온몸 순환</b><Body s={s}/></div>
     <div className="heart-map">
       <b>심장 안쪽 · 폐 순환</b>
-      <svg viewBox="0 0 180 225" role="img" aria-label="오른심방, 오른심실, 폐, 왼심방, 왼심실, 온몸을 잇는 네 판막">
+      <svg viewBox="0 0 180 225" role="img" aria-label="심장과 폐, 온몸을 잇는 혈액의 흐름">
         <Walls s={s} detail/>
         <Vessels s={s} routes={inside} detail/>
         <text x="121" y="44">폐</text>
         <text x="88" y="200">온몸</text>
       </svg>
-      <div className="gate-key">판막 <b>∥</b> 열림 <b>﹀</b> 닫힘</div>
+      <div className="gate-key">혈액이 지나는 길 <b>∥</b> 열림 <b>﹀</b> 닫힘</div>
     </div>
     <div className="heart-scan"><b>3D · {phaseName(s)}</b>{children}</div>
   </div>

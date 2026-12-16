@@ -1,3 +1,4 @@
+import { surfacePick } from './surfaceGrip.js';
 import { elapsedSeconds } from './frameTime.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -139,7 +140,7 @@ export async function createAirScaleInteraction(view, { initialState, onChange, 
       1 - (event.clientY - rect.top) / rect.height * 2), camera);
   }
   function hit(event) {
-    const first = ray.intersectObjects(view.targets, false)[0];
+    const first=surfacePick(ray.intersectObjects(view.targets,false))?.hit;
     if (first) return { part: first.object.userData.part, point: first.point };
     if (event?.pointerType !== 'touch') return null;
 

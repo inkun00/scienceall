@@ -692,8 +692,8 @@ function setupSorting(lab,quest){
           trace.setY(95,x*1.39);trace.needsUpdate=true;
           wallClock=lab.time()+1/48;
           const onTable=book.mesh.position.y>.264&&book.mesh.position.y<.33;
-          if(!preview)lab.read('모형 · 진동 '+Math.round(strength*100)+'% · 좌우 진폭 '+(72*strength).toFixed(0)+' mm · 책은 '+
-            (lab.holding('Book')?'이동 중':onTable?'책상 위':book.mesh.position.y>.2?'낙하 중':'아래쪽')+' · 최대 가속도 '+peak.toFixed(1)+' m/s²');
+          if(!preview)lab.read('모형 · 흔들림 세기 '+Math.round(strength*100)+'% · 책은 '+
+            (lab.holding('Book')?'이동 중':onTable?'책상 위':book.mesh.position.y>.2?'낙하 중':'아래쪽'));
           if(lab.time()>lastBook&&!lab.holding('Book')){
             const p=book.mesh.position;
             lab.inspect({book:[p.x,p.y,p.z,book.mesh.rotation.y],peak});
@@ -933,7 +933,7 @@ async function mount(canvas,quest,options={}) {
       if(hit.part==='Lens')hint('렌즈 중심을 표본 위에 맞추고 놓아 보세요.');
       start.copy(item?.mesh.position??hit.point);
       target.copy(start);
-      plane.constant=-Math.min(hit.point.y,.20);
+      plane.constant=-hit.point.y;
       if(ray.ray.intersectPlane(plane,hitPoint))offset.copy(start).sub(hitPoint);else offset.set(0,0,0);
       sim.down?.(held.id);
       if(item) {

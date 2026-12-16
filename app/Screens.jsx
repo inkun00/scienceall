@@ -1,5 +1,5 @@
 import { BaseClues } from './Expedition.jsx';
-import { clueFor, questXP } from './campaign.js';
+import { clueFor, questXP, regionFor, regions } from './campaign.js';
 import React, { useState } from 'react';
 import { earnedTools, featured, hasGuideLessons, lessonLabel, questKey, semesters, themeFor, tools, topicsFor, unitArtFor, unitProgress, units } from './catalog.js';
 import { GasLab } from './GasLab.jsx';
@@ -21,7 +21,7 @@ function UnitCard({ unit, index, records, open }) {
   const art = unitArtFor(unit.id);
   return <button type="button" className="unit-card" onClick={() => open(unit)}>
     {art ? <img className="unit-art" src={art} alt="" width="50" height="50" /> : <UnitIcon unit={unit} />}
-    <span className="unit-card-copy"><span className="unit-number">{index + 1}단원 · {count===unit.quests.length?'기지 복원':'단서 '+count+'/'+unit.quests.length}</span><strong>{unit.title}</strong><span className="unit-story">{unit.storyTitle}</span></span>
+    <span className="unit-card-copy"><span className="unit-number">{index + 1}단원 · {count===unit.quests.length?'조사 완료':'단서 '+count+'/'+unit.quests.length}</span><strong>{unit.title}</strong><span className="unit-story">{unit.storyTitle}</span></span>
     <span className="unit-card-end">{count === unit.quests.length ? <Icon name="check" size={20} /> : <Icon name="right" size={20} />}</span>
     {count > 0 && <span className="card-progress" style={{ '--progress': `${count / unit.quests.length * 100}%` }} />}
   </button>;
@@ -31,14 +31,15 @@ export function Home({ records, last, openUnit, selectedSemester, selectSemester
   const initial = units.find((unit) => unit.id === last?.unit);
   const semester = selectedSemester ?? (initial ? `${initial.grade}-${initial.term}` : semesters[0][0]);
   const [query, setQuery] = useState('');
-  const visible = units.filter((unit) => query.trim() ? [unit.title, unit.storyTitle, `${unit.grade}학년 ${unit.term}학기`, ...unit.quests.flatMap((quest) => [quest.title, ...topicsFor(quest)])].some((value) => value.includes(query.trim())) : `${unit.grade}-${unit.term}` === semester);
+  const file = regions.find(r=>r.id===semester);
+  const visible = units.filter((unit) => query.trim() ? [unit.title, unit.storyTitle, regionFor(unit).title, regionFor(unit).client, `${unit.grade}학년 ${unit.term}학기`, ...unit.quests.flatMap((quest) => [quest.title, ...topicsFor(quest)])].some((value) => value.includes(query.trim())) : `${unit.grade}-${unit.term}` === semester);
   return <section className="unit-browser chart" aria-labelledby="browse-title">
-        <div className="section-title"><div><h1 id="browse-title">단원 찾기</h1><p>교과서에서 배우는 단원을 직접 골라요.</p></div></div>
+        <div className="section-title"><div><h1 id="browse-title">단원 찾기</h1><p>{query.trim()?'사건 이름이나 의뢰인으로도 찾을 수 있어요.':file && <a href={'#map/'+file.id}>{file.client}의 의뢰 · {file.title} 보기 →</a>}</p></div></div>
         <div className="browse-controls">
           <div className="semester-tabs" aria-label="학년과 학기">
             {semesters.map(([id, label]) => <button key={id} type="button" aria-pressed={id === semester && !query} onClick={() => { selectSemester(id); setQuery(''); }}>{label}</button>)}
           </div>
-          <label className="unit-search"><Icon name="search" size={18} /><input type="search" aria-label="단원이나 주제 찾기" placeholder="단원·주제 찾기" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <label className="unit-search"><Icon name="search" size={18} /><input type="search" aria-label="단원이나 주제 찾기" placeholder="단원·주제·의뢰인 찾기" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         </div>
         <div className="unit-grid">
           {visible.map((unit) => <UnitCard key={unit.id} unit={unit} index={units.filter((entry) => entry.grade === unit.grade && entry.term === unit.term).indexOf(unit)} records={records} open={openUnit} />)}
@@ -58,13 +59,13 @@ export function UnitScreen({ unit, records, demo, openQuest, report, openPilot }
   const source = unit.source;
   const sourceLabel = source?.file ?? '자료 보기';
   const guideLessons = hasGuideLessons(unit);
-  const sourceDetail = source?.pages ? guideLessons ? `${source.pages.replace(/쪽$/u, '')}쪽` : source.pages : '';
+  const sourceDetail = source?.pages ? source.pages.replace(/쪽$/u, '') + '쪽' : '';
   return <div className="chart mission-board">
     <section className={`unit-hero ${tone} ${unit === featured ? 'gas-hero' : ''}`}>
       <img className="station-art" src={unitArtFor(unit.id)} alt=""/>
-      <div><span className="chapter-label">{unit.grade}학년 {unit.term}학기 · {unit.title}</span><h1>{unit.storyTitle}</h1><p>{unit.opening}</p>
+      <div><span className="chapter-label">{unit.grade}학년 {unit.term}학기 · {unit.title}</span><h1>{unit.storyTitle}</h1><p>{regionFor(unit).client}의 부탁 · “{unit.opening}”</p>
         <div className="lab-actions">
-          {first && <button type="button" className="button primary" onClick={() => openQuest(first)}>{count > 0 ? '이야기 이어가기' : '첫 퀘스트 시작'} <Icon name="right" size={18} /></button>}
+          {first && <button type="button" className="button primary" onClick={() => openQuest(first)}>{count > 0 ? '조사 이어가기' : '첫 퀘스트 시작'} <Icon name="right" size={18} /></button>}
           {unit === featured && <button type="button" className="button light" onClick={openPilot}><Icon name="lab" size={17} /> 기체 실험실 열기</button>}
         </div>
       </div>
@@ -90,12 +91,12 @@ export function UnitScreen({ unit, records, demo, openQuest, report, openPilot }
       </section>
       <aside className={`ending-card ${done ? 'unlocked' : ''}`}>
         <span className="ending-icon"><Icon name={done ? icon : 'lock'} size={25} /></span>
-        <h2>{done ? '이야기의 결말' : '마지막 장면'}</h2>
-        <p>{done ? unit.ending : '퀘스트에서 발견한 개념을 모두 확인하면 이야기가 끝나요.'}</p>
+        <h2>{done ? regionFor(unit).client+'의 답장' : '조사 수첩'}</h2>
+        <p>{done ? unit.ending : '이 단원에서 단서를 모두 찾으면 의뢰인의 답장이 도착해요.'}</p>
         <BaseClues unit={unit} records={records} openQuest={openQuest}/>
         {demo && done && <p className="demo-flag">체험 모드에서 연 결말이에요.</p>}
         <button type="button" className="button light small" onClick={report}><Icon name="download" size={17} /> 단원 결과 보기</button>
-        {(source?.file || source?.url) && <details className="source-note"><summary>{guideLessons ? '지도서 출처' : '편성 참고 자료'}</summary>
+        {(source?.file || source?.url) && <details className="source-note"><summary>지도서 출처</summary>
           <p>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{sourceLabel}</a> : sourceLabel}{sourceDetail && ` · ${sourceDetail}`}</p>
         </details>}
       </aside>
@@ -107,7 +108,7 @@ export function Collection({ records, demo, notes, navigate, openUnit, removeNot
   const earned = earnedTools(records);
   const discoveries = units.flatMap((unit) => unit.quests.filter((quest) => records[questKey(unit, quest)]?.stage === 'confirmed').map((quest) => ({ quest, unit })));
   return <div className="map-page collection-page">
-    <div className="section-title page-title"><div><h1>나의 탐사 도감</h1><p>실험에서 얻은 도구와 발견을 다시 보세요.</p></div></div>
+    <div className="section-title page-title"><div><h1>나의 탐정 도감</h1><p>실험에서 얻은 도구와 발견을 다시 보세요.</p></div></div>
     <section className="collection-section"><div className="section-title"><div><h2><Icon name="backpack" /> 공용 도구함</h2><p>얻은 도구는 다른 단원의 실험대에서도 꺼낼 수 있어요.</p></div><button type="button" className="button light small" onClick={() => navigate('lab/free')}>자유 실험실</button></div>
       <div className="inventory-grid">{Object.entries(tools).map(([id, tool]) => <article key={id} className={`inventory-item ${earned.includes(id) ? 'owned' : ''}`}>
         <span className="inventory-icon"><Icon name={tool.icon} size={24} /></span><div><h3>{tool.name}</h3><p>{earned.includes(id) ? tool.detail : '퀘스트에서 발견할 수 있어요.'}</p></div>{!earned.includes(id) && <Icon name="lock" size={15} />}

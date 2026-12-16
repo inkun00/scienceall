@@ -1,3 +1,4 @@
+import { wheelStroke } from '../physics/toolStroke.js'
 import React,{useRef,useState,useEffect,useLayoutEffect,useMemo,useCallback} from 'react'
 import {models,archived,observations,record,sources,start,act,sample,clamp} from '../physics/g5BodyEvidence.js'
 import Anatomy from './G5Anatomy.jsx'
@@ -37,10 +38,10 @@ function setup(q,s){
       label(146,293,'고무막 ↕')
       break
     case 'circulation':
-      hit('valve','출구 판막',null,a=>act(q,a,'valve'))
+      hit('valve','출구 덮개',null,a=>act(q,a,'valve'))
       hit('pump','압착구',(x,y)=>[s.depth+y/32],a=>act(q,a,'release'))
       label(151,55,'압착구 ↕')
-      label(343,116,s.open?'출구 벌림':'출구 판막')
+      label(343,116,s.open?'출구 벌림':'출구 덮개')
       label(142,105,'입구')
       models[q].levels(s).forEach((ml,i)=>label(i?378:102,323,ml.toFixed(1)+' mL'))
       break
@@ -57,7 +58,7 @@ function setup(q,s){
     case 'excretion':
       hit('tap','꼭지',(x,y)=>[s.turn+y/66])
       models[q].groups.forEach((id,i)=>
-        models[q].gathered(s,i)&&hit(id,id,x=>[s.sort[i]+x/300],a=>act(q,a,id,Math.round(a.sort[i]*2)/2)))
+        models[q].gathered(s,i)&&hit(id,id.replace("포도당","영양소"),x=>[s.sort[i]+x/300],a=>act(q,a,id,Math.round(a.sort[i]*2)/2)))
       label(89,101,'① 거름체')
       label(107,172,'꼭지 ↕')
       label(70,226,'← 혈액')
@@ -71,7 +72,7 @@ const views={
   muscles:[['각도 눈금',218,185,1.54],['추와 실',232,146,2]],
   digestion:[['과자 봉지',133,222,1.8],['거름망',333,221,1.6]],
   breathing:[['공기 통로',254,108,1.65],['고무막',234,254,1.84]],
-  circulation:[['판막',264,157,2.4],['물 높이',240,223,1.12]],
+  circulation:[['덮개',264,157,2.4],['물 높이',240,223,1.12]],
   excretion:[['거름체',220,126,1.62],['가운데 컵',220,289,2.54]]
 }
 
@@ -118,6 +119,35 @@ function Scene({trial,q,s,set,busy}) {
           if(!t)return
           busy(true)
           if(id==='pump')set(a=>act(q,a,id,s.depth))
+        if(id==='pestle'){
+          let frameId=0, lastY=p.y
+          const stop=()=>{cancelAnimationFrame(frameId);frameId=0}
+          const apply=(v,d)=>set(a=>act(q,a,id,v??(75+a.x)/150,Math.min(1,Math.max(0,a.jaw+d))))
+          return {
+            move(b){
+              const dy=(b.y-lastY)*340/43
+              lastY=b.y
+              if(dy)stop()
+              apply((75+s.x+(b.x-p.x)*480)/150,dy)
+            },
+            wheel(e){
+              const stroke=wheelStroke(e)
+              if(!stroke)return
+              stop()
+              const start=performance.now(),duration=240-110*stroke.effort
+              let previous=0
+              const tick=now=>{
+                const fraction=Math.max(previous,Math.min(1,(now-start)/duration))
+                if(fraction>previous)apply(null,-stroke.direction*(fraction-previous))
+                previous=fraction
+                if(fraction<1)frameId=requestAnimationFrame(tick)
+              }
+              frameId=requestAnimationFrame(tick)
+            },
+            end(){stop();busy(false);set(t.release)},
+            cancel(){stop();busy(false);if(latest.current.trial===trial)set(s)}
+          }
+        }
           return {
             move(b){
               if(t.move)set(a=>act(q,a,id,...t.move((b.x-p.x)*480,(b.y-p.y)*340)))
@@ -179,6 +209,8 @@ function Action({onClick,disabled,children,...attrs}) {
   }}>{children}</button>
 }
 
+// Keep the original trace labels and readings for saved-trial replay.
+const bodyReading=text=>text.replaceAll('포도당','영양소').replace(/ · 바깥 [+\d.-]+ atm/,'')
 const options={
   digestion:['그대로','가루 1 g 이상'],
   circulation:['역류 차단','출구 벌림'],
@@ -211,7 +243,7 @@ function clue(q,s,m){
       return s.depth<1?'아래 고무막의 노란 손잡이를 끝까지 내려요.':'공기 흐름이 멎을 때까지 기다려요.'
     case 'circulation':
       if(s.dirty||s.sent>10.00001||s.sent>0&&!s.depth&&s.peak<1)return '한 번의 완전한 압착만 비교해요. 이번 관찰 다시를 눌러요.'
-      return s.returning&&s.depth?'압착구가 돌아오고 있어요.':'판막을 정하고 압착구를 아래 끝까지 눌렀다 놓아요.'
+      return s.returning&&s.depth?'압착구가 돌아오고 있어요.':'덮개를 정하고 압착구를 아래 끝까지 눌렀다 놓아요.'
     case 'excretion':{
       if(m.counts(s)[3]<12)return s.turn<=.6?'노란 꼭지를 아래로 더 끌어요. 모인 줄은 먼저 옮길 수 있어요.':'모인 줄부터 좌우로 옮겨요.'
       if(m.collected(s,0).sugar<2||m.collected(s,1).waste<2)return '초록은 왼쪽 혈액 컵, 노랑은 오른쪽 오줌 컵에 옮겨요.'
@@ -249,21 +281,21 @@ export default function BodyLab({quest:q,value,change}) {
       <div className="body-fixed">{m.guideItems[q==='excretion'&&m.counts(s)[3]===12?1:0]}</div>
       <p>{limits[q]}</p>
       <Scene trial={trial} q={q} s={s} set={set} busy={busy}/>
-      <div className="body-live">모형 눈금 · {m.reading(s)}</div>
-      <small>휠·두 손가락으로 확대해요. 빈 곳을 끌어 이동하고 Esc로 잡은 동작을 취소해요.</small>
+      <div className="body-live">모형 눈금 · {bodyReading(m.reading(s))}</div>
+      <small>{q==='digestion'&&'공이를 잡고 휠을 아래로 굴려 내리치고 위로 굴려 올려요. '}빈 곳에서 휠·두 손가락으로 확대해요. 빈 곳을 끌어 이동하고 Esc로 잡은 동작을 취소해요.</small>
       <p><b>비교 기록</b> · {m.goal}</p>
       <p role="status" className="body-next">{archived(samples[0])?'이전 도구로 남긴 기록이에요. 새 도구로 비교하려면 실험 초기화를 눌러요.':done?'두 단서를 모았어요. 결과를 비교하고 까닭을 설명해요.':duplicate?'이미 기록한 조건이에요. 다른 조건을 살펴보세요.':result?held?'손을 놓으면 기록할 수 있어요.':'관찰을 마쳤어요. 결과를 기록하세요.':clue(q,s,m)}</p>
       <div className="body-actions">
         <Action onClick={reset}>이번 관찰 다시</Action>
         <Action disabled={held||archived(samples[0])||!result||duplicate||done} onClick={log}>결과 기록</Action>
       </div>
-      <ol className="air-scale-log">{[0,1].map(i=><li key={i}>{samples[i]?.text??'관찰 전'}</li>)}</ol>
+      <ol className="air-scale-log">{[0,1].map(i=><li key={i}>{bodyReading(samples[i]?.text??'관찰 전')}</li>)}</ol>
     </>}
     <details><summary>모형 설명과 자료 출처</summary>
       <p>{notes} <a href={link} target="_blank" rel="noreferrer">{tool}</a></p>
       <p>{m.guideItems[1]}</p>
       <p>기관의 역할을 확인한 자료예요. 수치와 시간은 수업용 모형의 계산값이에요. 사람의 건강 상태를 판단할 수 없어요.</p>
-      {q==='excretion'&&<p><a href="https://www.niddk.nih.gov/health-information/urologic-diseases/urinary-tract-how-it-works" target="_blank" rel="noreferrer">NIDDK · 방광과 요도</a></p>}
+      {q==='excretion'&&<p><a href="https://www.niddk.nih.gov/health-information/urologic-diseases/urinary-tract-how-it-works" target="_blank" rel="noreferrer">NIDDK · 배설 기관</a></p>}
       <a href={url} target="_blank" rel="noreferrer">{source}</a>
     </details>
   </div>

@@ -110,18 +110,18 @@ export default function Anatomy({q,notebook}){
   return <section className="body-anatomy">
     {heart?<JourneyControls s={s} send={key=>set(a=>organs.move(q,a,key,0))} reset={reset}/>:tools}
     {!inspect&&q==='muscles'&&<div className="organ-chips">
-      {['biceps','triceps'].map(key=><RecoveryButton key={key} onClick={()=>set(a=>organs.move(q,a,key,0))}>{key==='biceps'?'두':'세'} 갈래근 힘 빼기</RecoveryButton>)}
+      {['biceps','triceps'].map(key=><RecoveryButton key={key} onClick={()=>set(a=>organs.move(q,a,key,0))}>{key==='biceps'?'앞쪽':'뒤쪽'} 근육 힘 빼기</RecoveryButton>)}
     </div>}
-    {!inspect&&q==='digestion'&&<div className="organ-chips" aria-label="연동운동의 힘">
+    {!inspect&&q==='digestion'&&<div className="organ-chips" aria-label="음식물을 미는 힘">
       {[1,.5,0].map((v,i)=><button type="button" key={v} aria-pressed={s.strength===v} onClick={()=>set(a=>organs.move(q,a,'strength',v))}>{['밀기','약하게','밀기 끄기'][i]}</button>)}
     </div>}
     {!inspect&&q==='excretion'&&<div className="organ-chips">
       <button type="button" disabled={!canRepeat(s)} onClick={()=>set(a=>organs.move(q,a,'round',1))}>다음 여과</button>
-      {[8,9].map(n=><button type="button" key={n} aria-pressed={s.recover===n} onClick={()=>set(a=>organs.move(q,a,'recover',n-8))}>물 10칸 중 {n}칸 재흡수</button>)}
+      {[8,9].map(n=><button type="button" key={n} aria-pressed={s.recover===n} onClick={()=>set(a=>organs.move(q,a,'recover',n-8))}>물 10칸 중 {n}칸 혈액에 남기기</button>)}
     </div>}
     {heart?<Journey s={s} expanded={large||inspect}>{stage}</Journey>:<>{help}{stage}</>}
     {heart&&<>
-      <p className="journey-note"><b>실제 피는 모두 빨개요.</b> 순환도의 노란 고리는 폐와 다리를 지나는 예를 느리게 보여 줘요. 양쪽 심방이 함께, 이어 양쪽 심실이 함께 수축해요. 폐와 온몸에는 동시에 피가 흘러요.</p>
+      <p className="journey-note"><b>실제 피는 모두 빨개요.</b> 순환도의 노란 고리는 폐와 다리를 지나는 예를 느리게 보여 줘요. 심장이 뛰며 혈액을 내보내요. 폐와 온몸에는 동시에 피가 흘러요.</p>
       {tools}{help}
     </>}
     {q==='excretion'&&<label>{s.round}회째 · 방광 {s.stored.toFixed(1)} / {capacity}칸 <meter value={s.stored} max={capacity}/></label>}

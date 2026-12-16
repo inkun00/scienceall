@@ -392,7 +392,7 @@ function tomato(bench,root,tools,handle){
       const anther=oval(petal,.063,.047,0,.011,.043,.016,0xf1a611);
       anther.rotation.z=.20;
     }
-    lettering(bench,root,(i-1)*.853,.082,.782,.559,.115,['꽃의 씨방','덜 익은 열매','익은 열매'][i],top,'#f8edd4');
+    lettering(bench,root,(i-1)*.853,.082,.782,.559,.115,['꽃의 암술','덜 익은 열매','익은 열매'][i],top,'#f8edd4');
   }
   const show=liveDisplay(bench,root,'flower-fruit');
   return a=>{stage.rotation.y=a.tools[a.ids[a.viewed]]?.yaw||0;show(a);};

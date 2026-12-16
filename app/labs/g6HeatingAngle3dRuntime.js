@@ -15,11 +15,11 @@ const messages={
   matched:'같은 시간에 얼마나 따뜻해졌는지 비교할 수 있어요.',
 };
 export function heatPanel(a){
-  const {arm,rate,reading,temperatures:t,aligned,reference:ref,power}=a;
+  const {arm,rate,temperatures:t,aligned,reference:ref,power}=a;
   const lit=aligned&&power;
   const status=rate===0?'시간 정지':!aligned?'눈금 밖':!power?'전원 꺼짐':a.comparable?'측정 중':'자유 실험';
   const line=(a.selected?'B':'A')+' · '+heatAngle(arm.angle)+'° · '+heatDistance(arm.distance)+'배 · '+status;
-  const note='현재 A '+t[0].toFixed(2)+' °C · B '+t[1].toFixed(2)+' °C · '+reading.irradiance.toFixed(1)+' W/m²';
+  const note='현재 A '+t[0].toFixed(2)+' °C · B '+t[1].toFixed(2)+' °C';
   const time='측정 '+a.elapsed.toFixed(2)+'초'+(ref?' · 기준 '+ref.elapsed.toFixed(2)+'초':'');
   let hint=messages[a.message]||a.message||lessons['heating-angle'][1];
   if(a.held==='Needle')hint='뒤쪽 각도기로 램프를 돌려요. 바늘 끝과 각도 눈금을 맞춰요.';

@@ -54,16 +54,11 @@ export function step(s,dt){
   }
   return next
 }
-export const stage=s=>s.gate?'출구 이완 · 방광벽 수축':s.left.tubule.length||s.right.tubule.length?'여과 → 세뇨관':
-  s.left.queue.length||s.right.queue.length?'재흡수 → 오줌관':s.urethra.length?'요도 → 몸 밖':s.stored?'방광에 모임 · 출구 닫힘':'출구 닫힘'
+export const stage=s=>s.gate?'방광에서 오줌이 나가요':s.left.tubule.length||s.right.tubule.length?'콩팥에서 혈액을 걸러요':
+  s.left.queue.length||s.right.queue.length?'방광으로 이동':s.urethra.length?'몸 밖으로 이동':s.stored?'방광에 모임 · 출구 닫힘':'출구 닫힘'
 export function reading(s){
-  const f=v=>v.toFixed(2),both=fn=>f(fn(s.left)+fn(s.right))
-  return ['혈액에 남음 · 혈구와 큰 단백질',
-    '거른 물 · 오른쪽 '+f(s.right.filtered)+' / 왼쪽 '+f(s.left.filtered),
-    '세뇨관 속 · 물 '+both(pending)+' / 포도당 '+both(k=>sum(k.tubule,'glucose'))+' / 노폐물 '+both(k=>sum(k.tubule,'waste')),
-    '혈액으로 돌아감 · 물 '+both(k=>k.returned)+' / 포도당 '+both(k=>k.glucoseBack),
-    '오줌 (물 / 노폐물) · 오줌관 '+both(transit)+' / '+both(k=>sum(k.queue,'waste'))+
-    ' · 방광 '+f(s.stored)+' / '+f(s.waste)+' · 요도 '+f(sum(s.urethra,'amount'))+' / '+f(sum(s.urethra,'waste'))+' · 몸 밖 '+f(s.out)+' / '+f(s.wasteOut),
+  const f=v=>v.toFixed(1)
+  return ['콩팥에서 거른 노폐물이 오줌으로 나가요.',
     s.round+'회째 · 방광 '+f(s.stored)+' / '+capacity+'칸 · '+stage(s)+
     (s.stored>capacity-4+1e-9?' · 다음 회차 전에 방광을 비워요':'')].join('\n')
 }

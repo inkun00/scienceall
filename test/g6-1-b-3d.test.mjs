@@ -23,7 +23,7 @@ test('condensation accumulates only on the leafy sample cover',()=>{
   close(s.dropletCount(true,8),32);close(s.dropletCount(false,8),0);
 });
 test('sections show successive development of ovary and ovule',()=>{
-  assert.deepEqual([0,1,2].map(s.flowerSection),['씨방 속 밑씨','자라는 열매 속 어린 씨','익은 열매 속 씨']);
+  assert.deepEqual([0,1,2].map(s.flowerSection),['암술 속 밑씨','자라는 열매 속 어린 씨','익은 열매 속 씨']);
 });
 test('horizontal projection of the gnomon points away from the Sun',()=>{
   const [am,noon,pm]=[8,12,16].map(hour=>s.sunPath(hour));

@@ -408,7 +408,7 @@ export async function createMotionApparatus(q, options={}) {
       }
     }
     const count=run.stamps.filter(t=>t!==null).length;
-    message=count===2?'두 센서 통과 · 거리 ÷ 시간 차 = 평균 속력':'통과한 광센서 '+count+' / 2';
+    message=count===2?'두 센서 통과 · 거리 ÷ 시간 차 = 속력':'통과한 광센서 '+count+' / 2';
   }
   function readBrake() {
     if (!brake) return;
@@ -693,13 +693,10 @@ async function mount(canvas,q,options={}) {
       const x=items.Line.body.translation().x;
       const d=current?Math.max(0,p.x+.45):null;
       const gap=x-p.x-.145;
-      first=(a.wet?'젖음  μ 0.12':'건조  μ 0.25')+'  /  '+(d==null?'측정 전':d.toFixed(2)+' m');
+      first=(a.wet?'젖은 노면':'마른 노면')+'  /  '+(d==null?'측정 전':d.toFixed(2)+' m');
       second='안전선 '+(x+.45).toFixed(2)+' m · 차 앞끝과 '+gap.toFixed(2)+' m';
       primary=(p.x<-.45||current?'높이 '+(100*h).toFixed(1)+' cm · ':'')+first;
       detail=second+' · '+(a.entrySpeed!=null?'진입 '+a.entrySpeed.toFixed(2):'현재 '+Math.hypot(v.x,v.y).toFixed(2))+' m/s';
-      if(a.entrySpeed!=null && !current?.mixedSurface){
-        detail+=' · 평지 이론값 '+(a.entrySpeed**2/(2*s.gravity*(a.wet?.12:.25))).toFixed(2)+' m';
-      }
       if(current?.mixedSurface || current?.movedLine)hint='도중에 조건이 바뀌었어요. 차를 비탈에서 다시 놓고 확인하세요.';
       else if(a.message.startsWith('안전선을 옮겼어요'))hint=a.message;
       else if(a.crash)hint='안전선을 오른쪽으로 더 멀리 옮기고 차를 다시 올려놓으세요.';

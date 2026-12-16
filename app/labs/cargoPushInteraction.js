@@ -1,3 +1,4 @@
+import { surfacePick, captureGrip, releaseGrip, planarGrip } from './surfaceGrip.js';
 import { checkpointBodies, touchPick, closeView } from './benchTools.js';
 import { cargoSample, differentBins, recordCargo } from '../physics/forceEvidence.js';
 import { elapsedSeconds } from './frameTime.js';
@@ -145,8 +146,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
   }
 
   function pickPart() {
-    const hit = ray.intersectObjects(view.targets, false)[0];
-    return hit ? { part: hit.object.userData.part, point: hit.point.clone() } : null;
+    return surfacePick(ray.intersectObjects(view.targets, false)) ?? null;
   }
 
   function intersectFloor(heightY) {
@@ -229,6 +229,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
 
+    captureGrip(canvas,picked);
     let { part, point } = picked;
     const rewind = checkpointBodies([physics.empty,physics.heavy]);
     const before = { ...state, doorAngle, drawerExt };
@@ -242,19 +243,20 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       syncBooks();
     };
     if (part === 'books') {
-      held = {part,id:event.pointerId,target:state.booksLoaded ? bodyPos(state.bookBin) : {...bundleRest}};
+      const start=state.booksLoaded?bodyPos(state.bookBin):bundleRest;
+      held={part,id:event.pointerId,target:{...start},height:point.y,offset:planarGrip(point,start)};
       setHandMode('grab');
       onHint?.('책 묶음을 A 또는 B 상자 위로 옮겨 보세요. 밖에 놓으면 다시 내릴 수 있어요.');
       return;
     }
     if (part === 'empty' || part === 'heavy') {
       const origin = bodyPos(part);
-      const floorHit = intersectFloor(origin.y) ?? point;
+      const floorHit=point;
       held = {
         part,
         id: event.pointerId,
         startPose: { ...origin },
-        grabOffset: { x: floorHit.x - origin.x, z: floorHit.z - origin.z },
+        height:point.y,grabOffset:{x:floorHit.x-origin.x,z:floorHit.z-origin.z},
         target: { x: origin.x, z: origin.z },
       };
       setHandMode('grab');
@@ -309,8 +311,9 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
     }
 
     if (held.part === 'books') {
-      const hit = intersectFloor(.47);
+      const hit = intersectFloor(held.height);
       if (hit) {
+        hit.add(held.offset);
         held.moved = true;
         held.above = ['empty','heavy'].find(id => {
           const pos = bodyPos(id);
@@ -323,7 +326,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       return;
     }
     if (held.part === 'empty' || held.part === 'heavy') {
-      const hitPt = intersectFloor(CRATES[held.part].halfSize.y);
+      const hitPt = intersectFloor(held.height);
       if (!hitPt) return;
       held.target = {
         x: clamp(hitPt.x - held.grabOffset.x, WAREHOUSE_BOUNDS.xMin - 1.4, WAREHOUSE_BOUNDS.xMax + 1.4),
@@ -350,6 +353,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
 
   function release(event) {
     if (!held || (event && held.id !== event.pointerId)) return;
+    releaseGrip(canvas);
     if (event && canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
@@ -653,6 +657,7 @@ export async function createCargoPushInteraction(view, { initialState, onChange,
       onHint?.('문과 서랍, 책과 두 상자를 제자리에 놓았어요. 관찰한 기록은 남겨 두었어요.');
     },
     dispose() {
+      releaseGrip(canvas);
       disposed = true;
       cancelAnimationFrame(frameId);
       canvas.removeEventListener('contextmenu', contextMenu);

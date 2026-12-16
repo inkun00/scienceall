@@ -1,3 +1,4 @@
+import { placeHand } from './surfaceGrip.js';
 import { benchRenderer, tiledWall, liveInstrument } from './benchTools.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 import * as THREE from 'three';
@@ -416,8 +417,7 @@ export async function createCargoPushScene(canvas) {
       const activeHand = pose === 'push' ? handPush : pose === 'pull' ? handPull : handGrab;
       if (activeHand) {
         activeHand.visible = true;
-        activeHand.position.set(x, y, z);
-        activeHand.rotation.set(pitch, yaw, 0);
+        placeHand(canvas,activeHand,frame.hand3d);
       }
     }
 

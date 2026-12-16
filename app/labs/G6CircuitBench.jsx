@@ -3,7 +3,7 @@ import './g6-second.css';
 import {Matter3DShell} from './MatterUnit3DLabs.jsx';
 import {Measurement} from './G6SkyConsole.jsx';
 import {lessons,toolLabels,toolsByQuest} from '../physics/g6Term2BUnit3d.js';
-import {circuit,samples,cells,magnet,meter,lamps,upper,circuitRecord,hasRheostat,mA} from '../physics/electricalReadings.js';
+import {circuit,samples,cells,magnet,meter,lamps,upper,circuitRecord,hasRheostat,circuitObservation} from '../physics/electricalReadings.js';
 
 const loadRuntime=()=>import('./g6Electricity3dRuntime.js');
 const sun='#ffd272',sea='#72e7da',mist='#b4d2de',flame='#ff9963';
@@ -12,20 +12,20 @@ const caption=(s,x,y,color=mist,anchor='middle')=>
 const sites={
   [circuit]:['옆 단자 32, −4','아래 단자 98, −4'],
   [samples]:['두 접점 중앙 0, 0','나란히 놓기 0, −9와 0, 9'],
-  [cells]:['직렬 0, 0','병렬 −85, 32'],
+  [cells]:['직렬 접점 0, 0'],
   [magnet]:['철심 0, −17','나침반 −36, 45'],
   [meter]:['LED −86, 13','백열전구 0, 13','TV 86, 13','플러그 121, −32'],
 };
 const hints={
   [circuit]:['금속 턱과 단자의 접촉을 확인해요. 전선은 피복으로 싸여 있어요. 합선 경고가 뜨면 집게를 떼요.',
-    '모형은 단락 시 0.5 Ω의 내부 저항과 가열·냉각 시간을 가정해요. 실제 전지의 온도 예측에는 쓸 수 없어요.'],
-  [samples]:['시료가 한쪽에만 닿으면 회로가 열려요. 구리와 흑연을 맞대거나 나란히 놓아 전류를 비교해 보세요.',
-    '시료와 양 끝의 접촉 저항을 합쳐 구리 1 Ω, 흑연 17 Ω, 플라스틱은 절연으로 가정해요. 재료의 고유한 값은 아니에요.'],
-  [cells]:['전지의 +극을 왼쪽에 놓으면 두 전압이 더해져요. 전지를 들고 R을 누르면 극이 바뀌어요.',
-    '같은 전압의 이상적인 전지와 역극성 보호 장치를 가정해요. 병렬 자리는 가운데 접점이 이어져야 전류가 흘러요.'],
-  [magnet]:['전원, 극성과 감은 수 스위치를 직접 눌러요. 전류 다이얼은 끌어서 돌려요. 눈금이 있는 철 조각을 각각 옮겨 보세요.',
-    '전류와 감은 수가 클수록, 거리가 가까울수록 더 세게 끌어당기는 모형이에요. 나침반은 지구와 코일의 자기장을 합친 방향으로 돌아요. 실제 철심의 포화와 잔류 자기는 생략했어요.'],
-  [meter]:['전력계의 금속 발 두 개를 나뉜 금속판에 각각 대세요. 두 전등이 같은 광속일 때의 값을 비교해요.',
+    '집게가 서로 닿으면 전지가 뜨거워질 수 있어요. 경고는 모형 속 변화예요.'],
+  [samples]:['양 끝이 두 접점에 모두 닿도록 놓고 전구에 불이 들어오는지 보세요.',
+    '시료를 바꿀 때는 다른 조건을 같게 해요. 여러 시료를 한꺼번에 놓으면 어떤 시료로 전기가 흐르는지 알기 어려워요.'],
+  [cells]:['전지의 +극을 왼쪽에 놓으세요. 전지를 들고 R을 누르면 극이 바뀌어요.',
+    '가운데 도선을 전지로 바꾸면 전지 두 개가 직렬로 연결돼요. 전구의 밝기를 비교하세요.'],
+  [magnet]:['전원과 전지 방향, 감은 수를 바꾸는 스위치를 눌러요. 다이얼을 끌어 돌리고 철 조각을 옮겨 보세요.',
+    '같은 위치에서 전원을 켜고 끄며 철 조각과 나침반을 살펴요. 전지 방향을 바꾸면 나침반 바늘은 어떻게 움직일까요?'],
+  [meter]:['전력계의 금속 발 두 개를 나뉜 금속판에 각각 대세요. 두 전등이 같은 밝기일 때의 값을 비교해요.',
     '등기구별 대표 소비 전력과 TV 대기 전력 4 W를 가정한 모형이에요. 전력계는 교육용 접점에서만 읽어요. 실제 제품의 표시값은 달라요.'],
 };
 function bars(rows){
@@ -39,17 +39,12 @@ function bars(rows){
   </svg>;
 }
 function CircuitDisplay({q,p}){
-  const lamp=p.shorted?0:p.amps;
-  const source=p.parallel&&p.polarity>0?p.amps/2:p.amps;
-  const text=q===cells?p.parallel?(p.polarity>0?'병렬 · 전지당 '+mA(source):'병렬 보호 · 주 전지만 연결'):
-    (p.polarity>0?'두 번째 전지 +극 왼쪽':'두 번째 전지 +극 오른쪽')+' · 합성 전압 '+p.volts.toFixed(1)+' V':
-    q===circuit?(p.shorted?'단락 · 전구 우회':'모형 전지')+' · '+p.temperature.toFixed(1)+' °C':
+  const text=q===cells?(p.polarity>0?'두 번째 전지 +극 왼쪽':'두 번째 전지 +극 오른쪽'):
+  q===circuit?(p.shorted?'합선 경고':'모형 전지')+' · '+p.temperature.toFixed(1)+' °C':
     Object.entries(p.contacts).filter(([,v])=>v.some(Boolean)).map(([id,[l,r]])=>
       toolLabels[id]+' '+(l&&r?'양 끝':l?'왼쪽':'오른쪽')).join(' · ')||'닿은 시료 없음';
   return <figure>
-    {bars([['전지 전류',mA(source),source/.2,p.shorted?flame:sea],
-      ['전구 전압',(18*lamp).toFixed(2)+' V',18*lamp/3,mist],
-      ['전구 전력',p.lampPower.toFixed(3)+' W',p.lampPower/.5,sun]])}
+    {bars([['전구 밝기',p.lampPower>0?'켜짐':'꺼짐',p.lampPower/.5,sun]])}
     <figcaption>{text}</figcaption>
   </figure>;
 }
@@ -75,11 +70,11 @@ function Compass({p,notes}){
   </figure>;
 }
 function Energy({p}){
-  const {led,incandescent,lumens}=lamps[p.index],ratio=p.hours;
+  const {led,incandescent}=lamps[p.index],ratio=p.hours;
   return <figure>
     {bars([['LED',led*ratio+' Wh',led/100,sea],['백열전구',incandescent*ratio+' Wh',incandescent/100,sun],
       ['TV 대기',(p.plugged?4*ratio:0)+' Wh',p.plugged?.04:0,flame]])}
-    <figcaption>광속 {lumens.toLocaleString('ko-KR')} lm · {ratio}시간 예상 전력량 · 조명 차이 {(incandescent-led)*ratio} Wh</figcaption>
+    <figcaption>밝기 {p.index+1}단계 · {ratio}시간 예상 전력량 · 조명 차이 {(incandescent-led)*ratio} Wh</figcaption>
     <small>전력계 {p.slot<0?'미접촉':p.watts+' W'} · 실제 접촉 시간 동안 모형 누적 {p.energyWh.toFixed(4)} Wh</small>
   </figure>;
 }
@@ -98,16 +93,16 @@ function Console({controls,q,notes}){
   const name=toolLabels[p.selected];
   return <section className="sky-console season-console" aria-label="전기 탐사 수첩">
     {q===magnet?<Compass {...{p,notes}}/>:q===meter?<Energy p={p}/>:<CircuitDisplay {...{q,p}}/>}
-    {hasRheostat(q)&&slider('load','가변 저항',p.load,0,upper,p.load+' Ω')}
+    {hasRheostat(q)&&slider('load','비교 다이얼',p.load,0,upper,p.load+'칸')}
     {q===magnet&&<>
-      {slider('drive','전류 설정',p.drive,0,100,p.drive+'%')}
+      {slider('drive','전원 세기',p.drive,0,100,p.drive+'%')}
       <div className="sky-switch">{[30,60].map((n,i)=>
         <button key={i} type="button" disabled={!notes[i]} onClick={()=>go('replay',i)}>{n}회 출발 배치 복원</button>)}</div>
-      <small>복원은 전원을 끄고 해당 배치와 전류·극성만 가져와요. 감은 수를 바꿔 비교하세요. 두 번 다 붙지 않으면 전류나 위치를 바꿔 보세요.</small>
+      <small>복원은 전원을 끄고 해당 배치와 전원 세기·전지 방향만 가져와요. 감은 수를 바꿔 비교하세요. 두 번 다 붙지 않으면 전원 세기나 위치를 바꿔 보세요.</small>
     </>}
     {q===meter&&<>
-      <div className="sky-switch">{lamps.map(({lumens},i)=>
-        <button key={i} type="button" aria-pressed={i===p.index} onClick={()=>go('index',i)}>{lumens} lm</button>)}</div>
+      <div className="sky-switch">{lamps.map((_,i)=>
+        <button key={i} type="button" aria-pressed={i===p.index} onClick={()=>go('index',i)}>밝기 {i+1}단계</button>)}</div>
       {slider('hours','예상 사용 시간',p.hours,1,24,p.hours+' 시간')}
     </>}
     <div className="sky-switch">{ids.map(id=>
@@ -123,8 +118,8 @@ function Console({controls,q,notes}){
     </div>
     <small>좌우·앞뒤 기준은 판 중앙이에요. 아래는 기구 중심을 놓을 좌표예요. 눈금을 조절한 뒤 기구 놓기를 눌러요.</small>
     <div className="season-snapshot">{sites[q].map(v=><span key={v}>{v} mm</span>)}</div>
+    {hasRheostat(q)&&<small>비교할 때 다이얼을 같은 눈금에 맞춰요. 눈금이 커지면 전구가 어두워져요. 막대는 모형에서 밝기 차이를 보여 줘요.</small>}
     <small>{hints[q][1]}</small>
-    {hasRheostat(q)&&<small>전구의 저항을 18 Ω으로 고정해 전력을 계산하고, 밝기는 그 차이를 알아보기 쉽게 표현했어요. 전류계 범위는 0~200 mA로, 초과하면 OL이 떠요.</small>}
   </section>;
 }
 
@@ -132,13 +127,13 @@ function Lab({quest:q,mountName,value,change}){
   const [title,guide,labels]=lessons[q];
   const {notes,entries,mixed,previous}=circuitRecord(q,value);
   const steps=labels.map((label,i)=>[label,!!entries[i]]);
-  const logItems=labels.map((label,i)=>({label,value:entries[i]||(
-    q===magnet&&notes[i]?.count===0?'0개 관찰 · 비교할 배치와 전류를 확인해요.':'관찰 전')}));
+  const logItems=labels.map((label,i)=>({label,value:circuitObservation(entries[i])||(
+    q===magnet&&notes[i]?.count===0?'0개 관찰 · 비교할 배치와 전원 세기를 확인해요.':'관찰 전')}));
   if(mixed){
-    const match=q===magnet?'철 조각의 처음 위치와 전류':q===meter?'두 전등의 광속':'가변 저항';
-    steps.push(['같은 조건',false]);logItems.push({label:'비교 조건',value:match+(q===magnet?'를':'을')+' 맞춰 다시 재요.'});
+    const match=q===magnet?'철 조각의 처음 위치와 전원 세기':q===meter?'두 전등의 밝기':'비교 다이얼';
+    steps.push(['같은 조건',false]);logItems.push({label:'비교 조건',value:match+(hasRheostat(q)?'을':'를')+' 맞춰 다시 재요.'});
   }
-  previous?.forEach((item,i)=>{if(item)logItems.push({label:'이전 기록 '+(i+1),value:item+' · 다시 관찰해요.'});});
+  previous?.forEach((item,i)=>{if(item)logItems.push({label:'이전 기록 '+(i+1),value:circuitObservation(item)+' · 다시 관찰해요.'});});
   const guideItems=[guide,...hints[q],
     '몸통을 끌면 좌우와 앞뒤로 움직여요. 잡은 뒤 두 번째 손가락, 길게 눌러 위아래로 끌기, Alt와 드래그 또는 Q·E와 Shift 휠로 높이를 조절해요.',
     '숫자 키로 기구를 고르고 스페이스로 들어요. 방향키와 Q·E로 10 mm씩, Shift와 함께 1 mm씩 옮겨요. Enter로 놓아요.',

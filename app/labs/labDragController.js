@@ -1,3 +1,4 @@
+import { captureGrip, releaseGrip, surfacePick } from './surfaceGrip.js';
 import * as THREE from 'three';
 import { applyHandCursor } from './handCursor3d.js';
 import { touchPick } from './benchTools.js';
@@ -21,8 +22,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
   }
 
   function pick() {
-    const hit = ray.intersectObjects(targets, false)[0];
-    return hit ? { part: hit.object.userData.part, point: hit.point.clone() } : null;
+    return surfacePick(ray.intersectObjects(targets, false)) ?? null;
   }
 
   function onContext(e) { e.preventDefault(); }
@@ -57,6 +57,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     }
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
+    captureGrip(canvas, picked);
     const restore = handlers.checkpoint?.(picked);
     const extra = handlers.onItemDown?.(picked, ray, e) ?? {};
     mode = { kind: 'item', restore, id: e.pointerId, part: picked.part, lastX: e.clientX, lastY: e.clientY, ...extra };
@@ -101,6 +102,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
 
   function onUp(e) {
     if (!mode || (e && mode.id !== e.pointerId)) return;
+    releaseGrip(canvas);
     const current = mode;
     mode = null;
     if (canvas.hasPointerCapture(current.id)) canvas.releasePointerCapture(current.id);
@@ -130,6 +132,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     cancel,
     getActivePart: () => (mode?.kind === 'item' ? mode.part : hovered),
     dispose() {
+      releaseGrip(canvas);
       window.removeEventListener('blur',cancel);
       window.removeEventListener('keydown',escape,true);
       canvas.removeEventListener('contextmenu', onContext);

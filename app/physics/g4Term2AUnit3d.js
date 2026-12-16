@@ -62,7 +62,7 @@ export const lessons={
     ]
   },
   'planet-map': {
-    title:'태양계 궤도 모형', guide:'여덟 행성의 거리를 기록하고 지구와 목성의 지름을 비교해요.',
+    title:'태양계 궤도 모형', guide:'여덟 행성의 순서와 모습을 기록하고 지구와 목성의 크기를 비교해요.',
     rows:[
       ['Mercury','수성','Orbit1','1번'],
       ['Venus','금성','Orbit2','2번'],
@@ -139,7 +139,7 @@ export function labelsFor(quest) {
   if(quest==='moon-surface') Object.assign(labels,{InspectMare:'바다 관찰',InspectCrater:'충돌구 관찰'});
   if(quest==='moon-calendar')labels.Sides='상현·하현 비교';
   if(quest==='polaris-route')labels.Sight='북두칠성 방향';
-  if(quest==='planet-map') labels.Compare='지름 비교';
+  if(quest==='planet-map') labels.Compare='크기 비교';
   return labels;
 }
 export function record(quest,saved) {

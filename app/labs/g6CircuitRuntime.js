@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {circuit,samples,cells,magnet,meter,hasRheostat,mA,lamps,upper,decimals} from '../physics/electricalReadings.js';
+import {circuit,samples,cells,magnet,meter,hasRheostat,circuitObservation,upper,decimals} from '../physics/electricalReadings.js';
 import {lessons,toolLabels} from '../physics/g6Term2BUnit3d.js';
 import {createMatterWorkshop,drawBoard} from './matterUnit3dRuntime.js';
 import {bindSafePointerController, touchLiftGesture} from './labPhysicsBench3d.js';
@@ -15,40 +15,37 @@ const switches={Switch:'power',Reverse:'reverse',Turns:'turns'};
 function reading(q,a,trial,pos){
   let hint=lessons[q][1],note,extra;
   const name=toolLabels[a.selected],height=Math.round((pos.y-.078)*100);
-  const line=a.message;
+  const line=circuitObservation(a.message);
   if(hasRheostat(q)){
-    note='전지 전류 '+mA(a.parallel&&a.polarity>0?a.current/2:a.current)+' · 전구 '+a.lampPower.toFixed(3)+' W';
-    extra='가변 저항 '+a.load+' Ω · '+(q===circuit?'모형 전지 '+a.temperature.toFixed(1)+' °C':
-      '전구 양 끝 '+(18*a.current).toFixed(2)+' V');
+    note=a.shorted?'합선 경고':a.lampPower>0?'전구 켜짐':'전구 꺼짐';
+    extra='비교 다이얼 '+a.load+'칸';
     if(q===circuit){
       if(a.shorted)hint='단락이 됐어요. 집게를 서로 떼세요. 실제 전지를 이렇게 연결하면 위험해요.';
-      else if(a.current)hint='전구에 전류가 흘러요. 가변 저항을 돌리면 전구 전력은 어떻게 달라지나요?';
+      else if(a.current)hint='전구에 불이 들어왔어요. 집게가 어디에 닿았는지 확인하세요.';
       else if(a.red>=0||a.black>=0)hint='다른 집게의 금속 턱을 남은 황동 단자에 올려요.';
       else hint='빨간 집게나 검정 집게를 끌어요. 청록색 원이 금속 턱 아래예요. 황동 단자 위에 놓아 보세요.';
     }else if(q===samples){
       hint=a.joint?'여러 시료가 닿았어요. 단독 비교를 할 때는 한 개씩 올려요.':
-        Object.values(a.contacts).some(pair=>pair.every(Boolean))?'양쪽에 닿았어요. 전류계 바늘은 어디를 가리키나요? 시료를 빈 곳으로 옮겨 다른 재료도 시험해요.':
+        Object.values(a.contacts).some(pair=>pair.every(Boolean))?'양쪽에 닿았어요. 전구에 불이 들어오나요? 시료를 빈 곳으로 옮겨 다른 재료도 시험해요.':
         '시료의 가운데가 두 금속판 사이에 오도록 놓아요. 양 끝을 맞대거나 나란히 연결해도 돼요.';
     }else{
-      hint=a.parallel?'병렬 자리예요. 가운데 도선을 연결하고 전구와 전지 한 개에 흐르는 전류를 비교하세요.':
-        a.contacts.Cell?.every(Boolean)&&a.polarity<0?'두 전지의 전압이 서로 상쇄돼요. 전지를 돌려 보세요.':
-        '전지 아래 두 금속판을 가운데 직렬 접점에 올려요. 도선과 바꿔 보거나 왼쪽 병렬 접점도 써 보세요.';
+      hint=a.contacts.Cell?.every(Boolean)&&a.polarity<0?'전지를 돌려 보세요.':
+        '가운데 접점에 도선과 전지를 번갈아 올려요. 전구 밝기를 비교하세요.';
     }
-    if(a.saved.mixed&&!a.shorted)hint='수첩에 서로 다른 저항 값이 있어요. 같은 가변 저항에서 각 경우를 다시 재세요.';
+    if(a.saved.mixed&&!a.shorted)hint='수첩의 다이얼 눈금이 서로 달라요. 같은 눈금에 맞춰 다시 살펴요.';
   }else if(q===magnet){
-    note=(a.power?'전류 '+Math.round(100*a.drive)+'%':'전류 0%')+' · 나침반 '+Math.round(a.compassAngle*180/Math.PI)+'°';
+    note=(a.power?'전원 세기 '+Math.round(100*a.drive)+'%':'전원 세기 0%')+' · 나침반 '+Math.round(a.compassAngle*180/Math.PI)+'°';
     extra=a.pending.length?'다이얼을 놓으면 수첩에 기록해요':trial?'비교 중 '+a.elapsed.toFixed(1)+' / 2.0초':a.elapsed===2?'2초 비교 완료':a.polarity===1?'정방향':'반대 방향';
-    hint=trial?'2초 동안 붙는 개수를 지켜보세요. 전류, 감은 수나 철 조각을 바꾸면 자유 관찰로 이어져요.':
+    hint=trial?'2초 동안 붙는 개수를 지켜보세요. 전원 세기, 감은 수나 철 조각을 바꾸면 자유 관찰로 이어져요.':
       a.power?'전원을 끄고 낙하를 관찰하세요. 수첩에서 같은 출발 배치를 다시 꺼내 감은 수를 바꿔 보세요.':
       a.drive?'철 조각을 자유롭게 놓고 바닥에서 멈추면 전원을 켜요. 30회와 60회 중 어느 쪽부터 해도 돼요.':
-      '전류가 0%예요. 다이얼을 돌리고 나침반 방향을 살펴요.';
+      '전원 세기가 0%예요. 다이얼을 돌리고 나침반 방향을 살펴요.';
     if(a.pending.length)hint='다이얼을 놓아 측정 결과를 남기거나 Esc로 취소하세요.';
-    else if(a.saved.mixed&&!trial)hint='두 출발 배치나 전류가 달라요. 수첩에서 한 배치를 불러오고 감은 수를 바꿔 다시 켜요.';
+    else if(a.saved.mixed&&!trial)hint='두 출발 배치나 전원 세기가 달라요. 수첩에서 한 배치를 불러오고 감은 수를 바꿔 다시 켜요.';
   }else{
-    const lamp=lamps[a.index];
-    note=lamp.lumens+' lm · TV '+(a.plugged?'대기 중':'분리됨');
+    note='밝기 '+(a.index+1)+'단계 · TV '+(a.plugged?'대기 중':'분리됨');
     extra=a.slot>=0?a.hours+'시간 예상 '+a.watts*a.hours+' Wh':'두 탐침을 금속판에 대요';
-    hint=a.saved.mixed?'비교한 두 조명의 광속이 달라요. 같은 광속에서 다시 재요.':
+    hint=a.saved.mixed?'비교한 두 조명의 밝기가 달라요. 같은 밝기에서 다시 재요.':
       a.terminals===1?'탐침이 한쪽 금속판에만 닿았어요. 청록색 원을 두 금속판 사이에 맞춰요.':
       a.slot===2?'TV 뒤의 흰 플러그를 직접 빼거나 꽂아 보세요. 전력계는 그대로 두어도 돼요.':
       '전력계의 아래쪽 금속 탐침 두 개를 둥근 판 가운데에 맞춰요. W는 순간 전력, Wh는 전력량이에요.';

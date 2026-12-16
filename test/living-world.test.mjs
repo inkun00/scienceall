@@ -4,10 +4,10 @@ import {sceneFrame,readingAt,chronicles,capturePhase,lessons,record} from '../ap
 import {swimmerPose,opticalField,featureInField} from '../app/physics/microscope.js';
 
 test('low-power records and replay do not claim unresolved details',()=>{
-  assert.doesNotMatch(featureInField('Algae',4),/엽록체/);
-  assert.match(featureInField('Algae',40),/엽록체/);
-  for(const obj of [4,10])assert.doesNotMatch(featureInField('Ciliate',obj),/섬모/);
-  assert.match(featureInField('Ciliate',40),/섬모/);
+  assert.doesNotMatch(featureInField('Algae',4),/꼬인 초록색 띠/);
+  assert.match(featureInField('Algae',40),/꼬인 초록색 띠/);
+  for(const obj of [4,10])assert.doesNotMatch(featureInField('Ciliate',obj),/길쭉한 몸/);
+  assert.match(featureInField('Ciliate',40),/길쭉한 몸/);
   const old={entries:{Algae:'40× · 나선형 엽록체',Ciliate:'40× · 섬모가 있는 한 세포의 움직임'}};
   const restored=record('pond-slide',old);
   assert.ok(restored.ready);

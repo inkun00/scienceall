@@ -659,19 +659,6 @@ async function mount(canvas,q,options={}) {
     ];
   }
   const arrows=['visibility','reflection','refraction'].includes(q)?pool(new THREE.ConeGeometry(.02,.064,12),beams.length):[];
-  const arcs=['reflection','refraction'].includes(q)?[0,1].map(()=>{
-    const geometry=bag.track(new THREE.BufferGeometry());
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(75),3));
-    const arc=new THREE.Line(geometry,bag.track(new THREE.LineBasicMaterial({color:0xffdb53})));
-    arc.frustumCulled=false;
-    effects.add(arc);
-    return arc;
-  }):[];
-  const normalGeometry=bag.track(new THREE.BufferGeometry().setFromPoints([v(0,0,-.26),v(0,0,.26)]));
-  const normal=new THREE.Line(normalGeometry,bag.track(new THREE.LineDashedMaterial({
-    color:0xffdb53,dashSize:.032,gapSize:.018})));
-  normal.computeLineDistances();
-  effects.add(normal);
   const faceAxis=v(0,0,1);
   // A small halo keeps the concentrated light visible at the focal plane.
   const scorch=new THREE.Mesh(bag.track(new THREE.PlaneGeometry(.055,.055)),bag.track(new THREE.ShaderMaterial({
@@ -736,27 +723,6 @@ async function mount(canvas,q,options={}) {
       scorch.position.copy(patches[0].position).addScaledVector(o.spots[0].normal,.0005);
       scorch.quaternion.copy(patches[0].quaternion);
     }
-    normal.visible=Boolean(o.normal);
-    if (o.normal) {
-      normal.position.copy(o.normal.point);
-      normal.quaternion.setFromUnitVectors(faceAxis,o.normal.dir);
-    }
-    arcs.forEach((arc,i)=>{
-      arc.visible=q==='refraction'?(i===0?o.incidence:o.refraction)>0.1:o.reflection>0.1;
-      if (!arc.visible) return;
-      const {point}=o.normal;
-      const dir=q==='refraction' && i===1?o.normal.dir.clone().negate():o.normal.dir;
-      const outgoing=q==='refraction'?o.rays.at(-1):o.rays[1];
-      const endpoints=[o.rays[0].from,outgoing.to];
-      const radius=Math.min(.18,...endpoints.map(p=>p.distanceTo(point)*.8));
-      const edge=endpoints[i].clone().sub(point).normalize();
-      const points=arc.geometry.attributes.position,p=v();
-      for (let j=0;j<points.count;j++) {
-        p.lerpVectors(dir,edge,j/(points.count-1)).setLength(radius).add(point);
-        points.setXYZ(j,p.x,p.y,p.z);
-      }
-      points.needsUpdate=true;
-    });
     if (sample) {
       // Illuminate the local facet, without making the whole stone emissive.
       sample.material.color.setHex(0xb88050);
@@ -784,8 +750,8 @@ async function mount(canvas,q,options={}) {
   let drag=null,previous,reading,mode='move',showMode,viewIndex=0,restored,complete;
   const names={visibility:'물체와 가림판을 비교했어요. 빛이 눈까지 닿는 경로를 설명해요.',
     straight:'세 구멍을 지난 빛이 스크린에 닿았어요. 판을 움직여 다시 비교할 수 있어요.',
-    reflection:'반사점을 맞췄어요. 법선 양쪽의 입사각과 반사각을 비교하세요.',
-    refraction:'두 각도를 기록했어요. 물속에서 꺾인 각도를 비교하세요.',
+    reflection:'반사된 빛이 빛받이에 닿았어요. 거울을 조금 돌려 빛길을 비교하세요.',
+    refraction:'두 빛길을 기록했어요. 물에 들어갈 때 빛이 어디에서 꺾였나요?',
     lens:'볼록 렌즈의 초점을 기록했어요. 받이판을 더 멀리 움직여 빛의 퍼짐도 살펴보세요.'};
   function guideForState(){
     const {saved,powered}=lab.state;
@@ -793,7 +759,7 @@ async function mount(canvas,q,options={}) {
     if(q==='refraction' && (lab.state.medium!==0 || lab.state.underwater))
       return '자유 관찰 중이에요. 최근 관찰에 빛길을 남겨요. 목표를 기록할 때는 공기에서 물로 비추세요.';
     if(saved.ready && !lab.state.optics.observation && q!=='visibility'){
-      const now=lab.state.optics.message;
+      const now=s.lightObservation(q,lab.state.optics.message);
       return '목표 기록은 보관했어요. 지금은 '+now;
     }
     if(saved.ready)return names[q];
@@ -802,8 +768,8 @@ async function mount(canvas,q,options={}) {
       if(saved.entries[0])return '눈까지 닿았어요. 불투명판으로 빛이 가는 길을 가려 보세요.';
     }
     if(q==='refraction'){
-      if(saved.entries[1])return '큰 입사각을 기록했어요. 공기에서 물로 10~30°로도 비춰요.';
-      if(saved.entries[0])return '작은 입사각을 기록했어요. 공기에서 물로 40~65°로도 비춰요.';
+      if(saved.entries[1])return '더 비스듬한 빛길을 기록했어요. 광원을 수조 정면 쪽으로 조금 돌려 보세요.';
+      if(saved.entries[0])return '첫 빛길을 기록했어요. 광원을 더 비스듬히 돌려 보세요.';
     }
     return guide;
   }
@@ -919,7 +885,7 @@ async function mount(canvas,q,options={}) {
     renderOptics(o);
     const held=lab.state.held;
     const height=adjustable(q) && held ? '높이 '+((meshes[held].position.y-floorY)*100).toFixed(1)+' cm · ' : '';
-    const live=height+s.opticalReading(q,o)+(held && o.observation?' · 놓으면 기록해요':'');
+    const live=height+s.lightObservation(q,s.opticalReading(q,o))+(held && o.observation?' · 놓으면 기록해요':'');
     if (reading!==live) readout(reading=live);
     // Position, material or direction can change with identical mission progress.
     // A cancelled gesture keeps the previous snapshot and its cancellation hint.
@@ -932,7 +898,7 @@ async function mount(canvas,q,options={}) {
       const p=meshes[lab.state.held].position;
       bench.showHand({x:p.x+.06,y:p.y+.10,z:p.z+.05,pose:'grab'});
     }
-    const lines=[o.message,'관찰 기록 '+lab.state.saved.entries.filter(Boolean).length+' / '+labels.length];
+    const lines=[s.lightObservation(q,o.message),'관찰 기록 '+lab.state.saved.entries.filter(Boolean).length+' / '+labels.length];
     board(lines.join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));
     bench.renderer.render(bench.scene,bench.camera);
 

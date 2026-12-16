@@ -43,9 +43,9 @@ function report(a){
     const name=s.station===null?'계절 사이':sky.stationNames[s.i];
     const scale=p.mode==='scale',bench=p.mode==='bench';
     const ratio=sky.solidScale(v,p.mode,p.focus,p.zoom);
-    line=p.off?'공전 고리 밖':name+' · '+s.au.toFixed(3)+' AU';
+    line=p.off?'공전 고리 밖':name;
     detail=p.off?'지구의를 다시 공전 고리에 올려요.':
-      '춘분에서 '+s.day.toFixed(1)+'일 · '+s.speed.toFixed(2)+' km/s · 빛 '+s.seconds.toFixed(1)+'초';
+      '춘분부터 약 '+Math.round(s.day)+'일 · '+s.sky;
     more=scale?'실제 비율 · '+(p.focus==='earth'?'지구':'태양')+' 중심 '+ratio.zoom.toFixed(1)+'배':
       bench?'실험 모형 · 크기 과장':'궤도 관찰 · 천체 크기 과장';
     if(!p.off){

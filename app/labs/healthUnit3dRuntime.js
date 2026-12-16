@@ -341,12 +341,12 @@ async function mount(canvas, quest, options) {
       }
       held={id,item,angle:item.mesh.rotation.y,origin:item.mesh.position.clone(),moved:false};
       const soap=washLab&&id==='Soap';
-      plane.constant=-item.mesh.position.y;
+      plane.constant=-hit.point.y;
       target.copy(item.mesh.position);
       if (ray.ray.intersectPlane(plane,hitPoint))offset.copy(target).sub(hitPoint);
       else offset.set(0,0,0);
       target.y=soap?.318:.335;
-      if(soap)plane.constant=-.318;
+
       lastRub=null;
       strokeDistance=0;
       move(item,target,RAPIER.RigidBodyType.KinematicPositionBased);

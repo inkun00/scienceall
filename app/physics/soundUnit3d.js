@@ -64,7 +64,7 @@ export function observationLabel(quest, key, db=72) {
   switch (quest) {
     case 'vibrate': return instruments[key]+(key === 'Metal' ? '가' : '이')+' 떨려요';
     case 'volume': return key === 'weak' ? '약하게 · 작은 소리' : '세게 · 큰 소리';
-    case 'pitch': return key+' cm · '+Math.round(rulerFrequency(+key))+' Hz'+({'8':' · 높은 소리','12':' · 가운데 음','16':' · 낮은 소리'}[key] ?? '');
+    case 'pitch': return key+' cm'+({'8':' · 높은 소리','12':' · 가운데 음','16':' · 낮은 소리'}[key] ?? '');
     case 'medium': return media[key].name+' 통로에서 들려요';
     case 'noise': return panels[key].name+' · '+Math.round(noiseReading(key,db).db)+' dB';
   }

@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { incheonDecades } from '../content/incheonClimate.js';
 import { heatTemperatures } from '../physics/g4Heat.js';
-import { gasPPM, gasSettled } from '../physics/g4Gas.js';
+import { gasScale, gasSettled } from '../physics/g4Gas.js';
 import { PLAN_BUDGET, planCards, planCost, planReports } from '../physics/g4Plan.js';
 
 const tau=Math.PI*2;
@@ -240,12 +240,12 @@ export function createClimateField(bench,model,quest,targets,highlights) {
     for(let j=0;j<6;j++)handle.tube(steel,0,.021,-.214+.011*j,.033,.004,Math.PI/2);
     for(const x of [-.036,0,.036])handle.tube(x?ink:teal,x,.059,.062,.013,.012);
     handle.finish(.15);
-    const lcd=label(probe,0,.065,-.009,.123,.073,'ppm',ink);
+    const lcd=label(probe,0,.065,-.009,.123,.073,'칸',ink);
     updates.push((s,d,sample)=>{
       traffic.forEach((o,i)=>{
         o.position.z=d?.id==='Traffic'+i ? d.z : (s.gas.mask & (1<<i)) ? -.628 : -1.081;
       });
-      lcd(sample?.site ? gasPPM(s.gas.air[sample.site]).toFixed(1) : 'ppm');
+      lcd(sample?.site ? gasScale(s.gas.air[sample.site]) : '칸');
     });
   }
   if(quest==='climate-impacts'){
@@ -438,7 +438,7 @@ export function createClimateField(bench,model,quest,targets,highlights) {
     update(s,sample,held) {
       for(const fn of updates)fn(s,drag,sample);
       if(held==='Probe')return '';
-      if(s.gas)return '도로 '+s.gas.cars+'대 · '+gasPPM(s.gas.air.Car).toFixed(1)+' ppm · '+(gasSettled(s.gas)?'일정':'혼합 중')+' (모형)';
+      if(s.gas)return '도로 '+s.gas.cars+'대 · '+gasScale(s.gas.air.Car)+' · '+(gasSettled(s.gas)?'일정':'혼합 중')+' (모형)';
       if(s.coastal)return '';
       if(s.heat) {
         const t=heatTemperatures(s.heat);

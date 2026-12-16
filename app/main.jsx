@@ -10,7 +10,7 @@ import {
   addNotebookEntry, newProgress, newRecordId, notesFor, readProgress,
   removeNotebookEntry, updateExperiment, updateProgress,
 } from './storage.js';
-import { campaign, regions, nextMission, updateQuestRecord } from './campaign.js';
+import { campaign, regions, regionFor, nextMission, updateQuestRecord } from './campaign.js';
 import { World, RegionBoard, CompassBar } from './Voyage.jsx';
 import './style.css';
 import './campaign.css';
@@ -115,15 +115,8 @@ function App() {
   }));
 
   function beginDemo() {
-    const mission = nextMission(progress.demoRecords, progress.demoLast);
-    if (!mission) {
-      enterDemo();
-      navigate('map');
-      return;
-    }
-    const {unit, quest} = mission;
-    setProgress((state) => ({ ...state, demo: true, demoLast: {unit:unit.id, quest:quest.id} }));
-    navigate('quest/' + questKey(unit, quest));
+    enterDemo();
+    navigate('map');
   }
 
   function changeActivity(key, value) {
@@ -150,9 +143,10 @@ function App() {
   const region = regions.find(r => r.id === route.ids[0]);
   const back = activeUnit && route.name === 'quest' ? 'unit/'+activeUnit.id
     : activeUnit && route.name === 'unit' ? 'map/'+activeUnit.grade+'-'+activeUnit.term
+    : route.name==='map' && region ? 'map'
     : route.name==='lab' && route.ids.length ? 'lab' : 'home';
   let screen;
-  if (!progress) screen = <p className="empty-panel" role="status">탐사 기록을 여는 중이에요…</p>;
+  if (!progress) screen = <p className="empty-panel" role="status">조사 기록을 여는 중이에요…</p>;
   else switch (route.name) {
     case 'quest': {
       if (!activeQuest || route.ids.length!==2) break;
@@ -172,8 +166,9 @@ function App() {
         changeRecord={(update) => setProgress((previous) => updateQuestRecord(previous, mode, key, update))}
         demo={progress.demo} apiReady={apiReady} startDemo={enterDemo} onNote={addNote} openLab={openLab}
         goNext={() => {
-          const next = activeUnit.quests.find((quest) => records[questKey(activeUnit, quest)]?.stage !== 'confirmed');
-          if (next) startQuest(activeUnit, next); else openUnit(activeUnit);
+          const current = regionFor(activeUnit);
+          const next = nextMission(records, {unit:activeUnit.id, quest:activeQuest.id}, current.bases);
+          if (next) startQuest(next.unit, next.quest); else navigate('map/'+current.id);
         }} />;
       break;
     }
@@ -228,18 +223,18 @@ function App() {
       break;
   }
   const title = screen && ({
-    home:'탐험 지도', map:region?.name ?? '기지 선택', search:'단원 찾기', unit:activeUnit?.storyTitle,
+    home:'사건 지도', map:region?.title ?? '사건 목록', search:'단원 찾기', unit:activeUnit?.storyTitle,
     quest:activeQuest?.title, lab:'실험실', collection:'도감', report:'학습 기록',
   })[route.name];
   useEffect(() => {
     if (!profileReady) return;
-    document.title = (title || '길을 잃었어요')+' | 과학 탐사대';
+    document.title = (title || '길을 잃었어요')+' | 과학탐정 사무소';
     document.getElementById('main-content')?.focus({preventScroll:true});
     window.scrollTo(0,0);
   }, [route, profileReady, title, mode]);
   if (!screen) screen = <section className="chart lost">
-    <h1>길을 잃었어요</h1><p>지도에 없는 주소예요. 탐험 지도에서 목적지를 다시 골라 주세요.</p>
-    <a className="button primary" href="#home">탐험 지도 열기</a>
+    <h1>길을 잃었어요</h1><p>지도에 없는 주소예요. 사건 지도에서 목적지를 다시 골라 주세요.</p>
+    <a className="button primary" href="#home">사건 지도 열기</a>
   </section>;
 
   return <div className={'voyage'+(title&&route.name==='home'?' on-map':'')}>

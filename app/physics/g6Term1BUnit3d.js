@@ -17,6 +17,19 @@ export const lessons = {
 export const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 export function record(quest,value) {
   const entries=lessons[quest][2].map((_,i)=>typeof value?.entries?.[i]==='string' ? value.entries[i] : '');
+  // Preserve only evidence that matched the former specimen and magnification.
+  if (quest==='flower-fruit' && entries[0]==='씨방 속 밑씨') entries[0]=flowerSection(0);
+  if (quest==='cells') {
+    const former=[
+      {100:'세포벽과 핵',400:'세포벽과 핵'},
+      {40:'굽은 세포벽과 작은 점처럼 보이는 기공',100:'기공과 기공 주변의 공변세포',400:'기공과 공변세포의 엽록체'}
+    ];
+    entries.forEach((entry,i)=>{
+      for(const [zoom,feature] of Object.entries(former[i])) {
+        if(entry===zoom+'× · '+feature) entries[i]=plantReading(quest,i,Number(zoom));
+      }
+    });
+  }
   if (isPlant(quest))return {entries,ready:entries.every((e,i)=>plantEntry(quest,i,e))};
   return skyRecord(quest,value);
 }
@@ -57,7 +70,7 @@ export function condensation(mg) {
   return {vapor:Math.min(11.3,total),liquid,count:Math.floor(liquid/3)};
 }
 export const dropletCount=(leafy,t)=>condensation((leafy?100:1)*clamp(t/5,0,1)).count;
-export const sections = ['씨방 속 밑씨','자라는 열매 속 어린 씨','익은 열매 속 씨'];
+export const sections = ['암술 속 밑씨','자라는 열매 속 어린 씨','익은 열매 속 씨'];
 export const flowerSection = i => sections[i];
 export const isPlant=q=>['cells','roots','stems','leaves','flower-fruit'].includes(q);
 export function plantReading(q,i,magnification=40){

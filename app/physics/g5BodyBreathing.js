@@ -1,6 +1,6 @@
 export const title='막과 두 풍선'
 export const guideItems=['옆마개를 좌우로 밀고 아래 고무막을 천천히 또는 빠르게 내려 보세요. 올리면 어떻게 될까요?',
-'온도는 일정해요. 공기량은 대기압에서의 부피로 셉니다. 압력 × 부피는 공기량에 비례하고 풍선이 늘어날수록 탄성 압력이 커져요. 접힌 풍선과 관에 남는 공간, 병 벽 때문에 부피 범위를 0.20~2.50배로 두었어요. 두 통로의 흐름은 각 압력 차에 비례해요. 마개를 조금만 열어도 오래 기다리면 압력 차가 사라져요.']
+'옆마개를 닫고 고무막을 아래로 당겨요. 빨대를 따라 공기가 들어오면 풍선이 커져요. 마개를 열고 같은 방법으로 비교해요.']
 export const goal='막을 움직이기 전에 옆마개를 완전히 닫거나 열어요. 막을 끝까지 내려 흐름이 멎으면 각각 기록하세요.'
 export const initial=()=>({depth:0,vent:0,lung:1,outer:3,ambient:0,dirty:false,started:false})
 export function move(s,id,v){
@@ -41,7 +41,7 @@ export function step(s,dt){
 const sign=x=>Math.abs(x)<.0005?'0.000':(x>0?'+':'')+x.toFixed(3)
 export function reading(s,body=false){
   const a=measure(s)
-  return (body?'가로막':'옆구멍 '+Math.round(100*s.vent)+'% · 막')+' '+Math.round(100*s.depth)+'% · '+(body?'폐':'풍선')+' '+a.volume.toFixed(3)+'배 · 대기 대비 압력 안 '+sign(a.air)+' / 밖 '+sign(a.pressure)+' atm · '+(a.flow>0?'들어옴':a.flow<0?'나감':'균형')+' '+sign(a.flow)+' 양/초'+(body?'':' · 옆구멍 '+sign(a.leak)+' 양/초')
+  return (body?'가로막':'옆구멍 '+Math.round(100*s.vent)+'% · 막')+' '+Math.round(100*s.depth)+'% · '+(body?'폐':'풍선')+' 크기 '+a.volume.toFixed(2)+'배 · '+(a.flow>0?'공기가 들어와요':a.flow<0?'공기가 나가요':'공기의 움직임이 멈췄어요')
 }
 export function result(s){
   const a=measure(s)

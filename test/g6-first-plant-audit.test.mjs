@@ -142,9 +142,9 @@ test('a reading describes structures visible at that power and preserves the mos
   const b=createPlantBench('cells');
   place(b,'Slide1',0,-.18);b.turn({focus:.72});
   assert.match(b.state.saved.entries[1],/^40× .*기공/);
-  assert.ok(!b.state.saved.entries[1].includes('엽록체'));
-  b.turn({objective:10});assert.ok(!b.state.saved.entries[1].includes('엽록체'));
-  b.turn({objective:40});assert.match(b.state.saved.entries[1],/^400× .*엽록체/);
+  assert.ok(!b.state.saved.entries[1].includes('잎의 작은 구멍'));
+  b.turn({objective:10});assert.ok(!b.state.saved.entries[1].includes('잎의 작은 구멍'));
+  b.turn({objective:40});assert.match(b.state.saved.entries[1],/^400× .*잎의 작은 구멍/);
   b.turn({objective:4});assert.match(b.state.saved.entries[1],/^400× /);
   assert.equal(s.plantEntry('cells',1,'40× · 기공과 공변세포의 엽록체'),false);
 });

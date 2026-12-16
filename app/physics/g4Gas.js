@@ -15,6 +15,8 @@ const settings = [1, 2, 3, 4];
 // One normalized increment = 5 ppm in 5,000 m³ of dry air at 20 °C, 101.3 kPa.
 // The 420 ppm boundary, activity levels and exchange times are scenario choices.
 export const gasPPM = value => 420 + 5 * (value - 10);
+// A classroom scale with the outdoor reference at 10. Keep ppm in the model only.
+export const gasScale = value => value.toFixed(1) + '칸';
 export const gasMassRate = rate => rate * 5e-6 * 101300 * 5000 / (8.314462618 * 293.15) * 44.01;
 const count = mask => 1 + [1,2,4].filter(bit => mask & bit).length;
 const validMask = (mask, cars) => Number.isInteger(mask) && mask>=0 && mask<=7 && count(mask)===cars;
@@ -97,13 +99,13 @@ export const gasReady = state => Boolean(state.gas && compared(state.gas) &&
   gasLesson.rows.every(([id,,zone]) => state.measured[id] && state.entries?.[id] === zone));
 
 export function gasReading({ gas }, site) {
-  return names[site] + ' CO₂ 농도 ' + gasPPM(gas.air[site]).toFixed(1) + ' ppm (모형 · 차 ' + gas.cars + '대)';
+  return names[site] + ' CO₂ 농도 ' + gasScale(gas.air[site]) + ' (모형 · 차 ' + gas.cars + '대)';
 }
 
 export function gasLog({ gas, entries }, id) {
   const sample = gas.samples[id];
   if (!sample) return '측정 전';
-  const reading = '차 ' + sample.cars + '대 · 농도 ' + gasPPM(sample.value).toFixed(1) + ' ppm' + (sample.settled ? '' : ' (변화 중)');
+  const reading = '차 ' + sample.cars + '대 · 농도 ' + gasScale(sample.value) + (sample.settled ? '' : ' (변화 중)');
   return reading + ' · ' + (gasLesson.zones[entries[id]] || '분류 전');
 }
 
@@ -113,6 +115,6 @@ export function gasObservation({ gas }) {
     const n = [1,4].find(n => gas.pair[n] === undefined);
     return '차 ' + n + '대일 때 농도가 일정해지면 자동차 옆에서 재세요.';
   }
-  return '자동차 옆 CO₂ 농도는 1대일 때 ' + gasPPM(gas.pair[1]).toFixed(1) + ' ppm' +
-    ', 4대일 때 ' + gasPPM(gas.pair[4]).toFixed(1) + ' ppm으로 더 높았어요.';
+  return '자동차 옆 CO₂ 농도는 1대일 때 ' + gasScale(gas.pair[1]) +
+    ', 4대일 때 ' + gasScale(gas.pair[4]) + '으로 더 높았어요.';
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CarFront, Warehouse } from 'lucide-react';
-import { gasSettled, gasSources, gasPPM, gasMassRate } from '../physics/g4Gas.js';
+import { gasSettled, gasSources, gasScale, gasMassRate } from '../physics/g4Gas.js';
 
 function CarRow({ cars, act }) {
   const helpId = useId();
@@ -89,12 +89,12 @@ export function GasControls({ state: { gas }, act }) {
       key={cars} aria-pressed={cars===gas.cars} onClick={()=>act({cars})}>도로에 {cars}대</button>)}</div>
     <div className="story-controls-row">
       <strong role="status">도로에서 달리는 차 {gas.cars}대</strong>
-      <span>자동차 옆 CO₂ 농도 {gasPPM(gas.air.Car).toFixed(1)} ppm</span>
-      <meter aria-label="자동차 옆 CO₂ 농도" min={420} max={450} value={gasPPM(gas.air.Car)} />
+      <span>자동차 옆 CO₂ 농도 {gasScale(gas.air.Car)}</span>
+      <meter aria-label="자동차 옆 CO₂ 농도" min={10} max={16} value={gas.air.Car} />
       <span role="status">{gasSettled(gas) ? '농도가 일정해요' : '공기가 섞이며 농도가 바뀌어요'}</span>
     </div>
     <div>모형 1분 동안 자동차는 {gasMassRate(Car).toFixed(0)} g, 발전소는 {gasMassRate(Plant).toFixed(0)} g의 CO₂를 내보내고 숲은 {gasMassRate(-Forest).toFixed(0)} g을 흡수해요.</div>
-    <div>자동차 옆 기록 {Object.entries(gas.pair).map(([n,v])=><span key={n}> · {n}대 {gasPPM(v).toFixed(1)} ppm</span>)}</div>
-    <small>모형에서 공기 입자 백만 개 중 CO₂의 수를 ppm으로 나타냈어요. 바깥 공기 420 ppm, 세 구역 각 5,000 m³로 가정했어요. 화면 1.4초가 모형 1분이에요.</small>
+    <div>자동차 옆 기록 {Object.entries(gas.pair).map(([n,v])=><span key={n}> · {n}대 {gasScale(v)}</span>)}</div>
+    <small>바깥 공기를 10칸으로 정한 모형 눈금이에요. 숫자가 클수록 같은 양의 공기 속에 이산화 탄소가 더 많아요. 화면 1.4초가 모형 1분이에요.</small>
   </fieldset>;
 }

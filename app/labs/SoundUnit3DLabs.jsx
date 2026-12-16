@@ -1,13 +1,13 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
 import { soundRecord, soundGoals, sampleLabel } from '../physics/soundEvidence.js';
-import { lengths, rulerFrequency, panels, noiseReading } from '../physics/soundUnit3d.js';
+import { lengths, panels, noiseReading } from '../physics/soundUnit3d.js';
 
 const loadRuntime = () => import('./soundUnit3dRuntime.js');
 const rulerSetup='앞줄 자의 눈금을 받침 오른쪽 모서리에 맞추고 금색 나사를 조이세요.';
 const lessons = {
   vibrate: ['mountSoundVibrate3D','움직임으로 소리 찾기','빨간 북채 머리를 끌어 북, 철금, 고무줄 위에서 놓으세요.',
-    '북채를 잡고 휠을 돌리면 높이가 바뀌어요. 북 가운데와 가장자리를 쳐서 쌀알이 뛰는 높이를 비교하세요. 악기를 직접 두드리거나 고무줄을 당겨 보세요. 울리는 악기를 누르면 떨림이 멎어요.'],
+    '북채를 잡고 휠 아래로 내리치고 위로 올려요. 북 가운데와 가장자리를 쳐서 쌀알이 뛰는 높이를 비교하세요. 악기를 직접 두드리거나 고무줄을 당겨 보세요. 울리는 악기를 누르면 떨림이 멎어요.'],
   volume: ['mountSoundVolume3D','작게 울리는 방송 신호',rulerSetup,
     '오른쪽 끝을 살짝 눌렀다 놓으세요. 이번에는 아래로 깊이 누르거나 위로 당겨 놓으세요. 같은 길이에서 불이 켜진 칸 수를 비교해요. 8~16 cm 사이에서 길이도 바꿀 수 있어요.'],
   pitch: ['mountSoundPitch3D','높은 음의 암호',rulerSetup,
@@ -24,7 +24,7 @@ function SoundLab({quest,value,change}) {
   const rows=state.seen.map((key,i)=>({label:'관찰 '+(i+1)+(quest==='noise' ? ' · 스피커 '+state.heard[key]+' dB' : ''),value:sampleLabel(quest,state,key)}));
   if(quest==='pitch') {
     const extra=state.trials.filter(cm=>!lengths.includes(cm));
-    if(extra.length) rows.push({label:'다른 길이',value:extra.map(cm=>cm+' cm · '+Math.round(rulerFrequency(cm))+' Hz').join(' / ')});
+    if(extra.length) rows.push({label:'다른 길이',value:extra.map(cm=>cm+' cm · '+(cm<12?'12 cm보다 높은 소리':'12 cm보다 낮은 소리')).join(' / ')});
   }
   if (!rows.length) rows.push({label:'관찰 기록',value:'첫 소리를 기다려요'});
   if (quest==='noise') rows.push({label:'옆방 예상값',value:(state.panel ? panels[state.panel].name : '열린 홈')+
@@ -35,7 +35,7 @@ function SoundLab({quest,value,change}) {
     research={{steps:soundGoals(quest,state),close:({vibrate:'악기',volume:'자·세기',pitch:'자·철금',medium:'측정 통로',noise:'소음계·판'})[quest]+' 확대'}}
     guideItems={[instruction,guide,
       ...(['volume','pitch'].includes(quest) ? ['자를 든 채 휠로 돌리고 Shift와 휠로 양쪽 끝을 기울여요. 터치할 때는 두 번째 손가락을 좌우로 밀어 돌리고 위아래로 밀어 기울여요.', '수평으로 맞춰 끼우고 나사를 오른쪽으로 밀어 조이세요. 왼쪽으로 풀고 앞으로 끌어 빼세요. 떨림은 크게, 느리게 보여 줘요.'] : []),
-      '도구를 잡고 휠로 돌려요. 북채는 휠로 높이를, Shift와 휠로 방향을 바꿔요. 터치에서는 두 번째 손가락으로 위아래나 좌우로 움직이세요. Esc로 취소할 수 있어요. 수치는 실험 모형에서 계산한 값이에요.']} logItems={rows} toolbar={controls=>(
+      (quest==='vibrate'?'북채는 휠 아래로 치고 위로 올려요. Alt와 휠로 높이를 조금씩 바꾸고 Shift와 휠로 돌려요. ':'도구를 잡고 휠로 돌려요. ')+'터치에서는 두 번째 손가락으로 위아래나 좌우로 움직이세요. Esc로 취소할 수 있어요. 수치는 실험 모형에서 계산한 값이에요.']} logItems={rows} toolbar={controls=>(
       <div className="story-controls-row">
         {(quest==='pitch'||quest==='volume') && <>
           <label>{state.mount==='tray'?'자 미장착':'나온 길이 '+state.length+' cm'} <input type="range" min="8" max="16" step="0.1"

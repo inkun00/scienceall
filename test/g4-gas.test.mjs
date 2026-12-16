@@ -55,7 +55,9 @@ test('pair requires both stable roadside readings, and completion requires all t
   s=gasSample(s,'Car');
   assert.equal(gasReady(s),true);
   assert.equal(gasReady({...s,entries:{}}),false);
-  assert.match(gasObservation(s),/429\.0 ppm.*447\.0 ppm/);
+  close(gasPPM(s.gas.pair[1]),429);
+  close(gasPPM(s.gas.pair[4]),447);
+  assert.match(gasObservation(s),/11\.8칸.*15\.4칸/);
   const later=gasSample(stepGas(drive(s,1),2),'Car');
   assert.deepEqual(gasState(later).gas.pair,s.gas.pair);
   assert.deepEqual(gasState({measured:s.measured}).measured,{});

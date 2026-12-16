@@ -1,9 +1,9 @@
 export const objectives=[4,10,40];
 export const samples={
-  Algae:{name:'해캄',focus:.32,feature:'초록색 세포가 이어진 실 모양과 나선형 엽록체'},
-  Ciliate:{name:'짚신벌레',focus:.72,feature:'섬모가 있는 한 세포의 움직임'},
-  Slide0:{name:'양파 표피',focus:.35,feature:'세포벽과 핵'},
-  Slide1:{name:'잎 표피',focus:.72,feature:'기공과 공변세포의 엽록체'},
+  Algae:{name:'해캄',focus:.32,feature:'실처럼 긴 모습과 꼬인 초록색 띠'},
+  Ciliate:{name:'짚신벌레',focus:.72,feature:'길쭉한 몸으로 헤엄치는 모습'},
+  Slide0:{name:'양파 표피',focus:.35,feature:'작은 칸이 나란히 놓인 양파 세포'},
+  Slide1:{name:'잎 표피',focus:.72,feature:'잎의 작은 구멍인 기공과 주위 세포'},
 };
 const clamp=(v,min,max,initial)=>Number.isFinite(v)?Math.min(max,Math.max(min,v)):initial;
 export function optics(v={}){
@@ -71,8 +71,8 @@ export function featureInField(id,objective){
   if(id==='Ciliate'&&objective!==40)return '타원형 몸 하나가 스스로 헤엄치는 모습';
   if(id==='Algae'&&objective===4)return '초록색 실처럼 길게 이어진 모습';
   if(id==='Slide0'&&objective===4)return '길게 이어진 표피 세포의 윤곽';
-  if(id==='Slide1'&&objective===4)return '굽은 세포벽과 작은 점처럼 보이는 기공';
-  if(id==='Slide1'&&objective===10)return '기공과 기공 주변의 공변세포';
+  if(id==='Slide1'&&objective===4)return '굽은 세포의 윤곽과 작은 점처럼 보이는 기공';
+  if(id==='Slide1'&&objective===10)return '기공과 기공 주변의 세포';
   return samples[id]?.feature??'';
 }
 export function opticalField(id,v={},time=0){

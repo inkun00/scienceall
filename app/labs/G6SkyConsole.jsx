@@ -1,5 +1,5 @@
 import React from 'react';
-import { clockLabel,latitudeName,seasonAt,solidScale,earth,sun } from '../physics/earthMotion.js';
+import { clockLabel,latitudeName,solidScale } from '../physics/earthMotion.js';
 import './g6-observation.css';
 
 function useGesture(controls,setting){
@@ -70,11 +70,11 @@ export function SkyConsole({controls,q}){
   return <section className={'sky-console'+(star?' north-sight':'')} aria-label="천문 관측 기구">
     {state&&<>
       <Measurement controls={controls} setting="value" value={state.value} locked={Boolean(state.off)}
-        label={orbit?'춘분부터 공전 각도':star?'경과 시간':'태양시'}
+        label={orbit?'춘분부터 공전 각도':star?'경과 시간':'시각'}
         min={orbit||star||day?0:480} max={orbit?359.9:star?360:day?1439:960} step={orbit?.1:1}
         formatted={orbit?state.value.toFixed(1)+'°':clockLabel(state.value+(day?720:0))}/>
       {!star&&<Measurement controls={controls} setting="parameter" value={state.parameter}
-        label={orbit?'관측 태양시':day?'마을의 위도':'막대 높이'} min={orbit?20:day?-65:10} max={orbit?24:day?65:40}
+        label={orbit?'관측 시각':day?'마을의 위도':'막대 높이'} min={orbit?20:day?-65:10} max={orbit?24:day?65:40}
         formatted={orbit?clockLabel(state.parameter*60):day?latitudeName(state.parameter):state.parameter+' cm'}/>}
       {orbit&&<>
         {scale&&<div className="sky-switch">
@@ -84,18 +84,18 @@ export function SkyConsole({controls,q}){
         {scale&&<Measurement controls={controls} setting="zoom" value={state.zoom} label="실제 비율 확대"
           min={0} max={100} formatted={view.zoom.toFixed(1)+'배'}/>}
         <small>{state.off?'지구의를 고리에 올려요.':
-          '태양까지 '+Math.round(seasonAt(state.value).distance).toLocaleString('ko-KR')+' km · 지구 지름 '+Math.round(earth.radius*2).toLocaleString('ko-KR')+' km · 태양 지름 '+(sun.radius*2).toLocaleString('ko-KR')+' km'}</small>
+          '태양을 등진 쪽에서 보이는 별자리를 찾아보세요.'}</small>
         <small>{scale?'지름과 간격을 같은 비율로 줄였어요. 작은 원은 중심을 찾기 위한 표지예요.':'거리에 비해 천체를 크게 그렸어요. 실제 비율에서 거리를 비교해요.'}</small>
       </>}
     </>}
     {(star||orbit)&&<SkySight controls={controls} canvas={canvas} north={star}/>}
     <details>
       <summary>관측 기준과 자료</summary>
-      {star||orbit?<p>별은 J2000 기준 좌표와 밝기를 사용했어요. 대기 굴절과 도시 불빛은 생략했어요.
+      {star||orbit?<p>별의 위치와 밝기는 관측 자료를 이용했어요. 도시 불빛은 생략했어요.
         {' '}<a href="/art/solar/sky-catalogue.txt" target="_blank" rel="noreferrer">Olaf Frohn · d3-celestial 별 목록과 이용 조건</a></p>:null}
       {!star&&<p>태양과 지구 표면 지도는 <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">Solar System Scope</a>의
         {' '}<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> 자료를 구면에 맞춰 비춘 모형이에요.</p>}
-      <p>{orbit?'지구와 달의 공통 중심이 그리는 타원을 사용해요. 실제 날짜와 천체력을 계산하는 달력과 차이가 있어요. 1 AU는 약 1억 5천만 km예요.':
+      <p>{orbit?'지구가 태양 주위를 한 바퀴 도는 동안 밤에 보이는 별자리가 달라져요. 실제 날짜와는 조금 차이가 있어요.':
         star?'별판의 시간은 시작 후 지난 시간이에요. 북극성 가까이에서 별의 이동이 얼마나 작은지 비교하세요.':
         '태양이 가장 높을 때를 12시로 정했어요. 시계로 보는 한국 표준시와 차이가 있어요.'}</p>
     </details>

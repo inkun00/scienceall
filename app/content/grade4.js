@@ -1,7 +1,7 @@
 import { incheonDecades } from './incheonClimate.js';
 
-const firstTermSource = '초_과학4-1(정용재)_지도서_2쇄 (1).pdf';
-const secondTermSource = '초_과학4-2(정용재)_지도서_2쇄.pdf';
+const firstTermSource = '초_과학4-1(정용재)_지도서.pdf';
+const secondTermSource = '초_과학4-2(정용재)_지도서.pdf';
 
 export const grade4 = [
   {
@@ -9,9 +9,9 @@ export const grade4 = [
     grade: 4,
     term: 1,
     title: '자석의 이용',
-    storyTitle: '공방의 잠금 장치를 고쳐라',
-    opening: '마을 공방의 부품 상자가 엎어졌어요. 섞인 부품을 골라내고, 하루 동안 망가진 공방 문과 방향판을 고쳐 주세요.',
-    ending: '부품이 제자리를 찾았어요. 방향판이 입구를 가리키고, 새 자석 잠금 장치가 공방 문을 닫아 줍니다.',
+    storyTitle: '잠긴 유리창 너머',
+    opening: '유리 너머에서 걸쇠가 움직여요. 창을 깨지 않고 어떤 부품을 움직일 수 있을까요?',
+    ending: '자석에 끌리는 부품을 가려냈어요. 유리 양쪽에서 걸쇠를 움직여 볼 수 있어요.',
     source: { file: firstTermSource, pages: '116–211' },
     lessons: [
       { id: '2', title: '자석에 붙는 물체', questIds: ['metal-sort'] },
@@ -164,9 +164,9 @@ export const grade4 = [
     grade: 4,
     term: 1,
     title: '물의 상태 변화',
-    storyTitle: '마른 화단과 물방울 수집기',
-    opening: '연구 온실의 물통이 텅 비었어요. 얼음, 젖은 천, 차가운 벽에서 단서를 찾아 물방울 수집기를 완성해요.',
-    ending: '수집기 뚜껑 안쪽에 물방울이 모여 받아 둔 통에 떨어졌어요. 온실에는 물이 어디에서 왔는지 설명하는 새 안내판이 생겼습니다.',
+    storyTitle: '유리 안쪽의 물방울',
+    opening: '새벽에 차가운 유리 안쪽에 물방울이 보여요. 밖에서 스며든 물인지 알아봐 주세요.',
+    ending: '공기 중 수증기가 차가운 면에서 물로 변할 수 있어요. 지붕 틈만 찾으면 놓칠 뻔했어요.',
     source: { file: firstTermSource, pages: '212–305' },
     lessons: [
       { id: '2', title: '물의 세 가지 상태', questIds: ['water-forms'] },
@@ -354,9 +354,9 @@ export const grade4 = [
     grade: 4,
     term: 1,
     title: '땅의 변화',
-    storyTitle: '바뀐 땅 탐사 기지',
-    opening: '강가 탐사 기지에 땅의 모습이 달라졌다는 신고가 왔어요. 강과 화산, 흔들린 마을의 기록을 따로 조사해 안전 지도를 만드세요.',
-    ending: '강가와 화산 주변에 새 관찰 지점이 생겼어요. 조사 결과와 대피 연습이 담긴 지도를 기지 게시판에 걸었습니다.',
+    storyTitle: '모래가 남은 물길',
+    opening: '바닥 물에는 모래가 있는데 편지 위 물은 맑아요. 수로에서 어디까지 흙이 왔을까요?',
+    ending: '물이 깎고 옮기고 쌓은 흔적을 표시했어요. 물방울 자국과 따로 비교할게요.',
     source: { file: firstTermSource, pages: '306–411' },
     lessons: [
       { id: '2', title: '흐르는 물이 땅의 모습을 바꾸는 방법', questIds: ['river-trail'] },
@@ -445,7 +445,7 @@ export const grade4 = [
         topics: ['화산 활동으로 만들어진 암석', '현무암과 화강암'],
         activity: {
           kind: 'match',
-          prompt: '탐사대가 가져온 표본의 주된 특징을 붙이세요.',
+          prompt: '온실 수로에서 찾은 표본의 주된 특징을 붙이세요.',
           pairs: [['검고 알갱이가 잘 안 보이는 표본', '현무암 표본 카드'], ['밝고 여러 색의 굵은 알갱이가 보이는 표본', '화강암 표본 카드'], ['빛과 크기를 함께 기록한 카드', '다시 분류하는 데 쓸 관찰 기록']],
         },
         question: {
@@ -511,9 +511,9 @@ export const grade4 = [
     grade: 4,
     term: 1,
     title: '다양한 생물과 우리 생활',
-    storyTitle: '작은 생물 전시실의 네 자리',
-    opening: '과학관의 작은 생물 전시실에서 이름표와 역할 카드가 섞였습니다. 확대 관찰 화면과 생활 속 사례를 읽어 전시를 다시 꾸며요.',
-    ending: '버섯에서 물속 생물과 세균까지 각자의 전시 자리에 돌아갔어요. 관람객은 우리가 이 생물들과 어떻게 함께 살아가는지 볼 수 있어요.',
+    storyTitle: '선반에 번진 얼룩',
+    opening: '젖은 편지 옆에 얼룩이 번졌어요. 연못 생물 전시도 모두 치워야 할까요?',
+    ending: '작은 생물도 하는 일이 다르군요. 젖은 선반은 정리하고 연못 전시는 지킬게요.',
     source: { file: firstTermSource, pages: '412–497' },
     lessons: [
       { id: '2', title: '버섯이 잘 자라는 환경', questIds: ['fungi-cabinet'] },
@@ -698,9 +698,9 @@ export const grade4 = [
     grade: 4,
     term: 2,
     title: '밤하늘 관찰',
-    storyTitle: '천문대의 밤 기록을 되찾아라',
-    opening: '천문대의 관측 기록에 날짜와 천체 이름이 뒤섞였어요. 달과 행성과 별을 다시 구분해 저녁 관측회를 준비하세요.',
-    ending: '달력과 행성 지도가 돌아왔고 별 관측대가 문을 열었어요. 이제 하늘을 보며 천문대에서 고른 관찰 계획을 써 볼 수 있습니다.',
+    storyTitle: '사진 속 북쪽',
+    opening: '그날 밤에 본 별과 오늘의 별이 달라요. 사진을 어느 쪽으로 찍었는지 찾을 수 있을까요?',
+    ending: '별의 위치가 달라져도 기준 방향을 찾아 사진을 맞출 수 있어요.',
     source: { file: secondTermSource, pages: '116–219' },
     lessons: [
       { id: '2', title: '달의 모양과 표면', questIds: ['moon-surface'] },
@@ -784,7 +784,7 @@ export const grade4 = [
       {
         id: 'planet-map',
         title: '태양계 탐사 지도 완성하기',
-        mission: '우주에서 여덟 행성의 거리를 기록하고 지구와 목성의 지름을 비교하세요.',
+        mission: '여덟 행성의 모습을 살피며 태양에서 가까운 순서를 알아보고 지구와 목성의 크기를 비교하세요.',
         concept: '태양과 태양 주위를 도는 행성은 태양계 구성원이며 행성은 크기와 태양에서의 거리가 다르다.',
         topics: ['태양계의 구성원', '태양계 행성 모형', '태양계 여행 안내서'],
         activity: {
@@ -793,7 +793,7 @@ export const grade4 = [
           items: ['수성', '금성', '지구', '화성', '목성', '토성', '천왕성', '해왕성'],
         },
         question: {
-          prompt: '모형에서 지구의 지름이 한 칸, 목성의 지름이 약 열한 칸이에요. 무엇을 알 수 있나요?',
+          prompt: '같은 비율로 줄여 그린 모형에서 지구 원판이 목성 원판보다 훨씬 작아요. 무엇을 알 수 있나요?',
           options: ['지구와 목성의 크기가 같아요.', '지구가 목성보다 훨씬 커요.', '목성이 지구보다 훨씬 커요.'],
           correct: 2,
         },
@@ -855,9 +855,9 @@ export const grade4 = [
     grade: 4,
     term: 2,
     title: '생물과 환경',
-    storyTitle: '연못의 사라진 발자국',
-    opening: '작은 연못 산책길에서 개구리 발자국이 줄었어요. 연못을 이루는 요소와 먹이 관계, 사람의 활동 기록을 조사하세요.',
-    ending: '조사 결과를 바탕으로 물가 보호 구역과 관찰 길을 정했어요. 개구리 발자국이 다시 보이는 곳을 새 기록장에 남겼습니다.',
+    storyTitle: '갈대 사이의 지름길',
+    opening: '길을 새로 내자는 자리에 작은 동물들이 보여요. 어느 길을 비워 둬야 할까요?',
+    ending: '먹고 먹히는 관계를 따라 보니 갈대와 물가를 잇는 통로가 중요했어요.',
     source: { file: secondTermSource, pages: '220–315' },
     lessons: [
       { id: '2', title: '생태계의 뜻', questIds: ['pond-components'] },
@@ -1010,9 +1010,9 @@ export const grade4 = [
     grade: 4,
     term: 2,
     title: '여러 가지 기체',
-    storyTitle: '기상 관측소의 멈춘 운반 장치',
-    opening: '기상 관측소의 운반 장치가 멈췄어요. 공기의 무게를 확인하고 실린더의 온도와 압력을 바꿔, 남은 부품으로 장치를 복구하세요.',
-    ending: '실린더가 움직여 관측 장비가 든 상자를 올렸어요. 마지막 상자가 도착하고 관측소의 운반 장치가 다시 작동합니다.',
+    storyTitle: '공기로 띄울 관측대',
+    opening: '물이 높아져도 관측대를 올릴 수 있게 공기를 쓰고 싶어요. 무게와 온도가 달라지면요?',
+    ending: '공기가 차지하는 부피가 달라지니 관측대에 실을 무게와 기온도 적어 둘게요.',
     source: { file: secondTermSource, pages: '316–415' },
     lessons: [
       { id: '2-3', title: '기체의 무게', questIds: ['weigh-air'] },
@@ -1123,8 +1123,8 @@ export const grade4 = [
       },
       {
         id: 'gas-uses',
-        title: '기지 보관함의 기체 쓰임 찾기',
-        mission: '서로 다른 기체의 표지가 섞였어요. 기지의 탄산수, 부력 전시, 의료 설명 카드에 알맞은 기체를 찾으세요.',
+        title: '해안 보관함의 기체 쓰임 찾기',
+        mission: '서로 다른 기체의 표지가 섞였어요. 해안 전시관의 탄산수, 부력 전시, 의료 설명 카드에 알맞은 기체를 찾으세요.',
         concept: '산소, 이산화 탄소, 헬륨 등은 성질과 쓰임이 다르다.',
         topics: ['일상생활에서 이용되는 기체', '기체의 종류와 성질'],
         activity: {
@@ -1195,9 +1195,9 @@ export const grade4 = [
     grade: 4,
     term: 2,
     title: '기후변화와 우리 생활',
-    storyTitle: '해안 마을의 미래 지도',
-    opening: '해안 마을의 다음 세대에게 보낼 지도를 그려야 해요. 여러 해의 기온 기록과 높아진 물, 달라진 일상의 단서를 모아 계획을 세우세요.',
-    ending: '새 지도에는 낮은 땅과 더운 길의 대비책이 표시됐어요. 마을은 에너지를 덜 쓰는 행동과 달라진 환경에 대비하는 일을 함께 시작합니다.',
+    storyTitle: '사진 밖으로 올라온 물',
+    opening: '계단이 잠긴 하루만 보고 앞으로의 물높이를 정해도 될까요?',
+    ending: '하루의 수위와 오랜 변화는 따로 봐야겠어요. 물이 더 높을 때도 시험할게요.',
     source: { file: secondTermSource, pages: '416–509' },
     lessons: [
       { id: '2', title: '기후변화 현상의 예', questIds: ['climate-records', 'climate-impacts'] },
@@ -1263,7 +1263,7 @@ export const grade4 = [
           correct: 1,
         },
         transfer: {
-          prompt: '기지 발전량을 그대로 유지하며 석탄으로 만드는 전기를 줄이고 태양빛으로 만드는 전기를 늘렸어요. 어떤 변화가 가능한가요?',
+          prompt: '해안 마을의 발전량을 그대로 유지하며 석탄으로 만드는 전기를 줄이고 태양빛으로 만드는 전기를 늘렸어요. 어떤 변화가 가능한가요?',
           options: ['모든 에너지 사용이 사라져요.', '지구의 기온이 당일 바로 크게 떨어져요.', '석탄을 태울 때 배출되는 온실기체를 줄일 수 있어요.'],
           correct: 2,
         },
@@ -1351,7 +1351,7 @@ export const grade4 = [
       {
         id: 'climate-plan',
         title: '마을에서 오늘 시작할 일 정하기',
-        mission: '주민의 말을 듣고 동전 5개 안에서 온실기체 배출을 줄일 일과 폭염에 대비할 일을 하나씩 정해요.',
+        mission: '주민의 말을 듣고 동전 5개 안에서 전기를 아끼고 더위에도 대비할 수 있게 계획을 세워요.',
         concept: '기후변화 대응은 온실기체 배출을 줄이는 실천과 달라지는 환경에 대비하는 실천을 함께 포함한다.',
         topics: ['기후변화 대응 방법 조사', '기후변화 대응 실천과 홍보'],
         activity: {
@@ -1379,7 +1379,7 @@ export const grade4 = [
           options: ['사용하지 않는 방의 불을 계속 켜고 그늘을 없애요.', '필요 없는 조명을 끄고, 더운 날 주민이 쉴 그늘을 안내해요.', '오늘 온도만 적고 다음 행동은 정하지 않아요.'],
           correct: 1,
         },
-        guide: '에너지 절약 같은 배출 감소와 폭염·침수에 대비하는 대응을 구별하고, 지금 할 수 있는 행동으로 구체화한다.',
+        guide: '전기 절약은 온실기체를 줄이는 데, 그늘막은 더위에 대비하는 데 도움이 된다. 우리 마을에서 할 수 있는 일을 구체적으로 설명한다.',
         reward: 'notebook',
       },
     ],

@@ -309,7 +309,7 @@ function pondKit({bench,node,root,action}){
   for(let j=0;j<4;j++)cylinder(inlet,-.13,.103+j*.021,0,.043,.008,ink);
   soft(probe,0,.318,0,.163,.182,.076,teal,.021);
   const display=lcd(bench,probe,0,.339,.043,.124,.057,0);
-  lettering(bench,probe,0,.272,.043,.083,.035,'pH',0,'#ffffff');
+  lettering(bench,probe,0,.272,.043,.083,.035,'물의 성질',0,'#ffffff');
   cylinder(probe,0,.138,0,.023,.213,graphite);
   collar(probe,.024,.061,steel,.005);
   glass(sphere(probe,.023,0,.026,0,0xb9e2fc),.46);
@@ -333,7 +333,7 @@ function pondKit({bench,node,root,action}){
     wheel.rotation.y=a.inletActive?0:Math.PI/2;
     wheel.material.color.setHex(a.inletActive?0x3ad29d:orange);
     chip.visible=a.doseLake<0;
-    display(a.reading?.ready?a.reading.pH.toFixed(2):'—');
+    display(a.reading?.ready?s.lakeObservation(a.reading.pH,true):'—');
   };
 }
 const brass=0xb38b42;

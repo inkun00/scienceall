@@ -1,3 +1,4 @@
+import { placeHand, planarGrip } from './surfaceGrip.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 import { elapsedSeconds, formatDays } from './frameTime.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 1 Unit 3 (`g3-1-plants`, 식물의 생활).
@@ -223,8 +224,7 @@ async function createBotanyRoom(canvas, envelope, camOptions = {}) {
     for (const [k, node] of Object.entries(handPoses)) {
       if (node) node.visible = k === pose;
     }
-    handRoot.position.set(spec.x, spec.y, spec.z);
-    handRoot.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+    placeHand(canvas, handRoot, spec);
   }
 
   const owned = [bench, wall, handRoot];
@@ -517,7 +517,8 @@ export async function mountLeaves3D(canvas, { initialValue = {}, onChange, onHin
       entry.body.setGravityScale(0, true);
       const liftY = picked.part === 'magnifier' ? 0.38 : 0.44;
       const pos = entry.body.translation();
-      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? picked.point;
+      dragPlane.constant = -picked.point.y;
+      const hit=picked.point;
       held = { id: picked.part, target: new THREE.Vector3(pos.x, liftY, pos.z),
         dx: pos.x-hit.x, dz: pos.z-hit.z, clearance:new THREE.Vector3(pos.x,liftY,pos.z),
         lifting:picked.part==='magnifier' };
@@ -792,8 +793,8 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
       if (picked.part === 'blower') {
         blowerBody.setGravityScale(0, true);
         const pos = blowerBody.translation();
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.607);
-        heldBlower = { target: new THREE.Vector3(pos.x, 1.09, pos.z), plane };
+        const plane = new THREE.Plane(new THREE.Vector3(0,1,0),-picked.point.y);
+        heldBlower = {target:new THREE.Vector3(pos.x,1.09,pos.z),plane,offset:planarGrip(picked.point,pos)};
         clearSample();
         onHint?.('두 줄기에 비슷한 세기로 바람이 닿는 자리를 찾아 보세요.');
         return { cursor: 'grab' };
@@ -806,7 +807,7 @@ export async function mountField3D(canvas, { initialValue = {}, onChange, onHint
     onItemMove(mode, ray) {
       if (!heldBlower) return 'idle';
       const hit = ray.ray.intersectPlane(heldBlower.plane, new THREE.Vector3());
-      if (hit) heldBlower.target.set(clamp(hit.x,-2,2), 1.09, clamp(hit.z,-1,1));
+      if (hit) heldBlower.target.set(clamp(hit.x+heldBlower.offset.x,-2,2),1.09,clamp(hit.z+heldBlower.offset.z,-1,1));
       return 'grab';
     },
     onItemUp(mode) {
@@ -1127,8 +1128,8 @@ export async function mountPond3D(canvas, { initialValue = {}, onChange, onHint,
       entry.inPond = false;
       entry.anchor = null;
       entry.body.setGravityScale(0, true);
-      const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -pos.z);
-      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+      const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-picked.point.z);
+      const hit=picked.point;
       held = {
         id: picked.part, plane, dx: pos.x - hit.x, dy: pos.y - hit.y,
         x: pos.x, y: pos.y, z: pos.z, transferred: false,
@@ -1431,8 +1432,8 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
       const body = pot.body;
       const pos = body.translation();
       lastPublished='';
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DESERT_SCALE_TOP);
-      held = { pot, plane, x: pos.x, z: pos.z };
+      const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-picked.point.y);
+      held={pot,plane,x:pos.x,z:pos.z,offset:planarGrip(picked.point,pos)};
       body.setGravityScale(0, true);
       onHint?.(`${pot.label} 화분을 들었어요. 저울 가운데로 옮겨 놓으세요.`);
       return { cursor: 'grab' };
@@ -1441,6 +1442,7 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
       if (!held) return 'grab';
       const hit = ray.ray.intersectPlane(held.plane, new THREE.Vector3());
       if (hit) {
+        hit.add(held.offset);
         held.x = clamp(hit.x, -2.12, 2.11);
         held.z = clamp(hit.z, -1.10, 1.13);
       }

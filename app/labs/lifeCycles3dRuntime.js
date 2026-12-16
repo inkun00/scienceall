@@ -1,3 +1,4 @@
+import { placeHand, planarGrip } from './surfaceGrip.js';
 import { dress } from './wildlife.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
@@ -166,8 +167,7 @@ async function createObservatoryRoom(canvas, envelope, camOptions = {}) {
     for (const [k, node] of Object.entries(handPoses)) {
       if (node) node.visible = k === pose;
     }
-    handRoot.position.set(spec.x, spec.y, spec.z);
-    handRoot.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+    placeHand(canvas, handRoot, spec);
   }
 
   const panels=[];
@@ -461,8 +461,14 @@ async function setup(canvas, options, name, height, tilt) {
           hint(before || parts[part].tip);
         };
       },
-      onItemDown({part}) {
+      onItemDown({part,point}) {
         active=parts[part];
+        // The experiment's hit test uses the lens centre or the pour tip.
+        const origin=get(part).getWorldPosition(V(0,0,0));
+        if(active.tipOffset)origin.add(active.tipOffset);
+        if(part==='ShadeHood')origin.y+=.88;
+        active.offset=planarGrip(point,origin,active.z==null?'y':'z');
+        active.depth=active.z==null?point.y:point.z;
         active.start?.();
         halo.visible=false;
         return {cursor:'grab'};
@@ -470,8 +476,10 @@ async function setup(canvas, options, name, height, tilt) {
       onItemMove(_, {ray}) {
         if (!active) return;
         const {y,z}=active;
-        const plane=z==null ? new THREE.Plane(V(0,1,0),-y):new THREE.Plane(V(0,0,1),-z);
+        const plane=new THREE.Plane(z==null?V(0,1,0):V(0,0,1),-active.depth);
         if(!ray.intersectPlane(plane,aim)){halo.visible=false;return;}
+        aim.add(active.offset);
+        if(z==null)aim.y=y;else aim.z=z;
         aim.clamp(V(-2,-.3,-1.4),V(2,2.2,1.5));
         const valid=active.hit(aim);
         halo.position.copy(aim);
@@ -1095,7 +1103,7 @@ async function wetBench(canvas,options,seeds) {
     return idx===-1 ? -1 : owners.indexOf(idx);
   }
   parts[vessel] = {
-    tip:needWater,y:bedHeight,
+      tip:needWater,y:bedHeight,tipOffset:tip,
     hit(p){
       const i=wetTarget(p);
       return !flight && i>=0 && !(placed[i]&&blocked(i)) && doses[i]<2 ? i:-1;

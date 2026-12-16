@@ -41,6 +41,10 @@ export function useCardPlacement(onPlace) {
       g.ghost.style.maxWidth = `${r.width}px`;
       surface.current.append(g.ghost);
       const p = coords(g.x, g.y);
+      // Keep the same fraction of the card under the pointer even when the
+      // label wraps differently on the smaller floating copy.
+      const fx=(g.x-r.left)/r.width,fy=(g.y-r.top)/r.height;
+      g.ghost.style.transform=`translate(${-100*fx}%, ${-100*fy}%)`;
       g.ghost.style.left = `${p.x / 4}%`;
       g.ghost.style.top = `${p.y / 2}%`;
       createWorkbench([{ id: 'card', ...p, w: 4, h: 4 }]).then((engine) => {

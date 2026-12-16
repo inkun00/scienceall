@@ -1,3 +1,5 @@
+import { wheelStroke, driveStroke, strokeBlocked, impactPoint, startsInContact, supportStrip, stripHalfHeight } from '../physics/toolStroke.js';
+import { captureGrip, releaseGrip, surfacePick, placeHand, planarGrip } from './surfaceGrip.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 2 Unit 1 (`g3-2-matter`, 물체와 물질).
 // Built to full g3-1-force / g4-2-gases standard:
 // - 6-DOF Rapier 3D rigid bodies (gravity, collisions, magnetic 1/r^2 attraction, buoyancy, sliding friction)
@@ -212,11 +214,16 @@ function pullBodyToward(body, target, gain = 18, maxSpeed = 6.2) {
 }
 
 // Adjust a held object without moving the camera or shifting the grab point.
-function handAdjustment(part, target) {
+function handAdjustment(part, target, offset) {
   let yaw=0, lift=0;
   function adjust(dx,dy) {
     if(!part())return false;
     yaw+=dx*.012;
+    if (dx && offset) {
+      target.sub(offset);
+      offset.applyAxisAngle(new THREE.Vector3(0,1,0),dx*.012);
+      target.add(offset);
+    }
     const delta=clamp(lift-dy*.003,-.24,.42)-lift;
     lift+=delta;
     target.y=clamp(target.y+delta,.045,1.16);
@@ -381,8 +388,7 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     for (const [k, node] of Object.entries(handPoses)) {
       if (node) node.visible = k === pose;
     }
-    handRoot.position.set(spec.x, spec.y, spec.z);
-    handRoot.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+    placeHand(canvas, handRoot, spec);
   }
 
   const owned = [bench, wall, handRoot];
@@ -580,8 +586,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
   function hitTarget(){
     const hits = raycaster.intersectObjects(targets, false);
     if (!hits.length) return null;
-    const hit=handlers.chooseHit?.(hits) ?? hits[0];
-    return {part:hit.object.userData.part,point:hit.point.clone(),hit};
+    return surfacePick(hits, handlers.chooseHit?.(hits));
   }
 
   function pickAt(e) {
@@ -619,6 +624,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     lastY = e.clientY;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     if (picked) {
+      captureGrip(canvas, picked);
       restore = handlers.checkpoint?.(picked);
       const res = handlers.onItemDown?.(picked, raycaster, e);
       mode = res?.mode ?? 'item';
@@ -676,6 +682,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
   function finishPointer(e, cancelled) {
     if(adjust && e.pointerId===adjust.id) { clearAdjust(); return; }
     if (e.pointerId !== activeId) return;
+    releaseGrip(canvas);
     const wasItem = mode === 'item';
     // Clear first: releasing capture can trigger another termination event.
     activeId = null;
@@ -732,6 +739,7 @@ export function bindPointerController(canvas, cameraRig, targets, handlers) {
     globalThis.addEventListener?.('blur',cancel);
   }
   const dispose = () => {
+    releaseGrip(canvas);
     canvas.removeEventListener('keydown',hotkey);
     globalThis.removeEventListener?.('blur',cancel);
     clearAdjust();
@@ -826,6 +834,8 @@ export async function mountMaterials3D(canvas, options = {}) {
 
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   addTableBounds(world, 2.3, 1.3);
+  world.numSolverIterations=12;
+  world.maxCcdSubsteps=4;
   // Static colliders for Digital Scale & Clamp Vise
   const panCollider=world.createCollider(RAPIER.ColliderDesc.cuboid(0.31, 0.058, 0.26).setTranslation(0.68, 0.058, -0.14).setFriction(0.7));
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.16, 0.095, 0.14).setTranslation(-0.72, 0.095, -0.16).setFriction(0.7));
@@ -873,6 +883,7 @@ export async function mountMaterials3D(canvas, options = {}) {
         .setRestitution(key === 'Rubber' ? 0.55 : key === 'Glass' ? 0.22 : 0.14),
       rb,
     );
+    rb.enableCcd(true);
     specBodies[key] = rb;
   });
 
@@ -1020,6 +1031,12 @@ export async function mountMaterials3D(canvas, options = {}) {
   }
   const CLING_GAP = 0.0425; // halfH(mag=0.0225) + halfH(iron=0.018) + 0.002 clearance
   let falling=false, screwStart=null;
+  const stripColliders=SPEC_KEYS.map(key=>specBodies[key].collider(0));
+  let stroke=null, usedWheel=false;
+  function finishStroke(){
+    dragTarget.y=clamp(hamBody.translation().y,.035,1.12);
+    stroke=null;
+  }
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.32);
   const dragTarget = new THREE.Vector3();
   const dragOffset = new THREE.Vector3();
@@ -1047,7 +1064,7 @@ export async function mountMaterials3D(canvas, options = {}) {
     if (hintMsg) options.onHint?.(hintMsg);
   }
 
-  const grip=handAdjustment(()=>draggingPart,dragTarget);
+  const grip=handAdjustment(()=>draggingPart,dragTarget,dragOffset);
   function turnJaw(dx) {
     if(screwStart===null) return;
     clampTight=clamp(clampTight+dx/68,0,1);
@@ -1059,18 +1076,20 @@ export async function mountMaterials3D(canvas, options = {}) {
     hamBody.setLinvel({x:clamp(v.x,-.4,.4),y:Math.min(-.12,v.y),z:clamp(v.z,-.4,.4)},true);
   }
   function checkImpact(speed) {
-    if(!falling || speed<.18 || hammerCooldown>0) return;
+    if (!stroke && (!falling || hammerCooldown>0)) return;
+    if (stroke && (hamBody.translation().y-stroke.start)*stroke.direction<.005) return;
     for (const key of SPEC_KEYS) {
       const strip=specBodies[key].collider(0);
-      const hit=hammerHead.contactCollider(strip,.0018);
-      if(!hit || hit.normal1.y>-.45)continue;
+      const p=impactPoint(world,hammerHead,strip,stroke?.direction??-1,speed);
+      if(!p)continue;
+      if(stroke)finishStroke();
       const clamped=clampedKey===key;
       falling=false;
       if(clamped && clampTight<.92){
         emitState('나사를 오른쪽으로 끝까지 돌려 표본을 고정하세요.');
         return;
       }
-      const index=SPEC_KEYS.indexOf(key), p=hit.point2;
+      const index=SPEC_KEYS.indexOf(key);
       playMaterialTapSound(evaluateSpecimenMaterial(index).frequencyHz,index,clamped,speed);
       spawnSoundWaves(p.x,p.y,p.z,index,clamped);
       ringTimers[key]=clamped?.95:.55;
@@ -1108,6 +1127,7 @@ export async function mountMaterials3D(canvas, options = {}) {
         stableTime.clear();
         for(const [key,time] of data.stableTime)stableTime.set(key,time);
         screwStart=draggingPart=null;
+        stroke=null;usedWheel=false;
         emitState('잡기 전으로 되돌렸어요. 저울과 표본 기록을 확인하세요.');
       };
     }),
@@ -1128,7 +1148,7 @@ export async function mountMaterials3D(canvas, options = {}) {
         options.onHint?.(`표본 ${['A', 'B', 'C', 'D'][idx]}을(를) 들어 전자저울·고정 시험대에 올리거나 자석·망치로 조사해 보세요.`);
       }
     },
-    onItemDown(picked, raycaster) {
+    onItemDown(picked, raycaster, event) {
       if (picked.part==='tare') {
         tareGrams=grossGrams;
         emitState(tareGrams ? '지금 올린 질량을 빼고 표시해요. 빈 저울에서 다시 눌러 영점을 맞추세요.' : '빈 저울의 영점이 맞았어요.');
@@ -1144,6 +1164,10 @@ export async function mountMaterials3D(canvas, options = {}) {
       grip.begin(b);
       draggingPart = picked.part;
       if (picked.part === 'hammer') {
+        stroke=null;usedWheel=false;
+        options.onHint?.(event?.pointerType==='touch'
+          ? '손가락으로 망치 머리를 표본 위에 맞춘 뒤 놓아요. 두 번째 손가락을 위아래로 움직여 높이를 바꿔요.'
+          : '머리를 표본 위에 맞춰요. 휠 아래로 치고 위로 올려요. Alt와 휠로 돌리고 Shift와 휠로 높이를 조절해요.');
         falling=false;
       }
       if (picked.part.startsWith('strip:')) {
@@ -1166,7 +1190,7 @@ export async function mountMaterials3D(canvas, options = {}) {
       }
       b.wakeUp();
       const liftY = picked.part === 'hammer' ? 0.36 : picked.part === 'magnet' && ironClung ? 0.34 : 0.28;
-      dragPlane.constant = -liftY;
+      dragPlane.constant = -picked.point.y;
       const bp = b.translation();
       dragTarget.set(bp.x, liftY, bp.z);
       if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
@@ -1178,6 +1202,21 @@ export async function mountMaterials3D(canvas, options = {}) {
     },
     onItemWheel(delta,event) {
       if(screwStart!==null){turnJaw(delta*.17);return true;}
+      if(draggingPart==='hammer' && !event.shiftKey && !event.altKey) {
+        const action=wheelStroke(event);
+        if(action) {
+          if(stroke?.direction===action.direction)return true;
+          if(startsInContact(hammerHead,stripColliders,action.direction)){
+            finishStroke();
+            options.onHint?.(action.direction<0?'이미 표본에 닿아 있어요. 망치를 올린 뒤 다시 쳐요.':'위가 막혀 있어요. 망치를 내린 뒤 옮겨요.');
+            return true;
+          }
+          stroke={...action,start:hamBody.translation().y};
+          usedWheel=true;
+          falling=false;
+        }
+        return true;
+      }
       return grip.wheel(delta,event);
     },
     onItemAdjust:grip.adjust,
@@ -1188,6 +1227,7 @@ export async function mountMaterials3D(canvas, options = {}) {
         dragTarget.x = clamp(dragHitTmp.x + dragOffset.x, -1.35, 1.35);
         dragTarget.z = clamp(dragHitTmp.z + dragOffset.z, -0.58, 0.85);
         if (draggingPart === 'hammer') {
+          if(usedWheel)return;
           dragTarget.y = 0.36;
         } else if (draggingPart === 'magnet') {
           dragTarget.y = ironClung ? 0.34 : 0.26;
@@ -1242,7 +1282,13 @@ export async function mountMaterials3D(canvas, options = {}) {
           return;
         }
       }
-      if(released==='hammer') releaseHammer();
+      if(released==='hammer') {
+        // Let go from any height, including after an upstroke. A head already
+        // resting on a strip must not strike a second time on release.
+        const resting=startsInContact(hammerHead,stripColliders,-1);
+        if(!resting)releaseHammer();
+        stroke=null;
+      }
       emitState();
     },
   });
@@ -1357,9 +1403,26 @@ export async function mountMaterials3D(canvas, options = {}) {
     accum += dt;
     while (accum >= STEP) {
       applyStepForces();
-      const speed=falling?-hamBody.linvel().y:0;
-      world.step();
-      checkImpact(speed);
+      // Resolve the brief impact at 240 Hz. Keep a 60 Hz outer input and
+      // force loop so the magnet and spring responses remain unchanged.
+      const slices=stroke || falling ? 4 : 1;
+      const step=STEP/slices;
+      world.timestep=step;
+      for(let i=0;i<slices;i++){
+        if(stroke)driveStroke(hamBody,stroke,step,.035,1.12);
+        const speed=stroke?.incoming??(falling?-hamBody.linvel().y:0);
+        world.step();
+        checkImpact(speed);
+        // Keep the tabletop constraint through the rebound, including
+        // the first 60 Hz frames after the high-speed contact has ended.
+        if(slices>1 || hammerCooldown>0)for(const key of SPEC_KEYS)supportStrip(specBodies[key]);
+        if(stroke && strokeBlocked(stroke,hamBody.translation().y,step)){
+          if(stroke.direction<0)options.onHint?.(stroke.start-hamBody.translation().y<.006
+            ? '이미 닿아 있어요. 망치를 먼저 들어 올려요.'
+            : '망치 머리가 표본에 닿지 않았어요. 올린 뒤 머리를 표본 위에 맞춰요.');
+          finishStroke();
+        }
+      }
       accum -= STEP;
     }
 
@@ -1452,6 +1515,10 @@ export async function mountMaterials3D(canvas, options = {}) {
           specNodes[key].position.y += vib;
         }
       }
+      // Visual vibration is added after physics synchronization. Respect the
+      // tabletop at the lowest corner of the displayed, possibly tilted strip.
+      const strip=specNodes[key];
+      strip.position.y=Math.max(strip.position.y,stripHalfHeight(strip.quaternion));
       const speed=sb.linvel();
       const settled = key===specimen && !tareGrams && Math.hypot(speed.x,speed.y,speed.z)<.045;
       stableTime.set(key,settled?(stableTime.get(key)??0)+dt:0);
@@ -1521,6 +1588,7 @@ export async function mountMaterials3D(canvas, options = {}) {
     },
     strikeHammer() {
       if(draggingPart==='hammer'){
+        stroke=null;
         draggingPart=null;
         releaseHammer();
         room.showHand(null);
@@ -1563,6 +1631,7 @@ export async function mountMaterials3D(canvas, options = {}) {
       clampTight = 0;
       ironClung = false;
       magnetDetachCooldown = 0;
+      stroke=null;usedWheel=false;
       falling=false;
       selectedSpec='Wood';
       screwStart=null;
@@ -1899,7 +1968,7 @@ export async function mountProperties3D(canvas, options = {}) {
   const nailTip=new THREE.Vector3();
   const scratchPitch=1.08;
   const nailRotation=new THREE.Quaternion(), nailAngles=new THREE.Euler();
-  const handling=handAdjustment(()=>draggingPart,dragTarget);
+  const handling=handAdjustment(()=>draggingPart,dragTarget,dragOffset);
   let loadX=.14,loadZ=0;
   function lit(tp) {
     return Math.abs(tp.x-CLAMP_POS.x)<.17 && Math.abs(tp.y-CLAMP_POS.y)<.043 &&
@@ -1975,7 +2044,7 @@ export async function mountProperties3D(canvas, options = {}) {
       b.wakeUp();
       const bp = b.translation();
       const liftY = picked.part === 'torch' ? 0.378 : bp.x > 0.15 && bp.z < 0.22 ? 0.68 : 0.42;
-      dragPlane.constant = -liftY;
+      dragPlane.constant = -picked.point.y;
       dragTarget.set(bp.x, liftY, bp.z);
       if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
         dragOffset.set(bp.x - dragHitTmp.x, 0, bp.z - dragHitTmp.z);
@@ -2567,7 +2636,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
   const dragOffset = new THREE.Vector3();
   const dragHitTmp = new THREE.Vector3();
 
-  const blockGrip=handAdjustment(()=>dragging==='cube',dragTarget);
+  const blockGrip=handAdjustment(()=>dragging==='cube',dragTarget,dragOffset);
   function emitState(hintMsg) {
     const dWide = transferWaterDepth(water.wide, TRANSFER_CUPS[0], stoneCup === 'wide');
     const dNarrow = transferWaterDepth(water.narrow, TRANSFER_CUPS[1], stoneCup === 'narrow');
@@ -2644,6 +2713,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
         blockGrip.begin(cubeBody);
         cubeBody.wakeUp();
         const cp = cubeBody.translation();
+        dragPlaneXZ.constant=-picked.point.y;
         dragTarget.set(cp.x,liftHeight,cp.z);
         if (raycaster?.ray?.intersectPlane(dragPlaneXZ, dragHitTmp)) {
           dragOffset.set(cp.x - dragHitTmp.x, 0, cp.z - dragHitTmp.z);
@@ -2652,7 +2722,7 @@ export async function mountSolidLiquid3D(canvas, options = {}) {
         }
       } else if (dragging === 'wide' || dragging === 'narrow') {
         const cp = cupPos[dragging];
-        dragPlaneZ.constant=-cp.z;
+        dragPlaneZ.constant=-picked.point.z;
         if (raycaster?.ray?.intersectPlane(dragPlaneZ, dragHitTmp)) {
           dragOffset.set(cp.x - dragHitTmp.x, cp.y - dragHitTmp.y, 0);
         } else {
@@ -3216,6 +3286,7 @@ export async function mountAirCup3D(canvas, options = {}) {
   let targetPose = { x: 50, y: 20, angle: 0 };
   let cupZ=Number.isFinite(saved.cupZ)?clamp(saved.cupZ,-.17,.17):-.08;
   let draggingCup = false;
+  const airOffset=new THREE.Vector3();
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.08);
   const dragHit = new THREE.Vector3();
 
@@ -3264,6 +3335,9 @@ export async function mountAirCup3D(canvas, options = {}) {
       }
     },
     onItemDown(picked) {
+      dragPlane.constant=-picked.point.z;
+      const node=picked.part==='paper'?paperNode:cupNode;
+      airOffset.copy(planarGrip(picked.point,node.getWorldPosition(new THREE.Vector3()),'z'));
       if (picked.part==='paper' && (!installed || mouthFree())) {
         if(spoiled){options.onHint?.('젖은 종이예요. 새 종이를 꺼내세요.');return;}
         holdingPaper=true; throughMouth=false;
@@ -3279,6 +3353,7 @@ export async function mountAirCup3D(canvas, options = {}) {
     },
     onItemMove(raycaster,event,dx,dy) {
       if (holdingPaper && raycaster.ray.intersectPlane(dragPlane,dragHit)) {
+        dragHit.add(airOffset);
         const x=clamp(dragHit.x,-1.2,1.2), y=clamp(dragHit.y,.08,1.55);
         const p=paperNode.position, c=cupNode.position;
         if (!spoiled && Math.abs(x)<TANK_HALF_W && y-.035<TANK_WATER_Y) {
@@ -3307,6 +3382,7 @@ export async function mountAirCup3D(canvas, options = {}) {
       }
       if (!draggingCup) return;
       if (raycaster.ray.intersectPlane(dragPlane, dragHit)) {
+        dragHit.add(airOffset);
         const raw = {
           x: worldToBoardX(dragHit.x),
           y: worldToBoardY(dragHit.y),
@@ -3733,7 +3809,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
   const dragOffset = new THREE.Vector3();
   const dragHitTmp = new THREE.Vector3();
 
-  const assemble=handAdjustment(()=>draggingId && draggingId!=='box',dragTarget);
+  const assemble=handAdjustment(()=>draggingId && draggingId!=='box',dragTarget,dragOffset);
   function alignedSocket(id) {
     const bp=partBodies[id].translation(), boxPos=boxBody.translation();
     const kind=id.split(':')[0];
@@ -3824,6 +3900,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
     },
     onItemDown(picked, raycaster) {
       if(picked.part==='ramp'){
+        boxDragPlane.constant=-picked.point.z;
         rampGrab=rampDeg;
         return;
       }
@@ -3845,6 +3922,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
         draggingId = 'box';
         boxBody.wakeUp();
         const bp = boxBody.translation();
+        boxDragPlane.constant=-picked.point.z;
         dragTarget.set(bp.x, Math.max(bp.y, 0.35), RAMP_Z);
         if (raycaster?.ray?.intersectPlane(boxDragPlane, dragHitTmp)) {
           dragOffset.set(bp.x - dragHitTmp.x, bp.y - dragHitTmp.y, 0);
@@ -3858,6 +3936,7 @@ export async function mountDesignBox3D(canvas, options = {}) {
       assemble.begin(partBodies[draggingId]);
       partBodies[draggingId].wakeUp();
       const bp = partBodies[draggingId].translation();
+      dragPlane.constant=-picked.point.y;
       dragTarget.set(bp.x, .484, bp.z);
       if (raycaster?.ray?.intersectPlane(dragPlane, dragHitTmp)) {
         dragOffset.set(bp.x - dragHitTmp.x, 0, bp.z - dragHitTmp.z);

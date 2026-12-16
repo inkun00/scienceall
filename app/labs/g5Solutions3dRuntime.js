@@ -1,3 +1,4 @@
+import { captureGrip } from './surfaceGrip.js';
 import { solutionLevel, drainExcess } from '../physics/g5SolutionVolume.js';
 import { liveInstrument } from './benchTools.js';
 import { mountSolutionKit } from './g5SolutionKit.js';
@@ -744,7 +745,7 @@ async function mount(canvas,q,options={}) {
           const id=h.object.userData.part;
           return (id==='Rod' || id==='Float') && lab.inside(node(id).position)===Number(part.at(-1));
         });
-        if(hit){part=hit.object.userData.part;point=hit.point;}
+        if(hit){part=hit.object.userData.part;point=hit.point;captureGrip(canvas,{point,hit});}
       }
       if (!lab.grab(part)) return {mode:'orbit',cursor:'orbit'};
       options.onHint?.('');
@@ -862,7 +863,7 @@ async function mount(canvas,q,options={}) {
     if (state.overflow>0) lines.push(warning);
     if (q==='temperature' && state.saved.comparisonStatus==='dose' && b.sugar>0 && !state.particles.length && !state.held)
       lines.push('설탕을 더 붓고 두 수온에서 다시 관찰하세요');
-    if (state.saved.comparisonStatus==='bead') lines.push('컵을 옮긴 뒤 밀도 구슬을 관찰하세요');
+    if (state.saved.comparisonStatus==='bead') lines.push('컵을 옮긴 뒤 구슬을 관찰하세요');
     if (state.spilledGrams>.001) lines.push('쟁반에 흘린 양 '+state.spilledGrams.toFixed(1)+' g');
     if (lines.length===1) lines.push('관찰 기록 '+state.saved.entries.filter(Boolean).length+' / '+state.saved.entries.length);
     // Use the board for live readings. The lesson title is already above the canvas.

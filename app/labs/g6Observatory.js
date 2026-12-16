@@ -121,7 +121,7 @@ function solarInstrument(bench,root,action,sunMap){
   solar.add(ball);
   const panel=group(root,-1.215,.112,-.671);
   soft(panel,0,0,0,.393,.064,.444,dark);
-  lettering(bench,panel,0,.035,-.119,.303,.094,'태양시',top,'#ffe8bb');
+  lettering(bench,panel,0,.035,-.119,.303,.094,'시각',top,'#ffe8bb');
   const clock=lcd(bench,panel,0,.051,.032,.319,.11,-1.29);
   const measure=group(root,1.213,.112,-.671);
   soft(measure,0,0,0,.389,.064,.444,dark);

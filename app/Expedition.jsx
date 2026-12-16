@@ -8,20 +8,22 @@ import { dispatches } from './content/expedition.js';
 export function BaseClues({ unit, records, openQuest }) {
   const collected=unit.quests.filter(q=>records[questKey(unit,q)]?.stage==='confirmed');
   return <div className="base-clues">
-    <h3><MapPinned size={18}/> 기지 단서 {collected.length}/{unit.quests.length}</h3>
+    <h3><MapPinned size={18}/> 조사 단서 {collected.length}/{unit.quests.length}</h3>
     {collected.map(q=><button type="button" key={q.id} onClick={()=>openQuest(q)}>
       <Icon name="check" size={16}/> {clueFor(unit,q)}
     </button>)}
-    <p>{collected.length===unit.quests.length ? '기지 복원 완료 · '+baseXP+' XP 획득' : '모든 단서를 모으면 기지 복원 보상 '+baseXP+' XP'}</p>
-    <a href={'#map/'+regionFor(unit).id}>탐험 지도에서 보기 <Icon name="right" size={17}/></a>
+    <p>{collected.length===unit.quests.length ? '단원 조사 완료 · '+baseXP+' XP 획득' : '모든 단서를 모으면 단원 조사 보상 '+baseXP+' XP'}</p>
+    <a href={'#map/'+regionFor(unit).id}>사건 의뢰서 보기 <Icon name="right" size={17}/></a>
   </div>;
 }
 
 export function CaseBrief({ unit, quest, stage, ready, pending, observation }) {
+  const file = regionFor(unit);
   const clue = clueFor(unit,quest);
   const step = stage==='confirmed'?3:stage!=='question'||pending?2:ready?1:0;
   return <div className="case-brief">
     <span className="chapter-label">{unit.grade}학년 {unit.term}학기 · {unit.storyTitle}</span>
+    <a className="case-contact" href={'#map/'+file.id}>{file.client}의 의뢰 · {file.title} ›</a>
     <h1>{quest.title}</h1>
     {observation ? <p className="field-evidence"><strong>현장 수첩 · {observation.label}</strong>{observation.note}</p>
       : <p className="distress">{dispatches[unit.id].call}</p>}
@@ -45,7 +47,8 @@ export function QuestReward({ unit, quest, records, justWon, demo }) {
   const lit=count===unit.quests.length;
   const reward=questXP+(lit?baseXP:0);
   const levelUp=justWon && resolveLevel(game.xp-reward).level<game.level;
-  const next=nextMission(records,{unit:unit.id,quest:quest.id});
+  const file=regionFor(unit);
+  const next=nextMission(records,{unit:unit.id,quest:quest.id},file.bases);
   return <div className="quest-reward">
     <div className={'beacon'+(lit?' fully-lit':'')} aria-hidden="true">
       <img alt="" src={unitArtFor(unit.id)}/>
@@ -53,16 +56,16 @@ export function QuestReward({ unit, quest, records, justWon, demo }) {
         <i key={q.id} className={(records[questKey(unit,q)]?.stage==='confirmed'?'on':'')+(justWon&&q===quest?' new-light':'')}/>
       )}</span>
     </div>
-    <h2>{game.complete ? '탐험 지도 완성!' : lit ? '기지 복원 완료!' : '퀘스트 해결!'}</h2>
+    <h2>{!next ? '이 사건의 단서를 모두 찾았어요!' : lit ? '단원 조사 완료!' : '퀘스트 해결!'}</h2>
     <strong><Award size={21}/> {clueFor(unit,quest)} · 단서 {count}/{unit.quests.length}</strong>
     <p>{quest.guide}</p>
-    {lit ? <p>{unit.ending}</p> : <p>{dispatches[unit.id].reply} 남은 단서 {unit.quests.length-count}개!</p>}
+    {lit ? <p>{file.client}의 답장 · “{unit.ending}”</p> : <p>{dispatches[unit.id].reply} 남은 단서 {unit.quests.length-count}개!</p>}
     <div className="reward-xp"><Star size={17} fill="currentColor"/>
-      {demo?'체험 ':''}{justWon?'+'+reward+' XP':'이미 받은 경험치'} · {levelUp?'레벨 상승! ':''}Lv.{game.level} {game.title}
+      {demo?'체험 ':''}{justWon?'+'+reward+' XP':'이미 받은 경험치'} · {levelUp?'레벨 상승! ':''}Lv.{game.level} 과학탐정
     </div>
     {next && (lit
-      ? <a className="next-base" href={'#quest/'+questKey(next.unit,next.quest)}>다음 기지로 · {next.unit.storyTitle} <Icon name="right" size={16}/></a>
+      ? <a className="next-base" href={'#quest/'+questKey(next.unit,next.quest)}>다음 조사 · {next.unit.storyTitle} <Icon name="right" size={16}/></a>
       : <p className="next-dispatch">다음 요청 · {next.quest.title}</p>)}
-    {game.complete && <a className="next-base" href="#home">완성한 지도 보기 <Icon name="right" size={16}/></a>}
+    {!next && <a className="next-base" href={'#map/'+file.id}>{file.client}의 조사 보고 보기 <Icon name="right" size={16}/></a>}
   </div>;
 }

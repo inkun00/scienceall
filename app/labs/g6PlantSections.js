@@ -90,11 +90,11 @@ export function paintPlantSection(c,w,h,q,i,stain,yaw=0){
   if(stem)stemFace(c,stain,216);else fruitFace(c,i,216);
   c.restore();
   c.textAlign='left';c.fillStyle='#f3f7d3';c.font='700 62px sans-serif';
-  c.fillText(stem?'줄기의 가로 단면':['꽃의 씨방','덜 익은 열매','익은 열매'][i],582,116,568);
+  c.fillText(stem?'줄기의 가로 단면':['꽃의 암술','덜 익은 열매','익은 열매'][i],582,116,568);
   c.fillStyle='#aee8cc';c.font='600 43px sans-serif';
   const lines=stem?[stain?'붉은색 고리 무리  ·  물관':'물관에 색소가 닿기 전', '초록색 무리  ·  체관 쪽','가운데 밝은 부분  ·  속']:
-    i===0?['연한 알갱이  ·  밑씨','바깥 테두리  ·  씨방벽','가운데와 이어진 세 칸']:
-      [i===1?'연한 알갱이  ·  자라는 씨':'노란 알갱이  ·  씨','씨를 둘러싼 열매의 벽','꽃의 씨방과 비교해 봐요'];
+    i===0?['연한 알갱이  ·  밑씨','밑씨를 감싼 부분','가운데와 이어진 세 칸']:
+      [i===1?'연한 알갱이  ·  자라는 씨':'노란 알갱이  ·  씨','씨를 둘러싼 열매의 벽','꽃의 암술과 비교해 봐요'];
   lines.forEach((line,j)=>c.fillText(line,584,219+78*j,575));
   c.restore();
 }

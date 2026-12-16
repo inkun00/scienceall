@@ -499,7 +499,7 @@ async function mount(canvas,quest,options={}) {
     if(id===dial) {
       if(dew){
         apparatus.humidity=value;
-        hint(dewPoint(24,value)<=4?'공기가 건조해요. 컵이 4 °C로 식어도 이슬점보다 높아요.':'컵 표면과 이슬점의 온도를 비교해요.');
+        hint(dewPoint(24,value)<=4?'공기가 건조해요. 습도를 더 높여 보세요.':'두 컵 바깥쪽을 살펴봐요.');
       }else{
         const changed=apparatus.angle!==value;
         apparatus.angle=value;
@@ -529,7 +529,7 @@ async function mount(canvas,quest,options={}) {
         cold:(4+20*Math.exp(-apparatus.bathAge/.47)).toFixed(1)+' °C · 습도 '+apparatus.humidity+'% · 물방울',warm:'32 °C · 바깥이 마름',
         boil:'100 °C · 기포와 수증기',dry:'32 °C · 표면에서 증발'
       })[candidate]);
-      else hint(dew&&dewPoint(24,apparatus.humidity)<=4?'습도를 높여 이슬점을 컵 온도보다 높게 맞춰요.':'주황색 끝을 맞추고 감지 표시가 뜨면 손을 떼요.');
+      else hint(dew&&dewPoint(24,apparatus.humidity)<=4?'습도를 높여 컵에 물방울이 맺히는지 살펴봐요.':'주황색 끝을 맞추고 감지 표시가 뜨면 손을 떼요.');
       return;
     }
     const p=item.mesh.position;
@@ -575,7 +575,7 @@ async function mount(canvas,quest,options={}) {
       } else if(id===dial){
         held.value=Math.round(clamp(held.initial+(target.x-start.x)*(dew?140:40),dew?10:0,dew?95:20));
         turnDial(held.value);
-        live(dew?'습도 '+held.value+'% · 이슬점 '+dewPoint(24,held.value).toFixed(1)+' °C':'경사 '+held.value+'° · 놓으면 적용해요.');
+        live(dew?'습도 '+held.value+'%':'경사 '+held.value+'° · 놓으면 적용해요.');
       } else moveHeld();
     },
     onItemWheel(delta,event){
@@ -696,7 +696,7 @@ async function mount(canvas,quest,options={}) {
       m.position.set(cold.x+r*Math.cos(a),y,cold.z+r*Math.sin(a));
     });
     if(ticks%24===0 && !held)
-      live('모형 습도 '+humidity+'% · 이슬점 '+result.dew.toFixed(1)+' °C · 왼쪽 '+temp.toFixed(1)+' °C · 오른쪽 32 °C'+
+      live('모형 습도 '+humidity+'% · 왼쪽 '+temp.toFixed(1)+' °C · 오른쪽 32 °C'+
         (result.dew<temp?(wet?' · 마르는 중':' · 맺히지 않음'):' · 물방울이 맺혀요'));
     readProbe();
   }

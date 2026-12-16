@@ -106,9 +106,8 @@ async function mount(canvas,q,options={}) {
     if(pressure&&s.Barometer>=0){
       const air=wx.air(s);
       measure='지상 '+air.ground+' hPa · 공기 '+Math.round(air.p)+' hPa · '+s.t.toFixed(1)+' °C';
-      extra='마른 공기 1 kg당 응결량 '+air.excess.toFixed(2)+' g';
+      extra='구름이 덮은 정도 '+Math.round(100*s.drops)+'%';
     }
-    if(dew&&s.Parcel>=0)measure=lines[0]+' · 이슬점 '+wx.air(s).point.toFixed(1)+' °C';
     if(sea)measure=lines[0]+' · '+(wx.flow(s)<0?'해풍':wx.flow(s)>0?'육풍':'잔잔함');
     readout(held?wx.setting(q,s,held):measure);
     options.onLiveReading?.(lines.join('\n')+(extra?'\n'+extra:'')+' · 기록 '+progress);

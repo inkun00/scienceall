@@ -1,3 +1,4 @@
+import { planarGrip } from './surfaceGrip.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -555,17 +556,21 @@ async function mount(canvas, q, options) {
 
   // Align the pointer with the receiving surface (rim, tray or waterline).
   // The object may be held considerably higher, especially the survey drone.
+  let gripOffset;
   function aim(ray) {
     const {id}=held;
     const y = q==='salt'?.18 : q==='tides'?level() : id==='Scanner'?.094 :
       id.startsWith('Block')?.034 : id.startsWith('Litter')?.25 : .105;
-    plane.constant=-y;
+    plane.constant=-gripOffset.height;
     if(!ray.ray.intersectPlane(plane,pointer)) return;
+    pointer.add(gripOffset.delta);
+    pointer.y=y;
     for(const [key,x,z] of sites) {
       let height = key.startsWith('Cup')?.5 : key==='Cliff'?.52 : null;
       if(height===null || id.startsWith('DishSet')) continue;
       plane.constant=-height;
       const p=ray.ray.intersectPlane(plane,new THREE.Vector3());
+      if(p)p.add(gripOffset.delta);
       if(p && Math.hypot(p.x-x,p.z-z)<.27) {
         pointer.copy(p);
         break;
@@ -617,7 +622,7 @@ async function mount(canvas, q, options) {
       ...samples.map(k=>[waterNames[k]+' 비커',[sideX(k),.344,-.27],.46,1.44,k==='Salt'?.62:-.62,()=>{
         const id=samples.find(name=>s.containers['Egg'+name]===k);
         const y=id?items.get('Egg'+id).group.position.y:null;
-        return '밀도 '+density(k)/1000+' g/mL · '+(!id?'달걀 넣기 전':y<.125?'바닥':y>waterLevel(k)-.098?'수면 부근':'물속');
+        return '달걀 위치 · '+(!id?'달걀 넣기 전':y<.125?'바닥':y>waterLevel(k)-.098?'수면 부근':'물속');
       }])],
     tides:[['수위 눈금',itemCenter('Gauge',.432),.493,1.495,-.049,dialReading],['24시간 시계',[1.125,.70,-.81],.29,1.53],
       ['배',itemCenter('Boat',.08),.41,1.136,.62,()=>items.get('Boat').grounded?'계단에 닿음':dialReading()]],
@@ -699,6 +704,7 @@ async function mount(canvas, q, options) {
       previousPose={position:item.group.position.clone(),angle:item.group.rotation.y};
       held.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
       target.copy(held.group.position);
+      gripOffset={height:picked.point.y,delta:planarGrip(picked.point,target)};
       target.y=Math.max(target.y+.12,.24);
       if(held.id==='Drone'||held.id.startsWith('Pin')) target.y=.79;
       if(held.id.startsWith('Litter')||held.id.startsWith('Block')) target.y=.49;

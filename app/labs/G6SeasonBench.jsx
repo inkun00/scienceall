@@ -40,7 +40,7 @@ function Horizon({p}){
   const pts=Array.from({length:97},(_,j)=>x(j*15)+','+(111-daylight(p.latitude,g.tilt,s.toward,j*15).elevation)).join(' ');
   return <figure>
     <strong>{latitudeName(p.latitude)} · 낮 {dayText(s.minutes)}</strong>
-    <svg viewBox="0 0 480 244" role="img" aria-label="태양시별 태양 고도와 지평선">
+    <svg viewBox="0 0 480 244" role="img" aria-label="시각별 태양 고도와 지평선">
       <rect x="40" y="20" width="400" height="182" rx="8" fill="#0a182e"/>
       <rect x={x(s.rise)} y="20" width={x(s.set)-x(s.rise)} height="91" fill="#674d29"/>
       <path d="M40 111H440" stroke={mist} strokeDasharray="7 4" strokeWidth="2"/>
@@ -70,7 +70,7 @@ function Thermal({p}){
         {label(which(j)+'  '+v.toFixed(2)+' °C',0,186)}
       </g>)}
     </svg>
-    <figcaption>{arm.aligned?(p.power?'가열 중':'예상 빛 무늬')+' · 면적 '+reading.area.toFixed(2)+'배 · 중심 '+reading.irradiance.toFixed(1)+' W/m²':'램프가 눈금 밖에 있어요.'}</figcaption>
+    <figcaption>{arm.aligned?(p.power?'가열 중':'예상 빛 무늬')+' · 빛이 퍼진 넓이 '+reading.area.toFixed(2)+'배':'램프가 눈금 밖에 있어요.'}</figcaption>
     <small>{p.comparable?'이번에 비춘 시간 '+p.elapsed.toFixed(2)+'초':'가열 중 조건이 바뀌어 비교에서 빠져요.'}
       {p.reference&&' · 기준 '+p.reference.elapsed.toFixed(2)+'초'}
       {p.sampleReady&&' · 전원을 끄고 기록하세요.'}</small>
@@ -99,7 +99,7 @@ function Console({controls,q}){
   const tilt=p.items?.[p.selected].tilt;
   return <section className="sky-console season-console" aria-label="태양 관측 수첩">
     {solar?<><Triangle p={p}/>
-      {slider('value','관측 태양시',p.value,480,960,1,clockLabel(p.value))}
+      {slider('value','관측 시각',p.value,480,960,1,clockLabel(p.value))}
       {slider('parameter','막대 높이',p.parameter,10,40,1,p.parameter+' cm')}
       {slider('azimuth','자의 방향',p.azimuth,0,359.9,.1,p.azimuth.toFixed(1)+'°')}
       {slider('radius','자의 길이',p.radius,5,94,.1,p.radius.toFixed(1)+' cm')}
@@ -124,7 +124,7 @@ function Console({controls,q}){
       </div>}
       {slider('tilt','축 기울기',tilt,-35,35,.5,tilt+'°')}
       {slider('latitude','관측 위도',p.latitude,-80,80,.5,latitudeName(p.latitude))}
-      {slider('minute','관측 태양시',p.minute,0,1439,1,clockLabel(p.minute))}
+      {slider('minute','관측 시각',p.minute,0,1439,1,clockLabel(p.minute))}
       <div className="sky-switch">
         <button type="button" onClick={()=>go('latitude',37.5)}>북위 37.5°로</button>
         <button type="button" onClick={()=>go('resetAxes')}>기본 기울기 복원</button>
@@ -151,7 +151,7 @@ const guides={
     '판을 눌러 비출 곳을 골라요. 램프를 끌어 각도와 거리를 바꿔요. 주황 손잡이로 거리만 조절하고 빨간 스위치를 눌러요. 각도 15~90°, 거리 1~1.4배에서 빛이 닿아요.',
     '20 °C인 판 한쪽에 2초 이상 같은 조건으로 비춘 뒤 전원을 꺼요. 다른 판을 같은 거리에서 5° 이상 다른 각도로 비춰요. 전원을 늦게 꺼도 같은 시각의 온도를 남겨요.',
     '처음과 온도가 0.05 °C 이내여야 해요. 거리가 1배보다 크면 0.04 °C 이내예요. 판을 새것으로 바꾸면 기록은 유지돼요. 실험에 다시 들어오면 전원은 꺼져요.',
-    '판 중앙에 들어오는 빛은 각도에 따른 투영과 거리 제곱에 따라 달라져요. 열이 주위로 빠져나가는 속도는 온도 차에 비례한다고 가정해요. 빛 무늬와 온도는 모형 값이고 판 내부의 열전도는 생략했어요.',
+    '빛이 퍼진 넓이와 판의 온도를 살펴요. 빛을 비추는 방향만 바꾸려면 전등과 판 사이의 거리와 가열 시간을 같게 해요. 온도는 모형에서 구한 값이에요.',
     '가까이 보기를 두 번 누르면 뒤쪽 각도기와 시계가 보여요. 주황색 바늘을 끌면 램프 거리를 유지하며 각도를 바꿔요.',
     '키보드는 1·2로 판 선택, ↑·↓로 각도 조절, P로 전원 조작이 가능해요.',
   ],

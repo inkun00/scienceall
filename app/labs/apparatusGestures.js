@@ -26,7 +26,7 @@ export function bindApparatusGestures(panel, selectedStage, zoomSurface) {
 
   function wheel(event) {
     // Chrome can report buttons=0 during a captured drag. Let the held tool receive its wheel input.
-    if (event.target.hasAttribute?.('data-strata-cup-held') || event.target.hasAttribute?.('data-apparatus-held')) return;
+    if (event.target.hasAttribute?.('data-strata-cup-held') || event.target.hasAttribute?.('data-apparatus-held') || event.target.closest?.('[data-apparatus-held]')) return;
     // Keep browser zoom and the apparatus' held-tool rotation shortcuts.
     if (pinch || event.target.closest?.('select, input, textarea') || event.buttons || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
         !event.deltaY || !event.cancelable) return;

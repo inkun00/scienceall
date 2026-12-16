@@ -42,13 +42,13 @@ function propel(position,wave,strength,speed,dt){
 }
 export function stage(s){
   if(!s.path)return '입 · 혀 위'
-  if(s.path<.09)return '혀 → 인두'
+  if(s.path<.09)return '입에서 식도로'
   if(s.path>=gastric&&s.path<mixed)return '위 · 위액과 섞기 '+Math.floor(100*mixing(s))+'%'
-  if(s.path===1)return '회장 끝 · 관찰 끝'
+  if(s.path===1)return '작은창자 끝 · 관찰 끝'
   const passing=s.portions.find(p=>p.parcel>0)
-  if(passing)return region(passing.position)+' · 포도당 → 장벽 → 혈관'
-  const where=s.path<gastric?'식도':s.path<intestine?'위 출구':region(s.portions.find(p=>p.position<1)?.position??1)
-  return where+' · '+(!s.strength?'밀기 꺼짐':s.strength<1?'약하게 밀기':where==='위 출구'?'조금씩 내보내기':'연동운동')
+  if(passing)return '작은창자에서 영양소 흡수'
+  const where=s.path<gastric?'식도':s.path<intestine?'위 출구':'작은창자'
+  return where+' · '+(!s.strength?'밀기 꺼짐':s.strength<1?'약하게 밀기':where==='위 출구'?'조금씩 내보내기':'음식물 이동')
 }
 
 function digest(s,dt){
@@ -157,17 +157,12 @@ export function reading(q,s){
   switch(q){
     case 'breathing':{
       const m=measure(s)
-      return '가슴 공간 '+f(m.capacity)+' · 폐 크기 '+f(m.volume)+'\n바깥 공기압 0 · 폐 바깥(흉막) '+f(m.pleural)+' · 폐 속(폐포) '+m.airspace.toFixed(3)+'\n'+action(q,s)+' · 흐름 크기 '+Math.abs(m.flow).toFixed(3)
+      return '가슴 안 공간 '+f(m.capacity)+' · 폐 크기 '+f(m.volume)+'\n'+action(q,s)
     }
     case 'circulation':return heart.reading(s)
-    case 'muscles':return '팔꿈치 '+elbowAngle(s).toFixed(1)+'° · '+action(q,s)+'\n당기는 힘 · 두 갈래근 '+f(s.biceps)+' / 세 갈래근 '+f(s.triceps)
+    case 'muscles':return '팔꿈치 '+elbowAngle(s).toFixed(1)+'° · '+action(q,s)+'\n당기는 힘 · 앞쪽 근육 '+f(s.biceps)+' / 뒤쪽 근육 '+f(s.triceps)
     case 'digestion':{
-      // Round the two cumulative boundaries so the three displayed
-      // intervals still sum to 18 and none can become negative.
-      const remaining=Math.round(s.starch*100),inside=Math.round((s.starch+s.glucose)*100)
-      const boundaries=[0,1,2].map(i=>Math.round(100*s.portions.reduce((n,p)=>n+p.uptake.slice(0,i).reduce((a,b)=>a+b,0),0)))
-      boundaries.push(1800-inside)
-      return '턱 벌림 '+pct(s.jaw)+' · 잘게 부순 비율 '+pct(s.broken)+'\n위에 넣는 양 · 음식 '+f(foodML)+' + 위액 '+f(juiceML(s))+' = '+f(foodML+juiceML(s))+' mL\n'+stage(s)+' · 녹말 '+f(remaining/100)+' + 장·장벽 포도당 '+f((inside-remaining)/100)+' + 혈액으로 '+f((1800-inside)/100)+' = 18칸\n혈관으로 옮긴 양 · '+['십이지장','공장','회장'].map((k,i)=>k+' '+f((boundaries[i+1]-boundaries[i])/100)).join(' · ')
+      return '턱 벌림 '+pct(s.jaw)+' · 잘게 부순 비율 '+pct(s.broken)+'\n'+stage(s)+' · 흡수된 영양소 '+pct(1-(s.starch+s.glucose)/18)
     }
     case 'excretion':return kidneys.reading(s)
   }

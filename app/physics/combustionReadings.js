@@ -176,7 +176,7 @@ const evidence=(q,i,v)=>{
     if(!bounded(q,v.pos)||sampleAt(v.pos)!==i||!within(v.seconds,probeDelay,1e6)||!integer(v.temperature,0,35))return null;
     const s=assay(i,v.temperature);
     if(v.cloudy!==s.cloudy||!['water','rh','ppm','point','mg'].every(k=>close(v[k],s[k])))return null;
-    return '수증기 '+s.water+'% · CO₂ '+s.ppm+' ppm · 이슬점 '+gfmt(s.point)+' °C · '+s.temperature+' °C에서 '+massLabel(s.mg)+' · 석회수 '+(s.cloudy?'뿌연 침전':'맑음');
+    return '물방울 '+(s.mg>0?'관찰됨':'없음')+' · 냉각판 '+s.temperature+' °C · 석회수 '+(s.cloudy?'뿌옇게 변함':'맑음');
   }
   if(q===grid){
     if(!validWeather(v)||!modules.every(id=>bounded(q,v.items?.[id])&&v.items[id].y===0)||
@@ -185,7 +185,7 @@ const evidence=(q,i,v)=>{
     if(!s.target||slots.includes('Fossil')!==(i===0)||!Array.isArray(v.slots)||v.slots.length!==2||
       !slots.every((id,j)=>id&&id===v.slots[j])||
       !['photovoltaic','turbine','coal','watts','emissions'].every(k=>close(s[k],v[k])))return null;
-    return slots.map(id=>names[id]).join(' + ')+' · '+s.wind+' m/s · '+s.light+' W/m²'+
+    return slots.map(id=>names[id]).join(' + ')+' · '+s.wind+' m/s · 햇빛 '+s.light/10+'%'+
       (slots.includes('Solar')?' · '+s.tilt+'°':'')+' · 10 Wh · CO₂ '+s.emissions.toFixed(2)+' g';
   }
   return null;

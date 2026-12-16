@@ -293,7 +293,7 @@ export function MagnetRail({ value = {}, change }) {
         '마주 보는 방향이나 자석의 위치를 바꾸어 놓아 보세요.') : '실험대에서 자석을 치웠어요.'}
       {magnetsPresent && !busy && value.outcome && Number.isFinite(value.initialMagnetDistance) &&
         ` ${centimeters(value.initialMagnetDistance)} → ${centimetersApart(...bars)}`}</p>
-    <p className="quiet-text">나침반을 옮기며 빨간 N극 방향을 살펴보세요. 자석을 치우면 지구 자기장의 방향이 보여요.
+    <p className="quiet-text">나침반을 옮기며 빨간 N극 방향을 살펴보세요. 자석을 치우면 N극은 대체로 북쪽을 가리켜요.
       <span className="visually-hidden"> 나침반에 초점을 두고 방향키로 옮길 수 있어요.</span></p>
     <output className="compass-readout">나침반 N극 {bearingText(bearing)}<small>{locationText(compass)}</small></output>
     <div className="lab-actions">

@@ -22,6 +22,7 @@ export function gestures(el,{begin,view,orbit}){
   }
   function cancel(){
     drag?.action?.cancel?.()
+    el.removeAttribute?.('data-apparatus-held')
     drag=null
   }
   function down(e){
@@ -33,6 +34,7 @@ export function gestures(el,{begin,view,orbit}){
     if(fingers.size>1){cancel();return}
     const pan=e.button===2||e.shiftKey
     drag={start:p,action:pan?null:begin(local(p),p),pan,moved:false}
+    if(drag.action?.wheel)el.setAttribute?.('data-apparatus-held','')
   }
   function move(e){
     const prev=fingers.get(e.pointerId)
@@ -53,13 +55,16 @@ export function gestures(el,{begin,view,orbit}){
     if(e.type==='pointerup'){
       move(e)
       drag?.action?.end?.(drag.moved,local(point(e)))
+      el.removeAttribute?.('data-apparatus-held')
       drag=null
     }else cancel()
     fingers.delete(e.pointerId)
   }
   const events={pointerdown:down,pointermove:move,pointerup:end,pointercancel:end,lostpointercapture:end,
     contextmenu:e=>e.preventDefault(),wheel:e=>{
-      e.preventDefault()
+    if(e.ctrlKey||e.metaKey)return
+    e.preventDefault()
+    if(drag?.action?.wheel){drag.action.wheel(e);return}
       if(!fingers.size)transform(Math.exp(-e.deltaY*.002),point(e))
     }}
   for(const [k,fn] of Object.entries(events))el.addEventListener(k,fn,{passive:false})

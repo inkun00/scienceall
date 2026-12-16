@@ -5,7 +5,6 @@ import { Icon } from './icons.jsx';
 import { Workbench } from './labs/Workbench.jsx';
 import { clearChangedWeight, mountedGasWeights, moveGasWeight } from './physics/cylinder-weights.js';
 import { SceneRetry } from './labs/SceneRetry.jsx';
-import { GasParticleViewer } from './labs/GasParticleViewer.jsx';
 import { useCylinderMotion } from './labs/useCylinderMotion.js';
 import { GasThermalHistory } from './labs/GasThermalHistory.jsx';
 import './labs/gas-heater.css';
@@ -121,7 +120,6 @@ function GasExperiment({ value, change, mode, toolIds = [], free = false, practi
         {allowTemp && ' 가열판은 알루미늄 ' + cylinderApparatus.plateGrams + ' g, 최대 ' + cylinderApparatus.maximumWatts + ' W로 설정했어요. 가열판의 열이 실린더의 금속 바닥(' + cylinderApparatus.baseGrams + ' g)과 유리벽(' + cylinderApparatus.glassGrams + ' g)을 거쳐 공기로 전달돼요.'}
         {' '}실제 교구의 마찰이나 재질에 따라 움직이거나 데워지는 시간은 달라질 수 있어요.</p>
     </details>
-    <GasParticleViewer temperatureC={trial.temp} volume={trial.volume} mode={free ? 'free' : mode} />
     {toolIds.includes('pressure') && <p className="instrument-reading"><Icon name="gauge" size={17} /> 실린더 압력계 {trial.pressure} kPa</p>}
     {toolIds.includes('thermometer') && <p className="instrument-reading"><Icon name="thermometer" size={17} /> 공기 온도계 {trial.temp} °C</p>}
     <div className="lab-actions"><button type="button" className="button primary small" disabled={!free && !stable} onClick={recordTrial}><Icon name="notebook" size={17} /> 관찰값 기록</button></div>

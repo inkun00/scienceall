@@ -258,19 +258,19 @@ test('dragging or cancelling on the contacts cannot earn evidence',async t=>{
   assert.match(lab.state.saved.entries[0],/78.9/);
 });
 
-test('parallel holder shares the bulb load only when the return lead closes it',async t=>{
+test('only the central series contacts accept a second battery',async t=>{
   const lab=await apparatus(t,'series');
   place(lab,'Cell',-.85,.32);
-  assert.match(lab.state.message,/병렬 연결 · 열린 회로/);
+  assert.equal(lab.state.parallel,false);
+  assert.deepEqual(lab.state.saved.entries,['','']);
   near(lab.state.current,0);
   place(lab,'Bridge',0,0);
   near(lab.state.voltage,1.5);
   near(lab.state.current,1.5/18);
   near(lab.state.lampPower,.125);
-  assert.match(lab.state.message,/전지당 41.7 mA/);
-  assert.deepEqual(lab.state.saved.entries,['','']);
+  assert.equal(lab.state.saved.entries[1],'');
   lab.flipCell();advance(lab);
-  assert.match(lab.state.message,/역극성 보호/);
+  assert.equal(lab.state.parallel,false);
   near(lab.state.current,1.5/18);
   place(lab,'Bridge',.85,.78);
   near(lab.state.current,0);

@@ -4,8 +4,8 @@ export const lessons = {
   mixing: ['두 용액을 섞어 BTB 색 비교하기', '피스톤을 밀어 산성 용액과 염기성 용액을 조금씩 넣으세요. 색이 바뀌면 잠시 멈춰 세 가지 색을 기록하세요.', ['노란색','초록색','파란색']],
   'daily-use': ['얼룩에 맞는 세정제', '식초 솔과 주방 세제 솔을 옮겨 물때와 기름 얼룩을 닦아요. 젖은 얼룩 위에서 솔을 여러 방향으로 문지르세요.', ['물때','기름 얼룩']],
   acidification: ['두 호수의 산성화 비교', '유입관을 한쪽 호수에 놓고 탐침으로 두 호수를 측정하세요.', ['비교 호수','산성 유입 뒤 시험 호수']],
-  'position-time': ['시간에 따른 수레 위치', '수레를 궤도 방향으로 밀면서 놓으세요. 0.25초 간격으로 위치를 기록해요.', ['출발 위치','0.25초 위치','0.50초 위치와 평균 속력']],
-  'speed-gates': ['광센서로 속력 재기', '두 문을 궤도에 떨어뜨려 놓고 바깥쪽에서 수레를 밀어 두 문을 통과시키세요.', ['센서 사이 거리','통과 시간 차','평균 속력']],
+  'position-time': ['시간에 따른 수레 위치', '수레를 궤도 방향으로 밀면서 놓으세요. 0.25초 간격으로 위치를 기록해요.', ['출발 위치','0.25초 위치','0.50초 위치와 속력']],
+  'speed-gates': ['광센서로 속력 재기', '두 문을 궤도에 떨어뜨려 놓고 바깥쪽에서 수레를 밀어 두 문을 통과시키세요.', ['센서 사이 거리','통과 시간 차','속력']],
   compare: ['두 수레의 빠르기', '두 다이얼로 속력을 정하고 출발판을 들어 올려요. 두 수레가 빠져나갈 때까지 기다려요.', ['0.5초 이동 거리','완주 시간','판정']],
   braking: ['높이와 제동 거리', '안전선을 옮겨 두 비탈에서 차를 놓으세요. 높은 받침 꼭대기에서 출발해도 원뿔을 쓰러뜨리지 않는 위치를 찾아요.', ['낮은 받침','높은 받침','안전선']],
 };
@@ -208,6 +208,19 @@ export const transition=(pH,pKa)=>1/(1+10**(pKa-pH));
 export const mixingVolumes = (a,b) => `산성 ${a} mL · 염기성 ${b} mL`;
 export const clamp = (v,lo,hi) => Math.min(hi,Math.max(lo,v));
 export const samples = [7,3.1,8.4];
+// The probe and historical evidence store quantitative readings. In class
+// compare changes in the lake and the model fish's movement.
+export function lakeObservation(ph, compact=false) {
+  if (ph >= 6.995) return compact?'처음과 비슷':'처음 물과 비슷해요';
+  if (ph <= 6.5) return compact?'산성':'산성이 뚜렷해요';
+  return compact?'조금 변함':'산성 쪽으로 조금 변했어요';
+}
+export function chemistryObservation(text) {
+  if (!text) return '';
+  return text.replace(/^pH ([\d.]+) · (?:모형 활력|활력 지수) (\d+)$/, (_,ph,activity) =>
+    lakeObservation(+ph)+' · 물고기 움직임 '+(Number(activity)===100?'처음과 비슷함':'줄어듦'))
+    .replace(/ · pH [\d.]+$/, '').replace('CO₂ 발생','기포 발생');
+}
 export function indicator(pH) {
   if (pH < 6) return {index:0, name:'노란색', color:'#f4ce35'};
   if (pH > 7.6) return {index:2, name:'파란색', color:'#287cdb'};

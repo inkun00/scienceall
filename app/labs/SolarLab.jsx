@@ -1,12 +1,11 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Orbit,MoveHorizontal,RotateCcw,Telescope,Check,ArrowLeftRight} from 'lucide-react';
-import {AU,bodies,position,diameter,lightSpeed,signalPath,innerOrbit,orbitNote,comparePair,comparisonNote} from '../physics/solarSystem.js';
+import {bodies,position,signalPath,innerOrbit,orbitNote,comparePair,comparisonNote} from '../physics/solarSystem.js';
 import {record} from '../physics/g4Term2AUnit3d.js';
 import './observatory.css';
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-const fmt=km=>Math.round(km).toLocaleString('ko-KR')+' km';
-const units=km=>km>=AU*.1?(km/AU).toFixed(2)+' AU':fmt(km);
+const features = ['스스로 빛을 내요.', '표면에 둥글게 팬 곳이 많아요.', '두꺼운 구름으로 덮여 있어요.', '푸른 바다와 흰 구름이 보여요.', '표면이 붉게 보여요.', '줄무늬와 커다란 소용돌이가 보여요.', '넓은 고리가 잘 보여요.', '청록빛을 띠어요.', '푸른빛을 띠어요.'];
 const face=(i,days)=>{
   const [x,,z]=position(bodies[i],days);
   return i?Math.atan2(-x,-z)+.72:0;
@@ -130,12 +129,9 @@ function Space({value,change,main,start,history}){
     const id=size?'Compare':b.id, text=size?comparisonNote:orbitNote(b);
     change(current=>({...current,observer:{target,other,days,mode,level,yaw:view.yaw,pitch:view.pitch},...record('planet-map',{entries:{...current?.entries,[id]:text}})}));
   }
-  const range=Math.hypot(...position(b,days));
-  const time=Math.round(range/lightSpeed);
-  const scale=display?display.span*76/display.width:0;
   return <section className="cosmos" aria-label="태양계 우주 탐사">
     <div className="cosmos-tabs">
-      {[['flight','근접 비행',Telescope],['map','궤도 지도',Orbit],['size','지름 비교',MoveHorizontal]].map(([id,label,Symbol])=>
+      {[['flight','근접 비행',Telescope],['map','궤도 지도',Orbit],['size','크기 비교',MoveHorizontal]].map(([id,label,Symbol])=>
         <button key={id} type="button" aria-pressed={mode===id} onClick={()=>modeTo(id)}><Symbol size={16}/>{label}</button>)}
       <button className="space-reset" type="button" aria-label="우주 시점 초기화" onClick={()=>{set(initial(start));run(false);emit(false);}}><RotateCcw size={16}/></button>
     </div>
@@ -154,7 +150,6 @@ function Space({value,change,main,start,history}){
           aria-label={o.name+' 확대 관찰'} onClick={()=>{select(o.index);patch({mode:'flight',level:0,yaw:face(o.index,days),pitch:.23});}}>
           <span>{o.name} 확대</span>
         </button>)}
-      <div className="space-scale">{scale>0&&units(scale)}</div>
       {(!display||error)&&<div className="space-wait" role="status">{error||'우주선을 준비하고 있어요…'}
         {error&&<button type="button" onClick={()=>{fail('');displayAs(null);retry(n=>n+1);}}>다시 열기</button>}</div>}
     </div>
@@ -162,16 +157,16 @@ function Space({value,change,main,start,history}){
       aria-pressed={target===o.index} onClick={()=>select(o.index)}>
       {o.name}{(entries[o.id]===orbitNote(o)||!!(value?.ready&&entries[o.id]))&&<Check aria-label="기록됨" size={13}/>}</button>)}</nav>
     {size?<div className="space-pair">
-      <label>왼쪽 <select value={target} onChange={e=>select(+e.target.value)}>{names}</select><b>{diameter(b)}</b></label>
+      <label>왼쪽 <select value={target} onChange={e=>select(+e.target.value)}>{names}</select></label>
       <button type="button" aria-label="비교 위치 바꾸기" onClick={()=>select(other)}><ArrowLeftRight size={16}/></button>
-      <label>오른쪽 <select value={other} onChange={e=>{const i=+e.target.value;patch({other:i,target:i===target?other:target});}}>{names}</select><b>{diameter(peer)}</b></label>
-      <strong>{b.radius>peer.radius?b.name:peer.name} 지름 ≈ {b.radius>peer.radius?peer.name:b.name}의 {Math.max(b.radius/peer.radius,peer.radius/b.radius).toFixed(2)}배</strong>
+      <label>오른쪽 <select value={other} onChange={e=>{const i=+e.target.value;patch({other:i,target:i===target?other:target});}}>{names}</select></label>
+      <strong>{b.radius>peer.radius?b.name:peer.name} 쪽이 더 커요.</strong>
     </div>:<>
       <div className="space-control">{map?<><button type="button" aria-pressed={!level} onClick={innerMap}>안쪽 궤도</button>
         <button type="button" aria-pressed={!!level} onClick={fullMap}>전체 궤도</button>
         <button type="button" onClick={()=>modeTo('flight')}>{b.name} 접근</button>
         <button type="button" aria-pressed={play} onClick={()=>{if(signal)measure(false);run(!play);}}>{play?'정지':'공전'} · 1초에 10일</button>
-        <button type="button" aria-pressed={signal} onClick={()=>measure(!signal)}>빛으로 거리 재기</button></>:
+        <button type="button" aria-pressed={signal} onClick={()=>measure(!signal)}>빛길 살펴보기</button></>:
         <label>가까이 <input type="range" aria-label="우주 비행 거리" min={0} max={1} step={.001} value={level} onChange={e=>patch({level:+e.target.value})}/> 멀리</label>}
       </div>
       {signal&&<div className="space-signal">
@@ -185,31 +180,31 @@ function Space({value,change,main,start,history}){
         <button type="button" onClick={()=>{if(view.progress>=1)patch({progress:0});emit(!sending);}}>{sending?'빛 멈추기':'빛 보내기'}</button>
         <input type="range" min="0" max="1" step=".001" aria-label="빛의 이동 비율" value={view.progress}
           onChange={e=>{emit(false);patch({progress:+e.target.value});}}/>
-        <output>{source.name} → {b.name} · {fmt(light.length)} · 빛의 이동 {Math.round(light.elapsed)} / {Math.round(light.travel)}초</output>
+        <output>{source.name} → {b.name} · {view.progress>=1?'도착':sending?'이동 중':'멈춤'}</output>
         {view.outside&&<small role="status">먼 천체는 화면 밖에 있어 안쪽 천체로 바꿨어요. ‘전체 궤도’를 누르면 {bodies[view.outside.source].name} → {bodies[view.outside.target].name}의 멈춘 지점으로 돌아가요.</small>}
-        <small>1초에 4분 · 공전을 멈춘 두 중심 사이의 직선거리예요.</small>
+        <small>두 천체를 잠시 멈추고 빛이 가는 길을 보여 줘요.</small>
       </div>}
-      <div className="space-data"><b>{b.name} · 지름 {diameter(b)}</b>
-        {target!==0&&<><span>태양에서 {b.au.toFixed(3)} AU · 궤도 긴반지름</span>
-        <span>모형 {days}일째 · 태양까지 {fmt(range)} · 빛으로 {Math.floor(time/60)}분 {time%60}초</span></>}</div>
+      <div className="space-data"><b>{b.name} · {features[target]}</b>
+        {target!==0&&<span>태양에서 가까운 순서로 {target}번째 행성이에요.</span>}
+        </div>
       <div className="orbit-ruler" aria-label="태양부터 해왕성까지 같은 간격 단위를 쓴 거리 눈금">
         {bodies.map(o=><i key={o.id} className={o===b?'selected':''} style={{left:100*o.au/bodies[8].au+'%'}}/>)}
       </div>
-      <div className="orbit-labels"><span>태양</span><span>10 AU</span><span>20 AU</span><span>해왕성</span></div>
+      <div className="orbit-labels"><span>태양</span><span>해왕성</span></div>
     </>}
     {main&&<footer>
-      <span>궤도 {count}/8 · 지름 {entries.Compare?'기록함':'0/1'}</span>
+      <span>궤도 {count}/8 · 크기 {entries.Compare?'기록함':'0/1'}</span>
       {size&&!paired?<button type="button" onClick={()=>patch({target:3,other:5})}>지구와 목성 나란히</button>:
         <button type="button" disabled={!frameReady||!!error||(size?!!entries.Compare:!target||measured)} onClick={save}>
-          {size?entries.Compare?'지름 비교 기록함':'지구·목성 지름 기록':target?b.name+(measured?' 기록함':' 거리 기록'):'행성을 골라요'}
+          {size?entries.Compare?'크기 비교 기록함':'지구·목성 크기 기록':target?b.name+(measured?' 기록함':' 관찰 기록'):'행성을 골라요'}
         </button>}
       {!size&&!entries.Compare&&<button type="button" onClick={()=>{modeTo('size');patch({target:3,other:5});}}>지구·목성 비교</button>}
     </footer>}
     <details><summary>우주 탐사 안내 · 모형과 자료</summary>
-      {main&&<p>원하는 순서로 여덟 행성의 거리를 기록하고 지구와 목성의 지름을 비교해요. 실험대 모형의 칸은 순서만 나타내요.</p>}
-      <p>1 AU는 지구와 태양 사이의 대표 거리로 약 1억 5천만 km예요. 궤도 긴반지름은 타원에서 긴 지름의 절반이에요. 아래 눈금은 이 값의 비교예요. 실제 태양까지 거리는 공전하면서 달라져요.</p>
-      <p>근접 비행은 카메라의 관찰 범위를 바꿔요. 멀어지면 행성이 한 픽셀보다 작아져요. 위에서 본 궤도 지도를 돌리면 원근에 따라 간격이 짧아 보여요. 지름은 고리를 뺀 평균값이에요.</p>
-      <p>J2000 시점에서 출발하는 고정 타원 모형으로 오늘의 위치와 달라요. 위성·상호 중력·자전은 생략했고 무늬, 조명, 고리 방향은 관찰용이에요.</p>
+      {main&&<p>각 행성의 모습과 태양에서 가까운 순서를 기록하고 지구와 목성을 나란히 놓아 크기를 비교해요.</p>}
+      <p>아래 눈금에서 태양과 가까운 행성부터 차례로 찾아보세요. 안쪽 궤도를 열면 가까운 행성을 더 쉽게 구별할 수 있어요.</p>
+      <p>가까이 가면 크게 보여요. 크기를 비교하려면 두 행성을 같은 비율로 줄여 놓은 ‘크기 비교’를 이용해요. 고리는 빼고 비교해요.</p>
+      <p>행성의 움직임을 빠르게 보여 주는 모형이에요. 오늘 밤 실제 위치와는 달라요.</p>
       <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">NASA JPL 크기</a> · <a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">궤도</a> · 표면 지도 <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)
     </details>
   </section>;
@@ -240,7 +235,7 @@ export function SolarLab({id,value,change,children}){
   }:null;
   return <>
     <button type="button" className="space-switch" onClick={()=>show(!open)}>
-      <Orbit size={17}/>{open?main?'행성 모형 실험대 열기':'실험대로 돌아가기':'우주에서 크기·거리 탐사'}
+      <Orbit size={17}/>{open?main?'행성 모형 실험대 열기':'실험대로 돌아가기':'우주에서 행성 관찰'}
     </button>
     {open&&<Space history={history} value={value} change={change} main={main} start={id.endsWith('/polaris-route')?2:3}/>}
     {main?(open?null:React.cloneElement(children,tray)):<div hidden={open}>{children}</div>}

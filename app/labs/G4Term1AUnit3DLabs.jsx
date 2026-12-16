@@ -7,7 +7,7 @@ const loadRuntime=()=>import('./g4Term1AUnit3dRuntime.js');
 const showVapor=[['particles','수증기 모형 켜기·끄기']];
 const actions={
   'water-forms':showVapor, 'vapor-route':showVapor, 'collector-design':showVapor,
-  'compass-bench':[['rotate','선택한 자석 또는 나침반 돌리기'],['field','자기장 표시 전환']],
+  'compass-bench':[['rotate','선택한 자석 또는 나침반 돌리기'],['field','나침반 N극 방향 화살표 켜기·끄기']],
   'magnetic-latch':[['wind','바람 시험']],
 };
 const goals={
@@ -29,7 +29,7 @@ const extra={
   'water-forms':'수증기는 눈에 보이지 않아요. 움직이는 점은 수증기의 이동을 나타낸 모형이에요.',
   'freezing-measurement':'주황 손잡이를 왼쪽으로 밀면 냉동, 가운데는 정지, 오른쪽은 해동이에요. 용기의 무게는 뺀 모형 저울이에요. 왼쪽은 100 mL 비교용이에요.',
   'vapor-route':'주황색 탐지기 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 움직이는 점은 보이지 않는 수증기를 나타내요. 가열 시간을 줄였어요.',
-  'condensation-trail':'컵과 수조의 앞쪽 벽에 주황색 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 왼쪽 빨간 다이얼을 좌우로 끌어 습도를 조절해요. 컵이 이슬점보다 차가워지면 물방울이 맺혀요.',
+  'condensation-trail':'컵과 수조의 앞쪽 벽에 주황색 끝을 잠시 대고 감지 표시가 뜨면 놓아요. 왼쪽 빨간 다이얼을 좌우로 끌어 습도를 조절해요. 차가운 컵 표면에 물방울이 맺히는지 살펴봐요.',
   'collector-design':'오른쪽 빨간 다이얼을 좌우로 끌어 기울기를 바꿔요. 6초 뒤 뚜껑을 다시 앞쪽에 놓고 다른 뚜껑으로 시험해요. 새 시험에는 물을 다시 채워요. 물방울은 확대했고 푸른 점은 수증기 모형이에요.',
 };
 function GripBar({controls,grip,initial}) {

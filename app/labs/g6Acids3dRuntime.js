@@ -440,8 +440,8 @@ export async function createAcidsApparatus(q, options={}) {
       else supported[i]+=s.apparentLoad(state.chalk[j].grams,fraction,false);
     }
     state.masses=[150+supported[0]+state.dissolved-state.escapedCO2,150+supported[1]];
-    state.message=(state.capped?'풍선에 모인 CO₂ '+state.retainedCO2.toFixed(2):
-      '빠져나간 CO₂ '+state.escapedCO2.toFixed(2))+' g';
+    state.message=(state.capped?'풍선에 모인 기체 '+state.retainedCO2.toFixed(2):
+      '빠져나간 기체 '+state.escapedCO2.toFixed(2))+' g';
     if (state.submerged.every(i=>i<0) && state.chalk.some(c=>c.grams>0))
       state.message+=state.capped?' · 덮개를 열어야 조각을 넣을 수 있어요.':' · 조각을 용액에 담그세요';
     if (!state.saved.entries[1] && state.submerged.some((i,j)=>i===1 && state.acidSeconds[j]>0))
@@ -610,7 +610,7 @@ export async function createAcidsApparatus(q, options={}) {
         const activity=s.clamp((response.ph-4)/3,0,1);
         state.reading={lake:i,pH:response.ph,activity,ready};
         const reading='pH '+response.ph.toFixed(2)+' · 모형 활력 '+Math.round(activity*100);
-        state.message=(i?'오른쪽':'왼쪽')+' · '+(ready?reading:'전극 안정 중');
+        state.message=(i?'오른쪽':'왼쪽')+' · '+(ready?s.chemistryObservation(reading):'탐침을 잠깐 그대로 두세요');
         if(ready&&state.exposure[i]===0){
           readings[i]=reading;log(0,reading);
         }else if(ready&&state.exposure[i]>=1&&response.ph<6.5&&result.pH<6.5&&
@@ -626,7 +626,7 @@ export async function createAcidsApparatus(q, options={}) {
       }
     }
     if (!state.reading) state.message=state.inletActive && state.inletLake<0 ?
-      '산성수가 실험판에 흘렀어요' : '탐침을 호수에 담가 pH를 측정하세요';
+      '산성수가 실험판에 흘렀어요' : '탐침으로 호수 물의 성질을 확인하세요';
   }
   const chemistry={indicator:indicatorStep,carbonate:carbonateStep,mixing:mixingStep,
     'daily-use':dailyStep,acidification:lakeStep}[q];
@@ -984,18 +984,18 @@ async function mount(canvas,q,options={}) {
       case 'carbonate':
         return ['식초 '+a.masses[0].toFixed(2)+' g · 물 '+a.masses[1].toFixed(2)+' g',
           a.handForce.some(Boolean)?'누르는 힘 포함 · 모형 '+Math.max(...a.handForce).toFixed(3)+' N':
-          '모인 CO₂ '+a.retainedCO2.toFixed(2)+' g · 유출 '+a.escapedCO2.toFixed(2)+' g'];
+          '모인 기체 '+a.retainedCO2.toFixed(2)+' g · 유출 '+a.escapedCO2.toFixed(2)+' g'];
       case 'mixing':{
         const total=s.usedVolume(...a.arrived);
         const level='비커 '+total.cup+' / 40 mL';
         return ['산성 '+a.acidMl+' mL · 염기성 '+a.baseMl+' mL',
-          level+(a.overflow?' · 넘친 양 '+total.spill+' mL':a.pH===null?'':' · 계산 pH '+a.pH.toFixed(2)+' · '+a.temperature.toFixed(2)+' °C')];
+          level+(a.overflow?' · 넘친 양 '+total.spill+' mL':a.pH===null?'':' · '+s.indicator(a.pH).name+' · '+a.temperature.toFixed(2)+' °C')];
       }
       case 'daily-use':
         return [labels.map((l,i)=>l+' '+(a.stains[i]?Math.min(99,Math.round((1-a.stains[i])*100)):100)+'%').join(' · '),
           (a.auto?'자동':'수동')+' · 식초 '+a.brushLoad[0]+'회 · 세제 '+a.brushLoad[1]+'회'];
       default:
-        return [(a.inletActive?'유입 '+Math.round(a.rate*100)+'%':'밸브 닫힘')+' · '+(a.reading?.ready?(a.probeLake?'오른쪽':'왼쪽')+' pH '+a.reading.pH.toFixed(2):'pH —'),
+        return [(a.inletActive?'유입 '+Math.round(a.rate*100)+'%':'밸브 닫힘')+' · '+(a.reading?.ready?(a.probeLake?'오른쪽':'왼쪽')+' · '+s.lakeObservation(a.reading.pH):'탐침을 담가요'),
           '유입량 환산 · 왼쪽 '+a.exposure[0].toFixed(1)+' h · 오른쪽 '+a.exposure[1].toFixed(1)+' h'];
     }
   }
@@ -1007,7 +1007,7 @@ async function mount(canvas,q,options={}) {
     }
     if(q==='carbonate'){
       if(index===2)return '식초 · '+(a.capped?'풍선에 모인 ':'덮개 열림 · 유출 ')+
-        'CO₂ '+(a.capped?a.retainedCO2:a.escapedCO2).toFixed(2)+' g';
+        '기체 '+(a.capped?a.retainedCO2:a.escapedCO2).toFixed(2)+' g';
       return labels[index]+' · '+a.masses[index].toFixed(2)+' g · '+
         (!index&&a.bubbles.length?'기포 발생':a.submerged.includes(index)?'기포 없음':'조각 없음');
     }
@@ -1024,9 +1024,9 @@ async function mount(canvas,q,options={}) {
       return labels[index]+' · '+(left?Math.min(99,Math.round((1-left)*100)):100)+'% 제거'+(a.smear[index]?' · 번짐':'');
     }
     const side=i=>i?'오른쪽':'왼쪽';
-    if(index===2&&a.probeLake<0)return '탐침 · 물 밖 · pH —';
+    if(index===2&&a.probeLake<0)return '탐침 · 물 밖';
     const i=index===2?a.probeLake:index;
-    const reading=i!==a.probeLake?'탐침 없음':a.reading?.ready?'pH '+a.reading.pH.toFixed(2):'전극 안정 중';
+    const reading=i!==a.probeLake?'탐침 없음':a.reading?.ready?s.lakeObservation(a.reading.pH):'측정 중';
     return (index===2?'탐침 · ':'')+side(i)+' 호수 · '+reading+(a.inletLake===i?' · 유입 중':'');
   }
   let lastFrame=0,fullRateUntil=0;

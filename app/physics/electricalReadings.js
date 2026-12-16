@@ -89,6 +89,16 @@ export function evidenceText(q,i,d){
   }
   return '';
 }
+// Keep the instrument evidence for validation, including existing saves.
+export function circuitObservation(text) {
+  if (!text) return '';
+  return text.replace(/^[\d.]+ V · [\d.]+ mA · [\d.]+ W · (?:4배 전력 · 더 밝음|전지 두 개)/,'전지 두 개 · 더 밝음')
+    .replace(/^[\d.]+ V · [\d.]+ mA · [\d.]+ W · 기준 밝기/,'전지 한 개 · 기준 밝기')
+    .replace(/ · [\d.]+ mA/g,'').replace(' (0.0 V)','')
+    .replace(/ · 가변 저항 (\d+) Ω/,' · 다이얼 $1칸')
+    .replace(/ · (\d+) lm/,(_,n)=>' · 밝기 '+(1+lamps.findIndex(l=>l.lumens===+n))+'단계')
+    .replace('전류 설정','전원 설정').replace('전류 ','전원 설정 ');
+}
 export function circuitRecord(q,value){
   const current=value?.revision===circuitRevision;
   const notes=circuitLabels[q].map((_,i)=>{

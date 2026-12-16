@@ -1,7 +1,7 @@
-export const title='물과 판막'
-export const guideItems=['파란 판막을 눌러 벌리거나 닫아요. 초록 압착구를 아래로 누르고 멈추거나 되올려 보세요. 손을 떼면 천천히 복원돼요.',
-'물이 찬 관과 압착구를 정량 펌프로 단순화했어요. 손으로 누른 만큼 물이 밀려 나고, 복원될 때 열린 관에서 물을 당겨요. 양쪽 관이 열리면 수면이 높은 쪽에서 더 많이 돌아와요. 관 끝 아래 10 mL는 빨아올리지 못해요. 정지 중 사이펀과 공기 압축은 생략해요.']
-export const goal='판막을 먼저 정하고 압착구를 한 번 끝까지 눌렀다 놓으세요. 완전히 복원된 뒤 두 판막 조건을 기록하세요.'
+export const title='물과 덮개'
+export const guideItems=['파란 덮개를 눌러 벌리거나 닫아요. 초록 압착구를 아래로 누르고 멈추거나 되올려 보세요. 손을 떼면 천천히 복원돼요.',
+'펌프를 누르면 물이 관을 따라 나가요. 손을 뗐을 때 물이 되돌아오는지 두 가지 경우를 비교해요.']
+export const goal='덮개를 먼저 정하고 압착구를 한 번 끝까지 눌렀다 놓으세요. 완전히 복원된 뒤 두 덮개 조건을 기록하세요.'
 export const initial=()=>({depth:0,open:false,sent:0,drawn:0,back:0,returning:false,dirty:false,peak:0,direction:0})
 export const levels=s=>[40-s.drawn,40+s.sent-s.back]
 export function stroke(s,v,heart=false){

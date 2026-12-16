@@ -343,7 +343,7 @@ const earth={
         <circle cx={56} cy={150+dy} r="6" fill="#eb6728"/>{label(56,178,'부표')}{label(295,182,habitats[s.sample])}</>;}
   },
   mudflat:{title:'갯벌 관찰',prompt:'관찰경을 세 구역으로 옮기며 밀물과 썰물을 살펴요. 일주일 뒤 세 곳을 다시 비교해요.',
-    note:'가상의 세 구역이에요. 조석 주기 12.42시간과 예시 생물 활동 모형을 사용해요.',
+    note:'가상의 세 구역이에요. 물이 들어오고 나갈 때 갯벌 생물의 모습을 비교해요.',
     parts:{lens},trials:cases,fast:6*3600,end:7*DAY,
     read(s){const i=focus(s.parts.lens,columns,135),m=mudflat(Math.max(0,i),s.t);
       return {m,keys:s.t>=7*DAY?[i]:[],readings:[r('평균 대비 수위',m.tide,' m',2),

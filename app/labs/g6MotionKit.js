@@ -275,7 +275,7 @@ export function assembleMotionKit(bench,root,node,q,action){
     lettering(bench,line,0,.33,.335,.169,.09,'안전',0,'#fff5e4','#a73420');
     lettering(bench,line,0,.383,.32,.143,.031,'↔',top,'#a43220');
     cylinder(line,0,.026,.32,.025,.045,graphite);
-    knobs.push(dial(bench,root,-.862,.507,'Pavement','마찰 μ',action));
+    knobs.push(dial(bench,root,-.862,.507,'Pavement','길 상태',action));
   }
   const display=analyzer(bench,root,q);
   const skin=node('Detail1').userData.road;

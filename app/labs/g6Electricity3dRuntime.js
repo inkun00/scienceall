@@ -15,8 +15,6 @@ export async function createElectricityApparatus(q, options={}) {
   const physics = await createPhysicsBenchWorld({gravity:-9.81, floorY, bounds});
   const items = {}, stations = [], posts = [];
   let core;
-  const parallelPosts=[];
-  const parallelX=-.85, parallelZ=.32;
   function part(id, home, size, center, extra={}) {
     const shape = RAPIER.ColliderDesc.cuboid(size.x/2,size.y/2,size.z/2)
       .setTranslation(center.x,center.y,center.z);
@@ -46,8 +44,6 @@ export async function createElectricityApparatus(q, options={}) {
     } else {
       station(0,.15,0,.23);
       for (const x of [-.21,.21]) posts.push(physics.addStaticBox(x,.143,0,.03,.05,.08));
-      if(q==='series') for(const sign of [-1,1])
-        parallelPosts.push(physics.addStaticBox(parallelX+sign*.21,.143,parallelZ,.03,.05,.08));
       const ids = s.toolsByQuest[q];
       ids.forEach((id,i)=>{
         const cell=id==='Cell';
@@ -324,19 +320,6 @@ export async function createElectricityApparatus(q, options={}) {
         return;
       }
     }
-    if (parallelPosts.length && parallelPosts.every(cellPadTouches)) {
-      // A keyed parallel holder isolates a reversed second source.
-      const loadClosed=bridges.includes('Bridge');
-      const matched=state.polarity===1;
-      state.parallel=true;
-      const current=loadClosed?1.5/(18+state.load):0;
-      lamp(loadClosed?1.5:0,current);
-      stableKey=null;
-      state.message=(matched?'병렬 연결':'역극성 보호 · 두 번째 전지 분리')+
-        (loadClosed?' · '+state.voltage.toFixed(1)+' V · 전구 '+(1000*current).toFixed(1)+' mA · '+state.lampPower.toFixed(3)+' W':' · 열린 회로 · 전구 0 mA')+
-        (matched && loadClosed?' · 전지당 '+(1000*current/2).toFixed(1)+' mA':'');
-      return;
-    }
     if (!bridges.length) {
       state.message='접점에 닿지 않음 · 0 mA · 전구 꺼짐';
       if(items.Cell&&posts.some(post=>touches('Cell',post)))state.message='전지 받침의 아래 접점을 슬롯 중앙에 맞춰요 · 0 mA';
@@ -493,7 +476,7 @@ export async function createElectricityApparatus(q, options={}) {
     persist();
   }
   reset(options.initialValue);
-  return {physics,items,stations,posts,parallelPosts,core,step,configure,reset,persist,
+  return {physics,items,stations,posts,core,step,configure,reset,persist,
     busy:()=>!!(plugTarget||Number.isFinite(trialStart)||state.power||state.watts>0||
       Math.abs(state.temperature-24-(state.shorted?51*(state.current/3)**2:0))>.02||falling.size||dirtyAt!=null||state.held||state.adjusting||
       stableKey&&unlocked||moving(physics.world)||core&&Math.abs(state.compassAngle)>.001),

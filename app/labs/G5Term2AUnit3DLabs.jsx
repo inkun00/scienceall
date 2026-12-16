@@ -33,7 +33,7 @@ function Lab({quest,mountName,value,change}) {
   const setting={
     station:'설치한 기구의 높이',
     'dew-fog-cloud':'냉각팩의 세기와 스펀지의 수분',
-    'pressure-map':'피스톤의 팽창·압축과 스펀지의 수분',
+    'pressure-map':'손잡이의 높이와 스펀지의 물기',
     'sea-breeze':'열등의 세기'
   }[quest];
   const weatherGuide='기구를 잡고 둘째 손가락을 위아래로 밀어 '+setting+'을 조절해요. PC에서는 잡은 채 Q/E, Shift+휠이나 Shift+드래그를 써요. Esc로 취소해요.';

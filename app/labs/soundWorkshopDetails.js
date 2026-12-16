@@ -255,7 +255,7 @@ export function finishWorkshop(bench, model, node, quest) {
       box(model,.76,.085,-.39,.317,.05,.24,ink);
       lcd(model,.76,.67,-.32,.391,.223,({pulse})=>[
         'PEAK   '+(pulse?Math.ceil(pulse.force*8):0)+'/8',
-        pulse?Math.round(pulse.hz)+' Hz':'— Hz',pulse?.force??0,pulse?.hz??0]);
+        pulse?'떨림':'준비',pulse?.force??0,pulse?.hz??0]);
     }
     return { clamp, handle, sections, display };
   }

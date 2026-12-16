@@ -56,7 +56,7 @@ export function cartLab(gates = false) {
       const t = interval(state);
       return [['센서 사이 거리', meters(gap), 'm'], ['센서 사이 시간', t > 0 ? t.toFixed(3)+' 초' :
         gap === 0 ? '센서가 겹쳤어요' : Object.keys(c.crossed).length ? '한 센서만 통과' : '수레를 밀어 보세요'],
-        ['평균 속력', t > 0 ? meters(gap/t)+' m/s' : '—']];
+        ['속력', t > 0 ? meters(gap/t)+' m/s' : '—']];
     },
     output: ({ parts }) => [...ticks(62), ...(gates ? [parts.start, parts.end].map(p => beam(p.x, 34, p.x, 62, p.color)) : [])],
   };
@@ -118,7 +118,7 @@ export function rampMotion(launch, elapsed) {
 }
 
 export const brakingLab = {
-  note: '출발 받침을 놓으면 정지 상태에서 중력으로 내려와요. 바퀴의 회전과 저항을 생략하고 평지에서 3 m/s²로 감속해요.',
+  note: '출발 받침을 놓으면 차가 비탈을 내려와요. 출발 높이를 바꿔 평지에서 멈출 때까지 가는 거리를 비교해요.',
   parts: [
     { ...track('road', 68), label: '제동 시험로', x: 63, width: 58 },
     { id: 'launch', label: '출발 받침', kind: 'block', x: 17, y: 50, color: '#739f87', bounds: [8,30,32,66] },

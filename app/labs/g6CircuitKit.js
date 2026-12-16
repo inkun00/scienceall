@@ -36,22 +36,22 @@ function sample(bench,obj,id){
   piece.material.roughness=id==='Graphite'?.81:.29;
   const tone=id==='Graphite'?'#efebd7':'#192837';
   lettering(bench,obj,0,.091,0,.268,.085,toolLabels[id],top,tone);
-  lettering(bench,obj,0,.046,.076,.243,.063,id==='Copper'?'Cu · 1 Ω':id==='Graphite'?'C · 17 Ω':'PMMA',0,tone);
+  lettering(bench,obj,0,.046,.076,.243,.063,toolLabels[id],0,tone);
 }
 function currentBench(bench,root,q,parts,tool){
   const fixed=group(root,-.85,.078,-.47,'Primary');
   cell(bench,fixed,false);shadow(bench,root,.393,.204)(-.85,-.47);
   const glow=bulb(bench,root,.65,-.47);
   const dialBase=group(root,0,0,0);
-  const scale=dial(bench,dialBase,-.245,.224,-.67,'Load','Ω');
+  const scale=dial(bench,dialBase,-.245,.224,-.67,'Load','칸');
   cylinder(dialBase,-.245,.119,-.67,.148,.079,ink);
   parts.push(scale.knob);
   const gauge=ammeter(bench,root);
   const lcdValue=lcd(bench,root,.992,.239,-.843,.363,.117,-.75);
   soft(root,.992,.117,-.868,.401,.076,.163,graphite);
   block(root,.992,.175,-.875,.287,.083,.041,steel);
-  label(bench,root,.992,-.675,.414,'전류계');
-  label(bench,root,-.245,-.379,.462,'가변 저항');
+  label(bench,root,.992,-.675,.414,'전기 흐름');
+  label(bench,root,-.245,-.379,.462,'비교 다이얼');
   const path=(pts,c=graphite,r=.016)=>cable(root,pts,r,c);
   if(q===circuit)path([[-.597,.323,-.47],[-.574,.372,-.619],[-.499,.188,-.787],[-.366,.185,-.718]]);
   else path([[-1.103,.323,-.47],[-1.221,.244,-.737],[-.687,.106,-.915],[-.366,.185,-.718]],red);
@@ -82,16 +82,11 @@ function currentBench(bench,root,q,parts,tool){
     path([[.669,.196,-.365],[.529,.132,-.134],[.244,.119,0]],red);
     path([[-.597,.331,-.47],[-.502,.156,-.24],[-.432,.108,-.093],[-.24,.117,0]]);
     posts(bench,root,0,0,'Station0',q===cells?'직렬 접점':'시험 접점');
-    if(q===cells){
-      posts(bench,root,-.85,.32,'Parallel','병렬 접점');
-      path([[-1.103,.323,-.47],[-1.164,.186,-.291],[-1.075,.102,.003],[-1.06,.129,.302]],red);
-      path([[-.597,.331,-.47],[-.521,.142,-.325],[-.581,.113,-.024],[-.64,.126,.287]]);
-    }
     for(const id in tool)sample(bench,tool[id],id);
   }
   return a=>{
     scale.update(a.load/upper);gauge(a.current);glow(a.lampPower/.5);
-    lcdValue(a.current>.2?'OL':(1000*a.current).toFixed(1)+' mA');
+    lcdValue(a.shorted?'!':a.current?'ON':'OFF');
     for(const update of wires)update();
   };
 }
@@ -131,7 +126,7 @@ function coilBench(bench,root,parts,tool){
   const display=lcd(bench,root,.591,.378,-.525,.455,.141,-.729);
   block(root,.591,.207,-.577,.163,.259,.046,steel);
   soft(root,.591,.103,-.55,.411,.045,.222,ink);
-  label(bench,root,.631,-.269,.471,'전류 · 감은 수');
+  label(bench,root,.631,-.269,.471,'전원 · 감은 수');
   for(const s of [-1,1]){
     const c=s<0?red:graphite;
     cylinder(supply,s*.208,.119,-.25,.036,.09,c).rotation.x=top;
@@ -241,8 +236,7 @@ export function circuitKit(bench,q,lab){
       if(q===circuit&&Math.hypot(x-.32,tip+.15)<.178)h=.27;
       if(q===circuit&&Math.hypot(x-.98,tip+.15)<.178)h=.15;
       if(q===meter&&Math.abs(tip-.02)<.186&&Math.abs(x-.86*Math.round(x/.86))<.2)h=.12;
-      if((q===samples||q===cells)&&((Math.abs(x)<.33&&Math.abs(z)<.16)||
-        q===cells&&Math.abs(x+.85)<.27&&Math.abs(z-.32)<.13))h=.193;
+      if((q===samples||q===cells)&&Math.abs(x)<.33&&Math.abs(z)<.16)h=.193;
       landing.position.set(x,h+.009,tip);
     }
     update(a);

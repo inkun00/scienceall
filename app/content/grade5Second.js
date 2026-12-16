@@ -397,7 +397,7 @@ function cooling({ parts, state }) {
 }
 const condensationLab = {
   timeScales: [1, 10, 60],
-  note: '이슬점 18 °C인 공기를 차갑게 하는 모형이에요. 각 장소의 온도는 일정하고 공기는 주변과 열을 주고받아요.',
+  note: '18 °C까지 식으면 물방울이 맺히기 시작하는 공기를 차갑게 하는 모형이에요. 각 장소의 온도는 일정하고 공기는 주변과 열을 주고받아요.',
   initialState: () => ({ temp: 24 }),
   step(context) {
     const { site } = cooling(context);
@@ -412,7 +412,7 @@ const condensationLab = {
   ],
   read(context) {
     const m = cooling(context);
-    return [['공기 모형의 온도', m.temp, '°C'], ['현재 조건의 이슬점', 18, '°C'],
+    return [['공기 모형의 온도', m.temp, '°C'], ['물방울이 맺히기 시작하는 온도', 18, '°C'],
       ['응결 관찰', m.visible > 0 ? m.site?.label ?? '공기 중에 남아 있어요.' : '아직 물방울이 보이지 않아요.']];
   },
   output(context) {
@@ -640,7 +640,7 @@ function heatPaths({ parts, state }) {
   return { ...state, immersed, baffle: lit && flux === 0, lit, flux };
 }
 const heatPathsLab = {
-  note: '물의 대류는 바닥에서 가열하면 점차 빨라지고 가열을 멈추면 느려지는 흐름 모형이에요. 열등에서 판 중심까지의 거리와 입사각이 복사열을 결정해요.',
+  note: '물의 대류는 바닥에서 가열하면 점차 빨라지고 가열을 멈추면 느려지는 흐름 모형이에요. 열등과 판 사이의 거리와 빛을 비추는 방향을 바꿔 보세요.',
   timeScales: [1, 10],
   initialState: () => ({ warmUp: 0, phase: 0, plate: 22, center: 25 }),
   step(context) {
@@ -693,7 +693,7 @@ function insulating({ parts, time, state }) {
 const insulationLab = {
   startOnOpen: true,
   timeScales: [1, 10, 60],
-  note: '실온은 22 °C예요. 그대로 둔 컵의 냉각 시간 상수는 10분으로 가정해요. 단열 띠와 뚜껑을 쓰면 열손실이 줄어요.',
+  note: '실온은 22 °C예요. 같은 시간 동안 물이 식는 정도를 비교해요. 단열 띠와 뚜껑을 쓰면 물이 더 천천히 식어요.',
   initialState: () => ({ reference: 65, result: 65 }),
   step(context) {
     const { reference, result, rate } = insulating(context);
@@ -781,7 +781,7 @@ function renewables(parts, state) {
   return { solar, wind, incoming, powerSolar: incoming * .4 * .18, powerWind: 56 * (state.speed / 9) ** 3 };
 }
 const renewableLab = {
-  note: '햇빛은 수직으로 들어와요. 발전판 넓이는 0.4 m², 효율은 18%예요. 각도를 바꿔 보세요. 풍력은 일정한 바람에서 풍속의 세제곱에 비례하는 모형이에요.',
+  note: '햇빛은 수직으로 들어와요. 발전판의 방향을 바꿔 보세요. 풍력 발전기는 바람의 세기에 따라 만드는 전기의 양이 달라져요.',
   initialState: () => ({ speed: 0, angle: 0 }),
   step({ parts, state, dt }) {
     const target = siteAt(parts.wind)?.wind ?? 0;
@@ -973,7 +973,7 @@ const questions = {
   ],
   'heat-paths': [
     ['물통 아래를 가열하자 색 표지가 위로 올라갔어요. 무엇이 열을 함께 옮겼나요?', '움직이는 물', '물통의 글씨', '온도계의 눈금'],
-    ['햇빛을 쬔 검은 종이가 따뜻해졌어요. 공기가 거의 없는 우주에서도 태양의 에너지가 오는 방식은?', '빛을 포함한 전자기파를 통한 복사', '우주 공간의 물이 돌며 옮기는 대류', '태양과 지구가 고체 막대로 이어져 생기는 전도'],
+    ['햇빛을 쬔 검은 종이가 따뜻해졌어요. 공기가 거의 없는 우주에서도 태양의 에너지가 오는 방식은?', '빛으로 열이 이동하는 복사', '우주 공간의 물이 돌며 옮기는 대류', '태양과 지구가 고체 막대로 이어져 생기는 전도'],
     ['따뜻해진 공기가 위로 올라가고 차가운 공기가 들어오는 모습을 표현한 방식은?', '대류', '고체 전도만', '물체가 움직이지 않는 반사'],
     ['복사열을 받는 판 사이에 가림판을 놓자 판의 온도 상승이 줄었어요. 무엇이 막혔나요?', '판에 바로 도달하는 빛과 복사 에너지의 일부', '물통 속에 들어 있는 물 전체', '옆 막대의 모든 전도열'],
   ],
@@ -1023,15 +1023,14 @@ function quest(id, title, mission, concept, guide, lab, ready) {
 function unit(key, title, storyTitle, opening, ending, quests) {
   return upperUnit({
     grade: 5, term: 2, key, title, storyTitle, opening, ending,
-    source: { file: '천재교과서 정용재 외 초등 과학 5-2', pages: '공개 단원 목차' },
     quests,
   });
 }
 
 export const grade5Second = [
-  unit('mixtures', '혼합물의 분리', '모래마을 분리 공방',
-    '바닷가 조사대에서 여러 물질이 뒤섞였어요. 재료의 성질을 살펴 마을에서 필요한 물질을 다시 모아 주세요.',
-    '혼합물을 귀중한 재료로 되돌렸어요. 체, 자석, 거름종이, 증발 접시가 일을 나누어 맡았네요.', [
+  unit('mixtures', '혼합물의 분리', '회수함 속 단열 재료',
+    '회수함에 모래와 여러 재료가 섞였어요. 다시 쓸 재료를 골라낼 수 있을까요?',
+    '재료의 성질에 맞춰 분리했더니 새로 사야 할 양이 줄었어요.', [
       quest('sieve', '자갈과 모래 고르기',
         '받침에 체 하나를 올리고 위에서 시료 통을 기울이세요. 체를 흔들고 시료를 다시 담아 다른 체로 자갈과 모래가 각각 어디에 모이는지 비교해요.',
         '알갱이 크기에 맞는 체로 고체 혼합물을 분리할 수 있다.',
@@ -1058,9 +1057,9 @@ export const grade5Second = [
         '물이 덜 탁해지는 현상과 액체 속에 녹아 있는 물질이 여과층을 통과할 수 있다는 근거를 구별한다.',
         cleanWaterLab, context => filtering(context).progress >= .75),
     ]),
-  unit('weather', '날씨와 우리 생활', '바람길 마을의 날씨 방송',
-    '운동장 축제를 앞두고 날씨 방송에 빈칸이 생겼어요. 관측 도구와 기압 지도로 장소마다 다른 날씨를 알아봐요.',
-    '동네 곳곳의 날씨를 모아 축제 안내를 전했어요. 기록한 수치 덕분에 행사를 열 장소와 시간을 정할 수 있었어요.', [
+  unit('weather', '날씨와 우리 생활', '안개가 찾아온 시각',
+    '두 산장의 일기장에 같은 기온이 적혀 있어요. 안개와 바람도 같았을까요?',
+    '기온만 보고 같다고 생각했어요. 습도와 바람을 시간대별로 적어 뒀어요.', [
       quest('station', '학교 주변의 기상 요소 재기',
         '온습도계, 풍향·풍속계, 우량계를 나무 그늘, 운동장, 강가 사이로 옮겨 측정값을 비교하세요.',
         '기온, 습도, 바람, 강수량은 날씨를 나타내는 요소이며 장소와 시간에 따라 달라진다.',
@@ -1082,9 +1081,9 @@ export const grade5Second = [
         '기압과 구름의 관계를 관측값으로 표현하고, 공기 중 수증기 양도 구름 형성에 영향을 준다는 점을 설명한다.',
         pressureMapLab, ({ parts }) => Boolean(pressureReading(parts))),
     ]),
-  unit('heat', '열과 우리 생활', '산장 보온 연구소',
-    '산장에 가져갈 물이 가는 동안 너무 빨리 식어요. 온도계를 쓰고 열이 어느 곳으로 움직이는지 알아봐요.',
-    '같은 시간에 잰 온도로 보온 장치를 골랐어요. 이제 산장에 도착하기 전까지 물의 온도를 더 오래 유지할 수 있어요.', [
+  unit('heat', '열과 우리 생활', '창으로 새는 열',
+    '상자 속 온도가 한쪽만 빨리 내려가요. 열이 빠져나가는 길을 찾아 주세요.',
+    '창과 벽의 재료에 따라 열이 이동하는 정도가 달라요. 단열할 곳을 골랐어요.', [
       quest('thermometer', '세 비커의 온도 정확히 재기',
         '온도계의 끝이 물에 닿도록 세 비커에 옮겨 보세요. 눈금이 거의 멈췄을 때 값을 읽어요.',
         '물체가 따뜻하거나 차가운 정도를 온도로 나타낼 수 있으며 온도계로 측정한다.',
@@ -1102,7 +1101,7 @@ export const grade5Second = [
         conductionLab, ({ parts, state }) => Boolean(monitoredRod(parts)) && state.probe > 22.05),
       quest('heat-paths', '움직이는 물과 열등의 빛 비교하기',
         '물통 아래에 가열판을 두어 물의 흐름을 보세요. 열등 스위치를 켜서 가림판이 없을 때와 불투명 가림판이 빛을 막을 때를 비교하세요.',
-        '액체나 기체의 흐름으로 열이 이동하는 대류와 빛을 포함한 전자기파로 에너지가 전달되는 복사가 있다.',
+        '액체나 기체의 흐름으로 열이 이동하는 대류와 빛으로 열이 이동하는 복사가 있다.',
         '물의 흐름과 열등에서 판까지 빛이 지나가는 길을 근거로 대류와 복사를 구분한다.',
         heatPathsLab, ({ state }) => state.plate > 22.1 || state.warmUp > .1),
       quest('insulation', '보온 컵에 뚜껑과 단열 띠 달기',
@@ -1111,9 +1110,9 @@ export const grade5Second = [
         '두 컵의 처음 온도와 관찰 시간을 같게 하고, 단열 띠와 뚜껑을 하나씩 바꾸어 효과를 비교한다.',
         insulationLab, ({ state }) => state.result - state.reference > .1),
     ]),
-  unit('resources', '자원과 에너지', '샘터마을의 자원 사용 지도',
-    '샘터마을에 상자와 조명이 부족해요. 어떤 자원을 얼마나 쓰는지 알아보고 오래 쓰는 방법을 찾아 주세요.',
-    '발전 장치를 놓을 자리와 조명 교체 계획을 정했어요. 상자도 필요한 만큼만 새로 만들어 자원을 절약했네요.', [
+  unit('resources', '자원과 에너지', '새벽에 꺼진 등불',
+    '해가 뜰 때까지 조명을 켜려면 어떤 자원을 얼마나 아껴야 할까요?',
+    '전기를 얻는 양과 쓰는 양을 함께 셌어요. 남은 재료로 바람막이도 시험해 볼게요.', [
       quest('resource-stocks', '같은 출력으로 자원 변화 비교하기',
         '전선 끝을 연료 단자와 햇빛 단자에 번갈아 꽂으세요. 같은 시간 동안 발전한 뒤 연료와 발전량을 비교해요.',
         '석탄이나 석유처럼 보충되기까지 오랜 시간이 걸리는 자원은 쓰면서 줄며, 햇빛처럼 자연에서 다시 공급되는 에너지원도 있다.',
@@ -1132,7 +1131,7 @@ export const grade5Second = [
       quest('efficient-home', '같은 밝기의 조명 전력 비교하기',
         'LED 전구와 백열전구를 각각 다른 단자에 끼우세요. 밝기는 같은지, 같은 시간 동안 쓴 전력량은 다른지 읽어 봐요.',
         '같은 밝기를 만드는 데 전기 에너지를 덜 사용하는 장치는 에너지를 더 효율적으로 이용한다.',
-        '광속과 사용 시간을 같게 두고 전력량을 비교한 결과를 가정과 교실의 에너지 절약 방법에 적용한다.',
+        '전등의 밝기와 사용 시간을 같게 두고 전력량을 비교한 결과를 가정과 교실의 에너지 절약 방법에 적용한다.',
         lightingLab, context => lighting(context).use.every(lamp => lamp.outlet && lamp.wh > .002)),
     ]),
 ];

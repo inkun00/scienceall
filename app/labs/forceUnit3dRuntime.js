@@ -1,3 +1,4 @@
+import { placeHand, planarGrip } from './surfaceGrip.js';
 import { benchRenderer, liveInstrument, tiledWall, openHook, closeView, checkpointBodies } from './benchTools.js';
 import { panDropOffset, validNotch, panDirections, goodLift, atDock, completedRun, plankClear, rampSample, validRamp, springSample } from '../physics/forceEvidence.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
@@ -206,8 +207,7 @@ async function createStudioRoom(canvas, envelope, camOptions = {}) {
     const h = hands[spec.pose] ?? hands.grab;
     if (!h) return;
     h.visible = true;
-    h.position.set(spec.x, spec.y, spec.z);
-    h.rotation.set(spec.pitch ?? 0, spec.yaw ?? 0, spec.roll ?? 0);
+    placeHand(canvas, h, spec);
   }
 
   function resize() {
@@ -503,40 +503,40 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
       if (pans[picked.part]) {
         const loads = detectPanLoads(true);
         const origin = pans[picked.part].body.translation();
-        planeZ.constant = 0;
-        const start = ray.ray.intersectPlane(planeZ, new THREE.Vector3()) ?? picked.point;
+        planeZ.constant = -picked.point.z;
         const cargo = weightSpecs.filter(w=>loads[w.id]===picked.part).map(w=>{
           const b = weightBodies[w.id].body, p = b.translation();
           b.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased,true);
           return {b,offset:new THREE.Vector3(p.x-origin.x,p.y-origin.y,p.z-origin.z)};
         });
         held = { id:picked.part, pan:true, cargo, target:new THREE.Vector3(origin.x,origin.y,0),
-          offset:new THREE.Vector3(origin.x,origin.y,0).sub(start) };
+          offset:planarGrip(picked.point,origin,'z') };
         return {cursor:'grab'};
       }
       const wb = weightBodies[picked.part];
       if (!wb) return {};
       const pos = wb.body.translation();
-      planeZ.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), new THREE.Vector3(pos.x, pos.y, clamp(pos.z, -0.2, 0.85)));
-      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3()) ?? picked.point;
+      planeZ.constant = -picked.point.z;
       wb.body.setGravityScale(0, true);
-      held = { id: picked.part, target: new THREE.Vector3(hit.x, Math.max(0.35, hit.y + 0.12), pos.z) };
+      held = { id:picked.part, offset:planarGrip(picked.point,pos,'z'),
+        target:new THREE.Vector3(pos.x,Math.max(.35,pos.y),pos.z) };
       onHint?.(`${BALANCE_WEIGHTS[Number(picked.part)].label}를 들었어요. 접시 위나 바닥에 놓아 보세요!`);
       return { cursor: 'grab' };
     },
     onItemMove(mode, ray) {
       if (!held) return 'grab';
       // Aim toward z = 0 plane (plane of the balance pans) when lifted high, else keep natural depth
-      const targetPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-      const hit = ray.ray.intersectPlane(targetPlane, new THREE.Vector3());
+      const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
       if (hit) {
         if (held.pan) {
           held.target.copy(hit).add(held.offset);
+          held.target.z = 0; // The hook rail fixes depth, even when grabbing the front rim.
           held.target.y = clamp(held.target.y,.814,1.96);
           held.target.x = held.id==='left' ? clamp(held.target.x,-2.1,-.65) : clamp(held.target.x,.65,2.1);
           const targetAnchor = panAnchor(held.id, nearest(held.id,held.target.x));
           if (held.target.distanceTo(targetAnchor)<.23) held.target.copy(targetAnchor);
         } else {
+          hit.add(held.offset);
           const side = hit.x < 0 ? 'left' : 'right';
           const pan = mounted[side] ? panAnchor(side) : panRest(side);
           const overRim = Math.abs(hit.x-pan.x)<.41 && hit.y>pan.y-.96;
@@ -704,7 +704,10 @@ export async function mountBalance3D(canvas, { initialValue = {}, onChange, onHi
       syncMeshToBody(w.node, weightBodies[w.id].body);
     }
 
-    if (held && !held.pan) {
+    if (held?.pan) {
+      const p = pans[held.id].body.translation();
+      room.showHand({pose:'grab',x:p.x,y:p.y,z:p.z});
+    } else if (held) {
       const p = weightBodies[held.id].body.translation();
       const h = weightBodies[held.id].spec.h;
       room.showHand({ pose: 'grab', x: p.x, y: p.y + h / 2 + 0.08, z: p.z });
@@ -1043,7 +1046,9 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
           onHint?.('먼저 꾸러미를 잡아 고리에서 빼세요.');
           return {};
         }
-        held = { id: 'meter', moved: false };
+        const origin=instrument.position;
+        const offset=planarGrip(picked.point,origin,'z').applyAxisAngle(new THREE.Vector3(0,0,1),-instrument.rotation.z);
+        held = { id: 'meter', moved:false, offset, depth:picked.point.z-origin.z };
         return { cursor: 'grab' };
       }
       const pb = parcelBodies[picked.part];
@@ -1053,23 +1058,24 @@ export async function mountSpring3D(canvas, { initialValue = {}, onChange, onHin
         setHang(picked.part,false);
       }
       const p = pb.body.translation();
-      const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-      const hit = ray.ray.intersectPlane(dragPlane, new THREE.Vector3()) ?? new THREE.Vector3(p.x, p.y, 0);
       pb.body.setGravityScale(0, true);
-      held = { id: picked.part, target: new THREE.Vector3(hit.x, Math.max(0.35, hit.y), 0),
+      held = { id:picked.part, offset:planarGrip(picked.point,p,'z'),depth:picked.point.z-p.z,
+        target:new THREE.Vector3(p.x,Math.max(.35,p.y),p.z),
         lifting: p.y < .35, startX:p.x, startZ:p.z };
       onHint?.(`${PARCELS[picked.part].label}를 용수철저울 고리에 걸거나 바닥에 떨어뜨려 보세요!`);
       return { cursor: 'grab' };
     },
     onItemMove(mode, ray) {
       if (!held) return 'grab';
-      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+      const hit=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-held.depth),new THREE.Vector3());
       if (hit) {
+        const overSocket=Math.abs(hit.x-socket.x)<.19 && Math.abs(hit.y-socket.y)<.2;
+        hit.add(held.offset);
         if (held.id === 'meter') {
           held.moved = true;
           instrument.rotation.z = 0;
-          instrument.position.set(clamp(hit.x,-1.85,1.94),clamp(hit.y+.45,1.29,2.56),0);
-          if (Math.abs(hit.x-socket.x)<.33 && hit.y>1.46) instrument.position.copy(socket);
+          instrument.position.set(clamp(hit.x,-1.85,1.94),clamp(hit.y,1.29,2.56),0);
+          if (overSocket || (Math.abs(hit.x-socket.x)<.33 && Math.abs(hit.y-socket.y)<.44)) instrument.position.copy(socket);
           return 'grab';
         }
         held.target.set(clamp(hit.x, -1.6, 2.05), clamp(hit.y, 0.22, 1.95), 0);
@@ -1419,12 +1425,12 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
     },
     onCameraReset: () => onHint?.('시점을 초기화했어요.'),
     onItemDown(picked, ray) {
-      const atZ = picked.part === 'fulcrum' ? 0 : barBody.translation().z;
-      const plane = new THREE.Plane(new THREE.Vector3(0,0,1),-atZ);
-      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3()) ?? picked.point;
+      const hit=picked.point;
+      planeZ.constant=-hit.z;
       if (picked.part === 'fulcrum') {
         fulcrumBody.setGravityScale(0, true);
-        held = { part: 'fulcrum', target: new THREE.Vector3(hit.x, Math.max(0.16, hit.y), 0) };
+        const pos=fulcrumBody.translation();
+        held = {part:'fulcrum',offset:planarGrip(hit,pos,'z'),target:new THREE.Vector3(pos.x,Math.max(.16,pos.y),0)};
         onHint?.('삼각형 받침대를 뚜껑 가까이나 멀리 옮겨 놓아 보세요.');
         return { cursor: 'grab' };
       }
@@ -1432,14 +1438,14 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
       const bp = barBody.translation();
       const bq = barBody.rotation();
       const invQ = new THREE.Quaternion(bq.x, bq.y, bq.z, bq.w).invert();
-      const localGrab = new THREE.Vector3(hit.x - bp.x, hit.y - bp.y, 0).applyQuaternion(invQ);
+      const localGrab=hit.clone().sub(bp).applyQuaternion(invQ);
       const g = geometry();
       const isLeftHandle = localGrab.x < -0.35 && g.support && g.inserted && g.seated;
       if (!isLeftHandle) barBody.setGravityScale(0, true);
       held = {
         part: 'bar',
         isLeftHandle,
-        localGrabX: clamp(localGrab.x, -1.05, 1.05),
+        localGrab,localGrabX: clamp(localGrab.x, -1.05, 1.05),
         target: isLeftHandle ? hit.clone() : new THREE.Vector3(bp.x,bp.y,bp.z),
         appliedMarks: 0,
       };
@@ -1453,12 +1459,14 @@ export async function mountLever3D(canvas, { initialValue = {}, onChange, onHint
       const hit = ray.ray.intersectPlane(planeZ, new THREE.Vector3());
       if (!hit) return 'grab';
       if (held.part === 'fulcrum') {
-        held.target.set(clamp(hit.x, -2.25, 0.62), .145, 0);
+        held.target.set(clamp(hit.x+held.offset.x, -2.25, 0.62), .145, 0);
         return 'grab';
       }
       if (held.isLeftHandle) held.target.set(hit.x,clamp(hit.y,-1,1.55),0);
       else {
-        const x = hit.x-held.localGrabX;
+        const arm=held.localGrab.clone().applyQuaternion(barBody.rotation());
+        const x=hit.x-arm.x;
+        hit.y-=arm.y;
         const aligned = x>=-.38 && x<.34 && Math.abs(hit.y-.32)<.23;
         const y = aligned ? .324 : clamp(hit.y,.05,1.2);
         held.target.set(aligned ? -.18 : clamp(x,-1.55,.4), y, y<.19 ? .78 : 0);
@@ -1872,21 +1880,22 @@ export async function mountRamp3D(canvas, { initialValue = {}, onChange, onHint,
           onHint?.('수레와 판이 겹쳐요. 수레를 더 뒤로 당기거나 수레 바로 세우기로 복귀해 보세요.');
           return {};
         }
-        const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25), new THREE.Vector3()) ?? picked.point;
-        held = { part: picked.part, target: hit.clone() };
+        const pose=planks[picked.part].pose;
+        held = {part:picked.part, depth:picked.point.y,offset:planarGrip(picked.point,pose)};
         onHint?.(`${RAMP_SPECS[picked.part].label} 경사판을 잡았어요. 출입문 앞 바닥 중앙에 놓아 연결하거나 바닥 옆에 내려놓으세요!`);
         return { cursor: 'grab' };
       }
       const cp = cartBody.translation();
-      held = { part: 'cart', target: new THREE.Vector3(cp.x,cp.y,cp.z) };
+      held = { part:'cart', offset:planarGrip(picked.point,cp,'z'), depth:picked.point.z, target:new THREE.Vector3(cp.x,cp.y,cp.z) };
       onHint?.(activeSeatedRamp() ? '수레를 출입문까지 밀어 올려 보세요. 중간에 손을 놓으면 굴러 내려와요.' : '평지에서는 자유롭게 밀고 당겨요. 판을 놓을 때는 출발점으로 돌아오세요.');
       return { cursor: 'push' };
     },
     onItemMove(mode, ray) {
       if (!held) return 'grab';
       if (held.part === 'steep' || held.part === 'long') {
-        const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.25), new THREE.Vector3());
+        const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -held.depth), new THREE.Vector3());
         if (hit) {
+          hit.add(held.offset);
           const nearDock = Math.abs(hit.z) < 0.62 && hit.x > -2.3 && hit.x < 1.75;
           if (nearDock) {
             // Park the other plank neatly aside so two planks don't overlap on the dock!
@@ -1906,8 +1915,9 @@ export async function mountRamp3D(canvas, { initialValue = {}, onChange, onHint,
         return 'grab';
       }
       const cp = cartBody.translation();
-      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -cp.z), new THREE.Vector3());
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -held.depth), new THREE.Vector3());
       if (hit) {
+        hit.add(held.offset);
         held.target.set(clamp(hit.x, -4.45, 2.65), clamp(hit.y, 0.2, 1.9), clamp(cp.z, -1.2, 1.2));
         return hit.x < cp.x - 0.12 ? 'pull' : 'push';
       }

@@ -1,3 +1,4 @@
+import { captureGrip, surfacePick } from './surfaceGrip.js';
 import { benchStation } from './benchStation.js';
 import { finishMagnetKit } from './g4MagnetKit.js';
 import * as THREE from 'three';
@@ -737,8 +738,8 @@ async function mount(canvas,q,options={}) {
     onHandMode:options.onHandMode,onHover:id=>{bench.setHighlights(highlights,id);station.dirty();},
     onItemDown({part,point},ray,event) {
       if(focusHits.length){
-        const [hit]=ray.intersectObjects(focusHits,false);
-        if(hit){part=hit.object.userData.part;point=hit.point;}
+        const focus=surfacePick(ray.intersectObjects(focusHits,false));
+        if(focus){({part,point}=focus);captureGrip(canvas,focus);}
       }
       canvas.focus({preventScroll:true});
       if(part==='FanSwitch') {
@@ -867,7 +868,7 @@ async function mount(canvas,q,options={}) {
         switchDrag?node('FanSwitch').getWorldPosition(hit):meshes[drag].position;
       bench.showHand({x:grip.x+.05,y:grip.y+.12,z:grip.z+.06,pose:'grab'});
     }
-    const detail=needle!==undefined?'자침 '+bearingDegrees(bearing)+'° · 자기장 '+(arrows.visible?'표시':'숨김'):
+    const detail=needle!==undefined?'자침 '+bearingDegrees(bearing)+'° · 화살표 '+(arrows.visible?'표시':'숨김'):
       fan?(wind?'풍량 '+Math.round(100*windLevel)+'% · 75% 이상에서 잠금 시험':'빨간 다이얼을 누르거나 좌우로 끌어 보세요'):
       q==='metal-sort'?'종이 너머에서도 당길까요?':'클립이 모인 곳에 표시해요';
     const reading=drag && drag!=='Handle' && target ?
@@ -885,7 +886,7 @@ async function mount(canvas,q,options={}) {
   return {action(id) {
       if(id==='field' && arrows){
         arrows.visible=!arrows.visible;
-        app.hint(arrows.visible?'노란 화살표는 자침의 북극이 향할 방향을 나타내요.':'자기장 표시를 껐어요. 실제 바늘의 움직임을 비교해요.');
+        app.hint(arrows.visible?'노란 화살표는 자침의 북극이 향할 방향을 나타내요.':'방향 화살표를 껐어요. 실제 바늘의 움직임을 비교해요.');
       }else app.action(id);
     },setHeight:app.setHeight,cancelGrip:unbind.cancel,
     setLiftMode(enabled){

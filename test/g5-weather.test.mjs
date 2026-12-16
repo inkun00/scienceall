@@ -231,7 +231,8 @@ test('room humidity belongs to air above a cold lid, fog and rising cloud readin
     assert.equal(Math.round(a.nowRh),surface?80:100);
     assert.ok(Math.abs(w.ratio(a.p,w.saturation(a.point))-a.remaining)<1e-9);
     assert.ok(Math.abs(a.remaining+(surface?0:a.excess)-a.initial)<1e-9);
-    assert.match(w.reading(q,s).join('|'),surface?/주변 공기 22 °C/:/80% → 100% · 현재 이슬점 14.0 °C/);
+    if(!surface)assert.equal(a.point.toFixed(1),'14.0');
+    assert.match(w.reading(q,s).join('|'),surface?/주변 공기 22 °C/:/습도 80% → 100%/);
     if(q===map){
       s.down=true;run(q,s);
       const b=w.air(s);

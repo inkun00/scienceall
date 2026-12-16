@@ -30,7 +30,7 @@ function Oxygen({p}){
 function Cold({p,m}){
   const s=assay(m.i,p.temperature);
   return <figure>
-    <svg viewBox="0 0 312 110" aria-label="냉각판과 시료의 이슬점" role="img">
+    <svg viewBox="0 0 312 110" aria-label="시료를 식히면 물방울이 맺히는 온도" role="img">
       {text('냉각판 '+p.temperature+' °C',151,14,sun)}
       {[0,1].map(i=>{
         const recorded=m.i===i&&m.ready;
@@ -46,9 +46,9 @@ function Cold({p,m}){
       <path d={'M'+(59+6.82*p.temperature)+' 24v54'} stroke={sun} strokeWidth="3"/>
       {[0,10,20,30,35].map(v=><g key={v}>{text(v+'°',59+v*6.82,99)}</g>)}
     </svg>
-    <figcaption>{m.ready?'이슬점 '+gfmt(m.point)+' °C · 응결량 '+massLabel(s.mg):
+    <figcaption>{m.ready?'물방울이 맺히기 시작하는 온도 '+gfmt(m.point)+' °C · '+(s.mg>0?'물방울이 맺혀요':'아직 물방울이 없어요'):
       m.i>=0?'탐침 안정화 '+Math.round(m.seconds/probeDelay*100)+'%':'입구를 지나 감지 구멍까지 넣어요.'}
-      <br/>흰 점이 이슬점이에요. 노란 선을 왼쪽으로 옮겨 보세요.</figcaption>
+      <br/>흰 점은 물방울이 맺히기 시작하는 온도예요. 노란 선을 왼쪽으로 옮겨 보세요.</figcaption>
   </figure>;
 }
 function Power({m}){
@@ -87,13 +87,13 @@ function Optical({m}){
 const hints={
   [specimens]:['표본을 담은 접시는 이미 변화가 끝난 상태예요. 앞뒤 같은 열에서 차이를 보세요.',
     '손잡이로 돋보기를 옮기고 주황 꼭지를 위아래로 움직여요. 가까이 보기에서 렌즈, 표본, 전체 순으로 살펴볼 수 있어요.',
-    '초점 거리 80 mm인 얇은 렌즈의 정립 허상 배율을 계산해요. 실제 눈의 조절, 색 번짐, 가장자리 왜곡은 생략했어요.'],
+    '돋보기로 보면 작은 부분이 크게 보여요. 돋보기를 표본 가까이 옮기며 비교해요.'],
   [bell]:['초 받침의 고리와 유리의 아래 고리를 맞춰요. 몸통을 끌기 전에 둥근 꼭지로 높이를 124 mm 이상 올려요.',
     '틈 7.2~123 mm에서 1초 이상 켜진 불꽃, 0 mm에서 꺼진 순간과 다시 연 뒤를 비교하세요. 작은 틈에서도 꺼질 수 있어요.',
     '화면에서만 관찰해요. 이 모형은 밀폐하면 산소가 초당 1.2%p씩 줄고 15%에서 꺼져요. 틈은 36 mm까지 커질수록 공기가 더 많이 섞여요. 실제 값은 용기와 불꽃에 따라 달라요. 새 촛불의 연료는 최대 180초 분량이에요.'],
   [products]:['주황색 꼭지를 위로 끌어 125 mm 이상 올려요. 몸통을 잡아 입구로 옮기고 58~79 mm까지 내려요. 감지 구멍이 들어가면 1.2초 동안 값을 읽어요.',
     '앞쪽 작은 판은 각각 같은 기체를 따로 식힌 결과예요. 뒤쪽 병은 보관한 석회수 반응 표본이에요. 맑아도 이산화 탄소가 있을 수 있어요.',
-    '35 °C 시료 속 수증기와 이산화 탄소의 부피 비율은 예시예요. 냉각판에서 250 mL를 1기압으로 식혔을 때의 평형 응결량을 계산해요. 장치 반응 시간은 단축했고 물방울은 확대했어요.'],
+    '초가 타기 전과 후의 시료를 같은 조건에서 식혀요. 물방울이 맺히는 모습과 석회수의 변화를 비교하세요. 물방울은 보기 좋게 확대했어요.'],
   [grid]:['발전기의 받침을 원형 접점으로 옮겨요. 다른 발전기를 올리려면 먼저 빈 곳으로 옮기세요. 주황색 축을 끌면 발전판이 기울어요.',
     '접점 두 곳에 서로 다른 발전기를 두고 10 W 조명을 유지해요. 석탄 발전은 모자라는 전력을 5 W까지 보충해요.',
     '태양광은 판에 수직으로 빛이 들 때 가장 커요. 풍력은 3 m/s를 넘으면 커지고 12 m/s부터 6 W, 25 m/s 이상에서는 멈춰요. 두 발전기의 남는 전력은 제한해요.',
@@ -124,7 +124,7 @@ function Console({controls,q}){
     {q===products&&slider('temperature','냉각판 온도',p.temperature,0,35,1,p.temperature+' °C')}
     {q===grid&&<>
       {slider('wind','풍속',p.wind,0,30,1,p.wind+' m/s')}
-      {slider('light','일사량',p.light,0,1000,10,p.light+' W/m²')}
+      {slider('light','햇빛의 세기',p.light,0,1000,10,p.light/10+'%')}
       {slider('tilt','발전판 기울기',p.tilt,0,90,1,p.tilt+'°')}
     </>}
     {q!==specimens&&<div className="sky-switch">
@@ -154,7 +154,7 @@ function Lab({quest:q,mountName,value,change}){
   const logItems=labels.map((label,i)=>({label,value:entries[i]||'관찰 전'}));
   const steps=labels.map((label,i)=>[label,!!entries[i]]);
   if(mixed){
-    const condition=q===grid?'풍속·일사량과 두 구성에 공통인 발전판의 각도':'냉각판 온도';
+    const condition=q===grid?'바람과 햇빛의 세기와 두 구성에 공통인 발전판의 각도':'냉각판 온도';
     steps.push(['같은 조건',false]);logItems.push({label:'비교 조건',value:condition+'를 맞춰 다시 재요.'});
   }
   previous?.forEach((entry,i)=>logItems.push({label:'이전 기록 '+(i+1),value:entry+' · 다시 측정해요.'}));

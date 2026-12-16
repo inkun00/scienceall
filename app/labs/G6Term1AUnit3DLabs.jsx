@@ -1,6 +1,6 @@
 import React from 'react';
 import { Matter3DShell } from './MatterUnit3DLabs.jsx';
-import { lessons, record, chemistryEntry, motionEntry } from '../physics/g6Term1AUnit3d.js';
+import { lessons, record, chemistryEntry, chemistryObservation, motionEntry } from '../physics/g6Term1AUnit3d.js';
 
 const loadRuntime=()=>import('./g6Term1AUnit3dRuntime.js');
 
@@ -8,13 +8,13 @@ const chemistryTips = {
   indicator:'왼쪽 병을 누르면 지시약을 골라 1 mL를 채워요. 자동으로 두면 비커 위에서 멈출 때마다 한 방울(약 0.05 mL)씩 나와요. 오염되면 팁을 오른쪽 헹굼 물에 담그세요. 같은 지시약으로 세 용액을 비교해요.',
   carbonate:'2 g 조각이 모두 잠기면 약 18초에 반응하는 시간 모형이에요. 가운데 주황 단추로 두 비커의 풍선 덮개를 열고 닫아요. 조각을 넣은 다음 덮어야 기체가 모여요.',
   mixing:'각 주사기에는 25 mL가 들어 있어요. 검은 고무 아래는 남은 용액이고 표시창은 꺼낸 양이에요. 피스톤을 잡고 위아래로 끌거나 Q / E로 한 눈금(1 mL)씩 조절해요. 합이 40 mL를 넘으면 기록이 멈춰요. 비커 헹구기는 관찰 기록을 남겨요.',
-  'daily-use':'식초는 물때와 반응하고 주방 세제의 계면활성제는 기름을 물로 씻어 내도록 도와요. 한 번에 약 0.05 mL가 나와요. 액체가 닿으면 타일이 젖고 솔이 스친 곳부터 닦여요. 주방 세제는 염기성인 제품을 가정했어요.',
+  'daily-use':'식초는 물때와 반응하고 주방 세제는 기름을 물로 씻어 내도록 도와요. 한 번에 약 0.05 mL가 나와요. 액체가 닿으면 타일이 젖고 솔이 스친 곳부터 닦여요. 주방 세제는 염기성인 제품을 가정했어요.',
   acidification:'밸브를 누르면 흐름이 바뀌어요. 처음 유입관을 들 때 열리고, 관을 잡고 둘째 손가락을 좌우로 밀거나 방향키로 유량을 바꿔요. 유량 100%에서 1초를 1시간으로 계산해요. 석회석을 직접 넣으면 산성화가 완화돼요.',
 };
 
 function Lab({quest,mountName,value,change}) {
   const [title,lessonGuide,labels]=lessons[quest];
-  const guide=quest==='acidification' ? '두 호수 중 하나에 유입관을 놓고 탐침으로 두 호수의 pH를 비교하세요.' : lessonGuide;
+  const guide=quest==='acidification' ? '탐침을 물에 담가 처음의 물을 확인해요. 한쪽에 산성인 물이 들어오면 물의 성질과 물고기의 움직임을 비교해요.' : lessonGuide;
   const handling='바로 끌어 옮겨요. 잡고 둘째 손가락을 위아래로 밀거나 터치로 1초 누른 뒤 세로로 끌면 높이가 바뀌어요. 마우스로는 잡고 Q / E, Alt+드래그 또는 Shift+휠을 써요.';
   const motion=!chemistryTips[quest];
   const guideItems=[guide];
@@ -23,19 +23,19 @@ function Lab({quest,mountName,value,change}) {
     guideItems.push('잡은 채 Esc를 누르거나 실험대 밖에서 놓으면 잡기 직전으로 돌아가요. 기록을 두고 재출발하면 설정과 측정값을 보관해요. 처음 자리로 돌리면 측정값과 설정을 모두 지워요.');
   }
   if (quest==='indicator') guideItems.push('오래 머물수록 방울 수가 늘어요. 색은 진하기를 생략한 대표색이에요. 지시약을 바꾸면 새 표본을 써요.');
-  if (quest==='mixing') guideItems.push('되당겨도 용액이 돌아오지 않아요. 더 깊이 눌러야 나와요. 같은 농도(0.01 M)인 강산과 강염기의 모형이에요. 같은 양을 섞으면 BTB는 초록색이 돼요. pH와 온도는 계산값이에요.');
-  if (quest==='carbonate') guideItems.push('잠긴 만큼 반응해요. 조각을 들어 물에 담그면 밀어낸 물의 무게만큼, 바닥에 놓으면 조각의 무게만큼 저울에 더해져요. 바닥에 대고 더 누르면 가상 손의 추가 힘까지 저울에 반영돼요. 높이 조절로 손잡이의 스프링이 눌리는 정도를 계산하며 실제 기기에서 누르는 힘을 재지는 않아요. 용기와 덮개는 영점 처리했어요. 기체는 22 °C, 1기압에서 모두 모이거나 빠져나간다고 보아요.');
+  if (quest==='mixing') guideItems.push('피스톤을 더 깊이 누르면 용액이 나와요. 다시 당겨도 나온 용액은 돌아가지 않아요. 섞는 양을 바꿔 지시약의 색을 비교해요.');
+  if (quest==='carbonate') guideItems.push('같은 크기의 조각을 물과 식초에 각각 넣어요. 기포가 생기는지 살펴보세요. 조각을 누르면 손의 힘도 저울에 더해져요. 손을 뗀 뒤 비교해요.');
   if (quest==='carbonate') guideItems.push('다른 예도 있어요. 염기성인 묽은 수산화 나트륨 용액은 삶은 달걀흰자 속 단백질과 반응해 표면을 물러지게 해요.');
-  if (quest==='braking') guideItems.push('왼쪽 마찰 다이얼을 누르면 노면이 바뀌고 비교 기록을 새로 시작해요. 제동 중 바퀴가 미끄러지는 모형으로 반응 시간은 뺐어요. 이론값은 진입 속력의 제곱을 마찰 계수와 중력 가속도 곱의 두 배로 나눈 값이에요. 이음매 충격과 저항으로 차이가 생겨요.');
+  if (quest==='braking') guideItems.push('왼쪽 다이얼을 누르면 길의 상태가 바뀌고 비교 기록을 새로 시작해요. 같은 길에서 빠르게 달릴 때와 느리게 달릴 때 멈추는 데 필요한 거리를 비교해요. 운전자가 반응하는 시간은 뺐어요.');
   if (quest==='braking') guideItems.push('차를 비탈 중간으로 끌어 놓으면 그 지점에서 정지한 상태로 출발해요. 평지 시작부터 차 중심이 멈춘 곳까지 재요. 노면을 비교할 때는 진입 속력도 맞춰요. 안전선의 여유는 차 앞끝부터 재요. 안전선과 원뿔은 한 묶음으로 옮겨요. 젖은 길에서 시험로가 짧다면 마른 길로 돌아가 안전선을 확인하세요.');
-  if (quest==='position-time') guideItems.push('왼쪽으로 가면 위치 값이 작아져요. 기록계 그래프에서 가로는 시간, 세로는 위치예요. 그래프와 눈금 위 점은 6초까지 남아요. 평균 속력은 되튄 길이까지 더한 이동 거리를 0.5초로 나눠요.');
+  if (quest==='position-time') guideItems.push('왼쪽으로 가면 위치 값이 작아져요. 기록계 그래프에서 가로는 시간, 세로는 위치예요. 그래프와 눈금 위 점은 6초까지 남아요. 같은 시간 동안 이동한 거리를 비교해요.');
   if (quest==='compare') guideItems.push('다이얼을 좌우로 끌거나 눌러 모터 목표 속력을 10~80 cm/s 범위에서 바꿔요. 주행 중에 바꿔도 움직이지만 비교 기록에서는 제외해요. 가속 시간이 있고 완주 시간 차가 0.01초보다 작으면 같은 빠르기로 보아요.');
   if (quest==='speed-gates') guideItems.push('주황 불이 초록으로 바뀌게 두 문을 궤도 가운데 놓으세요. 빛을 가리는 판이 센서를 지나면 빨간 불이 켜져요. 실제로 보이지 않는 적외선의 경로에 색을 넣었어요. 속력은 반올림 전 거리와 시간을 써서 계산해요.');
   if (chemistryTips[quest]) {
     guideItems.push(chemistryTips[quest]);
     if (quest!=='mixing') guideItems.push(handling);
     if (quest==='indicator'||quest==='daily-use') guideItems.push('수동 분주를 선택하고 도구를 잡은 채 둘째 손가락을 오른쪽으로 밀거나 스페이스 키로 한 번씩 눌러요.');
-    if (quest==='acidification') guideItems.push('탐침은 끝이 물에 잠겨 안정되면 값을 읽어요. 유입이 없었던 호수와 산성수가 들어온 호수를 비교하세요. 모형 활력은 pH에 따른 예시예요. 실제 물고기는 종류와 환경에 따라 달라요.');
+    if (quest==='acidification') guideItems.push('유입관을 놓지 않은 호수도 확인해요. 탐침의 끝이 잠겨 표시가 안정될 때까지 기다리세요. 이 모형에서는 물이 산성으로 변하면 물고기가 덜 움직여요. 실제 영향은 생물과 환경에 따라 달라요.');
     guideItems.push('도구를 잡고 Esc를 누르거나 실험대 밖에서 놓으면 위치가 돌아와요. 이미 나온 액체와 일어난 반응은 남아요. 처음부터 다시 하려면 초기화하세요.');
   }
   const {entries,legacyEntries,previousControl,previousVerdict,flatBrake,previousBrake,ready}=record(quest,value);
@@ -43,7 +43,7 @@ function Lab({quest,mountName,value,change}) {
   const steps=labels.map((l,i)=>[l,valid(quest,i,entries[i])]);
   if(motion&&!ready&&steps.every(([,ok])=>ok))steps[2][1]=false;
   if(quest==='indicator')steps.push(['같은 지시약',ready]);
-  const logItems=labels.map((label,i)=>({label:entries[i]&&!steps[i][1]?label+' · 재측정':label,value:entries[i]?.replace(/ · pH [\d.]+$/, '').replace('활력 지수','모형 활력')||'관찰 전'}));
+  const logItems=labels.map((label,i)=>({label:entries[i]&&!steps[i][1]?label+' · 재측정':label,value:chemistryObservation(entries[i])||'관찰 전'}));
   if (quest==='braking' && Array.isArray(value?.previousPavement)){
     value.previousPavement.forEach((v,i)=>{
       if(typeof v==='string'&&v&&i<labels.length)
@@ -83,7 +83,7 @@ function Lab({quest,mountName,value,change}) {
       {quest==='mixing' && <button type="button" onClick={()=>controls.current?.rinseBeaker?.()}>비커 헹구기</button>}
       {quest==='acidification' && <>
         <button type="button" onClick={()=>controls.current?.toggleValve?.()}>유입 밸브 {value?.flow?'닫기':'열기'}</button>
-        <button type="button" onClick={()=>controls.current?.addLimestone?.()}>석회석 완충제</button>
+        <button type="button" onClick={()=>controls.current?.addLimestone?.()}>석회석 넣기</button>
       </>}
       {chemistryTips[quest] && quest!=='mixing' && <button type="button" onClick={()=>controls.current?.newTrial?.()}>기록을 두고 새로 시작</button>}
       {(quest==='position-time' || quest==='speed-gates') &&
@@ -96,7 +96,7 @@ function Lab({quest,mountName,value,change}) {
         <button type="button" onClick={()=>controls.current?.chooseHeight(0)}>낮은 받침 14 cm</button>
         <button type="button" onClick={()=>controls.current?.chooseHeight(1)}>높은 받침 32 cm</button>
         <button type="button" aria-pressed={Boolean(value?.wet)}
-          onClick={()=>controls.current?.toggleSurface?.()}>{value?.wet?'젖은 노면 (μ=0.12)':'마른 노면 (μ=0.25)'}</button>
+          onClick={()=>controls.current?.toggleSurface?.()}>{value?.wet?'젖은 노면':'마른 노면'}</button>
         <button type="button" onClick={()=>controls.current?.launchBrake()}>차 놓기</button>
       </>}
       {motion && <button type="button" onClick={()=>controls.current?.newTrial?.()}>기록을 두고 재출발</button>}

@@ -24,7 +24,7 @@ const INSPECT_DESCRIPTIONS = {
   Water: '연못의 물 — 살아 있지 않지만 개구리·달팽이·물풀이 살아가는 공간과 수분을 제공해요.',
   Stone: '물가 돌 — 살아 있지 않지만 개구리와 달팽이가 쉬거나 숨는 서식 환경을 이루어요.',
   Grass: '물가 풀·갈대 — 햇빛과 물로 스스로 자라며 곤충과 달팽이의 먹이가 되는 생물이에요.',
-  Reed: '갈대 — 햇빛을 받아 광합성으로 스스로 양분을 만들고 산소를 내보내요.',
+  Reed: '갈대 — 햇빛을 받아 스스로 양분을 만들어요.',
   Frog: '참개구리 — 숨을 쉬고 뛰며 메뚜기와 나방을 잡아먹고 살아가는 생물이에요.',
   Snail: '연못 달팽이 — 배 쪽의 넓은 발로 기어가며 물풀과 표면에 붙은 조류를 갉아 먹어요.',
   Grasshopper: '벼메뚜기 — 뒷다리로 뛰며 물가 풀잎을 갉아 먹는 1차 소비자예요.',
@@ -336,11 +336,11 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     const env=computeEnvironment(eco);
     let summary,detail;
     if(isElements){
-      summary='수위 '+pc(eco.waterLevel)+'% · 광합성 '+pc(env.photoRate)+'% · 개구리 활동 '+env.frogActivity+'%';
-      detail='햇빛 '+pc(eco.sunlight)+'% · 수온 '+env.temp.toFixed(1)+' °C · 산소 포화량 '+env.saturation.toFixed(1)+' mg/L';
+      summary='수위 '+pc(eco.waterLevel)+'% · 양분 만들기 '+pc(env.photoRate)+'% · 개구리 활동 '+env.frogActivity+'%';
+      detail='햇빛 '+pc(eco.sunlight)+'% · 수온 '+env.temp.toFixed(1)+' °C';
     }else if(isRoles){
       summary='낙엽 '+pc(eco.detritus)+' g · 흙 양분 '+pc(eco.soilNutrients)+'%';
-      detail='광합성 '+pc(env.photoRate)+'% · 양분 '+pc(eco.nutrientsStart)+' → '+pc(eco.soilNutrients)+'% · 분해된 낙엽 '+pc(eco.decomposed)+' g';
+      detail='양분 만들기 '+pc(env.photoRate)+'% · 양분 '+pc(eco.nutrientsStart)+' → '+pc(eco.soilNutrients)+'% · 분해된 낙엽 '+pc(eco.decomposed)+' g';
     }else if(isFood){
       const both=id=>(control?whole(control[id])+'→':'')+whole(eco[id]);
       summary=(control?'비교군 → 감소군 · ':'개체 수 지수 · ')+'나방 '+both('moth')+' · 개구리 '+both('frog');
@@ -352,7 +352,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     }
     const compact=(paused?'Ⅱ ':'')+(viewId?subjectName[viewId]+' · ':'')+summary;
     if(readout&&readout.textContent!==compact)readout.textContent=compact;
-    const reading='모형 추정 · '+detail+(isFood?'':' · 용존산소 '+env.dissolvedO2.toFixed(1)+' mg/L');
+    const reading='모형 추정 · '+detail;
     if(reading!==lastReading){lastReading=reading;options.onLiveReading?.(reading);}
     if(refreshControls)options.onEcoState?.({
       selectedId,linkFromId,paused,rate,reduction,hasControl:!!control,
@@ -585,7 +585,8 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     if(validProp(downHit)){
       const mesh=anchors[downHit];
       const start=mesh.position.clone(),offset=new THREE.Vector3();
-      dragPlane.constant=-anchor(downHit).y;
+      const contact=raycaster.intersectObjects(pickables,false).find(h=>h.object.userData.ecoPart===downHit&&h.object.visible&&h.object.material.visible);
+      dragPlane.constant=-(contact?.point.y??anchor(downHit).y);
       if(raycaster.ray.intersectPlane(dragPlane,hitPt))offset.copy(start).sub(hitPt);
       heldProp={id:downHit,mesh,start,offset,yaw:mesh.rotation.y,height:start.y};
       pointerMode='drag';viewId=null;
@@ -602,6 +603,10 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   function adjust(dx,dy){
     if(!heldProp)return;
     const p=heldProp.mesh;
+    const {offset}=heldProp;
+    p.position.sub(offset);
+    offset.applyAxisAngle(new THREE.Vector3(0,1,0),dx*.018);
+    p.position.add(offset);
     p.rotation.y+=dx*.018;
     heldProp.height=clamp(heldProp.height-dy*.004,.015,.84);
     p.position.y=Math.max(heldProp.height,terrainHeight(p.position.x,p.position.z)+.01);
@@ -905,7 +910,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     if(pointerMode)return;
     if(isProtection&&Object.values(eco.placed).every(Boolean)&&eco.recoveryWeeks>=2.2&&!saved.entries.Recovery){
       const env=computeEnvironment(eco);
-      markEntry('Recovery','건강도 '+startEnv.health+'→'+env.health+'% · 산소 '+env.dissolvedO2.toFixed(1)+' mg/L',
+      markEntry('Recovery','건강도 '+startEnv.health+'→'+env.health+'%',
         '시설을 이용하고 정기적으로 쓰레기를 수거하는 동안 물가 환경이 나아졌어요.');
     }
     if(isFood&&control&&eco.perturbed&&eco.perturbationDays>=3.2&&!saved.entries.Perturb){
@@ -983,7 +988,7 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
     eco[key]=clamp(value/100,sun?.1:.2,1);
     const after=computeEnvironment(eco);
     const pair=sun?[pc(before.photoRate),pc(after.photoRate)]:[before.frogActivity,after.frogActivity];
-    const label=sun?'햇빛':'수위',effect=sun?'광합성':'개구리 활동';
+    const label=sun?'햇빛':'수위',effect=sun?'양분 만들기':'개구리 활동';
     const hint=label+' '+old+'→'+pc(eco[key])+'% · '+effect+' '+pair[0]+'→'+pair[1]+'%';
     if(isElements&&Math.abs(pc(eco[key])-85)>=10){
       eco.abioticTested=true;
