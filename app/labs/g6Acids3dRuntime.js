@@ -318,7 +318,8 @@ export async function createAcidsApparatus(q, options={}) {
       } else if (daily && i>=0 && p.y<=.175) {
         const agent=drop.source==='Cleaner0'?'vinegar':'detergent';
         state.coating[i]=agent;
-        state.smear[i]=!s.cleans(agent,i?'oil':'scale');
+        state.smear[i]=i===1 && !s.cleans(agent,'oil');
+        if(i===0 && agent==='detergent')state.message='이 모형에서는 주방 세제로 단단한 물때가 잘 없어지지 않아요.';
         if (state.smear[i]) state.message='얼룩이 반응하지 않고 번졌어요';
       } else if (p.y<=floorY+.015) {
         spill(p);
@@ -982,7 +983,7 @@ async function mount(canvas,q,options={}) {
         return [title,labels.map((l,i)=>l+' '+a.counts[i]+'방울').join(' · ')];
       }
       case 'carbonate':
-        return ['식초 '+a.masses[0].toFixed(2)+' g · 물 '+a.masses[1].toFixed(2)+' g',
+        return ['저울 전체 · 식초 '+a.masses[0].toFixed(2)+' g · 물 '+a.masses[1].toFixed(2)+' g',
           a.handForce.some(Boolean)?'누르는 힘 포함 · 모형 '+Math.max(...a.handForce).toFixed(3)+' N':
           '모인 기체 '+a.retainedCO2.toFixed(2)+' g · 유출 '+a.escapedCO2.toFixed(2)+' g'];
       case 'mixing':{
@@ -1070,10 +1071,10 @@ async function mount(canvas,q,options={}) {
       q==='carbonate'&&state.capped&&state.submerged.every(i=>i<0)?'가운데 덮개 스위치를 눌러 열고 조각을 넣어 보세요.':
       q==='indicator'&&!state.remaining?'같은 병을 눌러 1 mL를 다시 채우세요.':
       q==='acidification'&&state.exposure.every(Boolean)?'두 호수가 모두 유입됐어요. 비교용 물이 필요하면 기록을 두고 새로 시작하세요.':
-      q==='indicator'&&state.saved.entries.every(Boolean)&&!state.saved.ready?'지시약이 서로 달라요. 같은 지시약으로 세 비커를 비교해요.':
+      q==='indicator'&&state.saved.entries.every(Boolean)&&!state.saved.ready?s.indicatorRetry(state.saved.entries):
       state.saved.ready?'관찰을 마쳤어요. 다른 조건도 비교하거나 퀘스트 답을 확인하세요.':s.lessons[q][1];
     if(more!==lastHint){lastHint=more;options.onHint?.(more);}
-    const lines=[primary,detail,'유효 관찰 '+state.saved.entries.filter((e,i)=>s.chemistryEntry(q,i,e)).length+' / '+labels.length+
+    const lines=[primary,detail,q==='mixing'?(state.saved.ready?'한쪽 양을 고정한 색 변화 확인':'한쪽 양을 고정하고 색 변화 관찰'):'유효 관찰 '+state.saved.entries.filter((e,i)=>s.chemistryEntry(q,i,e)).length+' / '+labels.length+
       (state.spills?' · 흘림 '+state.spills+'회':'')];
     const title=q==='indicator'?'세 용액과 '+state.indicatorName+' 지시약':lessonTitle;
     board([title,...lines].join('|'),(ctx,w,h)=>drawBoard(ctx,w,h,title,lines));

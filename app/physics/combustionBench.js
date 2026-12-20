@@ -1,4 +1,4 @@
-import {specimens,bell,products,grid,tools,modules,candle,bottles,terminals,
+import {pairs,specimens,bell,products,grid,tools,modules,candle,bottles,terminals,
   limits,homes,dist,sector,mmPerUnit,clamp,aperture,loupe,assay,sortedSources,supply,
   bottleSlot,sampleAt,probeDelay,freshFire,burn,formula,rates,validFire,validWeather,
   bounded,separation,combustionRecord} from './combustionReadings.js';
@@ -281,7 +281,11 @@ export function combustionTrial(q,options={}){
     if(grip)finish(true);
     if(fall)return;
     info='';
-    if(key==='select'&&tools[q].includes(n))p.selected=n;
+    if(key==='compare'&&pairs[q]&&Number.isInteger(n)&&pairs[q][n]){
+      const comparisons=save.comparisons.slice();
+      comparisons[n]=pairs[q][n][1];
+      save=combustionRecord(q,{...save,comparisons});
+    }else if(key==='select'&&tools[q].includes(n))p.selected=n;
     else if(key==='speed'&&rates.includes(n))p.speed=n;
     else if(key==='observe')collect(true);
     else if(key==='clear'){

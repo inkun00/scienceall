@@ -1,5 +1,5 @@
 import React from 'react';
-import { clockLabel,latitudeName,solidScale } from '../physics/earthMotion.js';
+import { bearing,sunPath,southStar,clockLabel,latitudeName,solidScale } from '../physics/earthMotion.js';
 import './g6-observation.css';
 
 function useGesture(controls,setting){
@@ -38,6 +38,27 @@ export function Measurement({controls,setting,label,value,min,max,step=1,formatt
   </label>;
 }
 
+function SouthView({sun,minutes}){
+  const body=sun?'태양':'알타이르';
+  const at=value=>sun?sunPath(value/60):southStar(value/60);
+  const sky=at(minutes);
+  const project=p=>[10+(p.azimuth-90)*2,154-p.altitude*1.55];
+  const [x,y]=project(sky);
+  const path=Array.from({length:61},(_,i)=>project(at(sun?480+i*8:i*6)).join(',')).join(' ');
+  return <figure>
+    <strong>남쪽을 바라본 하늘 · {body} {bearing(sky.azimuth)}쪽 · 고도 {sky.altitude.toFixed(1)}°</strong>
+    <svg viewBox="0 0 380 181" style={{width:'100%',maxWidth:500}} role="img" aria-label={body+'의 동쪽에서 서쪽까지 위치 변화'}>
+      <rect width="380" height="154" fill={sun?'#205880':'#0a1831'} rx="10"/>
+      <path d="M10 154H370M190 154V10" stroke="#89b8c8" strokeDasharray="3 4"/>
+      <polyline points={path} fill="none" stroke="#ffdc85" strokeWidth="1.5" strokeDasharray="5 5"/>
+      <circle cx={x} cy={y} r={sun?10:5} fill={sun?'#ffd058':'#fffbe5'}/>
+      {['동','남','서'].map((label,i)=><text key={label} textAnchor="middle" x={10+180*i} y="174" fontSize="15" fill="white">{label}</text>)}
+    </svg>
+    <small>왼쪽은 동쪽, 오른쪽은 서쪽이에요. 점선은 모형에서 시간에 따라 달라지는 위치를 이은 선이에요.</small>
+    <small>{sun?'실제로는 태양을 직접 보지 말고 막대의 그림자를 관찰해요.':'북위 37°에서 알타이르가 남쪽을 지나는 어느 밤이에요. 실제 별 관찰은 집 근처에서 보호자와 함께 이른 저녁에 해요.'}</small>
+  </figure>;
+}
+
 function SkySight({controls,canvas,north}){
   const {gesture,start,end}=useGesture(controls,'aim');
   function locate(e){
@@ -52,7 +73,7 @@ function SkySight({controls,canvas,north}){
       {...(north&&{onPointerDown:e=>{if(start(e))locate(e);},onPointerMove:locate,...end})}/>
     <figcaption/>
     <small>{north?'지도를 짚으면 북두칠성·카시오페이아자리와 북극성 중 가장 가까운 별을 찾아요.':
-      '중앙은 머리 위, 원 둘레는 지평선이에요. 노란 원은 대표 별, 민트색 십자 표시는 태양 반대 방향이에요.'}</small>
+      '중앙은 머리 위, 원 둘레는 지평선이에요. 노란 원은 지평선 위에 있는 대표 별, 민트색 십자 표시는 태양 반대 방향이에요.'}</small>
   </figure>;
 }
 
@@ -76,6 +97,9 @@ export function SkyConsole({controls,q}){
       {!star&&<Measurement controls={controls} setting="parameter" value={state.parameter}
         label={orbit?'관측 시각':day?'마을의 위도':'막대 높이'} min={orbit?20:day?-65:10} max={orbit?24:day?65:40}
         formatted={orbit?clockLabel(state.parameter*60):day?latitudeName(state.parameter):state.parameter+' cm'}/>}
+      {(star||q==='sun-path')&&<SouthView sun={!star} minutes={state.value}/>}
+      {day&&<small>지구는 북극과 남극을 잇는 가상의 선인 자전축을 중심으로 하루에 한 바퀴 서쪽에서 동쪽으로 자전해요. 그래서 태양과 별은 반대로 움직여 보여요. 실제 자전축은 공전 궤도면에 수직인 방향에서 기울어져 있어요. 여기서는 춘분 무렵의 낮과 밤을 비교하려고 축이 화면에서 세로가 되게 놓았어요.</small>}
+      {orbit&&<small>지구가 태양 주위를 서쪽에서 동쪽으로 1년에 한 바퀴 도는 것이 공전이에요. 북쪽 위에서 보면 반시계 방향이에요. 계절의 대표 별자리도 다른 계절에 관측 시각과 위치에 따라 보일 수 있어요.</small>}
       {orbit&&<>
         {scale&&<div className="sky-switch">
           {['earth','sun'].map((id,i)=><button key={id} type="button" onClick={()=>go('focus',id)}

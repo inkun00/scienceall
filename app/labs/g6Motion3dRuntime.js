@@ -426,7 +426,7 @@ export async function createMotionApparatus(q, options={}) {
     }
     if (crash) log(2,'');
     if (physics.hasContact(cart.collider,rails.find(r=>r.bumper && r.x>0).collider)) brake.bumper=true;
-    message=crash?'안전선 충돌! 제동 거리보다 가까워요':'제동 거리 '+(p.x+.45).toFixed(2)+' m';
+    message=crash?'원뿔에 닿았어요. 제동 거리 비교에서 제외해요.':'제동 거리 '+(p.x+.45).toFixed(2)+' m';
     brake.stopped=Math.hypot(v.x,v.y,v.z)<.025?brake.stopped+STEP:0;
     if (brake.stopped<.2) return;
     brakeResult={...brake,distance:p.x+.45,entrySpeed,crash};
@@ -665,8 +665,8 @@ async function mount(canvas,q,options={}) {
       first='위치 '+position;
       second='이동 '+cm((run?.travel??0)/.024);
       primary=t.toFixed(2)+' s · '+first;
-      detail=second+' · 위치 변화 '+cm(dx)+' · 순간 속력 '+cm(Math.abs(v.x)/.024)+'/s';
-      if(run && run.travel>Math.abs(p.x-run.start)+.012)hint='되튄 길이도 이동 거리에 더해요. 그래프의 기울기가 바뀐 곳을 찾아보세요.';
+      detail=second+' · 위치 변화 '+cm(dx)+' · 지금 속력 '+cm(Math.abs(v.x)/.024)+'/s';
+      if(run && run.travel>Math.abs(p.x-run.start)+.012)hint='되튄 길이도 이동 거리에 더해요. 수레가 방향을 바꾼 곳을 찾아보세요.';
     }else if(q==='speed-gates'){
       const sensors=apparatus.gates.map(g=>g.body.translation());
       aligned=sensors.map(g=>Math.abs(g.z+.2)<=.0415 && Math.abs(g.y-.17)<.034);
@@ -691,7 +691,7 @@ async function mount(canvas,q,options={}) {
       const current=brake||brakeResult;
       const h=current?.height??(p.x<-.45?(p.x+.45)*Math.tan(ramps[p.z>-.2?1:0].angle):0);
       const x=items.Line.body.translation().x;
-      const d=current?Math.max(0,p.x+.45):null;
+      const d=current&&!a.crash?Math.max(0,p.x+.45):null;
       const gap=x-p.x-.145;
       first=(a.wet?'젖은 노면':'마른 노면')+'  /  '+(d==null?'측정 전':d.toFixed(2)+' m');
       second='안전선 '+(x+.45).toFixed(2)+' m · 차 앞끝과 '+gap.toFixed(2)+' m';
@@ -699,7 +699,7 @@ async function mount(canvas,q,options={}) {
       detail=second+' · '+(a.entrySpeed!=null?'진입 '+a.entrySpeed.toFixed(2):'현재 '+Math.hypot(v.x,v.y).toFixed(2))+' m/s';
       if(current?.mixedSurface || current?.movedLine)hint='도중에 조건이 바뀌었어요. 차를 비탈에서 다시 놓고 확인하세요.';
       else if(a.message.startsWith('안전선을 옮겼어요'))hint=a.message;
-      else if(a.crash)hint='안전선을 오른쪽으로 더 멀리 옮기고 차를 다시 올려놓으세요.';
+      else if(a.crash)hint='원뿔에 닿아 기록에서 제외했어요. 안전선을 더 멀리 옮겨 다시 해 보세요.';
       else if(current?.bumper)hint='시험로가 짧아요. 낮은 받침을 쓰거나 마른 노면으로 바꿔 보세요.';
       else if(!a.saved.entries[2])hint='원뿔이 넘어지지 않도록 안전선을 옮기고 높은 받침 꼭대기에서 출발해 보세요.';
     }

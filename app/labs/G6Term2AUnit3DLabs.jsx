@@ -1,8 +1,9 @@
+import {CombustionNotes} from './CombustionNotes.jsx';
 import React from 'react';
 import './g6-second.css';
 import {Matter3DShell} from './MatterUnit3DLabs.jsx';
 import {Measurement} from './G6SkyConsole.jsx';
-import {specimens,bell,products,grid,lessons,limits,names,modules,rates,assay,
+import {pairs,specimens,bell,products,grid,lessons,limits,names,modules,rates,assay,
   pads,bottles,candle,terminals,mmPerUnit,gfmt,massLabel,probeDelay,combustionRecord,wattLabel,percentLabel,oxygenLabel} from '../physics/combustionReadings.js';
 import {analyse,heldPos} from '../physics/combustionBench.js';
 
@@ -150,9 +151,14 @@ function Console({controls,q}){
 
 function Lab({quest:q,mountName,value,change}){
   const [title,guide,labels]=lessons[q];
-  const {entries,mixed,previous}=combustionRecord(q,value);
+  const {entries,mixed,previous,comparisons,ready}=combustionRecord(q,value);
   const logItems=labels.map((label,i)=>({label,value:entries[i]||'관찰 전'}));
   const steps=labels.map((label,i)=>[label,!!entries[i]]);
+  comparisons.forEach((result,i)=>{
+    const label=pairs[q][i][0];
+    steps.push([label,!!result]);
+    logItems.push({label,value:result||'관찰 전'});
+  });
   if(mixed){
     const condition=q===grid?'바람과 햇빛의 세기와 두 구성에 공통인 발전판의 각도':'냉각판 온도';
     steps.push(['같은 조건',false]);logItems.push({label:'비교 조건',value:condition+'를 맞춰 다시 재요.'});
@@ -166,7 +172,7 @@ function Lab({quest:q,mountName,value,change}){
   return <Matter3DShell {...{mountName,loadRuntime,value,logItems,guideItems}} change={save}
     ariaLabel={title+' 3D 실험대'} loadingText="분석 기구를 준비하고 있어요…"
     showLiveReading="below" defaultHint={guide} research={{steps,close:'가까이 보기'}}
-    activityControls={controls=><Console controls={controls} q={q}/>}
+    activityControls={controls=><><CombustionNotes {...{controls,q,entries,ready}}/><Console controls={controls} q={q}/></>}
     toolbar={controls=><div className="story-controls-row">
       {q===bell&&<button type="button" onClick={()=>controls.current?.configure('fresh')}>새 촛불로 다시 관찰</button>}
       <button type="button" onClick={()=>controls.current?.configure('observe')}>현재 측정값 기록</button>

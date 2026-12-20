@@ -1,3 +1,4 @@
+import {PlantNotes} from './PlantNotes.jsx';
 import React from 'react';
 import { SkyActions, SkyConsole } from './G6SkyConsole.jsx';
 import {Microscope} from './Microscope.jsx';
@@ -36,7 +37,7 @@ function SectionView({controls}){
 function Lab({quest,mountName,value,change}) {
   const opener=React.useRef(null);
   const [title,guide,labels]=lessons[quest];
-  const {entries,legacyEntries,mixed}=record(quest,value);
+  const {entries,legacyEntries,mixed,starch}=record(quest,value);
   const plant=isPlant(quest), timed=['roots','leaves','stems'].includes(quest);
   const steps=labels.map((label,i)=>[label,plant?plantEntry(quest,i,entries[i]):!!entries[i]]);
   const guideItems=[guide,notes[quest]];
@@ -54,6 +55,11 @@ function Lab({quest,mountName,value,change}) {
   }
   const observed = text=>text?.replace(/ · [\d.]+ AU$/,'').replace('씨방 속','암술 속');
   const logItems=labels.map((label,i)=>({label,value:steps[i][1]?observed(entries[i]):'관찰 전'}));
+  if(quest==='leaves'){
+    steps.push(['빛과 녹말 비교',!!starch]);
+    logItems.push({label:'빛과 녹말 · 가 / 나',value:starch||'한 잎만 가려 비교해요'});
+  }
+  if(quest==='cells')steps.push(['양파 100배 이상',steps[0][1]&&parseInt(entries[0],10)>=100]);
   if(mixed){
     steps.push(['같은 조건',false]);
     logItems.push({label:'비교 조건',value:(quest==='sun-path'?'막대 높이를':quest==='day-night'?'마을의 위도를':'관측 시각을')+' 같게 두고 다시 관찰해요.'});
@@ -70,8 +76,11 @@ function Lab({quest,mountName,value,change}) {
     defaultHint={guide} guideItems={guideItems}
     research={{steps,close:'가까이 보기'}}
     logItems={logItems} showLiveReading="below"
-    activityControls={quest==='cells'?controls=><Microscope controls={controls} opener={opener}/>:['stems','flower-fruit'].includes(quest)
-      ? controls=><SectionView controls={controls}/> : !plant?controls=><SkyConsole controls={controls} q={quest}/>:undefined}
+    activityControls={plant?controls=><>
+      {quest==='cells'&&<Microscope controls={controls} opener={opener}/>}
+      {['stems','flower-fruit'].includes(quest)&&<SectionView controls={controls}/>}
+      <PlantNotes controls={controls} quest={quest} onCompare={litA=>controls.current?.noteStarch(litA)} entries={entries.map((entry,i)=>steps[i][1]?entry:'')} key={quest}/>
+    </>:controls=><SkyConsole controls={controls} q={quest}/>}
     toolbar={controls=><div className="story-controls-row">
       {!plant&&<SkyActions controls={controls} q={quest} p={value?.skySetup}/>}
       {quest==='cells'&&<button type="button" onClick={()=>opener.current?.()}>접안렌즈 보기</button>}

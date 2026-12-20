@@ -117,7 +117,7 @@ export function createPlantBench(q,options={}){
     // A later glance at low power must not overwrite more detailed evidence.
     if(cells&&s.plantEntry(q,i,saved.entries[i])&&parseInt(saved.entries[i],10)>magnification)return;
     const entries=[...saved.entries];entries[i]=value;
-    saved=s.record(q,{entries});
+    saved=s.record(q,{...saved,entries});
     publish();
   }
   function reset(initial){
@@ -273,6 +273,11 @@ export function createPlantBench(q,options={}){
   reset(options.initialValue);
   return {
     reset,step,hold,move,drop,turn,dial,rotate,releaseDial,
+    noteStarch(litA){
+      if(q!=='leaves'||typeof litA!=='boolean')return;
+      saved=s.record(q,{...saved,starch:litA?'청람색 / 황갈색':'황갈색 / 청람색'});
+      publish();
+    },
     newTrial(){reset({...saved,setup:{rate:rate||1}});},
     setRate(next){if(rates.includes(next)){rate=next;notice='';publish();}},
     active(){return !!(held||focusId||running()||ids.some(id=>tools[id].vy>0||id!=='Lens'&&tools[id].y>base(tools[id])));},

@@ -46,7 +46,7 @@ function describe(q,a){
   }else if(q==='stems'){
     primary='색소 높이 '+(a.height*100).toFixed(1)+' cm';
     detail='담근 시간 '+trialTime(a.elapsed,60)+' · '+(a.slots[0]===0?'색 물 속':'물 밖');
-    third=i>=0?(a.elapsed===5?'물관이 붉어졌어요':'아직 단면까지 닿지 않았어요'):
+    third=i>=0?(a.elapsed===5?'통로가 붉어졌어요':'아직 단면까지 닿지 않았어요'):
       a.gap>.234?'돋보기를 낮춰요':'돋보기 중심을 줄기 끝에 맞춰요';
     if(i>=0&&a.slots[0]<0)hint='마른 단면을 관찰할 수 있어요. 줄기를 색 물에 담근 뒤 단면을 다시 비교해요.';
     else if(i<0)hint='돋보기 테두리를 잡고 줄기 끝 위에 놓아요. 간격이 크면 돋보기를 내려요.';
@@ -58,6 +58,8 @@ function describe(q,a){
     if(i>=0)hint='관찰대 테두리를 돌려 위치를 맞춰 보세요. 본 표본을 옆에 내려놓고 다른 단면과 비교해요.';
   }
   if(['stems','leaves','roots'].includes(q))third+=' · '+(rate?rate+'배속':'일시 정지');
+  if(q==='leaves'&&a.saved.entries.every(Boolean)&&!a.saved.starch)hint='아래 빛과 녹말 비교 실험에서 한 잎만 가리고 두 잎을 검사해요.';
+  if(q==='cells'&&a.saved.entries.every(Boolean)&&!a.saved.ready)hint='양파 표피를 100배 이상으로 선명하게 관찰해요.';
   if(a.saved.ready&&!a.channels.some(c=>c.mixed))hint='관찰 기록을 모았어요. 조건을 바꾸어 보거나 퀘스트 답을 확인하세요.';
   if(a.notice)hint=a.notice;
   if(held){
@@ -92,7 +94,7 @@ async function mount(canvas,q,options={}){
   marker.rotation.x=-Math.PI/2;marker.visible=false;model.add(marker);
   const plane=new THREE.Plane(),hit=vec(),offset=vec();
   const readout=liveInstrument(canvas),listeners=new AbortController();
-  let drag,view=0,notify,section,prevField,prevSection,previous,lastHint,lastReading,nextReadout=0;
+  let drag,view=0,notify,resetNotes,section,prevField,prevSection,previous,lastHint,lastReading,nextReadout=0;
   function adjust(dy,turn=0){
     if(!drag||drag.dial)return;
     const p=lab.state.tools[drag.id];
@@ -168,7 +170,7 @@ async function mount(canvas,q,options={}){
     prevSection=key;
     section.hidden=i<0;
     const caption=i<0?(q==='stems'?'줄기 윗면에 돋보기를 맞춰요.':'표본 한 점을 가운데 관찰대에 올려요.'):
-      q==='stems'?(stained?'둘레의 여러 물관에 붉은 색소가 보여요.':'단면까지 붉은 색소가 올라오지 않았어요.'):
+      q==='stems'?(stained?'둘레의 여러 통로에 붉은 색소가 보여요.':'단면까지 붉은 색소가 올라오지 않았어요.'):
       flowerSection(i)+' · 토마토의 세 칸과 가운데에 연결된 자리를 살펴요.';
     section.nextElementSibling.textContent=caption;
     section.setAttribute('aria-label',caption);
@@ -227,7 +229,7 @@ async function mount(canvas,q,options={}){
     unbind.cancel();bench.showHand(null);bench.setHighlights(highlights,null);
     nextReadout=view=0;lastHint=previous=lastReading=undefined;
     bench.cameraRig.reset();
-    if(keep)lab.newTrial();else lab.reset();
+    if(keep)lab.newTrial();else {lab.reset();resetNotes?.();}
   }
   const command=fn=>(...args)=>{unbind.cancel();nextReadout=0;return fn(...args);};
   return experimentLoop(bench,animate,lab.active,()=>{previous=undefined;},{
@@ -242,6 +244,8 @@ async function mount(canvas,q,options={}){
       }
     }),
     connectSection(el){section=el;prevSection=null;paintSection(lab.state);},
+    connectNotesReset(cb){resetNotes=cb;},
+    noteStarch:command(lab.noteStarch),
     setRate:command(lab.setRate),
     closeView:command(closeView),
     eyeLevel:command(()=>{view=0;bench.cameraRig.setView({azimuth:.03,polar:1.41,distanceRatio:.93,targetWorld:{x:0,y:.524,z:0}});}),

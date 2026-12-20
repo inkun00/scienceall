@@ -2,7 +2,7 @@ import {sunPath,degree as rad,clampSky as clamp,cycle} from './earthMotion.js';
 
 export const gnomon='solar-shadow',lighting='heating-angle',axisTest='axis-tilt';
 export const isSeason=q=>[gnomon,'daylength',axisTest,lighting].includes(q);
-export const atHour=[480,720,960],names=['봄','여름','가을','겨울'];
+export const atHour=[480,720,840,960],names=['봄','여름','가을','겨울'];
 export const R=.777,Z=-.106,deck=.078,lever=.314,globeR=.164,pivot=.306;
 export const degree=rad;
 const {sin,cos,tan,asin,acos,atan2,hypot,abs,max,min,round}=Math;
@@ -18,6 +18,9 @@ export const dayText=m=>Math.floor(m/60)+'시간 '+m%60+'분';
 export function rulerTip(azimuth,radius){
   return {x:radius*sin(azimuth*rad)/100,z:-radius*cos(azimuth*rad)/100};
 }
+// Illustrative air temperature, with a two-hour delay from local noon.
+// This is one clear-day scenario, not a forecast derived from solar angle.
+export const airC=minutes=>20+7*cos((minutes-840)*Math.PI/720);
 export function measure(p){
   const {value,parameter:h,azimuth,radius}=p;
   const s=sunPath(value/60,h/100),tip=rulerTip(azimuth,radius);
@@ -124,7 +127,7 @@ function exposure(q,s){
     if(!sensibleDial(s))return null;
     const i=atHour.indexOf(s.value),v=measure(s);
     if(i<0||!v.aligned)return null;
-    return {i,condition:s.parameter,sample:dialData(s),text:s.parameter+' cm 막대 · '+s.radius.toFixed(1)+' cm · '+v.calculated.toFixed(1)+'°'};
+    return {i,condition:s.parameter,sample:dialData(s),text:s.parameter+' cm 막대 · '+s.radius.toFixed(1)+' cm · '+v.calculated.toFixed(1)+'° · 예시 기온 '+airC(s.value).toFixed(1)+' °C'};
   }
   if(!s||s.lit!==true||s.latitude!==37.5||!Number.isInteger(s.station)||!near(s.station,0,3))return null;
   const {station:i,tilt,latitude}=s;
@@ -135,13 +138,17 @@ function exposure(q,s){
     sample:{tilt,latitude,station:i,lit:true},text:d.altitude.toFixed(1)+'° · 낮 '+dayText(d.minutes)};
 }
 export function seasonRecord(q,value){
-  const measurements=Array.from({length:q===gnomon?3:4},(_,i)=>{
-    const row=exposure(q,value?.measurements?.[i]);
-    return row?.i===i&&value?.entries?.[i]===row.text?row.sample:null;
+  const oldDial=q===gnomon&&value?.measurements?.length===3;
+  const index=i=>oldDial?[0,1,-1,2][i]:i;
+  const measurements=Array.from({length:4},(_,i)=>{
+    const row=exposure(q,value?.measurements?.[index(i)]);
+    if(row?.i!==i)return null;
+    const entry=value?.entries?.[index(i)];
+    return entry===row.text||(oldDial&&entry===row.text.split(' · 예시 기온')[0])?row.sample:null;
   });
   const rows=measurements.map(s=>exposure(q,s)),entries=rows.map(v=>v?.text??'');
   const previous=entries.map((v,i)=>{
-    const old=value?.previous?.[i]??(!v&&value?.entries?.[i]);
+    const old=value?.previous?.[index(i)]??(!v&&value?.entries?.[index(i)]);
     return typeof old==='string'?old.slice(0,110):'';
   });
   const mixed=new Set(rows.filter(Boolean).map(r=>r.condition)).size>1;

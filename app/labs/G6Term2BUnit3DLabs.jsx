@@ -1,3 +1,4 @@
+import {CareerSheet} from './CareerSheet.jsx';
 import React from 'react';
 import './g6-second.css';
 import {Matter3DShell} from './MatterUnit3DLabs.jsx';
@@ -23,7 +24,7 @@ const notes={
   [river]:['삼각대를 네모난 터에 세우고 A와 B를 누르거나 주황 나사를 돌려요. 돋보기를 모래 위로 옮기고, 물 위에서는 탐침 끝을 내려요.',
     '측량용 지형과 작은 도구를 서로 다른 축척으로 보여 줘요. 수온은 마을의 예시 값이에요. 저은 물에서 온도 차이가 20초에 90% 줄어드는 탐침을 가정해 시간을 10배로 보여 줘요.'],
   [plan]:['물건을 위쪽 칸으로 직접 끌어요. 바꾸려면 먼저 빈 자리로 빼거나, 겹쳐진 것 중 하나를 골라 옮겨요.',
-    '우량계로는 내린 비의 깊이를 재요. 땅에서 흘러나온 물의 양은 따로 재야 해요. 발자국은 모래밭을 향한 생태 카메라로 일정한 간격마다 찍어 비교해요.'],
+    '우량계로는 이미 내린 비의 깊이를 재요. 한 번의 기록으로 앞으로 비가 얼마나 올지 예보할 수 없어요. 땅에서 흘러나온 물의 양은 따로 재야 해요. 발자국은 모래밭을 향한 생태 카메라로 일정한 간격마다 찍어 비교해요.'],
 };
 
 function SurfaceView({p,records}){
@@ -54,7 +55,7 @@ function RainView({p,records}){
   let offset=0;
   const compared=records.every(Boolean)&&records[0].amount===records[1].amount;
   return <figure>
-    <svg viewBox="0 0 312 155" role="img" aria-label={'강우량과 물의 이동 '+values.map(([k,v])=>k+' '+round(v)+' L').join(' ')}>
+    <svg viewBox="0 0 312 155" role="img" aria-label={'내린 물의 양과 이동 '+values.map(([k,v])=>k+' '+round(v)+' L').join(' ')}>
       <rect x="5" y="10" width="300" height="15" rx="5" fill="#2d4c5f"/>
       {values.map(([label,n,c])=>{
         const x=5+offset;offset+=n/amount*300;
@@ -113,6 +114,7 @@ function Proposal({p,go}){
     <button type="button" key={s} aria-pressed={p[k]===i} onClick={()=>go(k,p[k]===i?-1:i)}>{s}</button>)}</div>;
   return <>
     <strong>마을에 필요한 조사</strong>
+    <small>우량계는 이미 내린 비를 재요. 예보에는 대기의 변화 등 더 많은 자료가 필요해요.</small>
     {choice('topic',questions)}
     <strong>내가 맡을 일</strong>
     {choice('role',roles)}
@@ -143,7 +145,7 @@ function Console({q,controls,records}){
     </>}
     {q===rain&&<>
       <RainView {...{p,records}}/>
-      {slider('amount','강우량',5,60,p.amount+' L')}
+      {slider('amount','내릴 물의 양',5,60,p.amount+' L · 1 m²에 '+p.amount+' mm')}
       {slider('garden','정원판의 흙 넓이',0,100,p.garden+'%')}
       <div className="sky-switch">
         <button type="button" onClick={()=>go('start')}>설정한 비 내리기</button>
@@ -183,7 +185,7 @@ function Console({q,controls,records}){
 function Lab({quest:q,mountName,value,change}){
   const [title,guide,labels]=lessons[q];
   const save=next=>change(current=>({...next,tools:current?.tools}));
-  const {notes:records,entries,mixed,previous}=record(q,value);
+  const {notes:records,entries,mixed,previous,ready}=record(q,value);
   const steps=labels.map((s,i)=>[s,!!entries[i]]);
   const logItems=labels.map((label,i)=>({label,value:entries[i]||'관찰 전'}));
   if(mixed){
@@ -200,7 +202,10 @@ function Lab({quest:q,mountName,value,change}){
   return <Matter3DShell {...{mountName,loadRuntime,value,logItems,guideItems}} change={save}
     ariaLabel={title+' 3D 조사 현장'} loadingText="마을 조사 장비를 준비하고 있어요…"
     showLiveReading="below" defaultHint={guide} research={{steps,close:'가까이 보기'}}
-    activityControls={controls=><Console {...{q,controls,records}}/>}
+    activityControls={controls=><>
+      <CareerSheet {...{q,controls,labels,entries,ready}}/>
+      <Console {...{q,controls,records}}/>
+    </>}
     toolbar={controls=><div className="story-controls-row g6-second-toolbar">
       {q===rain&&[30,15,60].map(n=><button type="button" key={n}
         onClick={()=>controls.current?.startRain(n)}>비 {n} L 내리기</button>)}

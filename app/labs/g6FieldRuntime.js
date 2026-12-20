@@ -211,6 +211,7 @@ export async function mountSurvey(canvas,q,options={}){
   }
   function cancelInput(){unbind.cancel();finish(true);next=0;}
   function cancel(){cancelInput();lab.release(true);update();}
+  let clearSheet;
   function operate(key,v){
     if(key==='drop')lab.release();
     if(key==='hold'&&!s.held){
@@ -304,10 +305,12 @@ export async function mountSurvey(canvas,q,options={}){
   }
   function reset(keep){
     cancel();resetCamera();lab.reset(keep?s.saved:null,keep);
+    if(!keep)clearSheet?.();
     last=stamp=priorText=priorHint=undefined;
     bench.showHand(null);bench.setHighlights(highlights,null);update();
   }
   return experimentLoop(bench,animate,()=>lab.busy()||!!grip,()=>{last=undefined;},{
+    connectWorksheet(fn){clearSheet=fn;},
     connectAnalysis(fn){notify=fn;stamp=undefined;update();},
     startInput:start,preview,finishInput:finish,configure:command,startRain:n=>command('start',n),
     eyeLevel(){cancelInput();index=0;view(0,.36,0,1.011,1.341);},

@@ -2,7 +2,7 @@ export const objectives=[4,10,40];
 export const samples={
   Algae:{name:'해캄',focus:.32,feature:'실처럼 긴 모습과 꼬인 초록색 띠'},
   Ciliate:{name:'짚신벌레',focus:.72,feature:'길쭉한 몸으로 헤엄치는 모습'},
-  Slide0:{name:'양파 표피',focus:.35,feature:'작은 칸이 나란히 놓인 양파 세포'},
+  Slide0:{name:'양파 표피',focus:.35,feature:'작은 칸이 나란히 놓인 양파 세포와 핵'},
   Slide1:{name:'잎 표피',focus:.72,feature:'잎의 작은 구멍인 기공과 주위 세포'},
 };
 const clamp=(v,min,max,initial)=>Number.isFinite(v)?Math.min(max,Math.max(min,v)):initial;

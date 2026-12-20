@@ -286,7 +286,7 @@ export const dispatches = {
     clues: {
       'cells': '표본관 세포 사진',
       'roots': '뿌리 흡수량 기록',
-      'stems': '줄기 물관 단면도',
+      'stems': '줄기 물길 단면도',
       'leaves': '잎의 물방울 관찰표',
       'flower-fruit': '꽃과 열매 성장 도감',
     },

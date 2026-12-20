@@ -196,7 +196,7 @@ function dial(bench,root,x,z,name,label,action){
   block(pointer,0,0,-.058,.01,.005,.062,cream);
   lettering(bench,station,.122,.057,-.073,.202,.076,label,top,'#eae7d4');
   const out=lcd(bench,station,.117,.062,.037,.172,.068,top);
-  return v=>{pointer.rotation.y=driver?2.23-(v-10)*4.46/70:v?-1.14:1.14;out(driver?v:v?'0.12':'0.25');};
+  return v=>{pointer.rotation.y=driver?2.23-(v-10)*4.46/70:v?-1.14:1.14;out(driver?v:v?'젖음':'마름');};
 }
 
 function analyzer(bench,root,q){

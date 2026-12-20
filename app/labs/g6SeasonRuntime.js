@@ -18,14 +18,14 @@ const pin=id=>id.startsWith('Site');
 const hot=id=>id==='Lamp'||id==='Extend'||id==='Needle';
 function solarPanel(a){
   const {p}=a,m=season.measure(p);
-  const line=clockLabel(p.value)+' · 자 '+p.radius.toFixed(1)+' cm · '+(m.aligned?'끝 일치':'끝을 맞춰요');
-  const note=p.parameter+' cm 막대 · 그림자는 '+bearing(m.shadowBearing)+'쪽 · 눈금 차이 '+m.gap.toFixed(1)+' cm';
+  const line=clockLabel(p.value)+' · 자 '+p.radius.toFixed(1)+' cm · '+(m.aligned?'허용 범위':'끝을 맞춰요');
+  const note=p.parameter+' cm 막대 · 예시 기온 '+season.airC(p.value).toFixed(1)+' °C · 그림자는 '+bearing(m.shadowBearing)+'쪽 · 눈금 차이 '+m.gap.toFixed(1)+' cm';
   const time='각도기 '+m.calculated.toFixed(1)+'° · '+(m.aligned?'태양 고도 '+m.altitude.toFixed(1)+'°':'자의 방향 '+p.azimuth.toFixed(1)+'°');
   let hint=lessons[a.q][1];
-  if(!season.atHour.includes(p.value))hint='이 시각도 측정할 수 있어요. 세 시각을 비교할 때는 8시, 12시, 16시에 맞춰요.';
-  else if(a.valid)hint='자의 고리와 그림자 끝이 맞았어요. 시간 손잡이를 옮겨 그림자가 어떻게 바뀌는지 살펴봐요.';
+  if(!season.atHour.includes(p.value))hint='이 시각도 측정할 수 있어요. 네 시각을 비교할 때는 8시, 12시, 14시, 16시에 맞춰요.';
+  else if(a.valid)hint='고리가 그림자 끝에서 허용 범위 안에 있어요. 시간 손잡이를 옮겨 그림자가 어떻게 바뀌는지 살펴봐요.';
   if(a.saved.mixed)hint='막대 높이가 다른 기록이 있어요. 높이를 같게 해서 다시 재요.';
-  if(a.saved.ready)hint='세 시각에서 잰 그림자와 고도를 비교하고, 가장 짧을 때를 찾아요.';
+  if(a.saved.ready)hint='그림자가 가장 짧은 때와 예시 기온이 가장 높은 때가 같은지 비교해요.';
   return {line,note,time,hint:a.info||hint};
 }
 function wheelPanel(a){
@@ -52,7 +52,7 @@ function wheelPanel(a){
   else if(p.latitude!==37.5)hint='다른 위도의 낮 길이를 살펴보세요. 비교 기록은 북위 37.5°에서 모아요.';
   else if(g.tilt!==23.5&&(q==='daylength'||g.tilt!==0))hint='붉은 꼭지를 기울여요. '+(q==='daylength'?'비교 각도는 23.5°예요.':'0°와 23.5°에서 두 계절을 비교해요.');
   else if(wheel.station==null)hint='두 계절 사이도 관찰할 수 있어요. 비교하려면 지구본을 둥근 자리에 놓아요.';
-  else if(saved.ready)hint=q==='daylength'?'네 계절의 기록을 모았어요. 남중 고도와 낮 길이를 함께 비교해요.':'기록을 다 모았어요. 기울기와 낮 길이의 관계를 설명해 보세요.';
+  else if(saved.ready)hint=q==='daylength'?'네 계절의 기록을 모았어요. 남중 고도와 낮 길이를 함께 비교해요.':'기록을 다 모았어요. 기울기에 따른 남중 고도와 낮 길이의 변화를 설명해 보세요.';
   return {line,note,time,hint:a.info||hint};
 }
 
@@ -282,14 +282,16 @@ async function mount(canvas,q,options={}){
       if(i===2)view(0,.182,season.Z,.975,.083);
     }
   }
+  let clearPractice;
   function reset(keep){
     resetCamera();previous=priorText=priorHint=last=undefined;
     if(keep){if(heat)lab.operate('new');else lab.reposition();}
-    else lab.reset();
+    else {lab.reset();clearPractice?.();}
     bench.showHand(null);bench.setHighlights(highlights,null);
     update(lab.state);
   }
   return experimentLoop(bench,animate,()=>heat?lab.active:lab.active(),()=>{last=undefined;},{
+    connectPractice(fn){clearPractice=fn;},
     connectSeason(fn){notify=fn;previous=undefined;update(lab.state);},
     startInput(key){
       cancel();if(!lab.begin(key))return false;

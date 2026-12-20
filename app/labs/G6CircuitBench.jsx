@@ -1,3 +1,4 @@
+import {ElectricalNotes} from './ElectricalNotes.jsx';
 import React from 'react';
 import './g6-second.css';
 import {Matter3DShell} from './MatterUnit3DLabs.jsx';
@@ -17,11 +18,11 @@ const sites={
   [meter]:['LED −86, 13','백열전구 0, 13','TV 86, 13','플러그 121, −32'],
 };
 const hints={
-  [circuit]:['금속 턱과 단자의 접촉을 확인해요. 전선은 피복으로 싸여 있어요. 합선 경고가 뜨면 집게를 떼요.',
+  [circuit]:['전지의 (+)극과 (−)극을 전구 아래의 꼭지와 옆의 꼭지쇠에 각각 이어요. 같은 단자에 연결하면 전구를 거치지 않는 합선이 생겨 위험해요.',
     '집게가 서로 닿으면 전지가 뜨거워질 수 있어요. 경고는 모형 속 변화예요.'],
-  [samples]:['양 끝이 두 접점에 모두 닿도록 놓고 전구에 불이 들어오는지 보세요.',
+  [samples]:['도체는 전기가 잘 통하는 물질이고 부도체는 전기가 잘 통하지 않는 물질이에요. 도체인 부분끼리 끊어짐 없이 닿게 해요.',
     '시료를 바꿀 때는 다른 조건을 같게 해요. 여러 시료를 한꺼번에 놓으면 어떤 시료로 전기가 흐르는지 알기 어려워요.'],
-  [cells]:['전지의 +극을 왼쪽에 놓으세요. 전지를 들고 R을 누르면 극이 바뀌어요.',
+  [cells]:['두 전지의 서로 다른 극을 이어야 해요. 두 번째 전지의 +극을 왼쪽에 놓으세요. 전지를 들고 R을 누르면 극이 바뀌어요.',
     '가운데 도선을 전지로 바꾸면 전지 두 개가 직렬로 연결돼요. 전구의 밝기를 비교하세요.'],
   [magnet]:['전원과 전지 방향, 감은 수를 바꾸는 스위치를 눌러요. 다이얼을 끌어 돌리고 철 조각을 옮겨 보세요.',
     '같은 위치에서 전원을 켜고 끄며 철 조각과 나침반을 살펴요. 전지 방향을 바꾸면 나침반 바늘은 어떻게 움직일까요?'],
@@ -92,6 +93,10 @@ function Console({controls,q,notes}){
   const ids=q===meter?['Meter','Plug']:toolsByQuest[q];
   const name=toolLabels[p.selected];
   return <section className="sky-console season-console" aria-label="전기 탐사 수첩">
+    {q===circuit&&<small>전구의 아래 꼭지와 옆 꼭지쇠를 구별해요. 두 집게가 같은 단자에 닿으면 전구를 거치지 않는 합선이 생겨 위험해요.</small>}
+    {q===samples&&<small>이 회로에서 구리와 흑연은 전기가 통하는 도체, 플라스틱은 전기가 잘 통하지 않는 부도체예요.</small>}
+    {q===cells&&<small>이 전지 수에 맞는 전구를 써요. 다이얼을 같게 하고 (+)극과 (−)극이 이어지게 연결해요.</small>}
+    {q===meter&&<small>플러그와 소켓은 모형이에요. 실제 콘센트와 전기 기구로 따라 하지 않아요.</small>}
     {q===magnet?<Compass {...{p,notes}}/>:q===meter?<Energy p={p}/>:<CircuitDisplay {...{q,p}}/>}
     {hasRheostat(q)&&slider('load','비교 다이얼',p.load,0,upper,p.load+'칸')}
     {q===magnet&&<>
@@ -125,9 +130,9 @@ function Console({controls,q,notes}){
 
 function Lab({quest:q,mountName,value,change}){
   const [title,guide,labels]=lessons[q];
-  const {notes,entries,mixed,previous}=circuitRecord(q,value);
+  const {notes,entries,mixed,previous,ready}=circuitRecord(q,value);
   const steps=labels.map((label,i)=>[label,!!entries[i]]);
-  const logItems=labels.map((label,i)=>({label,value:circuitObservation(entries[i])||(
+  const logItems=labels.map((label,i)=>({label,value:circuitObservation(entries[i],ready)||(
     q===magnet&&notes[i]?.count===0?'0개 관찰 · 비교할 배치와 전원 세기를 확인해요.':'관찰 전')}));
   if(mixed){
     const match=q===magnet?'철 조각의 처음 위치와 전원 세기':q===meter?'두 전등의 밝기':'비교 다이얼';
@@ -142,7 +147,10 @@ function Lab({quest:q,mountName,value,change}){
   return <Matter3DShell {...{mountName,loadRuntime,value,logItems,guideItems}} change={save}
     ariaLabel={title+' 3D 실험대'} loadingText="전기 실험 기구를 준비하고 있어요…"
     showLiveReading="below" defaultHint={guide} research={{steps,close:'가까이 보기'}}
-    activityControls={controls=><Console {...{controls,q,notes}}/>}
+    activityControls={controls=><>
+      <ElectricalNotes q={q} controls={controls} records={logItems.map(item=>item.label+' · '+item.value)} ready={ready}/>
+      <Console {...{controls,q,notes}}/>
+    </>}
     toolbar={controls=>{
       const cmd=(key,text)=><button type="button" onClick={()=>controls.current?.configure(key)}>{text}</button>;
       return <div className="story-controls-row g6-second-toolbar">

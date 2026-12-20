@@ -99,7 +99,7 @@ export function drawChart(c,size,q,p){
   for(const star of stars){
     if(pole&&(star.dec<90-northLimit||horizon(star.ra,star.dec,polarTime(hours)).altitude<0))continue;
     const [x,y]=pole?polePoint(star,hours):zenithPoint(star,season.lst);
-    if(Math.hypot(x,y)>1.06)continue;
+    if(Math.hypot(x,y)>(pole?1.06:1))continue;
     points.set(star.id,[radius*x,radius*y]);
   }
   if(pole&&p.trails&&hours>0){

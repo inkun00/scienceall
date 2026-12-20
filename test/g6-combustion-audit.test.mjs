@@ -32,6 +32,17 @@ function cover(lab,mm=0){
 function insert(lab,i){
   lab.height(137);lab.move('Probe',bottles[i]);lab.height(62);
 }
+test('같은 냉각판에서 두 시료 모두 물방울이 있거나 없어도 냉각 전 수증기 비율을 기록',()=>{
+  for(const t of [0,35]){
+    const a=create(products);
+    a.change('temperature',t);
+    for(const i of [0,1]){insert(a,i);a.step(2);}
+    assert.equal(a.ready,true);
+    assert.match(a.data.entries[0],/수증기 1%/);
+    assert.match(a.data.entries[1],/수증기 4%/);
+    assert.equal(a.data.notes[0].mg>0,a.data.notes[1].mg>0);
+  }
+});
 function setupGrid(lab){
   lab.move('Wind',terminals[1]);
   lab.move('Fossil',terminals[0]);
@@ -39,12 +50,19 @@ function setupGrid(lab){
 function switchGrid(lab){
   lab.move('Fossil',{x:-.87,z:.623});lab.move('Solar',terminals[0]);
 }
+function compare(a){
+  assert.equal(a.ready,false);
+  a.change('compare',1);a.change('compare',1);a.change('compare',-1);
+  assert.equal(a.ready,false);
+  a.change('compare',0);
+}
 function completed(q){
   const a=create(q);
   if(q===specimens)for(const p of pads.slice().reverse())a.move('Lens',p);
   if(q===bell){cover(a,24);a.step(1.1);a.height(0);a.step(5.1);a.height(130);a.step(2);}
   if(q===products)for(const n of [1,0]){insert(a,n);a.step(probeDelay);}
   if(q===grid){setupGrid(a);switchGrid(a);}
+  if(q===specimens||q===bell)compare(a);
   return a;
 }
 
@@ -56,6 +74,7 @@ test('thin magnifier shows a virtual upright image and six independent specimen 
     assert.equal(a.data.notes.filter(Boolean).length,i+1);
     assert.equal(a.data.notes[i].i,i);
   }
+  compare(a);
   assert.equal(a.ready,true);
   assert.equal(loupe({...pads[1],y:.82}).zoom,0);
 });
@@ -114,7 +133,7 @@ test('a sealed trial can precede an open one and a fresh flame preserves the fir
   a.change('speed',0);cover(a);a.step(43);near(a.state.reading.oxygen,21);
   a.change('speed',2);a.step(2.5);assert.ok(a.data.notes[1]);
   a.height(150);a.step(.6);assert.ok(a.data.notes[2]);assert.ok(!a.ready);
-  a.change('fresh');a.height(18);a.step(.501);assert.ok(a.ready);
+  a.change('fresh');a.height(18);a.step(.501);compare(a);assert.ok(a.ready);
 });
 test('already extinguished candles cannot produce a sealed observation merely by covering them',()=>{
   const a=create(bell);cover(a,3.6);a.step(10);assert.ok(!a.state.reading.lit);

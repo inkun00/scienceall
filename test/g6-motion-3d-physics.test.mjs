@@ -125,7 +125,7 @@ test('gravity and contact friction give longer stops from higher ramps and on we
 test('a close safety line produces a real cone knockdown; a safe high run completes the log',async()=>{
   const impact=await brakingTrial(1,false,-.19);
   assert.ok(impact.crash && impact.knocked);
-  assert.equal(impact.message,'안전선 충돌! 제동 거리보다 가까워요');
+  assert.equal(impact.message,'원뿔에 닿았어요. 제동 거리 비교에서 제외해요.');
   assert.equal(impact.entries[2],'');
   await simulate('braking',lab=>{
     drag(lab,'Line',1.28,.19,-.2);

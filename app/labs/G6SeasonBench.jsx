@@ -2,7 +2,7 @@ import React from 'react';
 import {Matter3DShell} from './MatterUnit3DLabs.jsx';
 import {Measurement} from './G6SkyConsole.jsx';
 import {lessons,heatModes,heatDistance,heatAngle,record} from '../physics/g6Term2AUnit3d.js';
-import {gnomon,lighting,daylight,measure,solarReading,which,dayText} from '../physics/seasonBench.js';
+import {airC,gnomon,lighting,daylight,measure,solarReading,which,dayText} from '../physics/seasonBench.js';
 import {clockLabel,latitudeName,degree} from '../physics/earthMotion.js';
 import './g6-second.css';
 
@@ -10,6 +10,36 @@ const loadRuntime=()=>import('./g6SeasonRuntime.js');
 const sun='#ffcf6a',sea='#74e6d9',mist='#96bcca';
 const label=(value,x,y,color,anchor='middle')=>
   <text x={x} y={y} fill={color||'#e9f7ff'} textAnchor={anchor} fontSize={21} fontWeight={700}>{value}</text>;
+function MeterPractice({controls}){
+  const [angle,tilt]=React.useState(75);
+  const [end,attach]=React.useState(185);
+  React.useEffect(()=>{
+    const live=controls.current;
+    live?.connectPractice(()=>{tilt(75);attach(185);});
+    return ()=>live?.connectPractice(null);
+  },[controls]);
+  const x=55+95*Math.cos(angle*degree),y=119-95*Math.sin(angle*degree);
+  return <details>
+    <summary>태양 고도 측정기 만들기 연습</summary>
+    <p>수평 받침에 막대를 수직으로 세워요. 막대 꼭대기에서 그림자 끝까지 실을 팽팽하게 잇고 그 끝에 각도기 중심을 맞춰요.</p>
+    <svg viewBox="0 0 310 150" role="img" aria-label="막대와 실, 그림자 끝의 각도기">
+      <path d="M12 119H294" stroke={mist} strokeWidth="4"/>
+      <path d="M55 119H245" stroke="#050d17" strokeWidth="8"/>
+      <path d="M55 99H75V119M55 119V14" stroke="white" fill="none" strokeDasharray="3 3"/>
+      <path d="M199 119A46 46 0 0 1 291 119Z" fill="#ffffff30" stroke={mist}/>
+      <line x1="55" y1="119" x2={x} y2={y} stroke={sea} strokeWidth="6"/>
+      <line x1={x} y1={y} x2={end} y2="119" stroke={sun} strokeWidth="2"/>
+      <circle cx="245" cy="119" r="5" fill={sea}/>
+      <circle cx={end} cy="119" r="4" fill={sun}/>
+      {label('그림자 끝',245,144,sea)}
+    </svg>
+    <label>막대와 받침 사이 각 {angle}° <input type="range" min="60" max="120" value={angle} onChange={e=>tilt(+e.target.value)}/></label>
+    <label>실 끝 위치 <input type="range" min="85" max="285" step="5" value={end} onChange={e=>attach(+e.target.value)}/></label>
+    <p role="status">{angle!==90?'막대를 받침과 직각으로 맞춰요.':end!==245?'노란 실 끝을 초록 점에 맞춰요.':'측정기 완성! 실과 수평면 사이 각을 읽어요.'}</p>
+    <small>조립을 연습하는 그림이에요. 위 실험대에는 막대가 수직으로 설치돼 있어요.</small>
+  </details>;
+}
+
 function Triangle({p}){
   const m=measure(p),k=Math.min(330/p.radius,129/p.parameter),X=82+p.radius*k,Y=173-p.parameter*k;
   const a=m.calculated*degree,R=Math.min(69,(X-82)*.74);
@@ -28,7 +58,7 @@ function Triangle({p}){
       {label(m.calculated.toFixed(1)+'°',Math.min(X+8,394),146,sun,'start')}
       {label('각도기',447,35,mist,'end')}
     </svg>
-    <figcaption>{m.aligned?'붉은 실을 따라 읽은 고도와 태양 고도가 일치해요.':
+    <figcaption>{m.aligned?'각도기 값은 태양 고도의 근삿값이에요. 고리를 더 정확히 맞춰 차이를 줄여 봐요.':
       '자의 방향과 길이를 바꿔 고리 중심을 그림자 끝에 겹치세요. 고리가 초록색으로 바뀌어요.'}</figcaption>
   </figure>;
 }
@@ -99,12 +129,16 @@ function Console({controls,q}){
   const tilt=p.items?.[p.selected].tilt;
   return <section className="sky-console season-console" aria-label="태양 관측 수첩">
     {solar?<><Triangle p={p}/>
+      <strong>그늘의 기온계 · {airC(p.value).toFixed(1)} °C (예시)</strong>
+      <small>태양 고도는 햇빛과 지평면 사이의 각이에요. 실제로는 태양을 직접 보지 말고 그림자를 재요. 기온은 맑은 날 오후 2시에 가장 높다고 가정한 예시예요. 지표가 계속 열을 얻으면 기온은 태양이 가장 높을 때보다 늦게 최고가 될 수 있어요.</small>
+      <MeterPractice controls={controls}/>
       {slider('value','관측 시각',p.value,480,960,1,clockLabel(p.value))}
       {slider('parameter','막대 높이',p.parameter,10,40,1,p.parameter+' cm')}
       {slider('azimuth','자의 방향',p.azimuth,0,359.9,.1,p.azimuth.toFixed(1)+'°')}
       {slider('radius','자의 길이',p.radius,5,94,.1,p.radius.toFixed(1)+' cm')}
       <small>북쪽을 0°로 두고 시계 방향으로 재요. 고리 중심과 그림자 끝 차이가 0.34 cm 이내일 때 기록해요.</small>
     </>:on?<><Thermal p={p}/>
+      <small>판의 온도는 지표 온도에 해당해요. 우리나라에서는 남중 고도가 높을수록 같은 넓이의 지표가 더 많은 햇빛을 받을 수 있어요. 데워진 지표가 공기를 데워 기온이 올라가요.</small>
       {slider('angle','빛의 각도',p.arm.angle,7,111,
         p.arm.angle===Number(p.arm.angle.toFixed(1)) ? .1 : 'any',heatAngle(p.arm.angle)+'°')}
       {slider('distance','램프 거리',p.arm.distance,.6,1.56,
@@ -118,6 +152,8 @@ function Console({controls,q}){
       </div>
     </>:<>
       <Horizon p={p}/>
+      <small>우리나라에서 태양이 정남쪽에 오는 것을 남중이라고 해요. 지역과 날짜에 따라 값이 달라져요. 일출·일몰 시각과 낮 길이는 각각 분 단위로 반올림해 1분 정도 차이가 날 수 있어요.</small>
+      <small>실제 지구는 자전축이 약 23.5° 기울어진 방향을 거의 유지한 채 공전해요. 축을 바꿔도 계절 표시는 우리나라의 실제 계절에 해당하는 궤도 위치예요.</small>
       {p.items.length>1&&<div className="sky-switch">
         {p.items.map((g,i)=><button key={i} type="button" aria-pressed={i===p.selected} onClick={()=>go('select',i)}>
           지구본 {which(i)} · {g.tilt}°</button>)}

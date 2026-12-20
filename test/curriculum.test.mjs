@@ -65,7 +65,10 @@ test('이전 관찰의 표본과 배율을 확인하고 학생용 표현으로 �
 });
 
 test('전지와 호수의 측정 기록에서 학생은 관찰한 변화를 읽는다', () => {
-  assert.equal(circuitObservation('3.0 V · 166.7 mA · 0.500 W · 전지 두 개'),'전지 두 개 · 더 밝음');
+  const two='3.0 V · 166.7 mA · 0.500 W · 전지 두 개';
+  assert.equal(circuitObservation(two,true),'전지 두 개 · 더 밝음');
+  assert.equal(circuitObservation(two),'전지 두 개');
+  assert.equal(circuitObservation('3.0 V · 55.6 mA · 0.056 W · 4배 전력 · 더 밝음',false),'전지 두 개');
   assert.equal(circuitObservation('구리 · 78.9 mA · 전구 켜짐 · 가변 저항 2 Ω'),'구리 · 전구 켜짐 · 다이얼 2칸');
   assert.equal(chemistryObservation('pH 5.32 · 모형 활력 44'),'산성이 뚜렷해요 · 물고기 움직임 줄어듦');
 });

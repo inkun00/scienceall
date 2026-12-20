@@ -25,6 +25,9 @@ export function horizon(ra,dec,lst,latitude=fieldLatitude){
   const up=sin(p)*sin(d)+cos(p)*cos(d)*cos(H);
   return {east,north,up,altitude:Math.asin(clampSky(up,-1,1))/degree,azimuth:cycle(atan2(east,north)/degree)};
 }
+// HIP 97649 (Altair), J2000 coordinates from the bundled sky catalogue.
+export const southStar=hours=>horizon(-62.3042,8.8683,polarTime(hours));
+
 export function sunPath(hour,h=.30){
   // Local apparent solar time at an equinox. +X east, -Z north, +Y up.
   const {east:x,north,up:y,altitude,azimuth}=horizon(0,0,15*(clampSky(hour,8,16)-12));
@@ -128,11 +131,11 @@ export function sighting(q,value,parameter){
   if(q==='sun-path'){
     if(i<0)return null;
     const s=sunPath(value/60,parameter/100);
-    return {i,text:parameter+' cm 막대 · '+bearing(s.shadowBearing)+'쪽 '+(100*s.length).toFixed(1)+' cm'};
+    return {i,text:'태양 '+bearing(s.azimuth)+'쪽 · 그림자 '+parameter+' cm 막대 · '+bearing(s.shadowBearing)+'쪽 '+(100*s.length).toFixed(1)+' cm'};
   }
   if(q==='star-path'){
     if(i<0)return null;
-    return {i,text:starAngle(value/60).toFixed(1)+'° · 북극성은 극 가까이'};
+    return {i,text:'알타이르 '+bearing(southStar(value/60).azimuth)+'쪽 · 북쪽 별판 '+starAngle(value/60).toFixed(1)+'° · 북극성은 극 가까이'};
   }
   if(q==='day-night'){
     const p=village(value/4,parameter);
@@ -150,7 +153,10 @@ export function skyRecord(q,source){
     const pair=source?.observations?.[i];
     if(!Array.isArray(pair)||pair.length!==2)return null;
     const reading=sighting(q,...pair);
-    return reading?.i===i&&source?.entries?.[i]===reading.text?pair.slice():null;
+    if(reading?.i!==i)return null;
+    const previous=source?.entries?.[i];
+    const former=reading.text.replace(/^태양 \S+ · 그림자 |^알타이르 \S+ · 북쪽 별판 /,'');
+    return previous===reading.text||previous===former?pair.slice():null;
   });
   const entries=notes.map(pair=>pair?sighting(q,...pair).text:'');
   const old=entries.map((v,i)=>{

@@ -1,10 +1,10 @@
 export const lessons = {
-  indicator: ['지시약으로 세 용액 비교하기', '지시약 병을 고르고 같은 지시약을 세 비커에 떨어뜨려요. 스포이트를 잡고 둘째 손가락을 오른쪽으로 움직이면 한 방울씩 나와요.', ['물','식초','베이킹소다 물']],
+  indicator: ['지시약으로 세 용액 비교하기', 'BTB나 붉은 양배추 지시약으로 세 비커의 색을 비교해요. 스포이트를 잡고 둘째 손가락을 오른쪽으로 움직이면 한 방울씩 나와요.', ['물','식초','베이킹소다 물']],
   carbonate: ['탄산칼슘의 반응', '같은 크기의 조각을 식초와 물에 하나씩 넣고 기포와 질량을 비교하세요.', ['식초','물']],
-  mixing: ['두 용액을 섞어 BTB 색 비교하기', '피스톤을 밀어 산성 용액과 염기성 용액을 조금씩 넣으세요. 색이 바뀌면 잠시 멈춰 세 가지 색을 기록하세요.', ['노란색','초록색','파란색']],
+  mixing: ['두 용액을 섞어 BTB 색 비교하기', '한쪽 피스톤을 밀고 잠시 멈춰 색을 봐요. 그 양은 그대로 두고 다른 쪽만 더 넣어 색 변화를 비교해요.', ['노란색','초록색','파란색']],
   'daily-use': ['얼룩에 맞는 세정제', '식초 솔과 주방 세제 솔을 옮겨 물때와 기름 얼룩을 닦아요. 젖은 얼룩 위에서 솔을 여러 방향으로 문지르세요.', ['물때','기름 얼룩']],
   acidification: ['두 호수의 산성화 비교', '유입관을 한쪽 호수에 놓고 탐침으로 두 호수를 측정하세요.', ['비교 호수','산성 유입 뒤 시험 호수']],
-  'position-time': ['시간에 따른 수레 위치', '수레를 궤도 방향으로 밀면서 놓으세요. 0.25초 간격으로 위치를 기록해요.', ['출발 위치','0.25초 위치','0.50초 위치와 속력']],
+  'position-time': ['시간에 따른 수레 위치', '수레를 궤도 방향으로 밀면서 놓으세요. 0.25초 간격으로 위치를 기록해요.', ['출발 위치','0.25초 위치','0.50초 위치 · 처음 0.50초 동안의 속력']],
   'speed-gates': ['광센서로 속력 재기', '두 문을 궤도에 떨어뜨려 놓고 바깥쪽에서 수레를 밀어 두 문을 통과시키세요.', ['센서 사이 거리','통과 시간 차','속력']],
   compare: ['두 수레의 빠르기', '두 다이얼로 속력을 정하고 출발판을 들어 올려요. 두 수레가 빠져나갈 때까지 기다려요.', ['0.5초 이동 거리','완주 시간','판정']],
   braking: ['높이와 제동 거리', '안전선을 옮겨 두 비탈에서 차를 놓으세요. 높은 받침 꼭대기에서 출발해도 원뿔을 쓰러뜨리지 않는 위치를 찾아요.', ['낮은 받침','높은 받침','안전선']],
@@ -117,7 +117,7 @@ export function record(q, value) {
   }
   if (q === 'indicator') {
     const agents=entries.map(e=>/^(페놀프탈레인|붉은 양배추) · /.exec(e)?.[1] ?? 'BTB');
-    return {entries,ready:comparable() && new Set(agents).size===1};
+    return {entries,ready:comparable() && agents[0]!=='페놀프탈레인' && new Set(agents).size===1};
   }
   if (q === 'mixing') {
     // Keep the original readings, but do not count an old overflow as a color.
@@ -128,10 +128,27 @@ export function record(q, value) {
       const a=Number(doses[1]), b=Number(doses[2]);
       entries[i]=a+b>40 ? '' : mixingVolumes(a,b);
     }
-    return {entries,ready:comparable(),...(legacyEntries && {legacyEntries})};
+    // Compare two different colours at a fixed, nonzero dose of one solution.
+    // Keep a completed comparison when more observations replace a colour slot.
+    const match = mixingPair(entries) ?? mixingPair(value?.comparison);
+    return {entries,ready:Boolean(match),...(match && {comparison:match}),...(legacyEntries && {legacyEntries})};
   }
   return {entries, ready: comparable()};
 }
+
+export function mixingPair(entries) {
+  if(!Array.isArray(entries)||entries.length!==3)return null;
+  const amounts=entries.map((text,i)=>chemistryEntry('mixing',i,text) ? text.match(/\d+/g).map(Number) : null);
+  for(let i=0;i<2;i++)for(let j=i+1;j<3;j++){
+    if(amounts[i]?.some((v,k)=>v>0 && v===amounts[j]?.[k]))
+      return entries.map((text,k)=>k===i||k===j ? text : '');
+  }
+  return null;
+}
+
+export const indicatorRetry=entries=>entries.every(t=>t.startsWith('페놀프탈레인 · ')) ?
+  '물과 식초가 모두 무색이라 구별할 수 없어요. BTB나 붉은 양배추 지시약으로 세 용액을 다시 비교해요.' :
+  'BTB 또는 붉은 양배추 중 같은 지시약으로 세 용액을 다시 비교해요.';
 
 // Saved evidence must describe the measured condition, including in old
 // sessions. Old notes can still be shown without making a comparison valid.

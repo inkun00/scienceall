@@ -93,7 +93,11 @@ test('each cover conserves vapor, droplets and film and carries them with it',()
   place(b,'Cover1',-.62,-.38);b.setRate(1);advance(b,250);
   assert.deepEqual(b.state.saved.entries,['32방울','0방울']);
   close(s.condensation(b.state.channels[1].loss).liquid,96.2);
+  assert.equal(b.state.saved.ready,false);
+  b.noteStarch(false);
   b.newTrial();assert.ok(b.state.saved.ready);
+  assert.equal(b.state.saved.starch,'황갈색 / 청람색');
+  b.reset();assert.equal(b.state.saved.starch,'');
   assert.ok(!b.state.channels.some(c=>c.t));
 });
 test('a mixed cup or cover cannot be used as evidence even across a reload',()=>{

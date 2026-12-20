@@ -119,11 +119,24 @@ test('colors from different indicators remain visible but cannot be compared as 
   assert.ok(s.record('indicator',{entries:['초록색 · pH 7','노란색','파란색']}).ready);
 });
 
+test('two colourless results are insufficient, and a controlled colour change needs no exact green',()=>{
+  const entries=['무색','무색','연분홍색'].map(shade=>'페놀프탈레인 · '+shade);
+  assert.equal(s.record('indicator',{entries}).ready,false);
+  assert.match(s.indicatorRetry(entries),/무색/);
+  const compare=(...pairs)=>s.record('mixing',{entries:pairs.map(pair=>pair?s.mixingVolumes(...pair):''),ready:true}).ready;
+  assert.equal(compare([9,0],[3,3],[0,1]),false);
+  assert.equal(compare([10,0],null,[10,15]),true);
+  assert.equal(compare([12,7],null,[0,7]),true);
+  assert.equal(compare([9,0],null,[0,1]),false);
+  assert.equal(compare([20,0],null,[20,21]),false);
+  assert.equal(compare([1,2],[18,18],[1,0]),false);
+  assert.equal(compare([10,0],[10,10],null),true);
+});
+
 test('validity follows each solution and selected agent, dose, capacity and role',()=>{
   for(const [quest,entries] of [
     ['indicator',['보라색','분홍색','청록색'].map(c=>'붉은 양배추 · '+c)],
     ['carbonate',['1.8 g · CO₂ 발생','2.0 g · 기포 없음']],
-    ['mixing',[[1,0],[18,18],[1,2]].map(([a,b])=>s.mixingVolumes(a,b))],
     ['daily-use',['식초로 제거','주방 세제로 제거']],
     ['acidification',['pH 7.00 · 모형 활력 100','pH 5.50 · 모형 활력 50']]
   ]){

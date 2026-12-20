@@ -65,6 +65,9 @@ function viewText({q,p,save,reading:m,pos,info,held,falling}){
     else if(!m.target)hint='공급 전력이 부족해요. 풍속, 햇빛과 발전판의 기울기를 바꿔 보세요.';
     else hint=save.ready?'조명에 쓰인 전력량은 같아요. 두 구성의 배출량은 어떻게 달랐나요?':'10 W에 도달했어요. 같은 날씨로 다른 발전기 조합도 찾아요.';
   }
+  if(save.entries.every(Boolean)&&save.comparisons.some(v=>!v)){
+    hint=q===bell?'아래 양초와 알코올 비교 실험에서 두 물질이 탈 때의 공통점을 찾아요.':'아래 섞기 전과 후 비교 실험에서 두 조합을 모두 관찰해요.';
+  }
   return {line,note,extra,hint:info||hint};
 }
 async function mount(canvas,q,options={}){
@@ -161,7 +164,12 @@ async function mount(canvas,q,options={}){
     slider=null;lab.finish(cancelled);update(lab.state);next=0;
   }
   function cancel(){unbind.cancel();finish(true);next=0;}
-  function command(key,value){cancel();lab.operate(key,value);update(lab.state);}
+  let clearNotes;
+  function command(key,value){
+    cancel();lab.operate(key,value);
+    if(key==='clear'&&q!==grid)clearNotes?.();
+    update(lab.state);
+  }
   canvas.addEventListener('keydown',e=>{
     if(grip||slider||e.altKey||e.metaKey||e.ctrlKey)return;
     const {p,pos}=lab.state;
@@ -235,10 +243,11 @@ async function mount(canvas,q,options={}){
   }
   function reset(keep){
     resetCamera();previous=priorText=priorHint=last=undefined;
-    if(keep)lab.reposition();else lab.reset();
+    if(keep)lab.reposition();else {lab.reset();clearNotes?.();}
     bench.showHand(null);bench.setHighlights(highlights,null);update(lab.state);
   }
   return experimentLoop(bench,animate,()=>lab.active()||kit.active?.(),()=>{last=undefined;},{
+    connectNotes(fn){clearNotes=fn;},
     connectAnalysis(fn){notify=fn;previous=undefined;update(lab.state);},
     startInput(key){
       cancel();if(!lab.begin(key))return false;

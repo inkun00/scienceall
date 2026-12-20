@@ -15,12 +15,13 @@ const switches={Switch:'power',Reverse:'reverse',Turns:'turns'};
 function reading(q,a,trial,pos){
   let hint=lessons[q][1],note,extra;
   const name=toolLabels[a.selected],height=Math.round((pos.y-.078)*100);
-  const line=circuitObservation(a.message);
+  const compared=q===cells&&a.saved.ready&&a.saved.notes[0].load===a.load;
+  const line=circuitObservation(a.message,compared);
   if(hasRheostat(q)){
     note=a.shorted?'합선 경고':a.lampPower>0?'전구 켜짐':'전구 꺼짐';
     extra='비교 다이얼 '+a.load+'칸';
     if(q===circuit){
-      if(a.shorted)hint='단락이 됐어요. 집게를 서로 떼세요. 실제 전지를 이렇게 연결하면 위험해요.';
+      if(a.shorted)hint='단락이 됐어요. 집게를 서로 떼세요. 전구를 거치지 않는 합선은 위험해요.';
       else if(a.current)hint='전구에 불이 들어왔어요. 집게가 어디에 닿았는지 확인하세요.';
       else if(a.red>=0||a.black>=0)hint='다른 집게의 금속 턱을 남은 황동 단자에 올려요.';
       else hint='빨간 집게나 검정 집게를 끌어요. 청록색 원이 금속 턱 아래예요. 황동 단자 위에 놓아 보세요.';
@@ -47,7 +48,7 @@ function reading(q,a,trial,pos){
     extra=a.slot>=0?a.hours+'시간 예상 '+a.watts*a.hours+' Wh':'두 탐침을 금속판에 대요';
     hint=a.saved.mixed?'비교한 두 조명의 밝기가 달라요. 같은 밝기에서 다시 재요.':
       a.terminals===1?'탐침이 한쪽 금속판에만 닿았어요. 청록색 원을 두 금속판 사이에 맞춰요.':
-      a.slot===2?'TV 뒤의 흰 플러그를 직접 빼거나 꽂아 보세요. 전력계는 그대로 두어도 돼요.':
+      a.slot===2?'화면 속 TV의 흰 플러그를 옮겨요. 실제 콘센트로 실험하지 않아요. 전력계는 그대로 두어도 돼요.':
       '전력계의 아래쪽 금속 탐침 두 개를 둥근 판 가운데에 맞춰요. W는 순간 전력, Wh는 전력량이에요.';
   }
   if(a.held){
@@ -210,6 +211,7 @@ export async function mountCircuit(canvas,q,options={},create){
     unbind.cancel();finish(true);next=0;
   }
   function cancel(){cancelGesture();lab.release(true);update();}
+  let clearSheet;
   function operate(key,v){
     if(key==='power')lab.togglePower();
     if(key==='turns')lab.toggleTurns();
@@ -311,10 +313,12 @@ export async function mountCircuit(canvas,q,options={},create){
     const saved=lab.state.saved;
     if(keep&&q===magnet)lab.restoreIron();
     else lab.reset(keep?saved:null);
+    if(!keep)clearSheet?.();
     last=stamp=priorText=priorHint=undefined;
     bench.showHand(null);bench.setHighlights(highlights,null);update();
   }
   return experimentLoop(bench,animate,()=>lab.busy()||!!grip,()=>{last=undefined;},{
+    connectWorksheet(fn){clearSheet=fn;},
     connectAnalysis(fn){notify=fn;stamp=undefined;update();},
     startInput:start,preview,finishInput:finish,configure:command,
     eyeLevel(){cancelGesture();index=0;view(0,.426,0,.97,1.331);},

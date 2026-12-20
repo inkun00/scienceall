@@ -227,8 +227,8 @@ test('wetted tiles require lateral motion with matching chemistry; the wrong spr
     }
     coat('Cleaner1',-.68);
     assert.equal(lab.state.coating[0],'detergent');
-    assert.ok(lab.state.smear[0]);
-    assert.match(lab.state.message,/번졌어요/);
+    assert.equal(lab.state.smear[0],false);
+    assert.match(lab.state.message,/물때가 잘 없어지지/);
     move(lab,-.50,.20,-.2);
     assert.equal(lab.state.stains[0],1);
     deposit(lab,'Cleaner1',.95,.5);

@@ -17,14 +17,14 @@ function report(a){
   let line,detail,more,hint=lessons[q][1],caption='';
   if(q==='sun-path'){
     const s=sky.sunPath(v/60,n/100);
-    line=sky.clockLabel(v)+' · '+sky.bearing(s.shadowBearing)+'쪽 '+(100*s.length).toFixed(1)+' cm';
-    detail='막대 '+n+' cm · 태양 고도 '+s.altitude.toFixed(1)+'°';
+    line=sky.clockLabel(v)+' · 그림자 '+sky.bearing(s.shadowBearing)+'쪽 '+(100*s.length).toFixed(1)+' cm';
+    detail='태양 '+sky.bearing(s.azimuth)+'쪽 · 막대 '+n+' cm · 태양 고도 '+s.altitude.toFixed(1)+'°';
     more='태양 방위 '+s.azimuth.toFixed(1)+'° · 그림자 '+s.shadowBearing.toFixed(1)+'°';
     if(held==='Rod')hint='막대를 위아래로 끌어 길이를 바꿔요. 같은 높이에서 시간에 따른 그림자를 비교하세요.';
     else if(!sky.sighting(q,v,n))hint='중간 시간의 그림자를 자유롭게 재 보세요. 손잡이의 양 끝과 가운데가 비교 시각이에요.';
   }else if(q==='star-path'){
     const angle=sky.starAngle(v/60),star=nearby(p);
-    line=sky.clockLabel(v)+' 경과 · 반시계 '+angle.toFixed(1)+'°';
+    line=sky.clockLabel(v)+' 경과 · 알타이르 '+sky.bearing(sky.southStar(v/60).azimuth)+'쪽 · 북쪽 반시계 '+angle.toFixed(1)+'°';
     detail='조준점 근처 · '+star.name+' · 고도 '+star.sky.altitude.toFixed(1)+'°';
     more='천구의 북극에서 '+(90-star.star.dec).toFixed(2)+'° · '+(p.trails?'별 자취 표시':'별 자취 숨김');
     caption=detail+' · '+more+' · 작은 금색 점이 북극성이에요. 청록색 원 중심이 천구의 북극이에요.';
@@ -49,8 +49,8 @@ function report(a){
     more=scale?'실제 비율 · '+(p.focus==='earth'?'지구':'태양')+' 중심 '+ratio.zoom.toFixed(1)+'배':
       bench?'실험 모형 · 크기 과장':'궤도 관찰 · 천체 크기 과장';
     if(!p.off){
-      more+=' · '+hour+' '+s.sky+(s.station==null?' 쪽':'');
-      caption=hour+' · '+s.sky+'의 '+star.name+' · 고도 '+star.altitude.toFixed(1)+'° · 방위 '+star.azimuth.toFixed(1)+'°';
+      more+=' · '+hour+' '+(star.altitude<0?star.name+' 지평선 아래':s.sky+(s.station==null?' 쪽':''));
+      caption=hour+' · '+s.sky+'의 '+star.name+' · 고도 '+star.altitude.toFixed(1)+'° · 방위 '+star.azimuth.toFixed(1)+'°'+(star.altitude<0?' · 지평선 아래라 보이지 않아요.':'');
     }else caption='지구의를 고리에 놓으면 관측지의 밤하늘이 열려요.';
     if(p.off)hint='탁자나 궤도 사이에 놓았어요. 날짜를 비교하려면 지구의를 공전 고리에 올려요.';
     else if(dropping)hint='지구의가 놓일 때까지 기다려요.';

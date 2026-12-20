@@ -177,7 +177,7 @@ test('virtual flame stays out after ventilation returns and water balance closes
   r.move('garden',72,67);
   r.advance(6,600);
   const water = r.rows();
-  close(Number(water['누적 강우량']),30);
+  close(Number(water['내린 물의 부피']),30);
   close(Number(water['스며든 물'])+Number(water['흘러나간 물']),30,.0011);
 });
 

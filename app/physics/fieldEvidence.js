@@ -13,7 +13,7 @@ export const inventories={
   [town]:['Thermometer'],[rain]:['Garden','Paving','Sprayer'],
   [river]:['Survey','Lens','Tester'],[plan]:blocks.flat(),
 };
-export const questions=['그늘 쉼터를 어디에 만들까?','큰비가 얼마나 내릴까?','물가의 발자국은 언제 생길까?'];
+export const questions=['그늘 쉼터를 어디에 만들까?','큰비가 온 날 얼마나 내렸을까?','물가의 발자국은 언제 생길까?'];
 export const roles=['현장 조사','자료 분석','해결책 설계'];
 export const assignments=[
   ['장소별 표면 온도를 같은 시각에 잴게요.','온도 지도에서 가장 뜨거운 구역을 찾을게요.','온도 지도를 보고 쉼터 위치를 제안할게요.'],

@@ -36,6 +36,12 @@ test('01: the gnomon needs a real radial and azimuth reading, reversible conditi
   }
   assert.ok(last.mixed&&!last.ready);
   lab.operate('value',480);cursor(lab);
+  assert.equal(last.ready,false);
+  lab.operate('value',840);cursor(lab);
+  assert.match(last.entries[2],/예시 기온 27.0 °C/);
+  assert.ok(a.airC(840)>a.airC(720)&&a.airC(840)>a.airC(960));
+  const legacy={entries:[0,1,3].map(i=>last.entries[i].split(' · 예시')[0]),measurements:[0,1,3].map(i=>last.measurements[i])};
+  assert.deepEqual(record(q,legacy).entries,last.entries.map((entry,i)=>i===2?'':entry));
   assert.ok(last.ready);
   lab.operate('value',743);lab.begin('Rod');lab.preview('parameter',13);lab.finish(true);
   const again=a.makeSeasonTrial(q,{initialValue:last});

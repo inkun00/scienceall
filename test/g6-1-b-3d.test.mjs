@@ -89,7 +89,11 @@ test('all nine GLBs expose the required apparatus and replace the upper-grade la
     assert.ok(doc.materials.every(m=>m.pbrMetallicRoughness.metallicFactor<=.45));
     const entries=s.lessons[q][2].map(()=> '관찰 완료');
     assert.equal(s.record(q,{entries}).ready,false);
-    if(plant)assert.equal(s.record(q,{entries:entries.map((_,i)=>s.plantReading(q,i))}).ready,true);
+    if(plant){
+      const evidence=entries.map((_,i)=>s.plantReading(q,i));
+      assert.equal(s.record(q,{entries:evidence}).ready,!['leaves','cells'].includes(q));
+      assert.equal(s.record(q,{entries:entries.map((_,i)=>s.plantReading(q,i,100)),starch:'청람색 / 황갈색'}).ready,true);
+    }
     assert.ok(!s.record(q,{entries:entries.slice(1),ready:true}).ready);
   }
 });

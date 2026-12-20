@@ -4,10 +4,14 @@ export const specimens='material-change',bell='oxygen-cover',products='products'
 export const modules=['Fossil','Solar','Wind'];
 export const names={Lens:'돋보기',Cover:'유리 덮개',Probe:'기체 탐침',Fossil:'석탄',Solar:'태양광',Wind:'풍력'};
 export const tools={[specimens]:['Lens'],[bell]:['Cover'],[products]:['Probe'],[grid]:modules};
+export const pairs={
+  [specimens]:[['소금과 갈색설탕','흰 알갱이와 갈색 알갱이가 섞여도 각각의 성질을 유지해요.'],['데운 우유와 식초','흰 덩어리가 생기고 묽은 액체와 나뉘어요. 섞기 전과 성질이 달라졌어요.']],
+  [bell]:[['양초','노란빛이 나고 주변 온도가 올라요. 빛과 열이 나요.'],['알코올','희미한 푸른빛이 나고 주변 온도가 올라요. 빛과 열이 나요.']]
+};
 export const lessons={
-  [specimens]:['변화 전후의 여섯 표본','돋보기를 표본 가운데로 옮겨요. 앞줄과 뒷줄에서 같은 재료의 변화를 찾아요.',
+  [specimens]:['변화 전후의 여섯 표본','돋보기를 표본 가운데로 옮겨요. 여섯 표본을 비교하고 아래 섞기 실험도 해요.',
     ['얼음','녹은 물','철 못','녹슨 못','종이','타고 남은 재']],
-  [bell]:['덮개 속 산소와 촛불','둥근 꼭지를 위로 124 mm 이상 들고 유리를 옮겨요. 촛불 위에서 틈을 바꾸고 불이 꺼진 뒤 열어 봐요.',
+  [bell]:['덮개 속 산소와 촛불','둥근 꼭지를 위로 124 mm 이상 들고 유리를 옮겨요. 촛불 위에서 틈을 바꾸고 불이 꺼진 뒤 열어 봐요. 아래 양초와 알코올도 비교해요.',
     ['틈이 있을 때','밀폐한 뒤','꺼진 뒤 열었을 때']],
   [products]:['초가 타기 전과 후의 기체','탐침을 들어 두 병에 넣어 보세요. 냉각판 온도를 같게 두고 두 시료를 비교해요.',
     ['연소 전','연소 후']],
@@ -176,7 +180,7 @@ const evidence=(q,i,v)=>{
     if(!bounded(q,v.pos)||sampleAt(v.pos)!==i||!within(v.seconds,probeDelay,1e6)||!integer(v.temperature,0,35))return null;
     const s=assay(i,v.temperature);
     if(v.cloudy!==s.cloudy||!['water','rh','ppm','point','mg'].every(k=>close(v[k],s[k])))return null;
-    return '물방울 '+(s.mg>0?'관찰됨':'없음')+' · 냉각판 '+s.temperature+' °C · 석회수 '+(s.cloudy?'뿌옇게 변함':'맑음');
+    return '냉각 전 수증기 '+s.water+'% · 이산화 탄소 '+(s.ppm/10000)+'% · 물방울 '+(s.mg>0?'관찰됨':'없음')+' · 냉각판 '+s.temperature+' °C · 석회수 '+(s.cloudy?'뿌옇게 변함':'맑음');
   }
   if(q===grid){
     if(!validWeather(v)||!modules.every(id=>bounded(q,v.items?.[id])&&v.items[id].y===0)||
@@ -203,5 +207,6 @@ export function combustionRecord(q,value){
     q===grid&&(a.wind!==b.wind||a.light!==b.light||a.slots.includes('Solar')&&a.tilt!==b.tilt));
   const old=value?.previous??(value?.formula!==formula?value?.entries:undefined);
   const previous=Array.isArray(old)?old.slice(0,labels.length).map(v=>typeof v==='string'?v.slice(0,200):'').filter(Boolean):[];
-  return {formula,notes,entries,mixed,ready:!mixed&&entries.every(Boolean),...(previous.length&&{previous})};
+  const comparisons=(pairs[q]??[]).map(([,result],i)=>value?.formula===formula&&value?.comparisons?.[i]===result?result:'');
+  return {formula,notes,entries,mixed,comparisons,ready:!mixed&&entries.every(Boolean)&&comparisons.every(Boolean),...(previous.length&&{previous})};
 }
