@@ -1,0 +1,64 @@
+/* Each sheet holds two 1122 × 701 frames. Leave the seam outside the viewport. */
+.story-picture {
+  position:relative; flex:none; width:100%; aspect-ratio:1.63; overflow:hidden; background:#123d56;
+  display:grid; place-items:center; color:white; text-align:center;
+}
+.story-picture img { position:absolute; inset:0; display:block; width:100%; height:100%; min-height:0; object-fit:cover; object-position:center top }
+.story-picture.ending img { object-position:center bottom }
+.story-picture span { padding:1em }
+.story-cover {
+  display:flex; flex-direction:column; justify-content:center; overflow:hidden;
+  border-radius:16px; color:#fff9e9; background:linear-gradient(#144969,#06233b);
+}
+.story-letter { padding:16px clamp(15px,2vw,26px) 20px }
+.story-letter :is(small,strong),.story-reader header small { font:1.12rem var(--game); color:var(--sun) }
+.story-letter h1 { margin:3px 0 8px; color:white; font-size:clamp(28px,3vw,42px); line-height:1.12 }
+.story-letter p { margin:4px 0 0; font-weight:600; line-height:1.55; color:#fff9e9 }
+.story-replay { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px }
+.story-replay button,.story-reader header button,.story-prev {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  color:#fff9df; background:#123c57; border:1px solid #efc078; border-radius:24px;
+  min-height:42px; padding:6px 14px; font:1rem var(--game);
+}
+.story-replay button:hover,.story-reader header button:hover { background:#216280 }
+body:has(.story-reader[open]) { overflow:hidden }
+.story-reader {
+  padding:0; margin:auto; width:min(94vw,800px,max(490px,calc(156dvh - 555px))); max-width:none;
+  max-height:96dvh; overflow:auto; overscroll-behavior:contain; border:3px solid #ffcf72;
+  border-radius:22px; box-shadow:0 12px 60px #0008; background:#fff7df; color:var(--ink);
+}
+.story-reader::backdrop { background:#02182ce0; backdrop-filter:blur(5px) }
+.story-reader header,.story-reader footer,.story-speaker { display:flex; align-items:center; gap:10px }
+.story-reader header { justify-content:space-between; background:#092f48; padding:12px 22px; text-align:left }
+.story-reader header h2 { font-size:clamp(24px,4vw,34px); line-height:1.1; margin:3px 0 0; color:white }
+.story-reader header small { font-size:1rem }
+.story-reader header button { flex:none; border-color:#ffffff65 }
+.story-script { padding:16px 26px 20px; border-top:3px solid #e9af51; text-align:left }
+.story-speaker { color:#006166; font:1.55rem var(--game) }
+.story-speaker small { font-size:1rem; color:#486070 }
+.story-script p { margin:6px 0 14px; min-height:4.65em; font-size:clamp(17px,min(2vw,2.65dvh),21px); font-weight:600; line-height:1.55; color:#142f43 }
+.story-prev { padding:0; width:44px; height:44px; border-color:#406880; color:#17455e; background:white }
+.story-prev:disabled { opacity:.42; cursor:default }
+.story-reader footer { font:1.1rem var(--game); color:#476174 }
+.story-reader footer .button.primary { margin-left:auto; min-width:112px }
+@media(max-width:600px) {
+  .story-reader header { padding:12px; gap:4px }
+  .story-reader header small { font-size:.86rem }
+  .story-reader header button,.story-replay button { font-size:.94rem; padding:6px 9px }
+  .story-script { padding:12px 14px 16px }
+  .story-script p { min-height:7.75em }
+  .story-reader footer .button.primary { padding:8px 12px }
+  .story-letter { padding:12px 14px 14px }
+  .story-letter p { font-size:.93rem }
+}
+@media (orientation:landscape) and (min-width:640px) and (max-height:620px) {
+  .story-reader[open] { display:grid; width:min(96vw,980px); grid-template-columns:48% 52%; background:#092f48 }
+  .story-reader header { grid-column:1/-1; padding:10px 18px }
+  .story-reader .story-picture { align-self:center }
+  .story-script { background:#fff7df; padding:12px 16px }
+  .story-script p { font-size:16px; min-height:0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .story-reader[open] { animation:story-appear .24s ease-out }
+  @keyframes story-appear { from { opacity:0; transform:translateY(10px) } }
+}

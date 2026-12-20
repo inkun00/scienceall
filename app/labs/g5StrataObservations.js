@@ -1,7 +1,7 @@
 import { fit,collar } from './g5FieldKit.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {advancePlaster,plasterLevel,brushSediment,dustCols,dustRows,castBase,cureSeconds,evidenceCards,fossilMatches,fossils,moldHeights,shellDepth} from '../physics/g5Fossil.js';
+import {advancePlaster,plasterLevel,brushSediment,sedimentMound,dustCols,dustRows,castBase,cureSeconds,evidenceCards,fossilMatches,fossils,moldHeights,shellDepth} from '../physics/g5Fossil.js';
 import {clamp} from '../physics/g5Term1AUnit3d.js';
 
 const material=color=>new THREE.MeshStandardMaterial({color,roughness:.78});
@@ -299,11 +299,8 @@ function sediment(slab,stone){
     dirt.count=0;
     for(let k=0;k<grid.length;k++){
       if(grid[k]>=1)continue;
-      const x=(k%dustCols-(dustCols-1)/2)*.027;
-      const z=(Math.floor(k/dustCols)-(dustRows-1)/2)*.047+.022;
-      const height=1-grid[k];
-      mat.makeScale(.038*Math.sqrt(height),.037*height,.088*Math.sqrt(height))
-        .setPosition(x,.034+height*(.035+.005*Math.cos(7*k)),z);
+      const {x,y,z,rx,ry,rz}=sedimentMound(k,grid[k]);
+      mat.makeScale(rx,ry,rz).setPosition(x,y,z);
       dirt.setMatrixAt(dirt.count,mat);
       dirt.setColorAt(dirt.count++,new THREE.Color().setScalar(.69+.31*(.5+.5*Math.sin(31*k))));
     }
@@ -312,15 +309,36 @@ function sediment(slab,stone){
   };
 }
 
+// Sample once in brush-local space. Keep the lowest point in each 1 cm cell.
+function brushTips(brush){
+  brush.updateWorldMatrix(true,true);
+  const local=brush.matrixWorld.clone().invert(),cells=new Map();
+  brush.traverseVisible(mesh=>{
+    if(!mesh.isMesh || mesh.userData.isHitbox || !mesh.material.opacity)return;
+    const p=mesh.geometry.attributes.position,v=new THREE.Vector3();
+    const matrix=local.clone().multiply(mesh.matrixWorld);
+    for(let j=0;j<p.count;j++){
+      v.fromBufferAttribute(p,j).applyMatrix4(matrix);
+      if(v.z>0 || v.y>=0)continue;
+      const key=Math.round(v.x*100)*100+Math.round(v.z*100);
+      if(!cells.has(key)||v.y<cells.get(key).y)cells.set(key,v.clone());
+    }
+  });
+  return [...cells.values()];
+}
+
 function createClues({stone,node,move,home,plaque,register,vec,effects,physics}){
   ammonite(node('Pattern0'));
   fern(node('Pattern1'));
   const brush=node('Brush');
-  fit(brush,new THREE.BoxGeometry(.192,.065,.045),0xcdc9b7,0,.027,-.017);
-  for(let j=-7;j<=7;j++){
-    const t=fit(brush,new THREE.CylinderGeometry(.009,.006,.125,8),j%2?0xae7238:0xf0cc88,.012*j,-.018,-.073,0);
-    t.rotation.x=1.11;
+  if (!brush.getObjectByName('FossilBrush')) {
+    fit(brush,new THREE.BoxGeometry(.192,.065,.045),0xcdc9b7,0,.027,-.017);
+    for(let j=-7;j<=7;j++){
+      const t=fit(brush,new THREE.CylinderGeometry(.009,.006,.125,8),j%2?0xae7238:0xf0cc88,.012*j,-.018,-.073,0);
+      t.rotation.x=1.11;
+    }
   }
+  const tips=brushTips(brush);
   const cards=[],covers=[],pins=[];
   evidenceCards.forEach((label,i)=>{
     const x=(i-1)*.89;
@@ -363,8 +381,7 @@ function createClues({stone,node,move,home,plaque,register,vec,effects,physics})
     drag(s,id,p,old){
       if(id==='Brush'){
         const brushY=clamp(p.y+.185,.297,.90);
-        if(brushY<=.356 && old.y+.185<=.356)
-          for(let i=0;i<3;i++)brushSediment(s,i,old,p);
+        for(let i=0;i<3;i++)brushSediment(s,i,old,p,tips,brushY);
         move(id,vec(p.x,brushY,p.z));
       }else move(id,vec(p.x,clamp(p.y+.12,.28,.90),p.z));
     },

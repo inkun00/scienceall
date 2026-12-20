@@ -310,8 +310,7 @@ export function detailPond(root) {
   batch(cattail,Array.from({length:6},(_,i)=>strand([[0,-.14,0],[(i-2.5)*.025,.3,.015],[(i-2.5)*.062,.52+.05*Math.cos(i),.025]],.008)),'#59832a');
 }
 
-export function detailDesert(root,ownedTex) {
-  const cactus=root.getObjectByName('CactusPot');
+function proceduralCactus(cactus) {
   // Young columnar cactus. Areoles grow in rows along ribs.
   cactus.children.forEach(child=>{if(child.name.startsWith('CacArm')) child.visible=false;});
   const ribs=[],spines=[],areoles=[];
@@ -333,6 +332,15 @@ export function detailDesert(root,ownedTex) {
   batch(cactus,ribs,'#3d7c44');
   batch(cactus,areoles,'#dbc99c');
   batch(cactus,spines,'#daba76');
+}
+
+export function detailDesert(root,ownedTex,column) {
+  const cactus=root.getObjectByName('CactusPot');
+  if(column) {
+    for(const part of cactus.children)if(/^(CacArm|CacStem|CacTop|Spine_)/.test(part.name))part.visible=false;
+    column.position.y=.335;
+    cactus.add(column);
+  } else proceduralCactus(cactus);
   for(const name of ['CactusPot','BroadLeafPot']) {
     const pot=root.getObjectByName(name);
     mesh(pot,new THREE.TorusGeometry(.25,.024,10,48).rotateX(Math.PI/2),material('#ad5333'),0,.32,0);

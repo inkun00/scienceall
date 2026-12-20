@@ -672,7 +672,7 @@ async function mount(canvas,q,options={}) {
   }
   ownModelResources();
   const actions=[];
-  const decorate=assembleChemistryKit(bench,model,node,q,action=>actions.push(action));
+  const decorate=await assembleChemistryKit(bench,model,node,q,action=>actions.push(action));
   ownModelResources();
   bench.preparePart(model,null,targets,highlights);
   for (const id of Object.keys(lab.items)) {
@@ -1050,7 +1050,8 @@ async function mount(canvas,q,options={}) {
     decorate(state);visibleTargets();
     if (state.held) {
       const p=tools[state.held].position;
-      bench.showHand({x:p.x+.06,y:p.y+.12,z:p.z+.05,pose:'grab'});
+      bench.showHand({x:p.x+.06,y:p.y+.12,z:p.z+.05,pose:'grab',
+        ...(/^(Chalk[01]|Limestone)$/.test(state.held) ? {handScale:.24,pitch:-.54} : {})});
     }
     const [primary,detail]=measurement(state);
     const focus=!drag&&view?focused(state,(view-1)%3):'';

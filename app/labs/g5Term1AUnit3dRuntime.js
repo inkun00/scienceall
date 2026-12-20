@@ -1,3 +1,4 @@
+import {exhibitMesh, loadToolModel, mountToolModel} from './toolModel.js';
 import { liveInstrument } from './benchTools.js';
 import { finishTray,prepareStone } from './g5FieldKit.js';
 import { experimentLoop, moving } from './experimentLoop.js';
@@ -19,7 +20,11 @@ const toolsByQuest={
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
 
 async function mount(canvas,quest,options={}) {
-  const model=(await new GLTFLoader().loadAsync('/models/g5-strata-'+quest+'.glb')).scene;
+  const loader=new GLTFLoader();
+  const [{scene:model},brush]=await Promise.all([
+    loader.loadAsync('/models/g5-strata-'+quest+'.glb'),
+    quest==='clues' ? loadToolModel(loader,'/models/fossil-brush.glb') : null,
+  ]);
   const tank=quest==='deposition';
   const bounds=tank ? new THREE.Box3(vec(-1.30,0,-.77),vec(1.30,.96,.83))
     : new THREE.Box3(vec(-1.56,0,-1.40),vec(1.56,1.34,.87));
@@ -34,7 +39,10 @@ async function mount(canvas,quest,options={}) {
     bench.preparePart(node(id),id,targets,highlights);
   }
   finishTray(bench,node('Tray'),effects);
-  if(quest==='clues')node('Brush').position.set(1.35,.13,.054);
+  if(quest==='clues'){
+    node('Brush').position.set(1.35,.13,.054);
+    mountToolModel(bench,node('Brush'),brush);
+  }
   toolsByQuest[quest].forEach(register);
   const [title,guide]=lessons[quest];
   const board=tank ? null : bench.createWallBoard(0,1.07,-1.33,3.34,.72);
@@ -66,8 +74,11 @@ async function mount(canvas,quest,options={}) {
   const createActivity=tank ? createTank : geology ? createGeology : createObservations;
   const stone=tank?null:await prepareStone(bench);
   const readout=liveInstrument(canvas);
+  const specimens=quest==='grains' ? await Promise.all(
+    ['mudstone','sandstone','conglomerate','limestone'].map(id=>exhibitMesh(bench,id))
+  ) : [];
   const activity=createActivity(
-    {quest,stone,node,move,home,vec,plaque,options,bench,effects,targets,highlights,physics,register});
+    {quest,specimens,stone,node,move,home,vec,plaque,options,bench,effects,targets,highlights,physics,register});
 
   let state,held=null,lastStep,lastSave,dirty=false,undo,turn=0,viewIndex=0;
   const maxHeight=quest==='layers'?1.18:.96;

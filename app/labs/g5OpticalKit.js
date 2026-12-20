@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { finishTray,fit,prepareStone } from './g5FieldKit.js';
@@ -42,7 +43,7 @@ function panel(parent,w,h,map,x,y,z) {
   return label;
 }
 
-function sourceHead(source,parallel){
+function sourceHead(source,parallel,housing){
   const [barrel,bezel,window]=source.children;
   for(const [part,c] of [[barrel,0x21333e],[bezel,0xa77939],[window,0x7cb6c6]]){
     part.material=part.material.clone();
@@ -50,7 +51,11 @@ function sourceHead(source,parallel){
     part.material.metalness=.43;
     part.material.roughness=.34;
   }
-  for(let j=0;j<6;j++)rim(source,-.105+j*.013,0,0,.089,.004,0x465e6b);
+  if(housing){
+    barrel.removeFromParent();
+    housing.position.x=-.009;
+    source.add(housing);
+  } else for(let j=0;j<6;j++)rim(source,-.105+j*.013,0,0,.089,.004,0x465e6b);
   rim(source,.093,0,0,.094,.005,steel);
   rim(source,.143,0,0,.085,.005,0xfcd387);
   const port=fit(source,new THREE.CylinderGeometry(.036,.036,.003,40),0xb1ffff,.151,0,0,0);
@@ -302,7 +307,7 @@ export async function makeOpticalKit(ctx){
   const {bench,q,node,effects,lab,bag}=ctx;
   const source=q==='lens'?'Emitter':node('Lamp')?'Lamp':'Laser';
   finishTray(bench,node('Tray'),effects);
-  const power=sourceHead(node(source),q==='lens');
+  const power=sourceHead(node(source),q==='lens',await exhibitMesh(bench,'optical-source'));
   const angle=q==='refraction'||q==='reflection'?angleDial(bench,effects,q==='refraction'):null;
   const component=q==='straight'?gateKit(bench,node,effects):
     q==='visibility'?await eyeKit(ctx):q==='reflection'?mirrorKit(ctx):

@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { fit,collar,finishTray } from './g5FieldKit.js';
@@ -166,9 +167,14 @@ function cluster(root,n,geometry,scatter){
   }
   batch.raycast=()=>{};root.add(batch);return batch;
 }
-function tree(p,x,y,z,r=1){
+function tree(asset,p,x,y,z,r=1){
   const root=group(p,x,y,z);
   root.scale.setScalar(r);
+  if(asset){
+    root.rotation.y=x*17;
+    root.add(asset.clone());
+    return;
+  }
   const bark=0x725035;
   fit(root,new T.CylinderGeometry(.015,.031,.29,12),bark,0,.145,0,0);
   for(let i=0;i<6;i++){
@@ -184,7 +190,7 @@ function tree(p,x,y,z,r=1){
     return [0x375a30,0x48662f,0x567739,0x799438,0x7c9b3e][Math.floor(4.99*t)];
   });
 }
-function station({bench,node,model}){
+function station({bench,node,model,shade}){
   const display=handMeter(bench,node('Thermo'));
   const rotor=anemometer(node('Wind'));
   const water=gauge(bench,node('Rain'));
@@ -204,8 +210,8 @@ function station({bench,node,model}){
     tile.material=tile.material.clone();
     tile.material.color.setHex([0x586a37,0x966038,0x608d9b][i]);
   }
-  tree(model,-1.164,.15,-.424,.89);
-  tree(model,-.66,.15,-.458,.65);
+  tree(shade,model,-1.164,.15,-.424,.89);
+  tree(shade,model,-.66,.15,-.458,.65);
   for(const x of [-.258,.258])box(model,x,.152,-.27,.011,.005,.456,white);
   for(const z of [-.49,-.27,-.047])box(model,0,.152,z,.523,.005,.009,white);
   const center=collar(model,.076,.152,white,.005);center.position.z=-.27;
@@ -298,7 +304,7 @@ function condensation({bench,model,node}){
   }};
 }
 
-function pressureMap({bench,model,node}){
+function pressureMap({bench,model,node,shade}){
   const barometer=node('Barometer'),lever=node('Lift');
   barometer.clear();
   rounded(barometer,0,.022,0,.195,.04,.128,navy);
@@ -341,7 +347,7 @@ function pressureMap({bench,model,node}){
       box(house,0,.041,.075,.047,.082,.007,0x744830);
       box(house,-.063,.197,-.04,.033,.078,.033,steel);
     }
-    for(const sign of [-1,1])tree(model,x+sign*.393,.193,-.367,.456);
+    for(const sign of [-1,1])tree(shade,model,x+sign*.393,.193,-.367,.456);
   }
   return {update(s,dt,phase){
     const {site}=wx.air(s),position=wx.lift(s);
@@ -420,7 +426,8 @@ function seaBreeze({bench,model,node}){
   }};
 }
 
-export function mountWeatherKit(ctx){
+export async function mountWeatherKit(ctx){
+  if(ctx.q==='station'||ctx.q==='pressure-map')ctx.shade=await exhibitMesh(ctx.bench,'zelkova');
   finishTray(ctx.bench,ctx.node('Tray'),ctx.model);
   return ({station,'dew-fog-cloud':condensation,'sea-breeze':seaBreeze,'pressure-map':pressureMap})[ctx.q](ctx);
 }

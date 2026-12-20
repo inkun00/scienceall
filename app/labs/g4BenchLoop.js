@@ -38,5 +38,6 @@ export function moveGrip(item,target){
 export function showGrip(bench,item){
   if(!item)return;
   const {x,y,z}=item.mesh.position;
-  bench.showHand({x:x+.05,y:y+.13,z:z+.06,pose:'grab'});
+  bench.showHand({x:x+.05,y:y+.13,z:z+.06,pose:'grab',
+    ...(item.mesh.name==='Bus' ? {handScale:.42,pitch:-.5} : {})});
 }

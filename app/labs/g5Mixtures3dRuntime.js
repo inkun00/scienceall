@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { capture,restoreMixture } from './g5MixtureSession.js';
 import { liveInstrument } from './benchTools.js';
 import { mountMixtureKit } from './g5MixtureKit.js';
@@ -857,6 +858,17 @@ async function mount(canvas,q,options={}) {
   });
   const node=id=>nodes.get(id);
   if(q==='sieve')node('Sample').children.slice(1).forEach(m=>{m.visible=false;});
+  if(q==='salt-sand'){
+    const shell=await exhibitMesh(bench,'hot-plate');
+    if(shell){
+      node('Heater').visible=false;
+      shell.scale.set(.65/.9,.105/.114,.59/.82);
+      shell.position.set(.95,.08,-.166);
+      model.add(shell);
+      bag.track(shell.geometry);
+      bag.track(shell.material);
+    }
+  }
   const kit=mountMixtureKit({q,node,nodes,bench,effects,model,bag});
   const readout=liveInstrument(canvas);
   let view=0,assist=false;

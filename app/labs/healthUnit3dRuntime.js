@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -22,6 +23,15 @@ async function mount(canvas, quest, options) {
     { direction: new THREE.Vector3(.12, 6.7, 7.2), padding:.97, minZoom:.122, maxPolar:1.565, station:true, boardY:1.39 });
   bench.scene.add(model);
   const showUse=finishHealthKit(model,quest,bench);
+  const soap=model.getObjectByName('Soap');
+  if(soap){
+    const bar=await exhibitMesh(bench,'bar-soap');
+    if(bar){
+      // The original pick group is centred on the rigid body's 60 mm height.
+      soap.clear();
+      soap.add(bar);
+    }
+  }
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = step;
   const box = (x,y,z) => RAPIER.ColliderDesc.cuboid(x,y,z);
@@ -456,7 +466,8 @@ async function mount(canvas, quest, options) {
     }
     if (held) {
       const p = held.item.mesh.position;
-      bench.showHand({x:p.x+.075,y:p.y+.15,z:p.z+.06,pose:'grab'});
+      bench.showHand({x:p.x+.075,y:p.y+.15,z:p.z+.06,pose:'grab',
+        ...(held.id==='Soap' ? {handScale:.37,pitch:-.5} : {})});
     }
     for(const tag of captions)tag.visible=!inspecting&&tag.parent!==held?.item.mesh;
     if(now<settleUntil||quest==='routes')showUse(state,dt);

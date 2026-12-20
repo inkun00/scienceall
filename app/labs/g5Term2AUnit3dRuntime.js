@@ -59,7 +59,7 @@ async function mount(canvas,q,options={}) {
     }
     upper=node('Arrow').clone();upper.name='Return';upper.position.y=.62;model.add(upper);
   }
-  const kit=mountWeatherKit({q,bench,model,node}),{water}=kit;
+  const kit=await mountWeatherKit({q,bench,model,node}),{water}=kit;
   const readout=liveInstrument(canvas);
   track();
   for(const id of parts[q]) {

@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as T from 'three';
 import { finishTray } from './g5FieldKit.js';
 import { ink,steel,cream,orange,graphite,fit,collar,block,soft,cylinder,lathe,
@@ -337,9 +338,20 @@ function pondKit({bench,node,root,action}){
   };
 }
 const brass=0xb38b42;
-export function assembleChemistryKit(bench,root,node,q,action){
+export async function assembleChemistryKit(bench,root,node,q,action){
   finishTray(bench,node('Tray'),root);
   for(let i=0;i<3;i++)if(node('Cup'+i))vessel(bench,node,i,q);
   const make={indicator:indicators,carbonate:balances,mixing:dispensers,'daily-use':brushKit,acidification:pondKit}[q];
-  return make({bench,root,node,action});
+  const render=make({bench,root,node,action});
+  if(q==='carbonate'||q==='acidification'){
+    const sample=await exhibitMesh(bench,'limestone');
+    if(sample && q==='carbonate'){
+      // Identical specimen and 100 x 75 x 84 mm contact box on both pans.
+      for(const id of ['Chalk0','Chalk1'])node(id).clear().add(sample.clone());
+    } else if(sample){
+      sample.scale.set(.168/.1,.074/.075,.128/.084);
+      node('Limestone').clear().add(sample);
+    }
+  }
+  return render;
 }

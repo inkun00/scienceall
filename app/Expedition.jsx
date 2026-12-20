@@ -66,6 +66,6 @@ export function QuestReward({ unit, quest, records, justWon, demo }) {
     {next && (lit
       ? <a className="next-base" href={'#quest/'+questKey(next.unit,next.quest)}>다음 조사 · {next.unit.storyTitle} <Icon name="right" size={16}/></a>
       : <p className="next-dispatch">다음 요청 · {next.quest.title}</p>)}
-    {!next && <a className="next-base" href={'#map/'+file.id}>{file.client}의 조사 보고 보기 <Icon name="right" size={16}/></a>}
+    {!next && <a className="next-base" href={'#map/'+file.id}>{file.client}의 조사 보고와 엔딩 보기 <Icon name="right" size={16}/></a>}
   </div>;
 }

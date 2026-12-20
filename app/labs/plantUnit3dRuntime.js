@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { placeHand, planarGrip } from './surfaceGrip.js';
 import { finishSpecimens } from './g3SurfaceFinishes.js';
 import { elapsedSeconds, formatDays } from './frameTime.js';
@@ -1333,7 +1334,7 @@ export async function mountDesert3D(canvas, { initialValue = {}, onChange, onHin
   room.scene.add(root);
   finishSpecimens(root, map => room.ownedTex.push(map));
 
-  const displays=detailDesert(root,room.ownedTex);
+  const displays=detailDesert(root,room.ownedTex,await exhibitMesh(room,'column-cactus'));
   const leftScale = root.getObjectByName('LeftScale');
   const rightScale = root.getObjectByName('RightScale');
   const cacPot = root.getObjectByName('CactusPot');

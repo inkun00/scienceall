@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -70,7 +71,13 @@ function house(parent,name,x,y,z,roof) {
   return a.finish();
 }
 
-function vehicle(parent,name,x,y,z,c,bus=false) {
+function vehicle(assets,parent,name,x,y,z,c,bus=false) {
+  const model=bus?assets.bus:assets.car;
+  if(model){
+    const body=part(parent,name,x,y,z);
+    body.add(model.clone());
+    return body;
+  }
   const a=assembly(parent,name,x,y,z);
   const width=bus?.46:.284;
   a.round(c,0,bus?.088:.078,0,width,bus?.088:.076,.142,.016);
@@ -117,7 +124,13 @@ function tree(a,x,z,r) {
   }
 }
 
-export function createClimateField(bench,model,quest,targets,highlights) {
+export async function createClimateField(bench,model,quest,targets,highlights) {
+  const streets=quest==='human-activities'||quest==='climate-plan';
+  const [car,bus]=await Promise.all([
+    streets?exhibitMesh(bench,'hatchback'):null,
+    quest==='climate-plan'?exhibitMesh(bench,'city-bus'):null,
+  ]);
+  const fleet={car,bus};
   const root=part(bench.scene,'ClimateField');
   bench.owned.push(root);
   const node=id=>model.getObjectByName(id);
@@ -205,11 +218,11 @@ export function createClimateField(bench,model,quest,targets,highlights) {
       if(i<4)a.box(cream,-1.188+i*.342,.114,-1.09,.01,.005,.251);
     }
     for(const z of [-.804,-.419])a.box(brass,-.775,.11,z,1.336,.005,.012);
-    const sample=vehicle(root,'BaseTraffic',-1.26,.11,-.628,'#e6ba4d');
+    const sample=vehicle(fleet,root,'BaseTraffic',-1.26,.11,-.628,'#e6ba4d');
     sample.rotation.y=Math.PI;
     for(let j=0;j<3;j++){
       const id='Traffic'+j;
-      const car=vehicle(root,'ParkedCar'+j,-.918+.331*j,.111,-1.081,['#3680b7','#bf572c','#369374'][j]);
+      const car=vehicle(fleet,root,'ParkedCar'+j,-.918+.331*j,.111,-1.081,['#3680b7','#bf572c','#369374'][j]);
       traffic.push(control(car,id,.302,.239,.222));
     }
     label(root,-1.29,.151,-1.077,.19,.14,'P','#247090');
@@ -312,12 +325,12 @@ export function createClimateField(bench,model,quest,targets,highlights) {
     town.box('#a1b273',-.063,.097,-.731,.773,.034,.684);
     tree(town,.178,-.894,.9);tree(town,-.312,-.992,.81);
     town.round('#928464',.908,.099,-.747,.961,.037,.686,.014);
-    const bus=vehicle(root,'BusService',-.924,.112,-.907,'#da9b42',true);
-    label(bus,0,.083,.076,.106,.038,'마을 버스',ink,0);
+    const bus=vehicle(fleet,root,'BusService',-.924,.112,-.907,'#da9b42',true);
+    label(bus,0,.083,.092,.106,.038,'마을 버스',ink,0);
     node('Bus').children.filter(o=>o.position.y>.02).forEach(o=>{o.visible=false;});
-    const busCard=vehicle(node('Bus'),'BusMiniature',0,.022,0,'#da9b42',true);
+    const busCard=vehicle(fleet,node('Bus'),'BusMiniature',0,.022,0,'#da9b42',true);
     busCard.scale.setScalar(.56);
-    const cars=[-1.167,-.723].map((x,i)=>vehicle(root,'Commute'+i,x,.113,-.634,i?'#568194':'#b34e32'));
+    const cars=[-1.167,-.723].map((x,i)=>vehicle(fleet,root,'Commute'+i,x,.113,-.634,i?'#568194':'#b34e32'));
     const shade=assembly(root,'PlazaAwning',-.074,.113,-.658);
     for(const s of [-1,1])for(const j of [-1,1])shade.tube(steel,s*.196,.146,j*.121,.011,.29);
     for(let i=0;i<10;i++)shade.box(i%2?teal:cream,-.215+.048*i,.29,0,.048,.02,.335);

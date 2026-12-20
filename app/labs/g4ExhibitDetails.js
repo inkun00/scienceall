@@ -152,15 +152,15 @@ function stream(model,n){
 // The lens clones the rock, so the texture must stay anchored as it turns.
 class StoneMaterial extends T.MeshStandardMaterial {
   onBeforeCompile(shader) {
-    const local='varying vec3 vStone;\n';
+    const local='varying vec3 vStone, vStoneNormal;\n';
     shader.vertexShader=local+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nvStone=position;');
+      '#include <begin_vertex>\nvStone=position; vStoneNormal=normal;');
     shader.fragmentShader=local+`
       vec4 stoneTexture(sampler2D tex){
-        vec3 a=abs(vStone/vec3(.131,.081,.101));
+        vec3 a=abs(normalize(vStoneNormal));
         vec3 w=pow(a,vec3(6.));
         w/=max(.000001,w.x+w.y+w.z);
-        vec2 uv=vec2(1.60,3.20);
+        vec2 uv=vec2(3.20,6.40);
         return w.x*texture2D(tex,vStone.zy*uv+.5)
               +w.y*texture2D(tex,vStone.xz*uv+.5)
               +w.z*texture2D(tex,vStone.xy*uv+.5);
@@ -172,7 +172,7 @@ class StoneMaterial extends T.MeshStandardMaterial {
         'vec2 dHdxy_fwd(){float h=bumpScale*stoneTexture(bumpMap).r;return vec2(dFdx(h),dFdy(h));}'));
   }
 }
-function rock(root,i,textures){
+function rock(root,i,textures,shapes){
   root.clear();
   const dark=i===0||i===3;
   let seed=9117+i*2373;
@@ -228,6 +228,15 @@ function rock(root,i,textures){
   const map=texture(rgb,T.RGBAFormat);map.colorSpace=T.SRGBColorSpace;
   const material=new StoneMaterial({map,bumpMap:texture(relief,T.RedFormat),
     bumpScale:dark?.0019:.0012,roughness:dark?.9:.64});
+  // Keep the lesson's grain scale and relief, also used by the moving lens.
+  const shape=dark ? shapes.basalt : shapes.granite;
+  if(shape){
+    const sample=part(root,shape,material,0,0,0);
+    sample.name=dark?'BasaltSurface':'GraniteSurface';
+    // Show another fracture face on the second specimen of each rock.
+    if(i>=2)sample.rotation.x=Math.PI;
+    return;
+  }
   const g=new T.SphereGeometry(1,112,72);
   const attr=g.attributes.position;
   for(let j=0;j<attr.count;j++){
@@ -454,15 +463,23 @@ function printCards(n,quest,textures){
     face.rotation.x=-Math.PI/2;
   }
 }
-export function dressExhibit(model,quest,textures){
+export function dressExhibit(model,quest,textures,shapes={}){
   const n=id=>model.getObjectByName(id);
   n('Tray').material=new T.MeshStandardMaterial({color:0x244f57,roughness:.66});
   for(const z of [-.735,.735])box(model,steel,0,.078,z,2.96,.012,.014);
   for(const x of [-1.466,1.466])for(const z of [-.71,.71])cyl(model,brass,x,.081,z,.012,.007);
   if(quest==='pond-slide')scope(model,n);
-  if(quest==='river-trail')stream(model,n);
+  if(quest==='river-trail'){
+    stream(model,n);
+    if(shapes.watering){
+      // Retain the moving water surface as a child of the same pivot.
+      const can=n('Can'), reservoir=n('Reservoir');
+      reservoir.geometry.scale(.82,1,.82);
+      can.clear().add(shapes.watering,reservoir);
+    }
+  }
   if(quest==='volcano-model')volcano(model,n);
-  if(quest==='rock-samples')['A','B','C','D'].forEach((id,i)=>rock(n(id),i,textures));
+  if(quest==='rock-samples')['A','B','C','D'].forEach((id,i)=>rock(n(id),i,textures,shapes));
   if(quest==='fungi-cabinet')fungi(n);
   if(n('Lens'))lens(n('Lens'));
   if(quest==='ground-alert'){

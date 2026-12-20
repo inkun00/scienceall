@@ -97,16 +97,45 @@ export const fossilConclusions=[
 // A brush sweeps a finite band through the covering sediment, with partial
 // coverage retained per strip so repeating one short stroke cannot clear a slab.
 export const dustCols=20,dustRows=5;
-export function brushSediment(s,i,from,to) {
+// Residual soil narrows as it is swept aside. Draw and test the same mounds.
+export function sedimentMound(k, cleared) {
+  return {
+    x:(k%dustCols-(dustCols-1)/2)*.027,
+    y:.069+.005*Math.cos(7*k),
+    z:(Math.floor(k/dustCols)-(dustRows-1)/2)*.047+.022,
+    rx:.038*(1-cleared), ry:.037, rz:.088,
+  };
+}
+
+// Sweep the lowest bristle vertices against each mound in ellipsoid space.
+// XZ movement and height adjustment are separate inputs on the field tray.
+function sweepsMound(tips, height, x, z, dx, dz, mound) {
+  const {rx,ry,rz}=mound;
+  const vx=dx/rx,vz=dz/rz,span2=vx*vx+vz*vz;
+  for(const tip of tips){
+    const y=Math.max(0,height+tip.y)/ry;
+    if(y>1)continue;
+    const u=(x-tip.x)/rx,w=(z-tip.z)/rz;
+    const t=clamp((u*vx+w*vz)/span2,0,1);
+    if((u-t*vx)**2+(w-t*vz)**2+y*y<=1)return true;
+  }
+  return false;
+}
+
+// Nominal bristle edges for headless lessons without a loaded brush mesh.
+const flatTips=[-.10,-.05,0].flatMap(z=>[-.06,0,.06].map(x=>({x,y:-.046,z})));
+export function brushSediment(s,i,from,to,tips=flatTips,brushY=.315) {
   const dx=to.x-from.x,dz=to.z-from.z,span=Math.hypot(dx,dz);
-  if(!(span>0) || !s.cover[i]) return;
+  if(!(span>0) || !s.cover[i])return;
   const area=s.cover[i];
   for(let k=0;k<area.length;k++){
-    const x=(k%dustCols-(dustCols-1)/2)*.027+.89*(i-1);
-    const z=(Math.floor(k/dustCols)-(dustRows-1)/2)*.047-.178;
-    const t=clamp(((x-from.x)*dx+(z-from.z+.05)*dz)/(span*span),0,1);
-    const d=Math.hypot((x-from.x-t*dx)/.124,(z-from.z+.05-t*dz)/.166);
-    if(d<=1)area[k]=Math.min(1,area[k]+Math.min(.17,span)*5.4);
+    if(area[k]>=1)continue;
+    const m=sedimentMound(k,area[k]);
+    const x=m.x+.89*(i-1)-from.x,z=m.z-.20-from.z;
+    if(x<Math.min(0,dx)-.14 || x>Math.max(0,dx)+.14 ||
+       z<Math.min(0,dz)-.24 || z>Math.max(0,dz)+.14)continue;
+    if(sweepsMound(tips,brushY-.19-m.y,x,z,dx,dz,m))
+      area[k]=Math.min(1,area[k]+Math.min(.17,span)*5.4);
   }
   s.dust[i]=area.reduce((a,b)=>a+b,0)/area.length;
 }

@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ChevronLeft, Volume2, VolumeX, Settings, Maximize, Minimize, X, Play } from 'lucide-react';
 import { FluidControl } from './FluidControl.jsx';
+import { CaseStory } from './CaseStory.jsx';
 import { regions, resumeCase, evidenceCount, nextMission, totalQuests, xpStep, questXP, baseXP } from './campaign.js';
 import { units, unitArtFor } from './catalog.js';
 
@@ -140,9 +141,9 @@ export function World({records,game,last,demo,enterDemo,startQuest}){
   </div>;
 }
 
-function landscape(index, thumbnail = false) {
+function landscape(index) {
   const x = [2,33,64,98,99,66,33,1][index];
-  const y = (thumbnail ? [17,10,19,13,57,60,55,55] : [3,0,2,0,74,85,68,70])[index];
+  const y = [17,10,19,13,57,60,55,55][index];
   return {backgroundPosition: x+'% '+y+'%'};
 }
 
@@ -155,7 +156,7 @@ function CaseList({records}){
         const {found,total}=evidenceCount(r,records);
         return <a key={r.id} href={'#map/'+r.id} className="case-letter">
           <small>{r.semester} · {r.name}</small>
-          <i aria-hidden="true" className="case-landscape" style={landscape(i,true)}/>
+          <i aria-hidden="true" className="case-landscape" style={landscape(i)}/>
           <strong>{r.title}</strong><span>{r.role} {r.client}</span>
           <progress value={found} max={total} aria-label={r.title+' 단서'}/>
           <b>{found===total?'조사 보고':'의뢰서 열기'} ›</b><small>단서 {found}/{total}</small>
@@ -165,19 +166,13 @@ function CaseList({records}){
   </section>;
 }
 
-export function RegionBoard({records,selected,last,openUnit,startQuest}){
+export function RegionBoard({mode,records,selected,last,openUnit,startQuest}){
   const active=regions.find(r=>r.id===selected);
   if (!active) return <CaseList records={records}/>;
   const {found,total}=evidenceCount(active,records);
   const mission=nextMission(records,last,active.bases);
-  const i=regions.indexOf(active);
   return <section className="chart region-board">
-    <div className="porthole" style={landscape(i)}>
-      <div><span>{active.semester} · {active.name}</span><h1>{active.title}</h1>
-        <span>{active.role} {active.client}의 의뢰</span><p>“{active.request}”</p>
-        {!mission&&<div className="case-report"><b>조사 보고 · 단서 수집 완료</b><p>“{active.report}”</p></div>}
-      </div>
-    </div>
+    <CaseStory key={mode+'/'+active.id+'/'+(found===total)} mode={mode} region={active} found={found} total={total}/>
     <div className="station-menu">
       <div className="voyage-title"><a className="button light small" href="#map">사건 목록</a>
         <h2>조사할 단원</h2><b>단서 {found}/{total}</b></div>

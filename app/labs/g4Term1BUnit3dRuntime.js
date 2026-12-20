@@ -1,3 +1,4 @@
+import {exhibitMesh,loadToolModel} from './toolModel.js';
 import {benchStation} from './benchStation.js';
 import {flank,ejecta,safetyEvent,groundAcceleration,underTap,refillCan} from '../physics/g4Term1BUnit3d.js';
 import {createFieldPainter} from './g4Optics.js';
@@ -767,10 +768,19 @@ function setupSorting(lab,quest){
 async function mount(canvas,quest,options={}) {
   await initializePhysics();
   const prefix=['river-trail','volcano-model','rock-samples','ground-alert'].includes(quest)?'land':'bio';
-  const model=(await new GLTFLoader().loadAsync('/models/g4-'+prefix+'-'+quest+'.glb')).scene;
+  const loader=new GLTFLoader();
+  const [{scene:model},basalt,granite]=await Promise.all([
+    loader.loadAsync('/models/g4-'+prefix+'-'+quest+'.glb'),
+    quest==='rock-samples' ? loadToolModel(loader,'/models/basalt.glb') : null,
+    quest==='rock-samples' ? loadToolModel(loader,'/models/granite.glb') : null,
+  ]);
   const bench=await createMatterWorkshop(canvas,new THREE.Box3(new THREE.Vector3(-1.55,0,-1.42),
     new THREE.Vector3(1.55,1.35,.88)),{direction:new THREE.Vector3(.5,5.9,7.2),maxPolar:1.565,station:true,boardY:1.08,minZoom:.069,minAzimuth:-Math.PI,maxAzimuth:Math.PI});
-  const living=dressExhibit(model,quest,bench.ownedTex);
+  const living=dressExhibit(model,quest,bench.ownedTex,{
+    watering:quest==='river-trail'?await exhibitMesh(bench,'watering-can'):null,
+    basalt:basalt?.getObjectByName('Basalt')?.geometry,
+    granite:granite?.getObjectByName('Granite')?.geometry,
+  });
   bench.scene.add(model);
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   world.timestep=dt;

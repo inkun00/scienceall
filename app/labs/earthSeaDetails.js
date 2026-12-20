@@ -377,19 +377,24 @@ export function detailExhibit(q,model,parts,workshop,land,daylight,stone) {
   }
   if(q==='coast') {
     const drone=node('Drone');
-    for(const side of [-1,1]) {
-      const strut=box(drone,steel,side*.083,-.053,0,.016,.119,.02);
-      strut.rotation.z=side*.30;
-      box(drone,navy,side*.099,-.108,0,.024,.019,.19);
+    if(drone.getObjectByName('SurveyDrone')){
+      // Ordered around the airframe so adjacent propellers counter-rotate.
+      for(let i=1;i<=4;i++)props.push(drone.getObjectByName('Propeller'+i));
+    }else{
+      for(const side of [-1,1]) {
+        const strut=box(drone,steel,side*.083,-.053,0,.016,.119,.02);
+        strut.rotation.z=side*.30;
+        box(drone,navy,side*.099,-.108,0,.024,.019,.19);
+      }
+      for(let i=0;i<5;i++) box(drone,navy,i*.027-.054,.052,0,.009,.006,.074);
+      for(const x of [-.14,.14]) for(const z of [-.12,.12]) {
+        const blade=drone.children.find(m=>Math.abs(m.position.x-x)<.001&&Math.abs(m.position.z-z)<.001);
+        props.push(blade);
+        ring(drone,navy,x,.045,z,.106,.006);
+        disk(drone,steel,x,.053,z,.025,.035);
+      }
+      disk(drone,ocean,0,-.064,.104,.039,.043).rotation.x=Math.PI/2;
     }
-    for(let i=0;i<5;i++) box(drone,navy,i*.027-.054,.052,0,.009,.006,.074);
-    for(const x of [-.14,.14]) for(const z of [-.12,.12]) {
-      const blade=drone.children.find(m=>Math.abs(m.position.x-x)<.001&&Math.abs(m.position.z-z)<.001);
-      props.push(blade);
-      ring(drone,navy,x,.045,z,.106,.006);
-      disk(drone,steel,x,.053,z,.025,.035);
-    }
-    disk(drone,ocean,0,-.064,.104,.039,.043).rotation.x=Math.PI/2;
     for(const k of ['Cliff','Beach','Rocks','Pier']) {
       const pin=node('Pin'+k);
       ring(pin,brass,0,.093,0,.047,.005);
@@ -498,12 +503,14 @@ export function detailExhibit(q,model,parts,workshop,land,daylight,stone) {
       box(model,navy,x,y+.14,-.428,.205,.021,.02).rotation.z=.60;
     }
     const boat=node('Boat');
-    box(boat,cream,-.03,.194,0,.213,.017,.177);
-    disk(boat,navy,-.05,.248,0,.007,.105);
-    box(boat,coral,-.01,.281,0,.08,.048,.01);
-    for(const side of [-1,1]) for(const x of [-.15,.14]) {
-      const float=ring(boat,cream,x,.058,side*.112,.036,.01);
-      float.rotation.x=0;
+    if (!boat.getObjectByName('SurveyBoat')) {
+      box(boat,cream,-.03,.194,0,.213,.017,.177);
+      disk(boat,navy,-.05,.248,0,.007,.105);
+      box(boat,coral,-.01,.281,0,.08,.048,.01);
+      for(const side of [-1,1]) for(const x of [-.15,.14]) {
+        const float=ring(boat,cream,x,.058,side*.112,.036,.01);
+        float.rotation.x=0;
+      }
     }
     for(let i=0;i<4;i++) {
       const ripple=ring(boat,0xa9f3f9,0,0,0,.18+.025*i,.003);
@@ -520,11 +527,13 @@ export function detailExhibit(q,model,parts,workshop,land,daylight,stone) {
       put(model,new THREE.TubeGeometry(path,32,.014,8,false),0x7ea3a3,0,0,0);
     }
     const can=node('Litter0');
-    ring(can,steel,0,.50,0,.93,.094);
-    disk(can,steel,0,.51,0,.85,.05);
-    disk(can,cream,0,.13,0,1.01,.105);
-    box(node('Litter1'),cream,0,.02,0,.49,1.04,1.04);
-    disk(node('Litter2'),ocean,0,.9,0,.39,.39);
+    if(can.isMesh){
+      ring(can,steel,0,.50,0,.93,.094);
+      disk(can,steel,0,.51,0,.85,.05);
+      disk(can,cream,0,.13,0,1.01,.105);
+    }
+    if(node('Litter1').isMesh)box(node('Litter1'),cream,0,.02,0,.49,1.04,1.04);
+    if(node('Litter2').isMesh)disk(node('Litter2'),ocean,0,.9,0,.39,.39);
     for(const z of [.055,.505]) box(model,brass,1.03,.296,z,.49,.018,.036);
   }
   const intertidal=q==='mudflat'?createTidalHabitat(node):null;

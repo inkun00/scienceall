@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { placeHand, planarGrip } from './surfaceGrip.js';
 import { dress } from './wildlife.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
@@ -339,6 +340,14 @@ async function setup(canvas, options, name, height, tilt) {
     return nodeMap.get(id);
   }
   refineSpecimens(name, get,room.ownedTex);
+  if(name==='growth'){
+    const can=await exhibitMesh(room,'watering-can');
+    if(can){
+      // The rose on the large exhibit is at (-.34, .14, 0).
+      can.scale.set(.264/.34,.108/.14,.78);
+      get('WateringCan').clear().add(can);
+    }
+  }
   const foreground=name==='butterfly'?['TopFront','TopLeft','TopRight','TopScreen','Magnifier'].map(get).filter(Boolean):[];
   const living=name==='butterfly' ? [dress(get('StageLarva'),'larva'),dress(get('StageButterfly'),'butterfly')]
     :name==='animals' ? [dress(get('Frog_Stage3'),'frog')] : [];

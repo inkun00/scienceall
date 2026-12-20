@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { captureGrip } from './surfaceGrip.js';
 import { solutionLevel, drainExcess } from '../physics/g5SolutionVolume.js';
 import { liveInstrument } from './benchTools.js';
@@ -645,6 +646,18 @@ async function mount(canvas,q,options={}) {
     }
   });
   const node=id=>nodes.get(id);
+  // Keep the calibrated pan, dial, display and their pick targets independent.
+  if(q==='dissolve'||q==='temperature'){
+    const scale=q==='dissolve';
+    const shell=await exhibitMesh(bench,scale?'lab-balance':'hot-plate');
+    if(shell){
+      node(scale?'BalanceHousing':'Hotplate').visible=false;
+      shell.position.set(0,.078,scale?-.17:-.135);
+      (scale?node('Balance'):model).add(shell);
+      bag.track(shell.geometry);
+      bag.track(shell.material);
+    }
+  }
   function printOn(parent,geometry,color='#ffffff',aspect=2,font='"Malgun Gothic", sans-serif') {
     const paper=document.createElement('canvas');
     paper.width=Math.round(128*aspect); paper.height=128;

@@ -1,3 +1,4 @@
+import {loadToolModel, mountToolModel} from './toolModel.js';
 import { wheelStroke, driveStroke, strokeBlocked, impactPoint, startsInContact, supportStrip, stripHalfHeight } from '../physics/toolStroke.js';
 import { captureGrip, releaseGrip, surfacePick, placeHand, planarGrip } from './surfaceGrip.js';
 // Three.js + Rapier 3D + Blender GLB runtimes for Grade 3 Term 2 Unit 1 (`g3-2-matter`, 물체와 물질).
@@ -388,6 +389,8 @@ export async function createMatterWorkshop(canvas, envelope, camOptions = {}) {
     for (const [k, node] of Object.entries(handPoses)) {
       if (node) node.visible = k === pose;
     }
+    // placeHand uses this scale to keep the pinch on the picked surface.
+    handRoot.scale.setScalar(spec.handScale ?? 1);
     placeHand(canvas, handRoot, spec);
   }
 
@@ -791,7 +794,10 @@ export async function mountMaterials3D(canvas, options = {}) {
     padding:1.015,
   });
 
-  const gltf = await loader.loadAsync('/models/g3-matter-materials.glb');
+  const [gltf,hammer] = await Promise.all([
+    loader.loadAsync('/models/g3-matter-materials.glb'),
+    loadToolModel(loader,'/models/club-hammer.glb'),
+  ]);
   const root = gltf.scene;
   room.scene.add(root);
   dressMatterBench(root,room);
@@ -889,6 +895,19 @@ export async function mountMaterials3D(canvas, options = {}) {
 
   const magNode = root.getObjectByName('BarMagnet');
   const hamNode = root.getObjectByName('TapHammer');
+  const hammerHalfHeight = .067;
+  if (!mountToolModel(room,hamNode,hammer)) {
+    // Rotate the original horizontal steel head onto its striking faces too.
+    const fallback = new THREE.Group();
+    const shaft = hamNode.getObjectByName('HammerShaft');
+    // Its local Y axis runs along world X, from the eye to the grip end.
+    shaft.scale.y = .278 / .320;
+    shaft.position.x = -.11 + .278 / 2;
+    fallback.add(...hamNode.children);
+    fallback.rotation.x = -Math.PI / 2;
+    fallback.scale.z = hammerHalfHeight / .073;
+    hamNode.add(fallback);
+  }
   const clampViseNode = root.getObjectByName('ClampVise');
   const clampJawUpper = root.getObjectByName('ClampJawUpper');
   const clampScrew = root.getObjectByName('ClampScrew');
@@ -903,7 +922,7 @@ export async function mountMaterials3D(canvas, options = {}) {
   room.preparePart(magNode, 'magnet', targets, partMap);
   room.preparePart(hamNode, 'hammer', targets, partMap);
   room.addGrabHitbox(magNode, 0.38, 0.12, 0.15, 'magnet', targets);
-  room.addGrabHitbox(hamNode, 0.42, 0.12, 0.20, 'hammer', targets);
+  room.addGrabHitbox(hamNode, 0.42, 0.15, 0.11, 'hammer', targets);
 
   // Glowing snap guide inside ClampVise (left end gripped in jaws [-0.81..-0.59], right end cantilevered to -0.40)
   const CLAMP_SLOT = new THREE.Vector3(-0.57, 0.228, -0.16);
@@ -978,13 +997,13 @@ export async function mountMaterials3D(canvas, options = {}) {
   );
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.16, 0.0225, 0.0375).setFriction(0.6).setRestitution(0.1), magBody);
 
-  const hamHome = new THREE.Vector3(0.38, 0.04, 0.66);
+  const hamHome = new THREE.Vector3(0.38, hammerHalfHeight + .005, 0.66);
   const hamBody = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic().setTranslation(hamHome.x, hamHome.y, hamHome.z).setLinearDamping(2.8).setAngularDamping(4.2),
   );
-  const hammerHead=world.createCollider(RAPIER.ColliderDesc.cuboid(.034,.035,.067)
+  const hammerHead=world.createCollider(RAPIER.ColliderDesc.cuboid(.034,hammerHalfHeight,.035)
     .setTranslation(-.11,0,0).setDensity(3).setFriction(.61).setRestitution(.22),hamBody);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(.123,.015,.015).setTranslation(.045,0,0),hamBody);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(.123,.017,.019).setTranslation(.045,0,0),hamBody);
   hamBody.enableCcd(true);
 
   room.createPlaque('고정·소리 시험대', '#3b5863', -0.72, 0.09, 0.08, 0.64, 0.13, -0.25);
@@ -1034,7 +1053,7 @@ export async function mountMaterials3D(canvas, options = {}) {
   const stripColliders=SPEC_KEYS.map(key=>specBodies[key].collider(0));
   let stroke=null, usedWheel=false;
   function finishStroke(){
-    dragTarget.y=clamp(hamBody.translation().y,.035,1.12);
+    dragTarget.y=clamp(hamBody.translation().y,hammerHalfHeight,1.12);
     stroke=null;
   }
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.32);
@@ -1099,7 +1118,7 @@ export async function mountMaterials3D(canvas, options = {}) {
       emitState('망치 머리가 표본 '+'ABCD'[index]+'에 닿았어요. 높이를 바꿔 울림을 비교하세요.');
       return;
     }
-    if(hammerHead.translation().y<.038)falling=false;
+    if(hammerHead.translation().y<hammerHalfHeight+.003)falling=false;
   }
 
   function getBodyForPart(part) {
@@ -1236,7 +1255,7 @@ export async function mountMaterials3D(canvas, options = {}) {
           const overClamp = dragTarget.x < -0.22 && dragTarget.z < 0.20;
           dragTarget.y = overClamp ? 0.29 : 0.28;
         }
-        dragTarget.y=clamp(dragTarget.y+grip.lift,.045,1.12);
+        dragTarget.y=clamp(dragTarget.y+grip.lift,draggingPart==='hammer'?hammerHalfHeight:.045,1.12);
       }
     },
     onItemUp(cancelled) {
@@ -1409,7 +1428,7 @@ export async function mountMaterials3D(canvas, options = {}) {
       const step=STEP/slices;
       world.timestep=step;
       for(let i=0;i<slices;i++){
-        if(stroke)driveStroke(hamBody,stroke,step,.035,1.12);
+        if(stroke)driveStroke(hamBody,stroke,step,hammerHalfHeight,1.12);
         const speed=stroke?.incoming??(falling?-hamBody.linvel().y:0);
         world.step();
         checkImpact(speed);
@@ -1677,10 +1696,15 @@ export async function mountProperties3D(canvas, options = {}) {
     padding:1.015,
   });
 
-  const gltf = await loader.loadAsync('/models/g3-matter-properties.glb');
+  const [gltf,torch] = await Promise.all([
+    loader.loadAsync('/models/g3-matter-properties.glb'),
+    loadToolModel(loader,'/models/flashlight.glb'),
+  ]);
   const root = gltf.scene;
   room.scene.add(root);
   dressMatterBench(root,room);
+
+  mountToolModel(room,root.getObjectByName('Flashlight'),torch);
 
   // "과학" Pattern Card mounted on PatternFrame behind clamped specimen
   const patCanvas = document.createElement('canvas');

@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as T from 'three';
 import {ink,steel,cream,orange,graphite,block,soft,cylinder,lathe,group,glass,collar,
   fit,lettering,lcd,decal,copies,cable,texture} from './precisionParts.js';
@@ -394,7 +395,7 @@ function wind(bench,root,action){
   bead(wheel,0,0,.013,.062,red).scale.z=1.34;
   return angle=>wheel.rotation.z=-angle;
 }
-function thermal(bench,root,action){
+function thermal(bench,root,action,heap){
   const base=basePlate(bench,root,action,'Fossil');
   soft(base,-.052,.199,.018,.216,.235,.156,0xc39267,.007);
   const chimney=group(base,.118,.081,-.068);
@@ -413,12 +414,16 @@ function thermal(bench,root,action){
   cable(base,[[.036,.282,-.037],[.087,.288,-.025],[.12,.268,-.034]],.012,steel);
   const coal=list(36,j=>[.145+.046*cos(j*7),.133+.024*sin(j*9),.074+.046*sin(j*5.4),j%3?0x34343a:0x171e22,.018,.024,.021,j,0,j]);
   soft(base,.147,.104,.077,.127,.058,.139,ink);
-  copies(base,new T.IcosahedronGeometry(1,0),coal,.21,.86);
+  if(heap){
+    heap.position.set(.147,.133,.077);
+    heap.scale.set(.68,.84,.84);
+    base.add(heap);
+  } else copies(base,new T.IcosahedronGeometry(1,0),coal,.21,.86);
 }
-function network(bench,root,action){
+function network(bench,root,action,heap){
   const ports=terminals.map((t,i)=>dock(bench,root,t,i));
   const tilt=photovoltaics(bench,root,action),rotor=wind(bench,root,action);
-  thermal(bench,root,action);
+  thermal(bench,root,action,heap);
   const village=group(root,0,0,-.986,'Village');
   soft(village,0,.054,0,2.575,.103,.238,0x427463,.014);
   const roofs=[0x77513b,red,0x1a5868,0x735e50],blocks=[],windows=[],panels=[];
@@ -449,7 +454,7 @@ export async function combustionKit(bench,q){
   bed(bench,root);
   const parts=[],action=obj=>{parts.push(obj);return obj;};
   const scene=q===specimens?await mountSamples(bench,root,action):
-    q===bell?jar(bench,root,action):q===products?samples(bench,root,action):network(bench,root,action);
+    q===bell?jar(bench,root,action):q===products?samples(bench,root,action):network(bench,root,action,await exhibitMesh(bench,'coal-heap'));
   const items=tools[q].map(id=>[id,parts.find(obj=>obj.name===id),
     q===specimens||q===bell?null:shadow(bench,root,q===products?.19:.343)]);
   return {roots:[root],parts,dispose:scene.dispose,active:scene.active,render(a,dt){

@@ -183,7 +183,7 @@ function App() {
       break;
     case 'map':
       if (route.ids.length && (!region || route.ids.length!==1)) break;
-      screen = <RegionBoard records={records} selected={route.ids[0]} last={last}
+      screen = <RegionBoard mode={mode} records={records} selected={route.ids[0]} last={last}
         openUnit={openUnit} startQuest={startQuest}/>;
       break;
     case 'unit':

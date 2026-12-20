@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { detail as fluidDetail } from '../physics/fluidQuality.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -26,6 +27,22 @@ async function mount(canvas,quest,options={}) {
   const node=id=>model.getObjectByName(id);
   const pos=id=>node(id).position;
   const {box,ring}=finishWaterTools(model,node,quest,bench.ownedTex);
+  const kettleSkin=quest==='water-forms' && await exhibitMesh(bench,'steel-kettle');
+  const mouth=kettleSkin ? new THREE.Vector3(.187,.207,-.013) : new THREE.Vector3(.195,.295,0);
+  if(kettleSkin)node('Kettle').clear().add(kettleSkin);
+  if(node('Probe')){
+    const meter=await exhibitMesh(bench,'humidity-meter');
+    if(meter){
+      const probe=node('Probe');
+      const screen=probe.children.find(c=>c.geometry?.isPlaneGeometry || c.geometry?.type==='PlaneGeometry');
+      probe.clear().add(meter);
+      if(screen){
+        screen.position.set(0,.038,-.055);
+        screen.scale.set(.78,.61,1);
+        probe.add(screen);
+      }
+    }
+  }
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   world.timestep=dt;
   const items=new Map(), targets=[], highlights={};
@@ -40,7 +57,7 @@ async function mount(canvas,quest,options={}) {
   const dial=dew?'Humidity':collect?'AngleDial':null;
   const follow=(id,y=0,x=0,z=0)=>()=>new THREE.Vector3(x,y,z).applyQuaternion(node(id).quaternion).add(pos(id));
   const views={
-    'water-forms':[['주전자 주둥이',follow('Kettle',.29,.164),.152,1.12,.62],
+    'water-forms':[['주전자 주둥이',follow('Kettle',mouth.y,mouth.x,mouth.z),.152,1.12,.62],
       ['얼음 속 기포',follow('Ice'),.132,1.1,.4],['수면',follow('Beaker',.16),.158,1.31,-.24]],
     'freezing-measurement':[['눈금 · 한 칸 2 mL',follow('Sample',.323),.175,1.553,()=>node('Sample').rotation.y],
       ['기준 100 mL',follow('Reference',.32),.175,1.553],['금속 저울판',[0,.25,-.06],.32,1.06,.77]],
@@ -797,7 +814,7 @@ async function mount(canvas,quest,options={}) {
     }
     if(classify){
       const kettle=node('Kettle');
-      const spout=kettle.localToWorld(new THREE.Vector3(.195,.295,0));
+      const spout=kettle.localToWorld(mouth.clone());
       plume(cloud,spout,.008,true);
     }
     if(freeze)freezeStep();

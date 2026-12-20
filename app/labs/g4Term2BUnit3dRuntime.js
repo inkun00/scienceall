@@ -97,7 +97,7 @@ async function mount(canvas,quest,options={}) {
     else { bench.addGrabHitbox(mesh,.175,.107,.257,id,targets);targets.at(-1).position.z=-.046; }
     plaque(label,home.x,.14,home.z+.16,id==='Probe'?.31:.55);
   }
-  const field=createClimateField(bench,model,quest,targets,highlights);
+  const field=await createClimateField(bench,model,quest,targets,highlights);
   for (const [id,label] of lesson.rows) {
     addItem(id,label);
     if (quest==='human-activities') {

@@ -120,17 +120,45 @@ function createLayers(ctx) {
     }};
 }
 
+// The optical particles and the contact model share a rounded upper face.
+// Fit the scan to that face while keeping the fractured lower edges and UVs.
+function fitSpecimen(mesh,i) {
+  const p=mesh.geometry.attributes.position;
+  const size=new THREE.Vector3();
+  new THREE.Box3().setFromBufferAttribute(p).getSize(size).multiplyScalar(.5);
+  const v=new THREE.Vector3();
+  for(let j=0;j<p.count;j++){
+    v.fromBufferAttribute(p,j).divide(size);
+    const radius=Math.max(.001,v.length());
+    const relief=clip((radius-1)*.18,-.09,.09);
+    v.divideScalar(radius);
+    const edge=1+relief*(1-Math.max(0,v.y));
+    p.setXYZ(j,v.x*edge*(i===3?.26:.30), v.y>0?v.y*.085:Math.max(-.083,v.y*.10),
+      v.z*edge*(i===3?.16:.19));
+  }
+  p.needsUpdate=true;
+  mesh.geometry.computeVertexNormals();
+  mesh.geometry.computeBoundingBox();
+  mesh.geometry.computeBoundingSphere();
+  return mesh;
+}
 function createGrains(ctx) {
   const {node,vec,physics,bench,targets,highlights}=ctx;
-  const limestone=makeMesh(new THREE.IcosahedronGeometry(1,2),0xe2d8bb);
-  ctx.stone(limestone,0xfcebc8,.001);
-  limestone.scale.set(.26,.085,.16);
+  const limestone=ctx.specimens[3]?new THREE.Group():makeMesh(new THREE.IcosahedronGeometry(1,2),0xe2d8bb);
+  if(ctx.specimens[3])limestone.add(fitSpecimen(ctx.specimens[3],3));
+  else{
+    ctx.stone(limestone,0xfcebc8,.001);
+    limestone.scale.set(.26,.085,.16);
+  }
   addTool(ctx,'Rock3',limestone,sampleX[3],.16,-.25);
   const tagLabels=[];
   for(let i=0;i<3;i++) {
     const rock=node('Rock'+i);
     rock.position.x=sampleX[i];
-    for(const part of rock.children)if(part.isMesh && part.scale.x>.1){
+    if(ctx.specimens[i]){
+      for(const part of rock.children.slice())if(part.isMesh && part.scale.x>.1)part.removeFromParent();
+      rock.add(fitSpecimen(ctx.specimens[i],i));
+    } else for(const part of rock.children)if(part.isMesh && part.scale.x>.1){
       part.material=part.material.clone();
       ctx.stone(part,[0x938779,0xc99f6b,0x957356][i],.0014);
     }
@@ -163,7 +191,7 @@ function createGrains(ctx) {
   physics.addStaticBox(0,.045,0,1.49,.032,.75);
   for(const i of ids){
     const p=node('Rock'+i).position;
-    const body=physics.addDynamicBody({x:p.x,y:p.y,z:p.z,shape:RAPIER.ColliderDesc.cuboid(.22,.083,.135),
+    const body=physics.addDynamicBody({x:p.x,y:p.y,z:p.z,shape:RAPIER.ColliderDesc.cuboid(i===3 ? .26 : .30,.083,i===3 ? .16 : .19),
       mass:.20,lockRotations:true,friction:.9,restitution:0});
     bodies.push(body.body);
   }
@@ -230,7 +258,8 @@ function createGrains(ctx) {
   function sampleAt(p,id){
     return ids.findIndex(i=>{
       const r=node('Rock'+i).position;
-      const dist=((p.x-r.x)/.28)**2+((p.z-r.z)/.18)**2;
+      const {rx,rz}=samples[i];
+      const dist=((p.x-r.x)/rx)**2+((p.z-r.z)/rz)**2;
       if(dist>1) return false;
       const surface=r.y+.085*Math.sqrt(1-dist);
       const gap=p.y-surface;
@@ -301,7 +330,8 @@ function createGrains(ctx) {
       drop.scale.set(1/Math.sqrt(stretch),stretch,1/Math.sqrt(stretch));
       for(const i of ids){
         const rock=node('Rock'+i).position;
-        const radius=((drop.position.x-rock.x)/.28)**2+((drop.position.z-rock.z)/.18)**2;
+        const {rx,rz}=samples[i];
+        const radius=((drop.position.x-rock.x)/rx)**2+((drop.position.z-rock.z)/rz)**2;
         if(radius<=1 && drop.position.y<=rock.y+.085*Math.sqrt(1-radius)+.022){
           drop.visible=false;s.drops[i]=Math.min(100,s.drops[i]+1);
           if(i===3) bubbleTime=2;
@@ -358,7 +388,7 @@ function createGrains(ctx) {
     limitHeight:(id,p)=>Math.max(p.y,floorFor(id,p)),
     start(s,id){
       blocked=null;reaction='';
-      before={p:node(id).position.clone(),rub:s.rub.slice(),relief:s.relief.slice(),
+      before={rocks:bodies.map(b=>b.translation()),p:node(id).position.clone(),rub:s.rub.slice(),relief:s.relief.slice(),
         toolY:tools.map(name=>node(name).position.y)};
       held=id;
       return 'horizontal';
@@ -368,11 +398,17 @@ function createGrains(ctx) {
       if(id.startsWith('Rock')){
         const i=Number(id.at(-1)),body=bodies[i];
         physics.pullBodyToward(body,null);
-        if(cancelled){
-          body.setTranslation(before.p,true);body.setLinvel(zero,true);node(id).position.copy(before.p);
-          tools.forEach((name,j)=>{node(name).position.y=before.toolY[j];});
-        }
-        const position=body.translation();s.positions[i]=[position.x,position.y,position.z];
+        // A dragged rock can push its neighbours. Commit or undo the whole contact chain.
+        bodies.forEach((other,j)=>{
+          if(cancelled){
+            other.setTranslation(before.rocks[j],true);
+            other.setLinvel(zero,true);
+          }
+          const at=other.translation();
+          node('Rock'+j).position.copy(at);
+          s.positions[j]=[at.x,at.y,at.z];
+        });
+        if(cancelled)tools.forEach((name,j)=>{node(name).position.y=before.toolY[j];});
         return;
       }
       if(!cancelled && tools.includes(id)){

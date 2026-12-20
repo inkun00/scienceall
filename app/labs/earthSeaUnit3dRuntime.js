@@ -1,3 +1,4 @@
+import {loadToolModel, mountToolModel} from './toolModel.js';
 import { planarGrip } from './surfaceGrip.js';
 import { waterJet } from './waterFlow3d.js';
 import * as THREE from 'three';
@@ -25,16 +26,39 @@ const tools = {
 const litterId = id => Number(id.slice(6));
 const zero = { x:0,y:0,z:0 };
 
+// Use the submerged hull and bow, excluding the cabin, rails and dynamic foam.
+function boatCollider(mesh) {
+  const shape=mesh.getObjectByName('SurveyBoat');
+  if(shape){
+    const p=shape.geometry.attributes.position,points=[];
+    for(let i=0;i<p.count;i++){
+      if(p.getY(i)<=hull.height/2)points.push(p.getX(i),p.getY(i),p.getZ(i));
+    }
+    const desc=RAPIER.ColliderDesc.convexHull(new Float32Array(points));
+    if(desc)return desc.setMass(hull.mass);
+  }
+  // The procedural hull is an ellipsoid.
+  const geometry=new THREE.SphereGeometry(1,32,20).scale(.29,hull.height/2,.135);
+  const ellipsoid=RAPIER.ColliderDesc.convexHull(geometry.attributes.position.array);
+  geometry.dispose();
+  return ellipsoid.setMass(hull.mass);
+}
+
 async function mount(canvas, q, options) {
   await initializePhysics();
-  const [asset,land,daylight,stone]=await Promise.all([
-    new GLTFLoader().loadAsync('/models/g3-earth-'+q+'.glb'),
+  const loader=new GLTFLoader();
+  const [asset,land,daylight,stone,boat,drone,litter]=await Promise.all([
+    loader.loadAsync('/models/g3-earth-'+q+'.glb'),
     ['surface','area'].includes(q) ? fetch('/models/ne_110m_land.geojson').then(response=>{
       if(!response.ok) throw new Error('지구본의 대륙 자료를 읽지 못했어요.');
       return response.json();
     }) : null,
     ['surface','area'].includes(q) ? new THREE.ImageLoader().loadAsync('/art/solar/earth_daymap.jpg').catch(()=>null):null,
     ['coast','tides','mudflat'].includes(q)?new THREE.ImageLoader().loadAsync('/art/field/rock_face_03.webp').catch(()=>null):null,
+    q==='tides' ? loadToolModel(loader,'/models/survey-boat.glb') : null,
+    q==='coast' ? loadToolModel(loader,'/models/coast-drone.glb') : null,
+    q==='mudflat' ? Promise.all(['marine-can','snack-wrapper','pet-bottle']
+      .map(name=>loadToolModel(loader,'/models/'+name+'.glb'))) : [],
   ]);
   const model=asset.scene;
   const workshop = await createMatterWorkshop(canvas,
@@ -48,6 +72,21 @@ async function mount(canvas, q, options) {
   const parts = new Map();
   model.traverse(part=>parts.set(part.name,part));
   const node = name => parts.get(name);
+  if (boat) mountToolModel(workshop,node('Boat'),boat);
+  if (drone && [1,2,3,4].every(i=>drone.getObjectByName('Propeller'+i)?.isMesh)) {
+    mountToolModel(workshop,node('Drone'),drone);
+  }
+  // Litter nodes in the original exhibit are scaled meshes. Use an unscaled
+  // parent so the baked dimensions, grip points and saved centres stay in metres.
+  litter.forEach((asset,i)=>{
+    const id='Litter'+i, original=node(id), holder=new THREE.Group();
+    if (!mountToolModel(workshop,holder,asset)) return;
+    holder.name=id;
+    holder.position.copy(original.position);
+    original.parent.add(holder);
+    original.removeFromParent();
+    parts.set(id,holder);
+  });
   const details = detailExhibit(q,model,parts,workshop,land,daylight,stone);
   const pourJet=q==='salt'?waterJet(model,'Pipette'):null;
   if(pourJet) node('PourStream').visible=false;
@@ -114,7 +153,10 @@ async function mount(canvas, q, options) {
   function fixedBox(x,y,z,w,h,d) {
     return world.createCollider(RAPIER.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z));
   }
-  fixedBox(0,q==='mudflat'?0:-.05,0,4,.10,2.4);
+  // Include the exhibit's 12 mm offset before measuring the mud in world space.
+  model.updateMatrixWorld(true);
+  const mudTop=q==='mudflat'?new THREE.Box3().setFromObject(node('Detail1')).max.y:0;
+  fixedBox(0,mudTop-.05,0,4,.10,2.4);
   function plaque(label,x,y,z,w=.46) {
     workshop.createPlaque(label,'#205661',x,y,z,w,.115,-.36);
   }
@@ -136,7 +178,18 @@ async function mount(canvas, q, options) {
     desc.setTranslation(group.position.x,group.position.y,group.position.z).lockRotations().setLinearDamping(2.8);
     const body = world.createRigidBody(desc);
     let collider = RAPIER.ColliderDesc.cuboid(size.x/2,size.y/2,size.z/2).setTranslation(center.x,center.y,center.z);
-    if (id==='Boat') collider = RAPIER.ColliderDesc.cuboid(.26,hull.height/2,.12).setMass(hull.mass);
+    if (id==='Boat') collider = boatCollider(mesh);
+    if (id.startsWith('Litter') && mesh.isGroup) {
+      const surface=mesh.getObjectByProperty('isMesh',true);
+      const attr=surface.geometry.attributes.position;
+      const points=new Float32Array(attr.count*3);
+      for(let j=0;j<attr.count;j++){
+        points[j*3]=attr.getX(j);
+        points[j*3+1]=attr.getY(j);
+        points[j*3+2]=attr.getZ(j);
+      }
+      collider=RAPIER.ColliderDesc.convexHull(points) ?? collider;
+    }
     if (id.startsWith('Egg')) collider = RAPIER.ColliderDesc.cuboid(.077,.10,.077).setMass(eggModel.volume*eggModel.density);
     if (id.startsWith('Meter')) collider = RAPIER.ColliderDesc.cuboid(.04,.065,.04).setMass(hydrometerMass);
     // Observe buoyancy independently in each vessel without letting the
@@ -156,13 +209,13 @@ async function mount(canvas, q, options) {
         part.raycast=function(ray,hits){if(group.visible)cast.call(this,ray,hits);};
       }
     }
-    items.set(id,{id,group,body,dynamic,home:group.position.clone(),size,omega:0});
+    items.set(id,{id,group,body,dynamic,home:group.position.clone(),size,omega:0,
+      top:bounds.max.y-group.position.y,bottom:group.position.y-bounds.min.y});
   }
   function panel(mesh) {
     scene.attach(mesh);
     workshop.panels.push(mesh);
   }
-  model.updateMatrixWorld(true);
   if (q==='surface') {
     for (const k of ['Land','Sea']) {
       addSite(k);
@@ -241,6 +294,7 @@ async function mount(canvas, q, options) {
     workshop.preparePart(dial,dial.name,targets,highlights);
     addGrabHitbox(dial,.123,.135,.117,dial.name,targets);
   }
+  const cliff=q==='coast'?new THREE.Box3().setFromObject(node('SiteCliff')):null;
   const level = () => tideAt(s.hour).level+.012;
   const vessel = id => s.containers[id] ?? (id.startsWith('Meter') ? id.slice(5) : null);
   function eggDrop(k) { return new THREE.Vector3(sideX(k)-.055,.60,-.27); }
@@ -293,6 +347,7 @@ async function mount(canvas, q, options) {
       }
       place(item,pos);
     }
+    if(q==='coast')clearPins(items.get('Drone').group.position.y);
     tiles.forEach((tile,i)=>tile.material.emissive.setHex(s.cells.includes(i)?0x26512b:0));
   }
   restore();
@@ -425,7 +480,7 @@ async function mount(canvas, q, options) {
     }
   }
 
-  let switchPlate=null, raised=0, gripHeight=0;
+  let switchPlate=null, raised=0, gripHeight=0, hoverHeight=0;
   function setPlates(selected) {
     s.activePlates=selected;
     s.heating=selected.length>0;
@@ -550,6 +605,7 @@ async function mount(canvas, q, options) {
       body.setLinvel(zero,true);
     }
     savePose(item,pos);
+    if(id.startsWith('Pin'))clearPins(hoverHeight);
     showHand(null);
     publish();
   }
@@ -591,13 +647,36 @@ async function mount(canvas, q, options) {
     }
   }
 
+  // Allow a pin to be set under a hovering drone in either order. Include
+  // the feet below the origin and the pin cap above it, plus 2 cm clearance.
+  function flightFloor(p,movingPin=null) {
+    let obstacle=0;
+    if(p.x>=cliff.min.x-.20 && p.x<=cliff.max.x+.20 &&
+       p.z>=cliff.min.z-.20 && p.z<=cliff.max.z+.20) obstacle=cliff.max.y;
+    for(const pin of items.values()){
+      if(!pin.id.startsWith('Pin'))continue;
+      const at=pin===movingPin?target:pin.group.position;
+      if(Math.hypot(at.x-p.x,at.z-p.z)<.39) obstacle=Math.max(obstacle,at.y+pin.top);
+    }
+    return obstacle+items.get('Drone').bottom+.02;
+  }
+  function clearPins(baseHeight){
+    const craft=items.get('Drone'),p=craft.group.position.clone();
+    p.y=Math.max(baseHeight,flightFloor(p));
+    place(craft,p);
+    if(p.y!==baseHeight)savePose(craft,p);
+  }
+  function gripAltitude(){
+    const min=held.id==='Drone'?flightFloor(target):.048;
+    return THREE.MathUtils.clamp(gripHeight+raised,min,1.28);
+  }
   function adjust(dx,dy) {
     if(!held)return false;
     if(dx)rotate(held,held.group.rotation.y+dx*.012);
     if(dy){
       moved=true;
       raised=THREE.MathUtils.clamp(raised-dy*.003,-.27,.58);
-      target.y=THREE.MathUtils.clamp(gripHeight+raised,.048,1.28);
+      target.y=gripAltitude();
     }
     return true;
   }
@@ -710,7 +789,9 @@ async function mount(canvas, q, options) {
       if(held.id.startsWith('Litter')||held.id.startsWith('Block')) target.y=.49;
       if(q==='salt') target.y=.69;
       if(held.id==='Boat') target.y=Math.max(.81,level()+.29);
+      if(held.id.startsWith('Pin'))hoverHeight=items.get('Drone').group.position.y;
       gripHeight=target.y;
+      if(held.id==='Drone')target.y=gripAltitude();
       scanStart.copy(target);
     },
     onItemMove(ray,event,dx,dy) {
@@ -733,7 +814,7 @@ async function mount(canvas, q, options) {
       if(!held || !(dx||dy)) return;
       moved=true;
       aim(ray);
-      target.y=THREE.MathUtils.clamp(gripHeight+raised,.048,1.28);
+      target.y=gripAltitude();
     },
     onItemAdjust:adjust,
     onItemWheel(delta,event) {
@@ -792,6 +873,10 @@ async function mount(canvas, q, options) {
       body.resetTorques(true);
     }
     held?.body.setNextKinematicTranslation(target);
+    if(held?.id.startsWith('Pin')){
+      const craft=items.get('Drone'),p=craft.group.position;
+      craft.body.setNextKinematicTranslation({x:p.x,y:Math.max(hoverHeight,flightFloor(p,held)),z:p.z});
+    }
     for (const item of items.values()) {
       if (item===held) continue;
       const {id,body} = item;
@@ -825,7 +910,10 @@ async function mount(canvas, q, options) {
       if(boat!==held) {
         const grounded=stairs.some(stair=>touching(boat.body,stair));
         if(grounded&&!boat.grounded) hint('배가 계단에 닿았어요. 물높이를 올리면 다시 뜰까요?');
-        if(!grounded&&boat.grounded&&level()>=boat.body.translation().y) hint('물이 높아져 배가 계단에서 떠올랐어요.');
+        if(!grounded&&boat.grounded){
+          const keel=boat.body.translation().y-hull.height/2;
+          hint(level()>=keel?'물이 높아져 배가 계단에서 떠올랐어요.':'배가 계단에서 떨어졌어요.');
+        }
         boat.grounded=grounded;
       }
     }
@@ -884,7 +972,8 @@ async function mount(canvas, q, options) {
   }
   const closeup = new THREE.OrthographicCamera(-.24,.24,.24,-.24,.01,4);
   closeup.up.set(0,0,-1);
-  const viewport = new THREE.Vector2();
+  const viewport = new THREE.Vector2(), screenPoint = new THREE.Vector3();
+  let insetRight=false;
   function renderScene() {
     const motion=q==='coast'||q==='mudflat'||q==='tides'||
       rotors.some(([k])=>Math.abs(items.get('Probe'+k).omega)>.012);
@@ -896,11 +985,16 @@ async function mount(canvas, q, options) {
     closeup.lookAt(p.x,0,p.z);
     renderer.getSize(viewport);
     const side=Math.floor(Math.min(viewport.x*.27,viewport.y*.38));
+    // Keep the magnifier clear of the tool, even with a rotated camera.
+    // A central dead band keeps small pointer movements from flipping sides.
+    const screenX=screenPoint.copy(p).project(camera).x;
+    if(Math.abs(screenX)>.12) insetRight=screenX<0;
+    const left=insetRight?viewport.x-side-10:10;
     held.group.visible=false;
     showHand(null);
     renderer.setScissorTest(true);
-    renderer.setScissor(10,viewport.y-side-10,side,side);
-    renderer.setViewport(10,viewport.y-side-10,side,side);
+    renderer.setScissor(left,viewport.y-side-10,side,side);
+    renderer.setViewport(left,viewport.y-side-10,side,side);
     renderer.render(scene,closeup);
     renderer.setScissorTest(false);
     renderer.setViewport(0,0,viewport.x,viewport.y);
@@ -936,7 +1030,9 @@ async function mount(canvas, q, options) {
     }
     if (held) {
       const p=held.group.position;
-      showHand({x:p.x+.09,y:p.y+.15,z:p.z+.10,pose:'grab'});
+      const small=held.id.startsWith('Litter');
+      showHand({x:p.x+.09,y:p.y+.15,z:p.z+.10,pose:'grab',
+        handScale:small?.36:held.id==='Drone'?.62:1,pitch:small?-.55:0});
     }
     for (const [k,rotor] of rotors) {
       const item=items.get('Probe'+k);

@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import { pondArrow, pondHabitat } from './pondHabitat.js';
 import { applyHandCursor } from './handCursor3d.js';
 import { getApparatusZoom } from './apparatusZoom.js';
@@ -146,7 +147,25 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
   });
   const lilies = [node('WaterLily0'), node('WaterLily1'), node('WaterLily2')].filter(Boolean);
   const culvert = node('Culvert');
-  const litter = node('Litter');
+  let litter = node('Litter');
+  if(litter && quest==='pond-protection'){
+    const pieces=await Promise.all(['pet-bottle','marine-can','snack-wrapper'].map(id=>exhibitMesh(null,id)));
+    // Keep the whole fallback if any one request failed. The scene owns maps.
+    if(pieces.every(Boolean)){
+      const group=new THREE.Group();
+      group.name=litter.name;
+      group.position.copy(litter.position);
+      litter.parent.add(group);
+      litter.removeFromParent();
+      freeMeshes(litter);
+      litter=group;
+      const [bottle,can,bag]=pieces;
+      bottle.rotation.z=1.44; bottle.position.set(-.08,.015,.04);
+      can.rotation.z=1.64; can.position.set(.05,.018,.08);
+      bag.rotation.y=-.48; bag.position.set(.01,.013,-.03);
+      for(const piece of pieces){piece.scale.setScalar(.5);group.add(piece);}
+    } else pieces.forEach(piece=>{if(piece)freeMeshes(piece);});
+  }
   const deck = node('Deck');
   const bin = node('Bin');
   const sign = node('Sign');
@@ -878,7 +897,10 @@ export async function mountG4Ecosystem3D(canvas, quest, options = {}) {
 
     // 12. Litter visibility & zone rings in pond-protection
     if (isProtection) {
-      if (litter) litter.visible = eco.litterRunoff > 0.18;
+      if (litter) {
+        litter.visible = eco.litterRunoff > 0.18;
+        litter.position.set(.235,waterY+.003*Math.sin(animTime*2),-.21);
+      }
       for (const m of ecoLessons['pond-protection'].measures) {
         const zr = zoneRings[m.zone];
         if (zr) zr.visible = !eco.placed[m.id];

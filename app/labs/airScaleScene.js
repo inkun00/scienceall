@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as THREE from 'three';
 import { bindInstrumentFocus, reflectLab } from './gasHardware.js';
 import { frameApparatus } from './frameApparatus.js';
@@ -194,7 +195,24 @@ export function createAirScaleScene(canvas) {
   for (const x of [-.63, .63]) {
     for (const z of [-.43, .68]) cylinder(scale, .09, .09, .065, x, .033, z, rubber);
   }
-  box(scale, 1.78, .165, 1.61, 0, .13, .12, enamel, null, .072);
+  const housing=box(scale, 1.78, .165, 1.61, 0, .13, .12, enamel, null, .072);
+  let closed=false;
+  exhibitMesh(null,'lab-balance').then(shell=>{
+    if(!shell)return;
+    if(closed){
+      shell.geometry.dispose();
+      shell.material.map.dispose();
+      shell.material.dispose();
+      return;
+    }
+    resources.add(shell.geometry);
+    resources.add(shell.material);
+    textures.add(shell.material.map);
+    shell.scale.set(1.78/.9,.22/.11,1.61/.85);
+    shell.position.set(0,.035,.12);
+    housing.visible=false;
+    scale.add(shell);
+  });
   box(scale, 1.63, .052, 1.25, 0, .239, -.02, dark, null, .032);
   box(scale, 1.60, .075, 1.23, 0, .2625, -.02, steel, null, .032);
   const deck = group(scale, 0, .194, .73);
@@ -414,6 +432,7 @@ export function createAirScaleScene(canvas) {
   return {
     canvas, camera, scene, targets, tank, valve, handle, plug, resize, render,
     dispose() {
+      closed=true;
       stopFocus(); removeLight();
       detachZoom();
       for (const resource of resources) resource.dispose();

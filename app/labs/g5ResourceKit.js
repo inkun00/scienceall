@@ -1,3 +1,4 @@
+import { exhibitMesh } from './toolModel.js';
 import * as T from 'three';
 import { finishTray } from './g5FieldKit.js';
 import { ink,steel,cream,orange,graphite,fit,collar,block,soft,cylinder,lathe,
@@ -190,7 +191,7 @@ function redPlug(bench,parent) {
   cylinder(parent,0,.167,0,.047,.024,graphite);
   for(let i=0;i<4;i++)cylinder(parent,0,.184+i*.011,0,.034-.004*i,.008,0x414751);
 }
-function powerPlant(bench,root){
+function powerPlant(bench,root,fuelHeap){
   const base=group(root,-.76,.079,-.415,'ThermalStation');
   soft(base,0,.06,0,.674,.12,.42,0x708790);
   soft(base,-.084,.215,-.048,.394,.219,.29,0xadaba3);
@@ -215,7 +216,8 @@ function powerPlant(bench,root){
   lettering(bench,meter,0,.05,.075,.31,.069,'남은 연료',-.02,'#dfecf8');
   gauge.name='FuelGauge';
   const coal=group(base,-.024,.319,-.039);
-  copies(coal,new T.DodecahedronGeometry(.021),seq(24,i=>[
+  if(fuelHeap)coal.add(fuelHeap);
+  else copies(coal,new T.DodecahedronGeometry(.021),seq(24,i=>[
     .035*(i%5-2),.017+.01*Math.cos(i*1.7),.032*(Math.floor(i/5)-2),
     [0x383c43,0x283036,0x161b1e][i%3],1.21,1.1,.93,i,2*i,i*.4]));
   return mg=>{
@@ -224,10 +226,10 @@ function powerPlant(bench,root){
     coal.scale.y=mg/40000;coal.visible=mg>0;
   };
 }
-function stocks({bench,root,node,action}){
+async function stocks({bench,root,node,action}){
   const plug=node('Plug');
   redPlug(bench,plug);
-  const fuel=powerPlant(bench,root), lighting=dayLighting(bench);
+  const fuel=powerPlant(bench,root,await exhibitMesh(bench,'coal-heap')), lighting=dayLighting(bench);
   panel(bench,clear(bench,node('Source')));
   const load=node('Load');load.position.z=-.417;
   const emit=bulb(bench,load,'Load');
@@ -312,7 +314,7 @@ function turbine(bench,p) {
   for(let i=0;i<3;i++)collar(p,.024-i*.002,.057+.064*i,0x4f7c91,.002);
   return rotor;
 }
-async function diorama(bench,root,node,i) {
+async function diorama(bench,root,node,i,shade) {
   const site=node('Detail'+[1,2,7][i]);
   const tile=group(root,site.position.x,site.position.y+site.scale.y/2,-.24);
   const scale=i===2?.86:1;
@@ -338,6 +340,14 @@ async function diorama(bench,root,node,i) {
     const leaves=[],trees=[];
     for(const x of (i===2?[-.34,-.27,.07,.327]:[-.34,.343])){
       const h=scale*(i===2?.23:.071)*(1+Math.cos(x*20)*.16);
+      if(shade){
+        const tree=shade.clone();
+        tree.position.set(x,.001,-.229);
+        tree.rotation.y=x*19;
+        tree.scale.set(2.36*h,3.32*h,2.2*h);
+        tile.add(tree);
+        continue;
+      }
       trees.push([x,h*.43,-.229,0x69402b,h*.068,h,h*.068]);
       for(let j=0;j<24;j++){
         const a=j*2.4,r=.24*h*Math.sqrt(j/24);
@@ -345,6 +355,7 @@ async function diorama(bench,root,node,i) {
           h*.221,h*.259,h*.189,a*.46,0,a]);
       }
     }
+    if(shade)return;
     copies(tile,new T.CylinderGeometry(.62,1,1,9),trees,0);
     copies(tile,new T.IcosahedronGeometry(1),leaves,0);
   }
@@ -354,7 +365,8 @@ async function sites({bench,root,node,action}){
   const solar=clear(bench,node('Solar'));
   panel(bench,solar);
   const wheel=turbine(bench,node('Wind'));
-  await Promise.all(seq(3,i=>diorama(bench,root,node,i)));
+  const shade=await exhibitMesh(bench,'zelkova');
+  await Promise.all(seq(3,i=>diorama(bench,root,node,i,shade)));
   const instrument=dial(bench,root,0,.08,.398,'풍속 보정');
   action(instrument.knob,'Dial');
   const displays=[-1.19,1.19].map((x,i)=>{
