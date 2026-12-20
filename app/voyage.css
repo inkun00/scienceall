@@ -1,7 +1,7 @@
 @font-face {
   font-family: Jua;
   font-display: swap;
-  src:url('/art/voyage/Jua-Regular.ttf') format('truetype');
+  src:url('/art/voyage/Jua-Regular.woff2') format('woff2');
 }
 .voyage {
   --sea:#123655;
